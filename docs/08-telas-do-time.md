@@ -97,6 +97,9 @@ Configurações). Ao lado de Escalas, Disponibilidade, Comunicação, Voos e Cus
 telas ele pode ficar para trás. No rodapé do menu ficam o selo do ambiente, o usuário (iniciais, nome e perfil, na largura toda) e, na linha de
 baixo, os botões "Tema escuro" e "Sair", com o nome escrito: no computador
 não há barra no topo (no celular e no tablet fica só a barra com o botão do menu). O logo leva para `/inicio`.
+Com a janela baixa (840 px de altura ou menos, no computador) o menu aperta os espaços e a altura dos itens (34 px no
+lugar de 40) para caber inteiro num notebook de 768 px; a regra é a variante `tela-baixa` de `globals.css`. Se ainda
+assim não couber, a lista de itens rola com uma barra fina.
 
 | Menu | Rota | Telas internas |
 |---|---|---|

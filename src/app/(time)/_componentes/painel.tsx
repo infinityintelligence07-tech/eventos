@@ -57,7 +57,9 @@ export type UsuarioDoPainel = {
 /** `contadores`: pendências por item do menu (as da fila da Dashboard); sem o campo o menu aparece sem números. */
 export type AmbienteDoPainel = { escritaLiberada: boolean; motivoDaEscrita?: string; usuario: UsuarioDoPainel | null; contadores?: ContadoresDoMenu };
 
-const TITULO_DO_GRUPO = "mb-2 px-3 text-[12px] font-medium tracking-[0.012em] text-white/55";
+// `tela-baixa:` (globals.css): com a janela baixa o menu aperta os espaços para caber sem rolagem.
+const TITULO_DO_GRUPO = "mb-2 px-3 text-[12px] font-medium tracking-[0.012em] text-white/55 tela-baixa:mb-1";
+const ESPACO_ENTRE_GRUPOS = "mt-5 tela-baixa:mt-3";
 
 function BarraLateral({ aberta, aoFechar, rotas, ambiente }: { aberta: boolean; aoFechar: () => void; rotas: typeof ROTAS_DO_MENU; ambiente: AmbienteDoPainel }) {
   const ativoNoMenu = itemAtivoDoMenu(usePathname());
@@ -69,7 +71,7 @@ function BarraLateral({ aberta, aoFechar, rotas, ambiente }: { aberta: boolean; 
         aberta ? "translate-x-0" : "-translate-x-full"
       }`}
     >
-      <div className="flex items-center justify-between px-3 pt-6 pb-2">
+      <div className="flex items-center justify-between px-3 pt-6 pb-2 tela-baixa:pt-4">
         <Link href="/inicio" className="flex items-center gap-3" onClick={aoFechar}>
           <Image src="/images/logo/logo-branco.svg" alt="IAM" width={74} height={30} className="h-7 w-auto" priority />
           <span className="text-[17px] font-semibold tracking-[-0.01em]">Eventos</span>
@@ -78,12 +80,12 @@ function BarraLateral({ aberta, aoFechar, rotas, ambiente }: { aberta: boolean; 
           <X size={20} />
         </button>
       </div>
-      <nav className="mt-5 flex-1 overflow-y-auto pb-4" aria-label="Menu principal">
+      <nav className="mt-5 flex-1 overflow-y-auto pb-4 tela-baixa:mt-3 tela-baixa:pb-1" aria-label="Menu principal">
         {GRUPOS_DO_MENU.map((grupo) => {
           const itens = rotas.filter((rota) => rota.grupo === grupo);
           if (itens.length === 0) return null;
           return (
-            <div key={grupo ?? "inicio"} className={grupo ? "mt-5" : ""}>
+            <div key={grupo ?? "inicio"} className={grupo ? ESPACO_ENTRE_GRUPOS : ""}>
               {grupo && <h2 className={TITULO_DO_GRUPO}>{grupo}</h2>}
               <ul className="flex flex-col gap-0.5">
                 {itens.map((item) => {
@@ -115,7 +117,7 @@ function BarraLateral({ aberta, aoFechar, rotas, ambiente }: { aberta: boolean; 
           );
         })}
         {ehStaff && (
-          <div className="mt-5">
+          <div className={ESPACO_ENTRE_GRUPOS}>
             <h2 className={TITULO_DO_GRUPO}>Você no staff</h2>
             <Link href="/meu-cadastro" onClick={aoFechar} className="menu-item menu-item-inactive">
               <UserRound size={20} className="shrink-0" aria-hidden />
@@ -130,7 +132,7 @@ function BarraLateral({ aberta, aoFechar, rotas, ambiente }: { aberta: boolean; 
 }
 
 // Botões do rodapé do menu, com o nome escrito: ficam numa linha própria, embaixo do usuário.
-const BOTAO_DO_RODAPE = "flex h-9 w-full items-center justify-center gap-2 rounded-[10px] text-[13px] font-medium text-white/85 hover:bg-white/10 hover:text-white";
+const BOTAO_DO_RODAPE = "flex h-9 tela-baixa:h-8 w-full items-center justify-center gap-2 rounded-[10px] text-[13px] font-medium text-white/85 hover:bg-white/10 hover:text-white";
 
 function AlternarTema() {
   const [escuro, setEscuro] = useState(false);
@@ -204,12 +206,12 @@ function iniciais(nome: string): string {
 function RodapeDoMenu({ ambiente }: { ambiente: AmbienteDoPainel }) {
   const { usuario } = ambiente;
   return (
-    <div className="border-t border-white/15 px-1 pt-3 pb-3">
-      <div className="mb-3 empty:hidden">
+    <div className="border-t border-white/15 px-1 pt-3 pb-3 tela-baixa:pt-2 tela-baixa:pb-2">
+      <div className="mb-3 empty:hidden tela-baixa:mb-2">
         <SeloDoAmbiente ambiente={ambiente} />
       </div>
       {usuario && (
-        <div className="mb-2 flex items-center gap-2.5 px-2">
+        <div className="mb-2 flex items-center gap-2.5 px-2 tela-baixa:mb-1">
           <span aria-hidden className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/20 text-[13px] font-bold text-white">
             {iniciais(usuario.nome)}
           </span>
