@@ -1,6 +1,6 @@
 "use client";
 
-import { ExternalLink, Trash2, TriangleAlert, UserPlus } from "lucide-react";
+import { CircleCheck, ExternalLink, Hourglass, Plane, Trash2, TriangleAlert, UserPlus } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 
@@ -30,7 +30,7 @@ const ROTULO_DO_DESLOCAMENTO: Record<Deslocamento, string> = {
 };
 
 /** Na escala (ocupa a vaga). Quem está na escala conta como confirmado: a tela não mostra nem pede situação. */
-function naEscala(status: StatusConvocacao): boolean {
+export function naEscala(status: StatusConvocacao): boolean {
   switch (status) {
     case "SUGERIDA":
     case "CONVIDADA":
@@ -88,16 +88,39 @@ function MarcacaoDaPessoa({
   );
 }
 
-function LinhaDaPessoa({
+/** O pedido de voo da pessoa neste evento, para o bloco da trilha com voo. */
+function PedidoDeVoo({ voo }: { voo: PessoaNaEscala["voo"] }) {
+  if (!voo) return <span className="text-[var(--ds-label-2)]">Sem pedido</span>;
+  if (voo.situacao === "EMITIDO") {
+    return (
+      <Chip tom="sucesso" icone={<CircleCheck size={14} aria-hidden />}>
+        {voo.referencia} · emitido
+      </Chip>
+    );
+  }
+  return (
+    <Chip tom="informacao" icone={<Hourglass size={14} aria-hidden />}>
+      {voo.referencia} · aguardando a agência
+    </Chip>
+  );
+}
+
+export function LinhaDaPessoa({
   eventoId,
   pessoa,
   editavel,
   deslocamentoEditavel,
+  comVoo = false,
+  perguntarSeVoa = false,
 }: {
   eventoId: string;
   pessoa: PessoaNaEscala;
   editavel: boolean;
   deslocamentoEditavel: boolean;
+  /** Bloco da trilha com voo: mostra a coluna do pedido de voo. */
+  comVoo?: boolean;
+  /** Sem deslocamento informado, numa trilha em montagem: a linha fica em destaque e oferece "Vai de avião". */
+  perguntarSeVoa?: boolean;
 }) {
   const [removendo, setRemovendo] = useState(false);
   const tirar = useAcao(tirarDaVaga, { aoConcluir: () => setRemovendo(false), toastDeCampo: true });
@@ -105,7 +128,7 @@ function LinhaDaPessoa({
   const emOutraFuncao = pessoa.outrasFuncoes.length > 0 ? " (vale para todas as funções dela neste evento)" : "";
 
   return (
-    <tr className="border-t border-[var(--ds-separator)]">
+    <tr className={`border-t border-[var(--ds-separator)] ${perguntarSeVoa ? "bg-[var(--ds-orange-soft)]" : ""}`}>
       <th scope="row" className="px-4 py-3 text-left font-medium">
         <Link href={`/pessoas/${pessoa.pessoaId}`} target="_blank" className="inline-flex items-center gap-1 hover:underline" aria-label={`${pessoa.nome} (abre em nova aba)`}>
           {pessoa.nome}
@@ -128,9 +151,11 @@ function LinhaDaPessoa({
           </span>
         )}
       </th>
+      <td className="px-4 py-3 text-[var(--ds-label-2)]">{pessoa.cidade ?? "—"}</td>
       <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">{pessoa.distanciaKm !== null ? distancia(pessoa.distanciaKm) : "—"}</td>
       <td className="px-4 py-3">
         {deslocamentoEditavel ? (
+          <div className="flex flex-wrap items-center gap-2">
           <form action={deslocamento.despachar}>
             <input type="hidden" name="eventoId" value={eventoId} />
             <input type="hidden" name="convocacaoId" value={pessoa.id} />
@@ -147,6 +172,18 @@ function LinhaDaPessoa({
               className="w-auto min-w-[140px]"
             />
           </form>
+          {perguntarSeVoa && (
+            <form action={deslocamento.despachar}>
+              <input type="hidden" name="eventoId" value={eventoId} />
+              <input type="hidden" name="convocacaoId" value={pessoa.id} />
+              <input type="hidden" name="campo" value="deslocamento" />
+              <input type="hidden" name="deslocamento" value="VOO" />
+              <Botao type="submit" tamanho="pequeno" icone={<Plane size={16} aria-hidden />} carregando={deslocamento.pendente} aria-label={`${pessoa.nome} vai de avião`}>
+                Vai de avião
+              </Botao>
+            </form>
+          )}
+          </div>
         ) : (
           (pessoa.deslocamento && ROTULO_DO_DESLOCAMENTO[pessoa.deslocamento as Deslocamento]) || "—"
         )}
@@ -164,6 +201,11 @@ function LinhaDaPessoa({
           editavel={deslocamentoEditavel}
         />
       </td>
+      {comVoo && (
+        <td className="whitespace-nowrap px-4 py-3">
+          <PedidoDeVoo voo={pessoa.voo} />
+        </td>
+      )}
       <td className="px-4 py-3 text-right">
         {editavel && (
           <>
@@ -191,7 +233,7 @@ function LinhaDaPessoa({
 }
 
 /** Quem saiu desta função (dados antigos de "não pode" e quem foi removida depois de avisada): só o nome e o motivo. */
-function textoDeQuemSaiu(pessoa: PessoaNaEscala): string {
+export function textoDeQuemSaiu(pessoa: PessoaNaEscala): string {
   if (pessoa.status === "RECUSADA") return pessoa.motivoRecusa ? `${pessoa.nome} (não pode: ${pessoa.motivoRecusa})` : `${pessoa.nome} (não pode)`;
   return `${pessoa.nome} (removida)`;
 }
@@ -229,7 +271,7 @@ export function EquipeDaFuncao({
       </h3>
       <div className="tabela-em-cartoes relative overflow-x-auto">
         <RotulosDasCelulas />
-        <table className="w-full min-w-[760px] border-collapse text-[14px]">
+        <table className="w-full min-w-[860px] border-collapse text-[14px]">
           <caption className="sr-only">
             Equipe de {titulo}: {Math.min(ativas, quantidade)} de {quantidade} vagas preenchidas
           </caption>
@@ -237,6 +279,9 @@ export function EquipeDaFuncao({
             <tr>
               <th scope="col" className="px-4 py-2.5 text-left text-[12px] font-medium text-[var(--ds-label-2)]">
                 Pessoa
+              </th>
+              <th scope="col" className="px-4 py-2.5 text-left text-[12px] font-medium text-[var(--ds-label-2)]">
+                Sai de
               </th>
               <th scope="col" className="px-4 py-2.5 text-right text-[12px] font-medium text-[var(--ds-label-2)]">
                 Distância
@@ -261,7 +306,7 @@ export function EquipeDaFuncao({
             ))}
             {abertas > 0 && (
               <tr className="border-t border-dashed border-[var(--ds-separator)]">
-                <td colSpan={5} className="px-4 py-3 text-[var(--ds-label-2)]">
+                <td colSpan={6} className="px-4 py-3 text-[var(--ds-label-2)]">
                   {abertas === 1 ? "1 vaga aberta" : `${abertas} vagas abertas`}
                   {!editavel && ". Para preencher, a escala precisa estar em andamento ou não aprovada."}
                 </td>
@@ -276,7 +321,7 @@ export function EquipeDaFuncao({
             )}
             {daEscala.length === 0 && abertas === 0 && (
               <tr className="border-t border-[var(--ds-separator)]">
-                <td colSpan={6} className="px-4 py-3 text-[var(--ds-label-2)]">
+                <td colSpan={7} className="px-4 py-3 text-[var(--ds-label-2)]">
                   Sem vagas nesta função.
                 </td>
               </tr>

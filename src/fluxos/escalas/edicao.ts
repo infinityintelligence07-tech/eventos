@@ -40,9 +40,17 @@ export function removerVagaManual(entrada: { eventoId: string; escalaId: string 
   return escrever(ator, (tx) => escala.removerVagaManual(montagem(tx), { ...entrada, usuarioId: ator.usuarioId, instante: agora }));
 }
 
-export function porNaVaga(entrada: { eventoId: string; escalaId: string; pessoaId: string; sugestaoScore?: number }, { ator, agora }: Quem) {
+/** `deAviao`: a pessoa entra já marcada como Avião, na trilha com voo. */
+export function porNaVaga(entrada: { eventoId: string; escalaId: string; pessoaId: string; sugestaoScore?: number; deAviao?: boolean }, { ator, agora }: Quem) {
   return escrever(ator, async (tx) => {
-    const resultado = await escala.porNaVaga(montagem(tx), { ...entrada, sugestaoScore: entrada.sugestaoScore ?? null, usuarioId: ator.usuarioId, instante: agora });
+    const { deAviao, ...resto } = entrada;
+    const resultado = await escala.porNaVaga(montagem(tx), {
+      ...resto,
+      sugestaoScore: entrada.sugestaoScore ?? null,
+      deslocamento: deAviao ? "VOO" : undefined,
+      usuarioId: ator.usuarioId,
+      instante: agora,
+    });
     // O voo costuma ser pedido antes da escala: quem entra agora leva os pedidos de voo que já tinha neste evento.
     await vincularPedidosDeVooDaPessoa(tx, { eventoId: entrada.eventoId, pessoaId: entrada.pessoaId });
     // O hotel também: o quarto que ela já tinha se liga à convocação e a caixa "Hotel" nasce marcada se ela já estava na lista.
@@ -97,4 +105,24 @@ export function devolverEscala(entrada: { eventoId: string; comentario?: string 
 
 export function reabrirEscala(entrada: { eventoId: string; statusEsperado: "APROVADA" | "COMUNICADA"; motivo?: string }, { ator, agora }: Quem) {
   return escrever(ator, (tx) => escala.reabrirEscala(montagem(tx), { ...entrada, motivo: entrada.motivo ?? null, usuarioId: ator.usuarioId, instante: agora }));
+}
+
+// Por trilha (docs/07 §4.10): cada uma é enviada, aprovada, não aprovada e reaberta sozinha.
+
+type Trilha = { eventoId: string; tipo: escala.TipoDaTrilha };
+
+export function enviarTrilha(entrada: Trilha & { statusEsperado: "EM_MONTAGEM" | "DEVOLVIDA" }, { ator, agora }: Quem) {
+  return escrever(ator, (tx) => escala.enviarTrilha(montagem(tx), { ...entrada, usuarioId: ator.usuarioId, instante: agora }));
+}
+
+export function aprovarTrilha(entrada: Trilha, { ator, agora }: Quem) {
+  return escrever(ator, (tx) => escala.aprovarTrilha(montagem(tx), { ...entrada, usuarioId: ator.usuarioId, instante: agora }));
+}
+
+export function devolverTrilha(entrada: Trilha & { motivo: string }, { ator, agora }: Quem) {
+  return escrever(ator, (tx) => escala.devolverTrilha(montagem(tx), { ...entrada, usuarioId: ator.usuarioId, instante: agora }));
+}
+
+export function reabrirTrilha(entrada: Trilha & { motivo?: string }, { ator, agora }: Quem) {
+  return escrever(ator, (tx) => escala.reabrirTrilha(montagem(tx), { ...entrada, motivo: entrada.motivo ?? null, usuarioId: ator.usuarioId, instante: agora }));
 }

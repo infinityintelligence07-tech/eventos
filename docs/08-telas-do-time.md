@@ -717,6 +717,27 @@ stateDiagram-v2
 
 **Objetivo:** confirmar o número de vagas de cada função, preencher com as pessoas sugeridas e enviar para aprovação.
 
+> **Por trilha (30/11/2026, aprovado pelo Vitor no FigCraft).** Nos eventos (não na Masterclass) a tela passa a ter:
+> - **Prazos desta escala**, acima das vagas: um cartão por trilha (Com voo, Sem voo) com o estado e os três marcos em
+>   linha do tempo (Liberada, Enviar para aprovação até, A líder aprova até). Etapa feita mostra o dia e "no prazo" ou
+>   "com N dias de atraso"; a que falta mostra o prazo em cinza (no prazo), laranja (até 2 dias) ou vermelho (atrasado).
+> - **Equipe em dois blocos**, um por trilha, cada um com as pessoas por função, o chip do estado, o chip do prazo e o
+>   seu botão: "Enviar para aprovação" (quem monta), "Não aprovar" e "Aprovar trilha" (a líder) ou "Reabrir trilha".
+>   **A barra fixa "Enviar para aprovação" deixou de existir nos eventos.** Colunas novas: "Sai de" (cidade do
+>   cadastro) e, no bloco com voo, "Pedido de voo".
+> - Bloco **com voo**: só as funções com alguém de avião; embaixo, um atalho por função com vaga aberta
+>   ("Adicionar quem vai de avião em: Líder · 5 vagas"), que abre o painel já marcando Avião. Sem ninguém, oferece
+>   "Este evento não precisa de voo".
+> - Trilha **aprovada** fica recolhida e travada ("Ver pessoas"). Trilha **não aprovada** mostra o motivo e lembra que
+>   o prazo de envio é o mesmo.
+> - Trilha **ainda não liberada** e vazia fica recolhida, com "Montar antes da liberação" (decisão: é permitido
+>   adiantar; só não há prazo correndo).
+> - Pessoa **sem deslocamento** aparece em destaque no bloco sem voo, com o botão "Vai de avião"; a faixa no topo
+>   avisa quantas faltam classificar. (O botão "Não vai" do desenho não entrou: para dizer que não vai de avião basta
+>   escolher o meio de transporte.)
+> - Enviar com vaga aberta ou gente sem deslocamento pede confirmação, como antes.
+> O resto desta seção (vagas, painel de sugestões, remover) continua valendo; onde diz "a escala", leia "a trilha".
+
 **Rota:** `/eventos/[eventoId]/escala`. Atualiza ao vivo (Realtime) e **salva cada ação na hora** (não há botão "Salvar").
 
 **Layout (de cima para baixo):**
@@ -811,6 +832,14 @@ stateDiagram-v2
 **Objetivo:** a líder revisa as escalas enviadas e aprova ou não aprova (26/11/2026: "devolvida" passou a se chamar **"não aprovada"** em todas as telas; no código e no banco continua DEVOLVIDA). **Só escalas de evento chegam aqui: Masterclass não passa por aprovação** (§6.2). Aprovar **só registra** (data e hora; com login, quem aprovou).
 
 **Rota:** `/escalas/aprovacao`.
+
+> **Por trilha (30/11/2026, aprovado pelo Vitor no FigCraft).** A fila passa a ter **um cartão por trilha enviada**, o
+> prazo de aprovação mais apertado primeiro, com: selo da trilha, evento e código, período e cidade, quem enviou e se
+> foi no prazo, as pessoas por função e os pontos de atenção (vagas abertas ficam com a trilha sem voo; voo sem pedido,
+> com a com voo). No topo, três números: aguardando aprovação, atrasadas e vencendo em até 2 dias. No fim, **"Ainda não
+> enviadas"**: trilhas liberadas, com gente, cujo envio está vencendo ou vencido, com o prazo da líder. **Não aprovar
+> pede o motivo** (obrigatório, até 500 caracteres) e o diálogo lembra que o prazo de envio não recomeça. O bloco "A
+> aprovação libera para a agência" do desenho fica para a fase 3, quando aprovar passar a liberar voo e hotel.
 
 **Layout:**
 1. Cabeçalho: "Aprovação de escalas" / "Escalas enviadas para a líder aprovar. Aprovar só registra; nada é enviado às pessoas."

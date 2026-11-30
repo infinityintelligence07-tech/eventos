@@ -92,6 +92,8 @@ export type RepositorioMontagem = {
   conflitosDeAgenda(eventoId: string, pessoaId: string): Promise<string[]>;
   /** `principal`: falso quando a pessoa já tem outra função ativa neste evento. */
   inserirConvocacao(entrada: { escalaId: string; pessoaId: string; usuarioId: string; sugestaoScore: number | null; principal: boolean; instante: Date }): Promise<string>;
+  /** O deslocamento da pessoa no evento (o da convocação principal ativa). Nulo: a pessoa não está na escala do evento. */
+  deslocamentoDaPessoa(eventoId: string, pessoaId: string): Promise<{ deslocamento: Deslocamento | null } | null>;
   /** CANCELADA/RECUSADA → ACEITA na mesma linha (limpa convite e resposta). false = o status mudou. */
   reativarConvocacao(
     convocacaoId: string,
@@ -120,19 +122,23 @@ export type RepositorioMontagem = {
    * "também precisa de hotel" nem acréscimo direto na Hospedagem). Só leitura: o quarto é da logística.
    */
   noQuartoSoPelaEscala(convocacaoId: string): Promise<boolean>;
-  /** Compare-and-set do status. `aprovadoPor` grava aprovado_por/em; `limparAprovacao` zera os dois. */
+  /** Compare-and-set do status. `aprovacao` grava aprovado_por/em; `limparAprovacao` zera os dois. */
   mudarStatusDaEscala(
     eventoId: string,
-    entrada: { de: StatusEscala; para: StatusEscala; instante: Date; aprovadoPor?: string; limparAprovacao?: boolean },
+    entrada: { de: StatusEscala; para: StatusEscala; instante: Date; aprovacao?: { por: string | null; em: Date }; limparAprovacao?: boolean },
   ): Promise<boolean>;
   /**
-   * Leva a mudança da escala do evento para as duas trilhas (docs/07 §4.9), criando as que faltam. Devolve cada trilha
-   * com o status que tinha antes. `enviadaPor`/`aprovadaPor` gravam quem e quando; `limparAprovacao` zera a aprovação.
+   * Muda as trilhas pedidas (docs/07 §4.9 e §4.10), criando as que faltam. Devolve cada trilha mudada com o status que
+   * tinha antes. `enviadaPor`/`aprovadaPor` gravam quem e quando; `limparAprovacao` zera a aprovação.
    */
   mudarTrilhas(
     eventoId: string,
-    entrada: { status: StatusDaTrilha; instante: Date; enviadaPor?: string; aprovadaPor?: string; limparAprovacao?: boolean },
+    entrada: { tipos: readonly TipoDaTrilha[]; status: StatusDaTrilha; instante: Date; enviadaPor?: string; aprovadaPor?: string; limparAprovacao?: boolean },
   ): Promise<{ id: string; tipo: TipoDaTrilha; statusAnterior: StatusDaTrilha }[]>;
+  /** As duas trilhas do evento; quem não tem linha está EM_MONTAGEM. */
+  trilhasDoEvento(eventoId: string): Promise<{ tipo: TipoDaTrilha; status: StatusDaTrilha; aprovadaEm: Date | null; aprovadaPor: string | null }[]>;
+  /** Pessoas da escala por trilha (convocação principal ativa); `semClassificacao`: sem deslocamento informado. */
+  pessoasPorTrilha(eventoId: string): Promise<Record<TipoDaTrilha, number> & { semClassificacao: number }>;
   /** Os dias dos marcos das trilhas (eventos.configuracao, com o padrão no que faltar). */
   prazosDasTrilhas(): Promise<PrazosDasTrilhas>;
   registrar(entrada: EntradaDoHistorico): Promise<void>;

@@ -2,6 +2,7 @@ import { bancoParaLeitura } from "@/fluxos/_base";
 import {
   type Candidato,
   type ConvocacaoDaTela,
+  convocacaoAtiva,
   criarConsultaDaEscala,
   descreverLinha,
   distanciaKm,
@@ -20,6 +21,7 @@ import {
   type RegistroDaEscala,
   resumoDaMontagem,
   type ResumoDaMontagem,
+  trilhaDaPessoa,
 } from "@/modules/escala";
 import { somarDias } from "@/modules/eventos";
 
@@ -167,5 +169,48 @@ export async function sugerirPessoas(eventoId: string, escalaId: string, agora: 
     temEnquete: linha.temEnquete,
     sugeridos: sugeridos.map(completar),
     naoPodem: naoPodem.map(completar),
+  };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// A equipe por trilha (docs/08 §6.2): um bloco para quem vai de avião e outro para os demais, cada um por função.
+
+export type GrupoDaTrilha = {
+  escalaId: string;
+  /** A função (e o dia, em evento com linhas por dia). */
+  titulo: string;
+  /** Vagas da função ainda sem pessoa. São da escala inteira: aparecem nos dois blocos, para adicionar em qualquer um. */
+  abertas: number;
+  pessoas: ConvocacaoDaTela[];
+};
+
+export type EquipePorTrilha = {
+  comVoo: GrupoDaTrilha[];
+  semVoo: GrupoDaTrilha[];
+  /** Quem saiu da escala (não pode ou removida depois de avisada), por função: só para consulta. */
+  sairam: { titulo: string; pessoas: ConvocacaoDaTela[] }[];
+};
+
+/**
+ * Separa a equipe pelas trilhas. A pessoa fica no bloco do seu deslocamento (o da convocação principal): Avião no com
+ * voo; qualquer outro, ou nenhum ainda, no sem voo. O bloco com voo só mostra as funções que têm alguém de avião ou
+ * vaga aberta; o sem voo mostra todas.
+ */
+export function equipePorTrilha(linhas: LinhaDaEquipe[], titulo: (linha: LinhaDaEquipe) => string): EquipePorTrilha {
+  const grupos = linhas.map((linha) => {
+    const naEscala = linha.convocacoes.filter((pessoa) => convocacaoAtiva(pessoa.status));
+    return {
+      escalaId: linha.id,
+      titulo: titulo(linha),
+      abertas: Math.max(0, linha.quantidade - linha.ativas),
+      deAviao: naEscala.filter((pessoa) => trilhaDaPessoa(pessoa.deslocamento) === "COM_VOO"),
+      demais: naEscala.filter((pessoa) => trilhaDaPessoa(pessoa.deslocamento) === "SEM_VOO"),
+      sairam: linha.convocacoes.filter((pessoa) => !convocacaoAtiva(pessoa.status)),
+    };
+  });
+  return {
+    comVoo: grupos.filter((grupo) => grupo.deAviao.length > 0 || grupo.abertas > 0).map(({ escalaId, titulo: nome, abertas, deAviao }) => ({ escalaId, titulo: nome, abertas, pessoas: deAviao })),
+    semVoo: grupos.map(({ escalaId, titulo: nome, abertas, demais }) => ({ escalaId, titulo: nome, abertas, pessoas: demais })),
+    sairam: grupos.filter((grupo) => grupo.sairam.length > 0).map((grupo) => ({ titulo: grupo.titulo, pessoas: grupo.sairam })),
   };
 }

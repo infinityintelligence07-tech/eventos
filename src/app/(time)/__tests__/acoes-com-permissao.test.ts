@@ -21,8 +21,12 @@ const ESPERADO: Record<string, Record<string, Permissao>> = {
     aprovarEscala: "escala.aprovar",
     devolverEscala: "escala.aprovar",
     reabrirEscala: "escala.reabrir",
+    // Por trilha (docs/07 §4.10): as mesmas permissões da escala inteira. A fila de aprovação usa estas actions.
+    enviarTrilha: "escala.montar",
+    aprovarTrilha: "escala.aprovar",
+    devolverTrilha: "escala.aprovar",
+    reabrirTrilha: "escala.reabrir",
   },
-  "escalas/aprovacao/acoes.ts": { aprovarEscala: "escala.aprovar", devolverEscala: "escala.aprovar" },
   "eventos/[eventoId]/comunicacao/acoes.ts": { marcarCopyComoEnviada: "comunicacao.enviar" },
   "disponibilidade/nova/acoes.ts": { abrirEnqueteAcao: "disponibilidade.gerir" },
   "disponibilidade/[enqueteId]/acoes.ts": {
@@ -114,7 +118,7 @@ describe("server actions com permissão (docs/09 §4.3)", () => {
     for (const permissao of Object.values(encontradas)) expect(PERMISSOES).toContain(permissao);
   });
 
-  it("71 actions no total", () => {
-    expect(Object.values(ESPERADO).flatMap(Object.keys)).toHaveLength(71);
+  it("73 actions no total", () => {
+    expect(Object.values(ESPERADO).flatMap(Object.keys)).toHaveLength(73);
   });
 });

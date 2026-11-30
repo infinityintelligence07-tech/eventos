@@ -37,6 +37,11 @@ export const porNaVagaSchema = z.object({
   escalaId: id,
   pessoaId: id,
   sugestaoScore: z.coerce.number().min(0).max(9999).optional(),
+  /** "sim": a pessoa entra já marcada como Avião, na trilha com voo. */
+  deAviao: z
+    .literal("sim")
+    .optional()
+    .transform((valor) => valor === "sim"),
 });
 
 export const tirarDaVagaSchema = z.object({ eventoId: id, convocacaoId: id });
@@ -92,6 +97,21 @@ export const enviarParaAprovacaoSchema = z.object({ eventoId: id, statusEsperado
 export const aprovarEscalaSchema = z.object({ eventoId: id });
 
 export const devolverEscalaSchema = z.object({ eventoId: id, comentario: textoOpcional(1000) });
+
+// Por trilha (docs/07 §4.10). Não aprovar pede o motivo: quem montou precisa saber o que corrigir.
+const tipoDaTrilha = z.enum(["COM_VOO", "SEM_VOO"]);
+
+export const enviarTrilhaSchema = z.object({ eventoId: id, tipo: tipoDaTrilha, statusEsperado: z.enum(["EM_MONTAGEM", "DEVOLVIDA"]) });
+
+export const aprovarTrilhaSchema = z.object({ eventoId: id, tipo: tipoDaTrilha });
+
+export const devolverTrilhaSchema = z.object({
+  eventoId: id,
+  tipo: tipoDaTrilha,
+  motivo: z.string({ error: "Escreva o motivo." }).trim().min(3, "Escreva o motivo para não aprovar.").max(500, "Use até 500 caracteres."),
+});
+
+export const reabrirTrilhaSchema = z.object({ eventoId: id, tipo: tipoDaTrilha, motivo: textoOpcional(1000) });
 
 export const reabrirEscalaSchema = z.object({
   eventoId: id,

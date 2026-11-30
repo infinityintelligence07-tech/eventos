@@ -67,6 +67,10 @@ export type ConvocacaoDaTela = {
   outrasFuncoes: string[];
   /** A função é um cargo do evento (Pai / mãe): não existe habilitação, então não há "não habilitado". */
   cargoDoEvento: boolean;
+  /** De onde a pessoa sai, pelo cadastro ("Manaus (AM)"). Nulo sem cidade no cadastro. */
+  cidade: string | null;
+  /** O pedido de voo mais recente da pessoa neste evento que não foi cancelado. */
+  voo: { referencia: string; situacao: "PEDIDO" | "EMITIDO" | "ALTERADO" } | null;
 };
 
 export type RegistroDaEscala = {
@@ -213,6 +217,8 @@ export function criarConsultaDaEscala(executor: Executor) {
         outras_funcoes: string[] | null;
         da_principal: { deslocamento: string | null; precisa_hotel: boolean } | null;
         cargo_do_evento: boolean | null;
+        cidade: string | null;
+        voo: { referencia: string; situacao: string } | null;
       }>(sql`
         select c.id, c.escala_id, c.pessoa_id, coalesce(p.nome_social, p.nome_completo) as nome, c.status, pf.nivel,
                c.motivo_recusa,
@@ -237,7 +243,14 @@ export function criarConsultaDaEscala(executor: Executor) {
                   join ${escala} e4 on e4.id = c4.escala_id and e4.deleted_at is null
                  where c4.pessoa_id = c.pessoa_id and e4.evento_id = e.evento_id and c4.principal
                    and c4.status in ('SUGERIDA', 'CONVIDADA', 'ACEITA')
-                 limit 1) as da_principal
+                 limit 1) as da_principal,
+               (select case when pe.cidade is null then null when pe.uf is null then pe.cidade else pe.cidade || ' (' || pe.uf || ')' end
+                  from eventos.pessoa_evento pe where pe.pessoa_id = c.pessoa_id) as cidade,
+               (select json_build_object('referencia', v.referencia, 'situacao', v.situacao)
+                  from eventos.pedido_sdc v
+                 where v.evento_id = e.evento_id and v.pessoa_id = c.pessoa_id and v.tipo = 'VOO' and v.situacao <> 'CANCELADO'
+                 order by v.solicitado_em desc
+                 limit 1) as voo
           from ${convocacao} c
           join ${escala} e on e.id = c.escala_id and e.deleted_at is null
           join ${evento} ev on ev.id = e.evento_id
@@ -264,6 +277,9 @@ export function criarConsultaDaEscala(executor: Executor) {
         principal: linha.principal,
         outrasFuncoes: linha.outras_funcoes ?? [],
         cargoDoEvento: linha.cargo_do_evento ?? false,
+        cidade: linha.cidade,
+        // situacao tem CHECK no banco; o cancelado ficou de fora na consulta.
+        voo: linha.voo ? { referencia: linha.voo.referencia, situacao: linha.voo.situacao as "PEDIDO" | "EMITIDO" | "ALTERADO" } : null,
       }));
     },
 

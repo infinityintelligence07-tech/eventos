@@ -50,8 +50,14 @@ export {
   CHAVE_DIAS_DE_ATENCAO,
   CHAVES_DE_PRAZO,
   CHAVES_DOS_MARCOS,
+  conclusaoDaEtapa,
+  type AcaoDaTrilha,
   type EstadoDaTrilha,
   type EtapaDaTrilha,
+  nomeDaTrilha,
+  trilhaDaPessoa,
+  trilhaDoDeslocamento,
+  trilhaEditavel,
   type MarcosDaTrilha,
   marcosDaTrilha,
   type PendenciaDaTrilha,
@@ -61,12 +67,14 @@ export {
   type SituacaoDaTrilha,
   situacaoDaTrilha,
   type SituacaoDePrazo,
+  situacaoDePrazo,
+  trilhaContaNoEvento,
   type StatusDaTrilha,
   type TipoDaTrilha,
   TIPOS_DE_TRILHA,
   trilhaAplicavel,
 } from "./domain/trilha";
-export { criarRepositorioTrilhas, type RepositorioTrilhas } from "./repository/trilha-repository";
+export { criarRepositorioTrilhas, type DetalheDaTrilha, type PessoasDaFuncao, type RepositorioTrilhas } from "./repository/trilha-repository";
 export { type Candidato, type Disponibilidade, type NivelNaFuncao, nivelParaSugestao, ordenarSugestoes, pontuacaoDaSugestao, type Sugestoes } from "./domain/sugestao";
 export { type Coordenada, distanciaKm } from "./domain/distancia";
 export { type LinhaDaMontagem, type LinhaResumida, type ResumoDaMontagem, resumoDaMontagem } from "./domain/montagem";
@@ -85,6 +93,10 @@ export {
   adicionarVagaManualSchema,
   alterarVagasSchema,
   aprovarEscalaSchema,
+  aprovarTrilhaSchema,
+  devolverTrilhaSchema,
+  enviarTrilhaSchema,
+  reabrirTrilhaSchema,
   atualizarConvocacaoSchema,
   type CampoDaConvocacao,
   CAMPOS_DA_CONVOCACAO,
@@ -115,7 +127,7 @@ export {
   removerVagaManual,
   tirarDaVaga,
 } from "./service/montar-escala";
-export { aprovarEscala, devolverEscala, enviarParaAprovacao, reabrirEscala } from "./service/aprovacao";
+export { aprovarEscala, aprovarTrilha, devolverEscala, devolverTrilha, enviarParaAprovacao, enviarTrilha, reabrirEscala, reabrirTrilha } from "./service/aprovacao";
 export { registrarRespostaDoStaff } from "./service/resposta-do-staff";
 export { criarRepositorioMontagem } from "./repository/montagem-repository";
 export {

@@ -251,3 +251,80 @@ export function situacaoDaTrilha({ tipo, status, aplicavel, pessoas, dataInicio,
   const prazo = prazoDaEtapa(etapa, marcos);
   return { ...base, estado, pendencia: { etapa, responsavel: responsavelDaEtapa(etapa), prazo, ...situacaoDePrazo(prazo, hoje, prazos.diasDeAtencao) } };
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Enviar, aprovar, não aprovar e reabrir por trilha (docs/07 §4.10). Cada trilha anda sozinha; o status da escala do
+// evento (evento.status_escala) passa a ser um resumo das trilhas.
+
+export type AcaoDaTrilha = "ENVIAR" | "APROVAR" | "DEVOLVER" | "REABRIR";
+
+export type TransicaoDaTrilha = { para: StatusDaTrilha } | { erro: "TRANSICAO_INVALIDA" };
+
+export function transicaoDaTrilha(atual: StatusDaTrilha, acao: AcaoDaTrilha): TransicaoDaTrilha {
+  const invalida: TransicaoDaTrilha = { erro: "TRANSICAO_INVALIDA" };
+  switch (acao) {
+    case "ENVIAR":
+      return atual === "EM_MONTAGEM" || atual === "DEVOLVIDA" ? { para: "AGUARDANDO_APROVACAO" } : invalida;
+    case "APROVAR":
+      return atual === "AGUARDANDO_APROVACAO" ? { para: "APROVADA" } : invalida;
+    case "DEVOLVER":
+      return atual === "AGUARDANDO_APROVACAO" ? { para: "DEVOLVIDA" } : invalida;
+    case "REABRIR":
+      return atual === "APROVADA" ? { para: "EM_MONTAGEM" } : invalida;
+    default: {
+      const desconhecida: never = acao;
+      throw new Error(`ação de trilha desconhecida: ${String(desconhecida)}`);
+    }
+  }
+}
+
+/** Quem monta pode pôr e tirar gente da trilha: em montagem ou não aprovada. Com a líder ou aprovada, fica travada. */
+export function trilhaEditavel(status: StatusDaTrilha): boolean {
+  return status === "EM_MONTAGEM" || status === "DEVOLVIDA";
+}
+
+export function nomeDaTrilha(tipo: TipoDaTrilha): "com voo" | "sem voo" {
+  return tipo === "COM_VOO" ? "com voo" : "sem voo";
+}
+
+/** Trilha de quem está na escala: sem deslocamento informado, a pessoa fica na sem voo até alguém dizer que vai de avião. */
+export function trilhaDaPessoa(deslocamento: string | null): TipoDaTrilha {
+  return trilhaDoDeslocamento(deslocamento) ?? "SEM_VOO";
+}
+
+export function motivoDaTravaDaTrilha(tipo: TipoDaTrilha, status: StatusDaTrilha): string {
+  const trilha = nomeDaTrilha(tipo);
+  switch (status) {
+    case "AGUARDANDO_APROVACAO":
+      return `A trilha ${trilha} está com a líder para aprovação. Espere a decisão dela para mudar.`;
+    case "APROVADA":
+      return `A trilha ${trilha} já foi aprovada. Reabra a trilha ${trilha} para mudar.`;
+    case "EM_MONTAGEM":
+    case "DEVOLVIDA":
+      return `A trilha ${trilha} não pode ser alterada agora.`;
+    default: {
+      const desconhecido: never = status;
+      throw new Error(`status de trilha desconhecido: ${String(desconhecido)}`);
+    }
+  }
+}
+
+/**
+ * A trilha entra na conta de a escala do evento estar aprovada? A sem voo, sempre. A com voo, quando alguém da escala vai
+ * de avião ou quando ela já saiu da montagem. Evento em que ninguém voa não fica preso esperando uma trilha vazia: o
+ * prazo dela continua aparecendo como pendência (`trilhaAplicavel`), mas não impede a aprovação da escala.
+ */
+export function trilhaContaNoEvento(tipo: TipoDaTrilha, status: StatusDaTrilha, pessoas: number): boolean {
+  return tipo === "SEM_VOO" || pessoas > 0 || status !== "EM_MONTAGEM";
+}
+
+/**
+ * Status da escala do evento a partir das trilhas que contam: não aprovada se alguma voltou; com a líder se alguma
+ * espera; aprovada só com todas aprovadas (comunicada continua comunicada); senão, em montagem.
+ */
+export function statusDoEvento(trilhasQueContam: readonly StatusDaTrilha[], anterior: StatusEscala): StatusEscala {
+  if (trilhasQueContam.includes("DEVOLVIDA")) return "DEVOLVIDA";
+  if (trilhasQueContam.includes("AGUARDANDO_APROVACAO")) return "AGUARDANDO_APROVACAO";
+  if (trilhasQueContam.length > 0 && trilhasQueContam.every((status) => status === "APROVADA")) return anterior === "COMUNICADA" ? "COMUNICADA" : "APROVADA";
+  return anterior === "SEM_ESCALA" ? "SEM_ESCALA" : "RASCUNHO";
+}

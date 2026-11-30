@@ -6,6 +6,7 @@ import { registrarAcao } from "@/core/db/registro-acao";
 import { convocacao, escala, evento, funcao, mensagem, pessoaEvento, tipoEvento } from "@/core/db/schema/eventos";
 
 import type { StatusConvocacao, StatusEscala } from "../domain/convite";
+import type { Deslocamento } from "../domain/schemas";
 import type { LinhaTravada, RepositorioMontagem } from "../service/portas";
 import { criarRepositorioTrilhas } from "./trilha-repository";
 import { HORARIO_PADRAO } from "./vagas-repository";
@@ -350,13 +351,13 @@ export function criarRepositorioMontagem(executor: Executor): RepositorioMontage
       return linhas.rows.length > 0;
     },
 
-    async mudarStatusDaEscala(eventoId, { de, para, instante, aprovadoPor, limparAprovacao }) {
+    async mudarStatusDaEscala(eventoId, { de, para, instante, aprovacao, limparAprovacao }) {
       const alterados = await executor
         .update(evento)
         .set({
           statusEscala: para,
           atualizadoEm: instante,
-          ...(aprovadoPor ? { aprovadoPor, aprovadoEm: instante } : {}),
+          ...(aprovacao ? { aprovadoPor: aprovacao.por, aprovadoEm: aprovacao.em } : {}),
           ...(limparAprovacao ? { aprovadoPor: null, aprovadoEm: null } : {}),
         })
         .where(and(eq(evento.id, eventoId), eq(evento.statusEscala, de), isNull(evento.deletedAt)))
@@ -365,7 +366,25 @@ export function criarRepositorioMontagem(executor: Executor): RepositorioMontage
     },
 
     mudarTrilhas(eventoId, entrada) {
-      return criarRepositorioTrilhas(executor).mudarTodas(eventoId, entrada);
+      return criarRepositorioTrilhas(executor).mudar(eventoId, entrada);
+    },
+
+    trilhasDoEvento(eventoId) {
+      return criarRepositorioTrilhas(executor).estados(eventoId);
+    },
+
+    pessoasPorTrilha(eventoId) {
+      return criarRepositorioTrilhas(executor).pessoasPorTrilha(eventoId);
+    },
+
+    async deslocamentoDaPessoa(eventoId, pessoaId) {
+      const [linha] = await executor
+        .select({ deslocamento: convocacao.deslocamento })
+        .from(convocacao)
+        .innerJoin(escala, eq(escala.id, convocacao.escalaId))
+        .where(and(eq(escala.eventoId, eventoId), isNull(escala.deletedAt), eq(convocacao.pessoaId, pessoaId), eq(convocacao.principal, true), inArray(convocacao.status, ATIVAS)));
+      // deslocamento tem CHECK no banco com os valores de Deslocamento.
+      return linha ? { deslocamento: linha.deslocamento as Deslocamento | null } : null;
     },
 
     prazosDasTrilhas() {

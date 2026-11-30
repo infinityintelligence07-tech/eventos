@@ -7,14 +7,18 @@ import {
   adicionarVagaManualSchema,
   alterarVagasSchema,
   aprovarEscalaSchema,
+  aprovarTrilhaSchema,
   atualizarConvocacaoSchema,
   confirmarVagasSchema,
   definirVagaDigitadaSchema,
   devolverEscalaSchema,
+  devolverTrilhaSchema,
   enviarParaAprovacaoSchema,
+  enviarTrilhaSchema,
   mudancaDaConvocacao,
   porNaVagaSchema,
   reabrirEscalaSchema,
+  reabrirTrilhaSchema,
   removerVagaManualSchema,
   tirarDaVagaSchema,
 } from "@/modules/escala";
@@ -77,7 +81,7 @@ export async function porNaVaga(_estado: ResultadoAcao, form: FormData): Promise
   return executarAcao(form, porNaVagaSchema, "escala.montar", async (dados, ator) => {
     const { nome, nomeDaFuncao } = await fluxo.porNaVaga(dados, quem(ator));
     atualizarTelas(dados.eventoId);
-    return `${nome} adicionada em ${nomeDaFuncao}.`;
+    return dados.deAviao ? `${nome} adicionada em ${nomeDaFuncao}, na trilha com voo.` : `${nome} adicionada em ${nomeDaFuncao}.`;
   });
 }
 
@@ -139,5 +143,41 @@ export async function reabrirEscala(_estado: ResultadoAcao, form: FormData): Pro
     await fluxo.reabrirEscala(dados, quem(ator));
     atualizarTelas(dados.eventoId);
     return "Escala reaberta. Depois das mudanças, envie para aprovação de novo.";
+  });
+}
+
+// Por trilha (docs/07 §4.10): cada trilha é enviada, aprovada, não aprovada e reaberta sozinha.
+
+const NOME_DA_TRILHA = { COM_VOO: "com voo", SEM_VOO: "sem voo" } as const;
+
+export async function enviarTrilha(_estado: ResultadoAcao, form: FormData): Promise<ResultadoAcao> {
+  return executarAcao(form, enviarTrilhaSchema, "escala.montar", async (dados, ator) => {
+    await fluxo.enviarTrilha(dados, quem(ator));
+    atualizarTelas(dados.eventoId);
+    return `Trilha ${NOME_DA_TRILHA[dados.tipo]} enviada para aprovação.`;
+  });
+}
+
+export async function aprovarTrilha(_estado: ResultadoAcao, form: FormData): Promise<ResultadoAcao> {
+  return executarAcao(form, aprovarTrilhaSchema, "escala.aprovar", async (dados, ator) => {
+    const { codigo } = await fluxo.aprovarTrilha(dados, quem(ator));
+    atualizarTelas(dados.eventoId);
+    return `Trilha ${NOME_DA_TRILHA[dados.tipo]} de ${codigo ?? "evento"} aprovada.`;
+  });
+}
+
+export async function devolverTrilha(_estado: ResultadoAcao, form: FormData): Promise<ResultadoAcao> {
+  return executarAcao(form, devolverTrilhaSchema, "escala.aprovar", async (dados, ator) => {
+    const { codigo } = await fluxo.devolverTrilha(dados, quem(ator));
+    atualizarTelas(dados.eventoId);
+    return `Trilha ${NOME_DA_TRILHA[dados.tipo]} de ${codigo ?? "evento"} não aprovada. Quem montou já pode ajustar.`;
+  });
+}
+
+export async function reabrirTrilha(_estado: ResultadoAcao, form: FormData): Promise<ResultadoAcao> {
+  return executarAcao(form, reabrirTrilhaSchema, "escala.reabrir", async (dados, ator) => {
+    await fluxo.reabrirTrilha(dados, quem(ator));
+    atualizarTelas(dados.eventoId);
+    return `Trilha ${NOME_DA_TRILHA[dados.tipo]} reaberta. Depois das mudanças, envie para aprovação de novo.`;
   });
 }

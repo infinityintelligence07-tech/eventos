@@ -594,6 +594,37 @@ em dias corridos, no dia de São Paulo (o prazo vale até o fim do dia):
   liberando voo e hotel para a agência e o estado "escala e logística concluídas"; Painel de controle e Dashboard por
   prazo; notificações; mudança de data, cancelamento e troca de pessoa depois da aprovação.
 
+### 4.10 Enviar, aprovar e reabrir por trilha (30/11/2026, sem migration)
+
+A fase 2 das trilhas: cada trilha anda sozinha e `evento.status_escala` vira o **resumo** delas.
+
+- **Ações por trilha** (`service/aprovacao.ts`): `enviarTrilha`, `aprovarTrilha`, `devolverTrilha` (o **motivo é
+  obrigatório**) e `reabrirTrilha`. Transições em `transicaoDaTrilha`: em montagem ou não aprovada → com a líder →
+  aprovada ou não aprovada; aprovada → em montagem (reabrir). Não aprovar não reinicia o prazo de envio.
+- **Resumo do evento** (`statusDoEvento`): não aprovada se alguma trilha voltou; com a líder se alguma espera; aprovada
+  só com **todas as que contam** aprovadas (comunicada continua comunicada); senão, em montagem. A aprovação do evento
+  (`aprovado_por/em`) é a da última trilha aprovada e é limpa quando a escala deixa de estar aprovada. Como as copys só
+  saem com a escala aprovada, **a comunicação espera as duas trilhas**.
+- **Qual trilha conta** (`trilhaContaNoEvento`): a sem voo, sempre. A com voo, quando alguém da escala vai de avião ou
+  quando ela já saiu da montagem. Evento em que ninguém voa não fica preso esperando uma trilha vazia: o prazo dela
+  continua como pendência na tela (até marcarem "não precisa de voo"), mas não impede a aprovação. Por isso entrar ou
+  sair gente de avião refaz o resumo (`recalcularStatusDoEvento`, registrado como `STATUS_RECALCULADO`).
+- **Ações "da escala"** (sem trilha: `enviarParaAprovacao`, `aprovarEscala`...): continuam existindo e valem para todas
+  as trilhas que podem fazer aquela transição. Masterclass segue sem trilha, com a escala inteira.
+- **Trava por trilha na montagem** (`service/montar-escala.ts`): as vagas mudam enquanto **alguma** trilha está em
+  montagem; pôr ou tirar alguém exige a trilha daquela pessoa em montagem ou não aprovada. Trocar o deslocamento de ou
+  para Avião muda a pessoa de trilha, então as **duas** precisam estar em montagem. Montagem e hotel continuam livres,
+  menos com a trilha da pessoa na mão da líder. Quem entra pelo bloco com voo já entra marcado como Avião
+  (`porNaVaga` com `deslocamento: "VOO"`); quem volta para a escala não herda o deslocamento antigo.
+- **Envio:** as conferências de vagas são as da escala inteira; a trilha precisa ter ao menos uma pessoa. Vaga aberta
+  e gente sem deslocamento não impedem (a tela pede confirmação).
+- **Histórico:** cada ação grava a linha da escala do evento (com `dados.trilhas`) e uma linha por trilha
+  (`TRILHA_ESCALA`), como na §4.9.
+- **Leituras:** `carregarTrilhasDoEvento` (estado, marcos, etapas feitas e motivo da devolução de cada trilha),
+  `equipePorTrilha` (a equipe em dois blocos, por função) e `carregarAprovacaoPorTrilha` (a fila da líder e as trilhas
+  com gente que ainda não foram enviadas e já estão com o envio vencendo).
+- **Ainda não faz** (fase 3): aprovar a trilha não gera pedido de voo nem libera hotel para a agência.
+
 ---
 
 ## 5. Mudanças de banco (migration 0004, só no banco local)
