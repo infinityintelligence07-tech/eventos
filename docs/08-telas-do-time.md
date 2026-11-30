@@ -94,7 +94,8 @@ O menu lateral (`painel.tsx`) vem em blocos (30/11/2026): **Dashboard** sozinha 
 Escalas, Disponibilidade); **Comunicação e logística** (Comunicação, Voos, Hospedagem); **Gestão** (Pessoas, Custos,
 Configurações). Ao lado de Escalas, Disponibilidade, Comunicação, Voos e Custos aparece o número de pendências da área
 (as mesmas da fila da Dashboard). O número é refeito na carga da página e depois de uma ação que grava; navegando entre
-telas ele pode ficar para trás. No rodapé do menu ficam o selo do ambiente, o usuário, o tema e "Sair": no computador
+telas ele pode ficar para trás. No rodapé do menu ficam o selo do ambiente, o usuário (iniciais, nome e perfil, na largura toda) e, na linha de
+baixo, os botões "Tema escuro" e "Sair", com o nome escrito: no computador
 não há barra no topo (no celular e no tablet fica só a barra com o botão do menu). O logo leva para `/inicio`.
 
 | Menu | Rota | Telas internas |

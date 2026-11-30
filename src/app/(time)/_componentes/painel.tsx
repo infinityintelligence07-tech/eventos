@@ -129,7 +129,8 @@ function BarraLateral({ aberta, aoFechar, rotas, ambiente }: { aberta: boolean; 
   );
 }
 
-const BOTAO_DO_RODAPE = "flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] text-white/80 hover:bg-white/10 hover:text-white";
+// Botões do rodapé do menu, com o nome escrito: ficam numa linha própria, embaixo do usuário.
+const BOTAO_DO_RODAPE = "flex h-9 w-full items-center justify-center gap-2 rounded-[10px] text-[13px] font-medium text-white/85 hover:bg-white/10 hover:text-white";
 
 function AlternarTema() {
   const [escuro, setEscuro] = useState(false);
@@ -150,10 +151,10 @@ function AlternarTema() {
       type="button"
       onClick={alternar}
       aria-label={escuro ? "Usar tema claro" : "Usar tema escuro"}
-      title={escuro ? "Usar tema claro" : "Usar tema escuro"}
       className={BOTAO_DO_RODAPE}
     >
-      {escuro ? <Sun size={18} /> : <Moon size={18} />}
+      {escuro ? <Sun size={18} aria-hidden /> : <Moon size={18} aria-hidden />}
+      {escuro ? "Tema claro" : "Tema escuro"}
     </button>
   );
 }
@@ -195,51 +196,54 @@ function iniciais(nome: string): string {
 }
 
 /**
- * Rodapé do menu: selo do ambiente, quem está usando (nome, perfil, "trocar" no modo local), tema e "Sair"
- * (docs/09 §3.3; a demo sem login não tem "Sair"). Fica aqui, e não numa barra no topo, para a tela começar no conteúdo.
+ * Rodapé do menu: selo do ambiente, quem está usando (nome, perfil, "trocar" no modo local) e, numa linha própria,
+ * tema e "Sair" (docs/09 §3.3; a demo sem login não tem "Sair"). Fica aqui, e não numa barra no topo, para a tela
+ * começar no conteúdo. O nome ocupa a largura toda ao lado das iniciais: dividindo a linha com os botões, um nome
+ * sem espaço (a parte do e-mail antes do @) quebrava no meio.
  */
 function RodapeDoMenu({ ambiente }: { ambiente: AmbienteDoPainel }) {
   const { usuario } = ambiente;
   return (
-    <div className="border-t border-white/15 px-1 pt-3 pb-4">
+    <div className="border-t border-white/15 px-1 pt-3 pb-3">
       <div className="mb-3 empty:hidden">
         <SeloDoAmbiente ambiente={ambiente} />
       </div>
-      <div className="flex items-center gap-2.5">
-        {usuario && (
-          <>
-            <span aria-hidden className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/20 text-[13px] font-bold text-white">
-              {iniciais(usuario.nome)}
-            </span>
-            <div className="min-w-0 flex-1">
-              {/* Sem nome cadastrado o que chega é o e-mail: mostra só a parte antes do @ (o e-mail inteiro fica na dica). */}
-              <p className="sem-caixa-alta text-[13px] font-semibold leading-[1.3] text-white [overflow-wrap:anywhere]" title={usuario.email}>
-                {usuario.nome.includes("@") ? usuario.nome.split("@")[0] : usuario.nome}
-              </p>
-              <p className="text-[12px] text-white/65">
-                {rotuloDosPerfis(usuario.perfis)}
-                {usuario.origem === "LOCAL" && (
-                  <>
-                    {" · "}
-                    <Link href="/entrar-local" className="font-medium text-white underline-offset-2 hover:underline">
-                      trocar
-                    </Link>
-                  </>
-                )}
-              </p>
-            </div>
-          </>
-        )}
-        <div className={`flex items-center ${usuario ? "" : "ml-auto"}`}>
-          <AlternarTema />
-          {usuario && usuario.origem !== "DEMO" && (
-            <form action={sair}>
-              <button type="submit" className={BOTAO_DO_RODAPE} aria-label={`Sair (${usuario.nome})`} title="Sair">
-                <LogOut size={18} aria-hidden />
-              </button>
-            </form>
-          )}
+      {usuario && (
+        <div className="mb-2 flex items-center gap-2.5 px-2">
+          <span aria-hidden className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/20 text-[13px] font-bold text-white">
+            {iniciais(usuario.nome)}
+          </span>
+          <div className="min-w-0 flex-1">
+            {/* Sem nome cadastrado o que chega é o e-mail: mostra só a parte antes do @ (o e-mail inteiro fica na dica). */}
+            <p className="sem-caixa-alta text-[13px] font-semibold leading-[1.3] text-white [overflow-wrap:anywhere]" title={usuario.email}>
+              {usuario.nome.includes("@") ? usuario.nome.split("@")[0] : usuario.nome}
+            </p>
+            <p className="text-[12px] text-white/65">
+              {rotuloDosPerfis(usuario.perfis)}
+              {usuario.origem === "LOCAL" && (
+                <>
+                  {" · "}
+                  <Link href="/entrar-local" className="font-medium text-white underline-offset-2 hover:underline">
+                    trocar
+                  </Link>
+                </>
+              )}
+            </p>
+          </div>
         </div>
+      )}
+      <div className="flex gap-1">
+        <div className="min-w-0 flex-1">
+          <AlternarTema />
+        </div>
+        {usuario && usuario.origem !== "DEMO" && (
+          <form action={sair} className="min-w-0 flex-1">
+            <button type="submit" className={BOTAO_DO_RODAPE} aria-label={`Sair (${usuario.nome})`}>
+              <LogOut size={18} aria-hidden />
+              Sair
+            </button>
+          </form>
+        )}
       </div>
     </div>
   );
