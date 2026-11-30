@@ -1,5 +1,5 @@
-import { bancoParaLeitura } from "@/fluxos/_base";
-import { criarRepositorioPedidos, dataEmSaoPaulo, textoDosDiasQueFaltam } from "@/modules/logistica";
+import { bancoParaLeitura, type LinhaDaFila } from "@/fluxos/_base";
+import { criarRepositorioPedidos, dataEmSaoPaulo, somarDias, textoDosDiasQueFaltam } from "@/modules/logistica";
 
 const reais = (centavos: number) => (centavos / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
@@ -17,11 +17,70 @@ export async function resumoParaInicio(agora: Date): Promise<ItemDoInicio[]> {
   const repo = criarRepositorioPedidos(db);
   const [aviso, alterados, aAprovar] = await Promise.all([avisoDeVoosPorEvento(db, hoje), repo.pedidos({ desde: hoje, situacoes: ["ALTERADO"] }), repo.pedidos({ aAprovar: true })]);
 
+  const diaCurto = (dia: string) => `${dia.slice(8, 10)}/${dia.slice(5, 7)}`;
+  const emQuantosDias = (dias: number) => (dias <= 0 ? "Evento hoje" : dias === 1 ? "Evento em 1 dia" : `Evento em ${dias} dias`);
+  // Fila da Dashboard: o voo vence no dia em que passa a contar como atrasado (D-60 no aviso padrão).
+  const filaDeVoos = aviso.eventos.map((evento): LinhaDaFila => {
+    const limite = somarDias(evento.dataInicio, -aviso.diasDoAtraso);
+    const atrasado = evento.janela === "ATRASADO";
+    return {
+      chave: `voo-a-pedir-${evento.eventoId}`,
+      titulo: `${evento.codigo ?? evento.nome} sem pedido de voo`,
+      detalhe: `${emQuantosDias(evento.dias)} · ${atrasado ? `era para pedir até ${diaCurto(limite)}` : `pedir até ${diaCurto(limite)}`}`,
+      href: `/logistica/voos?evento=${evento.eventoId}`,
+      acao: "Pedir voo",
+      vence: limite,
+      ...(atrasado ? { urgencia: "critica" as const, etiqueta: "Atrasado" } : {}),
+      eventoId: evento.eventoId,
+    };
+  });
+  const referencias = (pedidos: { referencia: string }[]) => {
+    const primeiras = pedidos.slice(0, 3).map((pedido) => pedido.referencia).join(", ");
+    return pedidos.length > 3 ? `${primeiras} e mais ${pedidos.length - 3}` : primeiras;
+  };
+  const [primeiraCompra] = aAprovar;
+  const filaDeCompras: LinhaDaFila[] =
+    aAprovar.length === 0
+      ? []
+      : [
+          {
+            chave: "compras-a-aprovar",
+            titulo: aAprovar.length === 1 ? `Compra da agência a aprovar · ${primeiraCompra!.referencia}` : `${aAprovar.length} compras da agência a aprovar`,
+            detalhe:
+              aAprovar.length === 1
+                ? `${primeiraCompra!.pessoaNome ?? "Hospedagem"} · ${primeiraCompra!.evento.codigo ?? primeiraCompra!.evento.nome} · ${reais(primeiraCompra!.valorCentavos ?? 0)}`
+                : `${reais(aAprovar.reduce((soma, pedido) => soma + (pedido.valorCentavos ?? 0), 0))} no total · ${referencias(aAprovar)}`,
+            href: "/logistica/voos?situacao=EMITIDO",
+            acao: "Conferir",
+            vence: null,
+            urgencia: "agora",
+            etiqueta: "Aprovar",
+            quantidade: aAprovar.length,
+          },
+        ];
+  // Aqui quem age é a agência: sem prazo para o time, a linha fica no fim da fila.
+  const filaDeAlterados: LinhaDaFila[] =
+    alterados.length === 0
+      ? []
+      : [
+          {
+            chave: "pedidos-alterados",
+            titulo: alterados.length === 1 ? "1 pedido alterado sem retorno da agência" : `${alterados.length} pedidos alterados sem retorno da agência`,
+            detalhe: referencias(alterados),
+            href: "/logistica/voos?situacao=ALTERADO",
+            acao: "Ver pedidos",
+            vence: null,
+            etiqueta: "Com a agência",
+            quantidade: alterados.length,
+          },
+        ];
+
   return [
     {
       chave: "voos-a-pedir",
       titulo: "Eventos sem pedido de voo",
-      explicacao: `Eventos em ${aviso.diasDoAviso} dias ou menos que ainda não têm nenhum pedido de voo à SDC. Se o evento não precisa de voo, marque isso em Voos e ele sai daqui.`,
+      explicacao: `Eventos em ${aviso.diasDoAviso} dias ou menos que ainda não têm nenhum pedido de voo à agência. Se o evento não precisa de voo, marque isso em Voos e ele sai daqui.`,
+      fila: filaDeVoos,
       quantidade: aviso.eventos.length,
       href: "/logistica/voos",
       exemplos: aviso.eventos.slice(0, LIMITE_DE_EXEMPLOS).map((evento) => ({
@@ -31,9 +90,10 @@ export async function resumoParaInicio(agora: Date): Promise<ItemDoInicio[]> {
       })),
     },
     {
-      // Time solicita → SDC compra e registra o valor → time confere e aprova o pagamento (voo e hospedagem).
+      // Time solicita → agência (SDC) compra e registra o valor → time confere e aprova o pagamento (voo e hospedagem).
       chave: "compras-a-aprovar",
-      titulo: "Compras da SDC a aprovar",
+      titulo: "Compras da agência a aprovar",
+      fila: filaDeCompras,
       quantidade: aAprovar.length,
       href: "/logistica/voos?situacao=EMITIDO",
       exemplos: aAprovar.slice(0, LIMITE_DE_EXEMPLOS).map((pedido) => ({
@@ -44,7 +104,8 @@ export async function resumoParaInicio(agora: Date): Promise<ItemDoInicio[]> {
     },
     {
       chave: "pedidos-alterados",
-      titulo: "Pedidos alterados sem retorno da SDC",
+      titulo: "Pedidos alterados sem retorno da agência",
+      fila: filaDeAlterados,
       quantidade: alterados.length,
       href: "/logistica/voos?situacao=ALTERADO",
       exemplos: alterados.slice(0, LIMITE_DE_EXEMPLOS).map((pedido) => ({

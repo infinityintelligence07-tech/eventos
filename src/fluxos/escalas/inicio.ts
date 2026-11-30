@@ -1,4 +1,4 @@
-import { bancoParaLeitura } from "@/fluxos/_base";
+import { bancoParaLeitura, type LinhaDaFila } from "@/fluxos/_base";
 import { criarConsultaDaEscala, type EventoDaLista } from "@/modules/escala";
 import { dataEmSaoPaulo, DIAS_PARA_MONTAR_ESCALA, somarDias } from "@/modules/eventos";
 
@@ -10,6 +10,8 @@ const UM_DIA_MS = 24 * 60 * 60 * 1000;
 
 const identificacao = (evento: Pick<EventoDaLista, "codigo" | "nome">) => evento.codigo ?? evento.nome;
 const dataCurta = (data: string) => `${data.slice(8, 10)}/${data.slice(5, 7)}`;
+const periodoCurto = (evento: Pick<EventoDaLista, "dataInicio" | "dataFim">) =>
+  evento.dataInicio === evento.dataFim ? dataCurta(evento.dataInicio) : `${dataCurta(evento.dataInicio)} a ${dataCurta(evento.dataFim)}`;
 const escala = (eventoId: string) => `/eventos/${eventoId}/escala`;
 
 function haQuanto(instante: Date, agora: Date): string {
@@ -48,15 +50,63 @@ export async function resumoParaInicio(agora: Date): Promise<ItemDoInicio[]> {
       href: escala(evento.id),
     }));
 
+  // Fila da Dashboard: uma linha por evento. Evento que já começou sem escala aprovada é crítico.
+  const quando = (evento: EventoDaLista) => [periodoCurto(evento), evento.local?.cidade ?? evento.poloCodigo].filter(Boolean).join(" · ");
+  const linhaAMontar = (evento: EventoDaLista): LinhaDaFila => ({
+    chave: `escala-a-montar-${evento.id}`,
+    titulo: identificacao(evento),
+    detalhe: quando(evento),
+    href: escala(evento.id),
+    acao: evento.statusEscala === "RASCUNHO" ? "Continuar escala" : "Montar escala",
+    vence: evento.dataInicio,
+    ...(evento.dataInicio < hoje ? { urgencia: "critica" as const, etiqueta: "Evento em andamento" } : {}),
+    vagas: { preenchidas: evento.preenchidas, total: evento.vagas },
+    eventoId: evento.id,
+  });
+  const linhaNaoAprovada = (evento: EventoDaLista): LinhaDaFila => ({
+    chave: `escala-nao-aprovada-${evento.id}`,
+    titulo: `${identificacao(evento)} · escala não aprovada`,
+    detalhe: quando(evento),
+    href: escala(evento.id),
+    acao: "Rever escala",
+    vence: evento.dataInicio,
+    urgencia: "agora",
+    etiqueta: "Não aprovada",
+    vagas: { preenchidas: evento.preenchidas, total: evento.vagas },
+    eventoId: evento.id,
+  });
+  const linhaNaFila = (evento: EventoDaLista): LinhaDaFila => ({
+    chave: `escala-aguardando-${evento.id}`,
+    titulo: `${identificacao(evento)} · aguardando aprovação`,
+    detalhe: quando(evento),
+    href: "/escalas/aprovacao",
+    acao: "Abrir aprovação",
+    vence: evento.dataInicio,
+    urgencia: "agora",
+    etiqueta: "Aprovar",
+    vagas: { preenchidas: evento.preenchidas, total: evento.vagas },
+    eventoId: evento.id,
+  });
+
   return [
     // Dois avisos de "a montar": eventos e Masterclass, separados (Vitor, 26/11/2026).
-    { chave: "escalas-a-montar", titulo: "Escalas a montar · Eventos", quantidade: aMontar.length, href: "/escalas?situacao=a-montar", exemplos: exemplosAMontar(aMontar) },
+    {
+      chave: "escalas-a-montar",
+      titulo: "Escalas a montar · Eventos",
+      quantidade: aMontar.length,
+      href: "/escalas?situacao=a-montar",
+      exemplos: exemplosAMontar(aMontar),
+      fila: aMontar.map(linhaAMontar),
+    },
     {
       chave: "escalas-a-montar-masterclass",
       titulo: "Escalas a montar · Masterclass",
       quantidade: masterclassesAMontar.length,
       href: "/escalas?situacao=a-montar&tipo=MC&masterclass=mostrar",
       exemplos: exemplosAMontar(masterclassesAMontar),
+      // Masterclass não vira linha da fila (são dezenas): a Dashboard mostra o total por semana.
+      fila: [],
+      datas: masterclassesAMontar.map((evento) => evento.dataInicio),
     },
     // Só o número do topo; o cartão é o "Escalas", logo abaixo.
     { chave: "escalas-aguardando-aprovacao", titulo: "Aguardando aprovação", quantidade: naFila.length, href: "/escalas/aprovacao", exemplos: [], semCartao: true },
@@ -67,6 +117,7 @@ export async function resumoParaInicio(agora: Date): Promise<ItemDoInicio[]> {
       quantidade: naoAprovadas.length + naFila.length,
       href: "/escalas",
       listaCompleta: true,
+      fila: [...naoAprovadas.map(linhaNaoAprovada), ...naFila.map(linhaNaFila)],
       exemplos: [
         { rotulo: "Não aprovadas", detalhe: totalComNomes(naoAprovadas), href: "/escalas?situacao=nao-aprovadas" },
         { rotulo: naFila.some((evento) => evento.enviadaEm) ? `Aguardando aprovação (${haQuanto(maisAntiga(naFila), agora)})` : "Aguardando aprovação", detalhe: totalComNomes(naFila), href: "/escalas/aprovacao" },

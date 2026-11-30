@@ -1,4 +1,4 @@
-import { bancoParaLeitura } from "@/fluxos/_base";
+import { bancoParaLeitura, type LinhaDaFila } from "@/fluxos/_base";
 import {
   caminhoDeResposta,
   criarConsultaDisponibilidade,
@@ -152,9 +152,51 @@ export type ItemDoInicio = {
   href: string;
   /** Até 6. */
   exemplos: { rotulo: string; detalhe?: string; href: string }[];
+  /** Linhas da fila "Precisa de ação" da Dashboard. */
+  fila?: LinhaDaFila[];
 };
 
 const LIMITE_DE_EXEMPLOS = 6;
+
+const FUSO = "America/Sao_Paulo";
+const diaEmSaoPaulo = (instante: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: FUSO }).format(instante);
+const horaEmSaoPaulo = (instante: Date) => new Intl.DateTimeFormat("pt-BR", { timeZone: FUSO, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(instante);
+const diaCurto = (dia: string) => `${dia.slice(8, 10)}/${dia.slice(5, 7)}`;
+
+/** `3 de “Novembro” e 1 de “Dezembro”`: os títulos das enquetes de uma linha, com quantas têm cada título. */
+function titulosAgrupados(titulos: string[]): string {
+  const contagem = new Map<string, number>();
+  for (const titulo of titulos) contagem.set(titulo, (contagem.get(titulo) ?? 0) + 1);
+  const partes = [...contagem.entries()].map(([titulo, quantas]) => `${quantas} de “${titulo}”`);
+  return partes.length > 1 ? `${partes.slice(0, -1).join(", ")} e ${partes.at(-1)}` : (partes[0] ?? "");
+}
+
+/** Fila da Dashboard: as enquetes que fecham no mesmo dia viram uma linha só. */
+function filaDasEnquetes(fechando: { id: string; titulo: string; fechaEm: Date }[], agora: Date): LinhaDaFila[] {
+  const hoje = diaEmSaoPaulo(agora);
+  const amanha = diaEmSaoPaulo(new Date(agora.getTime() + 24 * 60 * 60 * 1000));
+  const porDia = new Map<string, typeof fechando>();
+  for (const enquete of fechando) {
+    const dia = diaEmSaoPaulo(enquete.fechaEm);
+    porDia.set(dia, [...(porDia.get(dia) ?? []), enquete]);
+  }
+  return [...porDia.entries()].map(([dia, doDia]): LinhaDaFila => {
+    const quando = dia === hoje ? "hoje" : dia === amanha ? "amanhã" : `em ${diaCurto(dia)}`;
+    const horas = new Set(doDia.map((enquete) => horaEmSaoPaulo(enquete.fechaEm)));
+    const [primeira] = doDia;
+    const uma = doDia.length === 1;
+    return {
+      chave: `enquetes-fechando-${dia}`,
+      titulo: uma ? `Enquete “${primeira!.titulo}” fecha ${quando}` : `${doDia.length} enquetes de disponibilidade fecham ${quando}`,
+      detalhe: uma ? descricaoDoFechamento(primeira!.fechaEm, agora) : titulosAgrupados(doDia.map((enquete) => enquete.titulo)),
+      href: uma ? `/disponibilidade/${primeira!.id}` : "/disponibilidade?situacao=abertas",
+      acao: "Ver respostas",
+      vence: dia,
+      etiqueta: horas.size === 1 ? `Fecha às ${[...horas][0]}` : undefined,
+      quantidade: doDia.length,
+    };
+  });
+}
 
 /** Enquetes abertas que fecham em até 3 dias. */
 export async function resumoParaInicio(agora: Date): Promise<ItemDoInicio[]> {
@@ -171,6 +213,7 @@ export async function resumoParaInicio(agora: Date): Promise<ItemDoInicio[]> {
         detalhe: descricaoDoFechamento(enquete.fechaEm, agora),
         href: `/disponibilidade/${enquete.id}`,
       })),
+      fila: filaDasEnquetes(fechando, agora),
     },
   ];
 }

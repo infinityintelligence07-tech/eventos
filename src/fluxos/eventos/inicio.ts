@@ -1,4 +1,4 @@
-import { bancoParaLeitura } from "@/fluxos/_base";
+import { bancoParaLeitura, type LinhaDaFila } from "@/fluxos/_base";
 import { criarRepositorioCalendario, dataEmSaoPaulo, type EventoNoCalendario, pendenciasDosEventos, somarDias } from "@/modules/eventos";
 
 // Item dos Eventos no Início (docs/07 §7.3): reaproveita as pendências do Calendário. "Confronto sem fila" saiu do
@@ -11,6 +11,8 @@ export type ItemDoInicio = {
   quantidade: number;
   href: string;
   exemplos: { rotulo: string; detalhe?: string; href: string }[];
+  /** Linhas da fila "Precisa de ação" da Dashboard. */
+  fila?: LinhaDaFila[];
 };
 
 const DIAS_DE_PENDENCIAS = 90;
@@ -31,6 +33,18 @@ export async function resumoParaInicio(agora: Date): Promise<ItemDoInicio[]> {
       quantidade: semCodigo.length,
       href: "/calendario",
       exemplos: semCodigo.slice(0, EXEMPLOS).map(exemplo),
+      // Sem código o evento fica só aqui na fila (o Início tira a linha dele de "escalas a montar"). O que já
+      // começou não tem prazo: vai para o fim.
+      fila: semCodigo.map((evento) => ({
+        chave: `evento-sem-codigo-${evento.id}`,
+        titulo: `${evento.nome} com cadastro incompleto`,
+        detalhe: `Sem código no IAM Control · ${evento.dataInicio === evento.dataFim ? `em ${dataCurta(evento.dataInicio)}` : `de ${dataCurta(evento.dataInicio)} a ${dataCurta(evento.dataFim)}`}`,
+        href: `/eventos/${evento.id}`,
+        acao: "Ver evento",
+        vence: evento.dataInicio >= hoje ? evento.dataInicio : null,
+        etiqueta: "Sincronização",
+        eventoId: evento.id,
+      })),
     },
   ];
 }

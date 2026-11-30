@@ -90,8 +90,12 @@ porque texto selecionado e copiado à mão sai como está na tela. Para um caso 
 
 ## 2. Navegação e rotas
 
-O menu lateral (`painel.tsx`) mantém a ordem atual. Cada aba nova troca o item "em breve" por um link.
-O logo passa a levar para `/inicio` quando a tela Início existir.
+O menu lateral (`painel.tsx`) vem em blocos (30/11/2026): **Dashboard** sozinha no topo; **Operação** (Calendário,
+Escalas, Disponibilidade); **Comunicação e logística** (Comunicação, Voos, Hospedagem); **Gestão** (Pessoas, Custos,
+Configurações). Ao lado de Escalas, Disponibilidade, Comunicação, Voos e Custos aparece o número de pendências da área
+(as mesmas da fila da Dashboard). O número é refeito na carga da página e depois de uma ação que grava; navegando entre
+telas ele pode ficar para trás. No rodapé do menu ficam o selo do ambiente, o usuário, o tema e "Sair": no computador
+não há barra no topo (no celular e no tablet fica só a barra com o botão do menu). O logo leva para `/inicio`.
 
 | Menu | Rota | Telas internas |
 |---|---|---|
@@ -488,46 +492,72 @@ Acrescentar `scroll-padding-bottom` no `main` com a altura da barra, para o foco
 
 **Rota:** `/inicio` (passa a ser a página inicial do app; `/` redireciona para cá).
 
-### Layout (de cima para baixo)
+### Layout (30/11/2026: fila única no lugar dos cartões por assunto)
 
-1. **Cabeçalho:** título "Dashboard" (26/11/2026: o item do menu e a tela passam a se chamar Dashboard; esta é a dashboard do sistema, com tudo o que a Início tinha; a dos staffs será construída depois); subtítulo com a hora da última sincronização (mesmo texto do Calendário: "Turmas do IAM Control sincronizadas em 28/10 às 19:30."). À direita, botão secundário "Atualizar" (`RefreshCw`).
-2. **Cartões de número** (grade `grid-cols-2 lg:grid-cols-4 gap-3`), cada rótulo é link para a lista correspondente:
-   - "Escalas a montar" (eventos, sem Masterclass, nos próximos 30 dias, sem escala ou em andamento) → `/escalas?situacao=a-montar`
-   - "Aguardando aprovação" → `/escalas/aprovacao`
-   - "Copys bloqueadas" → `/comunicacao?situacao=falta-dado`
-   - "Custos para auditar" → `/custos`
-3. **Precisa de ação** (`h2`), grade `md:grid-cols-2 xl:grid-cols-3 gap-3` de **cartões de pendência** (3.2), nesta ordem:
+Aprovado pelo Vitor em 30/11/2026 a partir do desenho em `design/eventos-ui-ux-2026-11.figcraft`. A tela antiga tinha
+12 cartões de pendência do mesmo tamanho, metade deles vazios; agora o que pede ação vem numa fila só, por prazo.
 
-| Cartão | Explicação (microcopy) | Itens mostram | Leva para |
+1. **Cabeçalho:** a data por extenso acima do título ("Segunda-feira, 30 de novembro"), título "Dashboard" e, no
+   subtítulo, a conta das pendências ("12 pendências abertas · 6 para hoje"). À direita, a última sincronização com um
+   ponto verde (laranja se atrasada ou se nunca rodou) e o botão secundário "Atualizar" (`RefreshCw`).
+2. **Números** (grade `sm:grid-cols-2 xl:grid-cols-4`): ícone, rótulo, valor e uma linha de contexto. O cartão inteiro é
+   o atalho. Zero aparece em cinza com "Em dia" em verde.
+
+| Número | Conta | Contexto | Leva para |
 |---|---|---|---|
-| Copys bloqueadas por falta de dado | "Estas copys só podem ser enviadas quando o dado for preenchido." | `[Staff 03] · CONF_AM_60 — falta voo de ida` | Comunicação do evento, com a pessoa selecionada |
-| **Escalas** (um cartão só para a aprovação, 26/11/2026; substitui "Aguardando aprovação" e "Escalas devolvidas") | "A aprovação das escalas num lugar só: as que a líder não aprovou, as que esperam por ela e as aprovadas." | três linhas, cada uma com o total e os primeiros códigos: "Não aprovadas", "Aguardando aprovação (a mais antiga há 2 dias)", "Aprovadas". O contador do cartão soma não aprovadas e aguardando | cada linha abre a lista de Escalas naquela situação (a de aguardando abre a fila de aprovação); o cartão abre a lista de Escalas |
-| Escalas a montar · Masterclass (aviso à parte, 26/11/2026) | "Masterclasses nos próximos 30 dias com a escala ainda não concluída." | data ou código · "1 de 2 vagas" | Montar escala |
-| Escalas a montar · Eventos | "Eventos nos próximos 30 dias com a escala ainda não aprovada." | código · data · "12 de 22 vagas" | Montar escala |
-| Copys desatualizadas | "Os dados mudaram depois do envio. Copie e envie de novo." | nome · código · o que mudou | Comunicação do evento |
-| Pendências da sincronização | "Eventos sem polo cadastrado ou com código repetido no IAM Control." | código ou nome da turma · motivo | Evento · Resumo |
-| Custos para auditar | "Solicitações de custo esperando aprovação do time." | protocolo · nome · chip "Crítico"/"Alerta" | Custos, com o painel aberto |
-| Eventos sem pedido de voo | "Eventos em 90 dias ou menos que ainda não têm nenhum pedido de voo à SDC. Se o evento não precisa de voo, marque isso em Voos e ele sai daqui." (os dias são os de Configurações › Aviso de voos, §12.5) | por evento no prazo: código · "faltam 75 dias" (ou "atrasado · faltam 48 dias"); o contador é o número de eventos | Voos, filtrado pelo evento. Aparece para a líder e para o time; é o aviso de voos, só na tela. Ficam de fora os eventos com pelo menos um pedido, os marcados como "não precisa de voo", as Masterclasses e os eventos do polo de casa (Americana) |
-| Compras da SDC a aprovar | "A SDC registrou a compra e o valor. Confira e aprove o pagamento, confirmando que a passagem ou o hotel foi usado." | `SDC-000012 · [Staff 07]` (ou "Hospedagem") · código do evento · valor | Voos (o pedido aberto) ou a Hospedagem do evento |
+| Escalas a montar | eventos (sem Masterclass) nos próximos 30 dias sem escala aprovada, fora os sem código | "Próxima: ASM_AM_237, em 4 dias" | `/escalas?situacao=a-montar` |
+| Aguardando aprovação | escalas na fila da líder | "Esperando a líder" | `/escalas/aprovacao` |
+| Copys para reenviar | desatualizadas + com falta de dado | "1 desatualizada · 0 com falta de dado" | `/comunicacao` |
+| Voos a pedir | eventos sem pedido de voo dentro do aviso | "1 atrasado · 1 no prazo" (vermelho se houver atrasado) | `/logistica/voos` |
 
-   Cartão com contador 0 continua visível, com a pílula verde "0" e o texto "Nada pendente." — mostra que está tudo em dia.
-   Ordem dentro de cada cartão: o mais urgente primeiro (data do evento mais próxima; críticos antes de alertas).
+3. **Precisa de ação** (`h2`, à esquerda, com o total em pílula): **uma fila só**, do mais urgente para o menos, em três
+   grupos: **Hoje**, **Esta semana** (até 6 dias) e **Próximas semanas** (o resto e o que não tem prazo, no fim).
+   Cada linha tem o ícone da área, título, detalhe, barra de vagas (só nas escalas), etiqueta do prazo e a ação. A linha
+   inteira é o link. Acima da fila, filtro por área (`?area=escalas`), só com as áreas que têm pendência.
 
-4. **Próximos 7 dias** (`h2`): tabela compacta — Evento (link) | Datas | Polo | Vagas ("20 de 22") | Escala (chip `situacao-*`) | Copys ("18 de 20 enviadas").
+| Linha | Uma por | Vence em | Etiqueta | Ação |
+|---|---|---|---|---|
+| `ASM_AM_237` (escala a montar) | evento | início do evento (já começou: crítico, "Evento em andamento") | "Em 4 dias" | Montar escala / Continuar escala |
+| `… · escala não aprovada` | evento | resolver agora | "Não aprovada" | Rever escala |
+| `… · aguardando aprovação` | evento | resolver agora | "Aprovar" | Abrir aprovação |
+| `4 enquetes de disponibilidade fecham hoje` | dia de fechamento (as do mesmo dia juntas) | dia em que fecham | "Fecha às 23:59" | Ver respostas |
+| `ASM_POA_242 sem pedido de voo` | evento | dia em que o pedido passa a contar como atrasado (D-60 no aviso padrão) | "Em 14 dias" ou "Atrasado" | Pedir voo |
+| `Copy desatualizada · [Staff 03]` / `3 copys desatualizadas · MG_AM_14` | evento e situação | resolver agora | "Reenviar" / "Falta dado" | Abrir copy |
+| `5 solicitações de custo para auditar` | uma linha para a auditoria toda | resolver agora (crítico se houver alerta crítico) | "Auditar" / "Crítico" | Auditar |
+| `3 compras da agência a aprovar` | uma linha | resolver agora | "Aprovar" | Conferir |
+| `2 pedidos alterados sem retorno da agência` | uma linha | sem prazo (quem age é a agência) | "Com a agência" | Ver pedidos |
+| `[nome] com cadastro incompleto` | evento sem código | início do evento, ou sem prazo se já começou | "Sincronização" | Ver evento |
+
+   - **Cores:** vermelho para o crítico e o que vence hoje; laranja para o "resolver agora" e o que vence na semana; azul
+     para o resto; cinza para o que não tem prazo. A cor reforça: a etiqueta sempre diz o prazo em texto.
+   - **Evento sem código** aparece uma vez só, como pendência de cadastro: sai das escalas a montar (e da conta delas) e
+     da agenda da semana. Na linha dele entra "· escala a montar" quando for o caso.
+   - **Masterclass não entra na fila** (são dezenas): vai para o cartão de resumo (item 5).
+   - **Em dia:** faixa verde no fim da fila com o nome de cada área sem pendência (a explicação antiga do cartão fica na
+     dica). Não aparece com o filtro por área ligado.
+   - Origem que falha vira uma faixa de erro no topo da fila; o resto continua.
+   - Cada fluxo monta as próprias linhas no campo `fila` do `resumoParaInicio` (`LinhaDaFila`, em `fluxos/_base`); o
+     agrupamento, a ordem e as cores ficam em `montarInicio` (`fluxos/inicio`).
+4. **Próximos 7 dias** (`h2`, coluna da direita): os 7 dias a partir de hoje com uma faixa por evento, e cada evento com
+   data, código (link), chip da situação da escala, período, cidade e barra de vagas. Masterclasses numa linha só
+   ("15 Masterclasses nesta semana").
+5. **Masterclasses · 30 dias:** total de escalas a concluir e quantas caem nesta semana, na seguinte e depois.
+6. **Atalhos:** nova enquete, nova solicitação de custo, fila de aprovação e copiar o link do cadastro do staff.
 
 ### Estados
 
-- **Carregando:** esqueleto de 4 cartões de número + 6 cartões de pendência + 5 linhas de tabela.
-- **Tudo em dia** (todos os contadores 0): faixa de sucesso acima dos cartões: "Tudo em dia por aqui. Nenhuma pendência para hoje."
-- **Sem eventos nos próximos 7 dias:** na tabela, "Nenhum evento nos próximos 7 dias." + link "Abrir calendário".
+- **Carregando:** esqueleto de painel (4 números, blocos e linhas).
+- **Tudo em dia:** a fila mostra "Nenhuma pendência. Tudo em dia por aqui." e a faixa "Em dia" lista todas as áreas.
+- **Sem eventos nos próximos 7 dias:** "Nenhum evento nos próximos 7 dias." + link "Abrir calendário".
 - **Sincronização atrasada** (última há mais de 2 horas): faixa de atenção "As turmas do IAM Control não são atualizadas desde 28/10 às 14:00. Os dados de eventos podem estar desatualizados."
 - **Erro:** "Não foi possível carregar o início" (padrão 3.12).
 
 ### Acessibilidade e responsividade
 
-- Cada cartão é uma `section` com `aria-labelledby` no título; o contador tem texto para leitor de tela: "3 pendências".
-- O botão "Atualizar" anuncia "Início atualizado às 14:32" no `aria-live`.
-- 1280 px: cartões de pendência em 3 colunas a partir de `xl` (1280), 2 colunas em `md`; tabela cabe sem rolagem (6 colunas).
+- A fila, cada grupo e cada cartão da direita são `section` com `aria-labelledby`; o total tem texto para leitor de tela ("12 pendências").
+- O link da linha leva o nome da ação em `sr-only` ("ASM_AM_237. Montar escala"); o rótulo visível à direita é `aria-hidden`.
+- A partir de `xl` (1280), fila à esquerda e coluna de 384 px à direita; abaixo disso, tudo em uma coluna. A barra de
+  vagas e o rótulo da ação somem quando a fila fica estreita (consulta de contêiner), a etiqueta do prazo nunca.
 
 ---
 

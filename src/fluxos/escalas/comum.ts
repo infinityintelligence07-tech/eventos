@@ -1,4 +1,4 @@
-import { type AtorDaEscrita, ConflitoDeVersaoError, type Executor, RegraDeNegocioError, transacao } from "@/fluxos/_base";
+import { type AtorDaEscrita, ConflitoDeVersaoError, type Executor, type LinhaDaFila, RegraDeNegocioError, transacao } from "@/fluxos/_base";
 import { ErroDaEscala, EscalaMudouError, RegraVagasInvalidaError } from "@/modules/escala";
 
 /** Mesmo formato em todos os fluxos (docs/07 §7.3). */
@@ -12,6 +12,10 @@ export type ItemDoInicio = {
   semCartao?: boolean;
   /** Os exemplos já são a lista inteira (as situações, com os totais): o cartão não mostra "e mais N". */
   listaCompleta?: boolean;
+  /** Linhas da fila "Precisa de ação" da Dashboard. */
+  fila?: LinhaDaFila[];
+  /** Dia (AAAA-MM-DD) de cada pendência, quando ela não vira linha da fila (Masterclasses por semana). */
+  datas?: string[];
 };
 
 export const EXEMPLOS_NO_INICIO = 6;

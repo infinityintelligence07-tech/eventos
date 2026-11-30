@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { itemAtivoDoMenu, ROTAS_DO_MENU } from "../menu";
+import { GRUPOS_DO_MENU, itemAtivoDoMenu, ROTAS_DO_MENU } from "../menu";
 
 describe("item ativo do menu", () => {
   it("acende pela rota e pelas subrotas", () => {
@@ -24,6 +24,16 @@ describe("item ativo do menu", () => {
     const donos = ["voos", "caronas", "hospedagem", "creditos"].map((tela) => itemAtivoDoMenu(`/logistica/${tela}`));
     expect(donos).toEqual(["Voos", "Hospedagem", "Hospedagem", "Hospedagem"]);
     expect(ROTAS_DO_MENU.filter((rota) => rota.nome === "Voos" || rota.nome === "Hospedagem").map((rota) => rota.href)).toEqual(["/logistica/voos", "/logistica/hospedagem"]);
+  });
+
+  it("o menu vem em blocos: a Dashboard sozinha no topo e cada item num grupo conhecido", () => {
+    const porGrupo = GRUPOS_DO_MENU.map((grupo) => [grupo, ROTAS_DO_MENU.filter((rota) => rota.grupo === grupo).map((rota) => rota.nome)]);
+    expect(porGrupo).toEqual([
+      [null, ["Dashboard"]],
+      ["Operação", ["Calendário", "Escalas", "Disponibilidade"]],
+      ["Comunicação e logística", ["Comunicação", "Voos", "Hospedagem"]],
+      ["Gestão", ["Pessoas", "Custos", "Configurações"]],
+    ]);
   });
 
   it("não confunde prefixo de palavra", () => {
