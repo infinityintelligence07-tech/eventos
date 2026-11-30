@@ -209,7 +209,7 @@ describe.skipIf(!TEST_DATABASE_URL)("fluxos da Disponibilidade no banco", () => 
       quantidade: 1,
       href: "/disponibilidade?situacao=abertas",
       exemplos: [{ rotulo: "Fecha logo", detalhe: "Fecha em 03/11 às 12:00", href: `/disponibilidade/${fechaLogo}` }],
-      // A linha da fila da Dashboard: vence no dia em que a enquete fecha.
+      // A linha da fila do Painel de controle: vence no dia em que a enquete fecha.
       fila: [
         {
           chave: "enquetes-fechando-2026-11-03",

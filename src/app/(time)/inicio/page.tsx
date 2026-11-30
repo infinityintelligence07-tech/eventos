@@ -17,7 +17,7 @@ import { NumerosDoTopo } from "./_componentes/numeros";
 import { ProximosDias } from "./_componentes/proximos-dias";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Dashboard" };
+export const metadata: Metadata = { title: "Painel de controle" };
 
 type Parametros = { area?: string | string[] };
 
@@ -54,7 +54,7 @@ export default async function PaginaInicio({ searchParams }: { searchParams: Pro
     <>
       <CabecalhoDaPagina
         migalha={<p className="mb-1 text-[13px] text-[var(--ds-label-2)]">{dataPorExtenso(agora)}</p>}
-        titulo="Dashboard"
+        titulo="Painel de controle"
         subtitulo={resumoDasPendencias(inicio.fila)}
         acoes={
           <>

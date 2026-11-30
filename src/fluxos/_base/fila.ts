@@ -1,5 +1,5 @@
 /**
- * Linha da fila "Precisa de ação" da Dashboard (doc 08 §4). Cada fluxo monta as suas dentro do próprio
+ * Linha da fila "Precisa de ação" do Painel de controle (doc 08 §4). Cada fluxo monta as suas dentro do próprio
  * `resumoParaInicio`, no campo `fila` do item; o Início junta, agrupa por prazo e ordena.
  */
 export type LinhaDaFila = {

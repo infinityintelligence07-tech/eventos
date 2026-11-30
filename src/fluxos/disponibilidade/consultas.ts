@@ -152,7 +152,7 @@ export type ItemDoInicio = {
   href: string;
   /** Até 6. */
   exemplos: { rotulo: string; detalhe?: string; href: string }[];
-  /** Linhas da fila "Precisa de ação" da Dashboard. */
+  /** Linhas da fila "Precisa de ação" do Painel de controle. */
   fila?: LinhaDaFila[];
 };
 
@@ -171,7 +171,7 @@ function titulosAgrupados(titulos: string[]): string {
   return partes.length > 1 ? `${partes.slice(0, -1).join(", ")} e ${partes.at(-1)}` : (partes[0] ?? "");
 }
 
-/** Fila da Dashboard: as enquetes que fecham no mesmo dia viram uma linha só. */
+/** Fila do Painel de controle: as enquetes que fecham no mesmo dia viram uma linha só. */
 function filaDasEnquetes(fechando: { id: string; titulo: string; fechaEm: Date }[], agora: Date): LinhaDaFila[] {
   const hoje = diaEmSaoPaulo(agora);
   const amanha = diaEmSaoPaulo(new Date(agora.getTime() + 24 * 60 * 60 * 1000));

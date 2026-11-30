@@ -26,10 +26,10 @@ describe("item ativo do menu", () => {
     expect(ROTAS_DO_MENU.filter((rota) => rota.nome === "Voos" || rota.nome === "Hospedagem").map((rota) => rota.href)).toEqual(["/logistica/voos", "/logistica/hospedagem"]);
   });
 
-  it("o menu vem em blocos: a Dashboard sozinha no topo e cada item num grupo conhecido", () => {
+  it("o menu vem em blocos: o Painel de controle e a Dashboard no topo e cada item num grupo conhecido", () => {
     const porGrupo = GRUPOS_DO_MENU.map((grupo) => [grupo, ROTAS_DO_MENU.filter((rota) => rota.grupo === grupo).map((rota) => rota.nome)]);
     expect(porGrupo).toEqual([
-      [null, ["Dashboard"]],
+      [null, ["Painel de controle", "Dashboard"]],
       ["Operação", ["Calendário", "Escalas", "Disponibilidade"]],
       ["Comunicação e logística", ["Comunicação", "Voos", "Hospedagem"]],
       ["Gestão", ["Pessoas", "Custos", "Configurações"]],

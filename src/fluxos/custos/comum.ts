@@ -8,7 +8,7 @@ export type ItemDoInicio = {
   quantidade: number;
   href: string;
   exemplos: { rotulo: string; detalhe?: string; href: string }[];
-  /** Linhas da fila "Precisa de ação" da Dashboard. */
+  /** Linhas da fila "Precisa de ação" do Painel de controle. */
   fila?: LinhaDaFila[];
 };
 
