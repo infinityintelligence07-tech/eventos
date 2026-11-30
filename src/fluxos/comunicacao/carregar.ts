@@ -1,4 +1,4 @@
-import { bancoParaLeitura, situacaoDaEscrita } from "@/fluxos/_base";
+import { bancoParaLeitura, type LinhaDaFila, situacaoDaEscrita } from "@/fluxos/_base";
 import {
   contarSituacoes,
   type ContagemDeSituacoes,
@@ -127,18 +127,56 @@ export type ItemDoInicio = {
   quantidade: number;
   href: string;
   exemplos: { rotulo: string; detalhe?: string; href: string }[];
+  /** Linhas da fila "Precisa de ação" da Dashboard. */
+  fila?: LinhaDaFila[];
 };
 
 const LIMITE_DE_EXEMPLOS = 6;
+const NOMES_NA_FILA = 3;
+
+/** "Ana, Bia e mais 2": quem são, sem estourar a linha. */
+function nomesResumidos(nomes: string[]): string {
+  const primeiros = nomes.slice(0, NOMES_NA_FILA);
+  return nomes.length > NOMES_NA_FILA ? `${primeiros.join(", ")} e mais ${nomes.length - NOMES_NA_FILA}` : listarEmPortugues(primeiros);
+}
 
 /** Copys de escalação com falta de dado e desatualizadas, para o Início. */
 export async function resumoParaInicio(agora: Date): Promise<ItemDoInicio[]> {
   const { eventos, copys } = await copysDeEscalacao(agora);
   const codigo = new Map(eventos.map((evento) => [evento.id, evento.codigo ?? evento.nome]));
 
-  const item = (chave: string, titulo: string, situacao: SituacaoDaCopy, filtro: string, detalhe: (copy: CopyNaTela) => string): ItemDoInicio => {
+  const inicioDoEvento = new Map(eventos.map((evento) => [evento.id, evento.dataInicio]));
+
+  const item = (
+    chave: string,
+    titulo: string,
+    situacao: SituacaoDaCopy,
+    filtro: string,
+    detalhe: (copy: CopyNaTela) => string,
+    naFila: { umaCopy: string; variasCopys: string; etiqueta: string },
+  ): ItemDoInicio => {
     const nessaSituacao = copys.filter((copy) => copy.situacao === situacao);
+    // Fila da Dashboard: uma linha por evento (várias copys do mesmo evento viram uma linha só).
+    const porEvento = new Map<string, CopyNaTela[]>();
+    for (const copy of nessaSituacao) porEvento.set(copy.eventoId, [...(porEvento.get(copy.eventoId) ?? []), copy]);
+    const fila = [...porEvento.entries()].map(([eventoId, doEvento]): LinhaDaFila => {
+      const [primeira] = doEvento;
+      const varias = doEvento.length > 1;
+      return {
+        chave: `${chave}-${eventoId}`,
+        titulo: varias ? `${doEvento.length} ${naFila.variasCopys} · ${codigo.get(eventoId)}` : `${naFila.umaCopy} · ${primeira!.nome}`,
+        detalhe: varias ? nomesResumidos(doEvento.map((copy) => copy.nome)) : `${codigo.get(eventoId)} · ${detalhe(primeira!)}`,
+        href: varias ? `/eventos/${eventoId}/comunicacao` : `/eventos/${eventoId}/comunicacao?pessoa=${primeira!.convocacaoId}`,
+        acao: varias ? "Abrir copys" : "Abrir copy",
+        vence: inicioDoEvento.get(eventoId) ?? null,
+        urgencia: "agora",
+        etiqueta: naFila.etiqueta,
+        quantidade: doEvento.length,
+        eventoId,
+      };
+    });
     return {
+      fila,
       chave,
       titulo,
       quantidade: nessaSituacao.length,
@@ -152,9 +190,18 @@ export async function resumoParaInicio(agora: Date): Promise<ItemDoInicio[]> {
   };
 
   return [
-    item("comunicacao-falta-dado", "Copys com falta de dado", "FALTA_DADO", "falta-dado", (copy) =>
-      `falta ${listarEmPortugues(copy.faltando.map((falta) => falta.rotulo))}`,
+    item(
+      "comunicacao-falta-dado",
+      "Copys com falta de dado",
+      "FALTA_DADO",
+      "falta-dado",
+      (copy) => `falta ${listarEmPortugues(copy.faltando.map((falta) => falta.rotulo))}`,
+      { umaCopy: "Copy com falta de dado", variasCopys: "copys com falta de dado", etiqueta: "Falta dado" },
     ),
-    item("comunicacao-desatualizadas", "Copys desatualizadas", "DESATUALIZADA", "desatualizada", () => "dados mudaram depois do envio"),
+    item("comunicacao-desatualizadas", "Copys desatualizadas", "DESATUALIZADA", "desatualizada", () => "dados mudaram depois do envio", {
+      umaCopy: "Copy desatualizada",
+      variasCopys: "copys desatualizadas",
+      etiqueta: "Reenviar",
+    }),
   ];
 }

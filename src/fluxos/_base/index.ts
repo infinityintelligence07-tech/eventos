@@ -20,6 +20,7 @@ export {
   transacao,
   transacaoNoBanco,
 } from "./banco";
+export type { LinhaDaFila } from "./fila";
 export {
   AcaoSemRegistroError,
   ConflitoDeVersaoError,

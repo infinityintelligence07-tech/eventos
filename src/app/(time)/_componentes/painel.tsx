@@ -27,7 +27,7 @@ import { usePathname } from "next/navigation";
 import { type ReactNode, useEffect, useState } from "react";
 
 import { sair } from "../_servidor/sessao";
-import { type ItemDoMenu, itemAtivoDoMenu, ROTAS_DO_MENU, rotasDoMenu } from "./menu";
+import { type ContadoresDoMenu, GRUPOS_DO_MENU, type ItemDoMenu, itemAtivoDoMenu, ROTAS_DO_MENU, rotasDoMenu } from "./menu";
 import { ProvedorDeToast } from "./ui/toast";
 
 const ICONES: Record<ItemDoMenu, LucideIcon> = {
@@ -54,17 +54,22 @@ export type UsuarioDoPainel = {
 
 /** Calculado no servidor pelo layout (guarda de escrita e ator da requisição). */
 /** `motivoDaEscrita`: por que está somente leitura (texto da guarda, sem segredo), na dica do selo. */
-export type AmbienteDoPainel = { escritaLiberada: boolean; motivoDaEscrita?: string; usuario: UsuarioDoPainel | null };
+/** `contadores`: pendências por item do menu (as da fila da Dashboard); sem o campo o menu aparece sem números. */
+export type AmbienteDoPainel = { escritaLiberada: boolean; motivoDaEscrita?: string; usuario: UsuarioDoPainel | null; contadores?: ContadoresDoMenu };
 
-function BarraLateral({ aberta, aoFechar, rotas, ehStaff }: { aberta: boolean; aoFechar: () => void; rotas: typeof ROTAS_DO_MENU; ehStaff: boolean }) {
+const TITULO_DO_GRUPO = "mb-2 px-3 text-[12px] font-medium tracking-[0.012em] text-white/55";
+
+function BarraLateral({ aberta, aoFechar, rotas, ambiente }: { aberta: boolean; aoFechar: () => void; rotas: typeof ROTAS_DO_MENU; ambiente: AmbienteDoPainel }) {
   const ativoNoMenu = itemAtivoDoMenu(usePathname());
+  const ehStaff = ambiente.usuario?.ehStaff ?? false;
+  const contadores = ambiente.contadores ?? {};
   return (
     <aside
-      className={`app-sidebar fixed inset-y-0 left-0 z-50 flex w-[260px] flex-col px-4 transition-transform duration-200 lg:translate-x-0 ${
+      className={`app-sidebar fixed inset-y-0 left-0 z-50 flex w-[260px] flex-col px-3 transition-transform duration-200 lg:translate-x-0 ${
         aberta ? "translate-x-0" : "-translate-x-full"
       }`}
     >
-      <div className="flex items-center justify-between pt-6 pb-2">
+      <div className="flex items-center justify-between px-3 pt-6 pb-2">
         <Link href="/inicio" className="flex items-center gap-3" onClick={aoFechar}>
           <Image src="/images/logo/logo-branco.svg" alt="IAM" width={74} height={30} className="h-7 w-auto" priority />
           <span className="text-[17px] font-semibold tracking-[-0.01em]">Eventos</span>
@@ -73,40 +78,58 @@ function BarraLateral({ aberta, aoFechar, rotas, ehStaff }: { aberta: boolean; a
           <X size={20} />
         </button>
       </div>
-      <nav className="mt-6 flex-1 overflow-y-auto" aria-label="Menu principal">
-        <h2 className="mb-3 text-[12px] font-medium tracking-[0.012em] text-white/55">Time de eventos</h2>
-        <ul className="flex flex-col gap-1">
-          {rotas.map((item) => {
-            const Icone = ICONES[item.nome];
-            const ativo = item.nome === ativoNoMenu;
-            return (
-              <li key={item.nome}>
-                <Link
-                  href={item.href}
-                  onClick={aoFechar}
-                  aria-current={ativo ? "page" : undefined}
-                  className={`menu-item ${ativo ? "menu-item-active" : "menu-item-inactive"}`}
-                >
-                  <Icone size={20} className="shrink-0" aria-hidden />
-                  {item.nome}
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
+      <nav className="mt-5 flex-1 overflow-y-auto pb-4" aria-label="Menu principal">
+        {GRUPOS_DO_MENU.map((grupo) => {
+          const itens = rotas.filter((rota) => rota.grupo === grupo);
+          if (itens.length === 0) return null;
+          return (
+            <div key={grupo ?? "inicio"} className={grupo ? "mt-5" : ""}>
+              {grupo && <h2 className={TITULO_DO_GRUPO}>{grupo}</h2>}
+              <ul className="flex flex-col gap-0.5">
+                {itens.map((item) => {
+                  const Icone = ICONES[item.nome];
+                  const ativo = item.nome === ativoNoMenu;
+                  const pendencias = contadores[item.nome] ?? 0;
+                  return (
+                    <li key={item.nome}>
+                      <Link
+                        href={item.href}
+                        onClick={aoFechar}
+                        aria-current={ativo ? "page" : undefined}
+                        className={`menu-item ${ativo ? "menu-item-active" : "menu-item-inactive"}`}
+                      >
+                        <Icone size={20} className="shrink-0" aria-hidden />
+                        <span className="min-w-0 flex-1">{item.nome}</span>
+                        {pendencias > 0 && (
+                          <span className="rounded-full bg-white/20 px-2 py-0.5 text-[12px] font-semibold leading-[1.3] tabular-nums text-white">
+                            {pendencias}
+                            <span className="sr-only">{pendencias === 1 ? " pendência" : " pendências"}</span>
+                          </span>
+                        )}
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          );
+        })}
         {ehStaff && (
-          <>
-            <h2 className="mt-6 mb-3 text-[12px] font-medium tracking-[0.012em] text-white/55">Você no staff</h2>
+          <div className="mt-5">
+            <h2 className={TITULO_DO_GRUPO}>Você no staff</h2>
             <Link href="/meu-cadastro" onClick={aoFechar} className="menu-item menu-item-inactive">
               <UserRound size={20} className="shrink-0" aria-hidden />
               Meu cadastro
             </Link>
-          </>
+          </div>
         )}
       </nav>
+      <RodapeDoMenu ambiente={ambiente} />
     </aside>
   );
 }
+
+const BOTAO_DO_RODAPE = "flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] text-white/80 hover:bg-white/10 hover:text-white";
 
 function AlternarTema() {
   const [escuro, setEscuro] = useState(false);
@@ -127,20 +150,22 @@ function AlternarTema() {
       type="button"
       onClick={alternar}
       aria-label={escuro ? "Usar tema claro" : "Usar tema escuro"}
-      className="flex h-11 w-11 items-center justify-center rounded-full border border-[var(--ds-separator)] bg-[var(--ds-surface)] text-[var(--ds-label-2)] hover:text-[var(--ds-label)]"
+      title={escuro ? "Usar tema claro" : "Usar tema escuro"}
+      className={BOTAO_DO_RODAPE}
     >
-      {escuro ? <Sun size={20} /> : <Moon size={20} />}
+      {escuro ? <Sun size={18} /> : <Moon size={18} />}
     </button>
   );
 }
 
+// O fundo é opaco (surface + o tom por cima): o selo aparece tanto no menu azul quanto na barra clara do celular.
 function SeloDoAmbiente({ ambiente }: { ambiente: AmbienteDoPainel }) {
   const local = ambiente.usuario?.origem === "LOCAL";
   if (ambiente.escritaLiberada) {
     // Na produção com escrita liberada é o funcionamento normal: o time não precisa de selo. Só o ambiente local avisa.
     if (!local) return null;
     return (
-      <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--ds-green-soft)] px-3 py-1 text-[12px] font-medium text-[var(--ds-green-deep)]">
+      <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--ds-surface)] [background-image:linear-gradient(var(--ds-green-soft),var(--ds-green-soft))] px-3 py-1 text-[12px] font-medium text-[var(--ds-green-deep)]">
         <Database size={14} aria-hidden />
         Versão local
       </span>
@@ -148,7 +173,7 @@ function SeloDoAmbiente({ ambiente }: { ambiente: AmbienteDoPainel }) {
   }
   return (
     <span
-      className="inline-flex items-center gap-1.5 rounded-full bg-[var(--ds-orange-soft)] px-3 py-1 text-[12px] font-medium text-[var(--ds-orange-deep)]"
+      className="inline-flex items-center gap-1.5 rounded-full bg-[var(--ds-surface)] [background-image:linear-gradient(var(--ds-orange-soft),var(--ds-orange-soft))] px-3 py-1 text-[12px] font-medium text-[var(--ds-orange-deep)]"
       title={`Escrita desligada neste ambiente: dá para consultar, mas nada é gravado.${ambiente.motivoDaEscrita ? ` Motivo: ${ambiente.motivoDaEscrita}` : ""}`}
     >
       <Lock size={14} aria-hidden />
@@ -161,46 +186,61 @@ function rotuloDosPerfis(perfis: UsuarioDoPainel["perfis"]): string {
   return perfis.includes("EVENTOS_LIDER") ? "Líder do time" : "Time de eventos";
 }
 
-/** Nome, perfil, "trocar" (só no modo local) e "Sair" (docs/09 §3.3; a demo sem login não tem "Sair"). */
-function UsuarioNoCabecalho({ usuario }: { usuario: UsuarioDoPainel }) {
+/** "ANA SOUZA" → "AS"; sem nome cadastrado o que chega é o e-mail: as duas primeiras letras dele. */
+function iniciais(nome: string): string {
+  // Só letras contam: "Líder (teste)" é "LT", não "L(".
+  const partes = nome.split("@")[0]!.split(/[\s._-]+/).map((parte) => parte.replace(/[^\p{L}]/gu, "")).filter(Boolean);
+  const letras = partes.length > 1 ? `${partes[0]![0]}${partes.at(-1)![0]}` : (partes[0] ?? "?").slice(0, 2);
+  return letras.toUpperCase();
+}
+
+/**
+ * Rodapé do menu: selo do ambiente, quem está usando (nome, perfil, "trocar" no modo local), tema e "Sair"
+ * (docs/09 §3.3; a demo sem login não tem "Sair"). Fica aqui, e não numa barra no topo, para a tela começar no conteúdo.
+ */
+function RodapeDoMenu({ ambiente }: { ambiente: AmbienteDoPainel }) {
+  const { usuario } = ambiente;
   return (
-    <div className="flex items-center gap-3">
-      <div className="hidden min-w-0 text-right sm:block">
-        <p className="truncate text-[13px] font-semibold text-[var(--ds-label)]" title={usuario.email}>
-          {usuario.nome}
-        </p>
-        <p className="text-[12px] text-[var(--ds-label-2)]">
-          {rotuloDosPerfis(usuario.perfis)}
-          {usuario.origem === "LOCAL" && (
-            <>
-              {" · "}
-              <Link href="/entrar-local" className="font-medium text-[var(--ds-tint-text)] hover:underline">
-                trocar
-              </Link>
-            </>
-          )}
-          {usuario.ehStaff && (
-            <>
-              {" · "}
-              <Link href="/meu-cadastro" className="font-medium text-[var(--ds-tint-text)] hover:underline">
-                meu cadastro
-              </Link>
-            </>
-          )}
-        </p>
+    <div className="border-t border-white/15 px-1 pt-3 pb-4">
+      <div className="mb-3 empty:hidden">
+        <SeloDoAmbiente ambiente={ambiente} />
       </div>
-      {usuario.origem !== "DEMO" && (
-        <form action={sair}>
-          <button
-            type="submit"
-            className="inline-flex h-10 items-center gap-1.5 rounded-[10px] border border-[var(--ds-separator)] bg-[var(--ds-surface)] px-3 text-[14px] font-medium text-[var(--ds-label)] hover:bg-[var(--ds-surface-2)]"
-            aria-label={`Sair (${usuario.nome})`}
-          >
-            <LogOut size={18} aria-hidden />
-            <span className="hidden md:inline">Sair</span>
-          </button>
-        </form>
-      )}
+      <div className="flex items-center gap-2.5">
+        {usuario && (
+          <>
+            <span aria-hidden className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/20 text-[13px] font-bold text-white">
+              {iniciais(usuario.nome)}
+            </span>
+            <div className="min-w-0 flex-1">
+              {/* Sem nome cadastrado o que chega é o e-mail: mostra só a parte antes do @ (o e-mail inteiro fica na dica). */}
+              <p className="sem-caixa-alta text-[13px] font-semibold leading-[1.3] text-white [overflow-wrap:anywhere]" title={usuario.email}>
+                {usuario.nome.includes("@") ? usuario.nome.split("@")[0] : usuario.nome}
+              </p>
+              <p className="text-[12px] text-white/65">
+                {rotuloDosPerfis(usuario.perfis)}
+                {usuario.origem === "LOCAL" && (
+                  <>
+                    {" · "}
+                    <Link href="/entrar-local" className="font-medium text-white underline-offset-2 hover:underline">
+                      trocar
+                    </Link>
+                  </>
+                )}
+              </p>
+            </div>
+          </>
+        )}
+        <div className={`flex items-center ${usuario ? "" : "ml-auto"}`}>
+          <AlternarTema />
+          {usuario && usuario.origem !== "DEMO" && (
+            <form action={sair}>
+              <button type="submit" className={BOTAO_DO_RODAPE} aria-label={`Sair (${usuario.nome})`} title="Sair">
+                <LogOut size={18} aria-hidden />
+              </button>
+            </form>
+          )}
+        </div>
+      </div>
     </div>
   );
 }
@@ -215,24 +255,24 @@ export function Painel({ ambiente, children }: { ambiente: AmbienteDoPainel; chi
       >
         Pular para o conteúdo
       </a>
-      <BarraLateral aberta={menuAberto} aoFechar={() => setMenuAberto(false)} rotas={ambiente.usuario ? rotasDoMenu(ambiente.usuario) : ROTAS_DO_MENU} ehStaff={ambiente.usuario?.ehStaff ?? false} />
+      <BarraLateral aberta={menuAberto} aoFechar={() => setMenuAberto(false)} rotas={ambiente.usuario ? rotasDoMenu(ambiente.usuario) : ROTAS_DO_MENU} ambiente={ambiente} />
       {menuAberto && (
         <div className="fixed inset-0 z-40 bg-[var(--ds-scrim)] lg:hidden" onClick={() => setMenuAberto(false)} aria-hidden="true" />
       )}
       <div className="min-w-0 lg:ml-[260px]">
-        <header className="app-header sticky top-0 z-30 flex items-center gap-3 px-4 py-3 md:px-6">
+        {/* Só no celular e no tablet: no computador o menu está sempre à vista e o usuário fica no rodapé dele. */}
+        <header className="app-header sticky top-0 z-30 flex items-center gap-3 px-4 py-3 md:px-6 lg:hidden">
           <button
             type="button"
-            className="flex h-11 w-11 items-center justify-center rounded-lg border border-[var(--ds-separator)] text-[var(--ds-label-2)] lg:hidden"
+            className="flex h-11 w-11 items-center justify-center rounded-lg border border-[var(--ds-separator)] text-[var(--ds-label-2)]"
             onClick={() => setMenuAberto(true)}
             aria-label="Abrir menu"
           >
             <Menu size={20} />
           </button>
-          <SeloDoAmbiente ambiente={ambiente} />
-          <div className="ml-auto flex items-center gap-3">
-            {ambiente.usuario && <UsuarioNoCabecalho usuario={ambiente.usuario} />}
-            <AlternarTema />
+          <span className="text-[15px] font-semibold tracking-[-0.01em]">Eventos</span>
+          <div className="ml-auto">
+            <SeloDoAmbiente ambiente={ambiente} />
           </div>
         </header>
         <ProvedorDeToast>

@@ -1,4 +1,4 @@
-import { ConflitoDeVersaoError, RegraDeNegocioError } from "@/fluxos/_base";
+import { ConflitoDeVersaoError, type LinhaDaFila, RegraDeNegocioError } from "@/fluxos/_base";
 import { ErroDaLogistica, LogisticaMudouError } from "@/modules/logistica";
 
 /** Item do Início (docs/07 §7.3). */
@@ -10,6 +10,8 @@ export type ItemDoInicio = {
   quantidade: number;
   href: string;
   exemplos: { rotulo: string; detalhe?: string; href: string }[];
+  /** Linhas da fila "Precisa de ação" da Dashboard. */
+  fila?: LinhaDaFila[];
 };
 
 export const LIMITE_DE_EXEMPLOS = 6;

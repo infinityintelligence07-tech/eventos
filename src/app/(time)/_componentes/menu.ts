@@ -12,23 +12,30 @@ export type ItemDoMenu =
   | "Custos"
   | "Configurações";
 
+/** Pendências de cada item (as mesmas da fila da Dashboard), para o contador ao lado do nome. */
+export type ContadoresDoMenu = Partial<Record<ItemDoMenu, number>>;
+
+/** Blocos do menu lateral. `null` = sem título (a Dashboard, sozinha no topo). */
+export type GrupoDoMenu = "Operação" | "Comunicação e logística" | "Gestão";
+export const GRUPOS_DO_MENU: (GrupoDoMenu | null)[] = [null, "Operação", "Comunicação e logística", "Gestão"];
+
 /**
  * `raizes` acendem o item também nas subrotas (ex.: /escalas/aprovacao acende Escalas). Voos e Hospedagem dividem
  * /logistica: Voos fica só com as passagens; Hospedagem tem os quartos e os créditos de hotel. As caronas ficam na
- * escala do evento (/logistica/caronas é só um redirecionamento para lá).
+ * escala do evento (/logistica/caronas é só um redirecionamento para lá). A ordem aqui é a do menu, dentro de cada grupo.
  */
-export const ROTAS_DO_MENU: { nome: ItemDoMenu; href: string; raizes: string[] }[] = [
+export const ROTAS_DO_MENU: { nome: ItemDoMenu; href: string; raizes: string[]; grupo: GrupoDoMenu | null }[] = [
   // A antiga "Início" (a rota continua /inicio). Hoje é a dashboard do sistema; a dos staffs entra depois.
-  { nome: "Dashboard", href: "/inicio", raizes: ["/inicio"] },
-  { nome: "Calendário", href: "/calendario", raizes: ["/calendario"] },
-  { nome: "Escalas", href: "/escalas", raizes: ["/escalas"] },
-  { nome: "Comunicação", href: "/comunicacao", raizes: ["/comunicacao"] },
-  { nome: "Disponibilidade", href: "/disponibilidade", raizes: ["/disponibilidade"] },
-  { nome: "Pessoas", href: "/pessoas", raizes: ["/pessoas"] },
-  { nome: "Voos", href: "/logistica/voos", raizes: ["/logistica/voos"] },
-  { nome: "Hospedagem", href: "/logistica/hospedagem", raizes: ["/logistica/hospedagem", "/logistica/caronas", "/logistica/creditos"] },
-  { nome: "Custos", href: "/custos", raizes: ["/custos"] },
-  { nome: "Configurações", href: "/configuracoes/regras-de-custo", raizes: ["/configuracoes"] },
+  { nome: "Dashboard", href: "/inicio", raizes: ["/inicio"], grupo: null },
+  { nome: "Calendário", href: "/calendario", raizes: ["/calendario"], grupo: "Operação" },
+  { nome: "Escalas", href: "/escalas", raizes: ["/escalas"], grupo: "Operação" },
+  { nome: "Disponibilidade", href: "/disponibilidade", raizes: ["/disponibilidade"], grupo: "Operação" },
+  { nome: "Comunicação", href: "/comunicacao", raizes: ["/comunicacao"], grupo: "Comunicação e logística" },
+  { nome: "Voos", href: "/logistica/voos", raizes: ["/logistica/voos"], grupo: "Comunicação e logística" },
+  { nome: "Hospedagem", href: "/logistica/hospedagem", raizes: ["/logistica/hospedagem", "/logistica/caronas", "/logistica/creditos"], grupo: "Comunicação e logística" },
+  { nome: "Pessoas", href: "/pessoas", raizes: ["/pessoas"], grupo: "Gestão" },
+  { nome: "Custos", href: "/custos", raizes: ["/custos"], grupo: "Gestão" },
+  { nome: "Configurações", href: "/configuracoes/regras-de-custo", raizes: ["/configuracoes"], grupo: "Gestão" },
 ];
 
 /**

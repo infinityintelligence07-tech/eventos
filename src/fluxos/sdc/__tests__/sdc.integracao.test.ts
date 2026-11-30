@@ -181,7 +181,7 @@ describe.skipIf(!TEST_DATABASE_URL)("a SDC no banco: lista de acesso, compra, ap
     expect(doTime.totais).toEqual({ aAprovar: 1, aAprovarCentavos: 101500, aprovados: 0, aprovadoCentavos: 0 });
     expect(doTime.grupos[0]!.eventos[0]!.linhas[0]!.pedido).toMatchObject({ retornoPelaSdc: "SDC (teste)", aprovadoEm: null });
     const cartao = async () => (await resumoParaInicio(depois)).find((item) => item.chave === "compras-a-aprovar")!;
-    expect(await cartao()).toMatchObject({ titulo: "Compras da SDC a aprovar", quantidade: 1 });
+    expect(await cartao()).toMatchObject({ titulo: "Compras da agência a aprovar", quantidade: 1 });
 
     // A aprovação fica presa ao que o aprovador viu. A tela abriu com a compra de 101500; a SDC corrige antes do clique.
     const telaAberta = await visto(pedido.id);
