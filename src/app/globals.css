@@ -2,6 +2,10 @@
 @import "./estilos/design-system.css";
 
 @custom-variant dark (&:is(.dark *));
+/* Computador com a janela baixa (notebook de 768 px de altura): o menu lateral aperta os espaços para caber inteiro.
+   Só a partir de `lg`: no celular o menu é uma gaveta que rola e os itens mantêm a altura de toque.
+   840 px: acima disso o menu no tamanho normal cabe com folga, inclusive com o bloco "Você no staff". */
+@custom-variant tela-baixa (@media (min-width: 1024px) and (max-height: 840px));
 
 /* Paleta do IAM Control (TailAdmin) usada nas classes utilitárias. */
 @theme {
@@ -123,6 +127,12 @@
   color: #ffffff;
 }
 
+/* Se o menu ainda assim não couber (janela muito baixa), a barra de rolagem é fina e clara sobre o azul. */
+.app-sidebar nav {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.3) transparent;
+}
+
 .app-header {
   background: color-mix(in srgb, var(--ds-surface) 82%, transparent);
   backdrop-filter: saturate(180%) blur(18px);
@@ -137,6 +147,10 @@ html.dark .app-header {
 @utility menu-item {
   @apply relative flex w-full items-center gap-3 rounded-[10px] px-3 text-[14px] font-medium;
   min-height: 40px;
+  /* O mesmo recorte da variante `tela-baixa`. */
+  @media (min-width: 1024px) and (max-height: 840px) {
+    min-height: 34px;
+  }
 }
 
 @utility menu-item-active {
