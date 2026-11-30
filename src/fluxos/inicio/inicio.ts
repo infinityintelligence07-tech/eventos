@@ -19,7 +19,7 @@ import {
 
 // Início (docs/07 §6.9 e §7.3): junta os resumoParaInicio(agora) de cada aba. Cada fluxo declara o próprio
 // ItemDoInicio; aqui vale a compatibilidade estrutural com o tipo central abaixo.
-// Dashboard (doc 08 §4): as linhas `fila` de cada item viram uma fila única, agrupada por prazo.
+// Painel de controle (doc 08 §4): as linhas `fila` de cada item viram uma fila única, agrupada por prazo.
 
 export type ItemDoInicio = {
   chave: string;
@@ -249,7 +249,7 @@ function masterclassesPorSemana(item: ItemDoInicio, hoje: string): Masterclasses
 }
 
 /**
- * Junta os resumos na Dashboard: números do topo, fila "Precisa de ação" e Masterclasses por semana. Pura: separada
+ * Junta os resumos no Painel de controle: números do topo, fila "Precisa de ação" e Masterclasses por semana. Pura: separada
  * para testar a ordem, o agrupamento por prazo e o tratamento de falha.
  */
 export function montarInicio(resumos: ResumoDaOrigem[], hoje: string): Pick<Inicio, "numeros" | "fila" | "masterclasses" | "tudoEmDia"> {

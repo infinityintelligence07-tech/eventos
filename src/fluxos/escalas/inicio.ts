@@ -50,7 +50,7 @@ export async function resumoParaInicio(agora: Date): Promise<ItemDoInicio[]> {
       href: escala(evento.id),
     }));
 
-  // Fila da Dashboard: uma linha por evento. Evento que já começou sem escala aprovada é crítico.
+  // Fila do Painel de controle: uma linha por evento. Evento que já começou sem escala aprovada é crítico.
   const quando = (evento: EventoDaLista) => [periodoCurto(evento), evento.local?.cidade ?? evento.poloCodigo].filter(Boolean).join(" · ");
   const linhaAMontar = (evento: EventoDaLista): LinhaDaFila => ({
     chave: `escala-a-montar-${evento.id}`,
@@ -104,7 +104,7 @@ export async function resumoParaInicio(agora: Date): Promise<ItemDoInicio[]> {
       quantidade: masterclassesAMontar.length,
       href: "/escalas?situacao=a-montar&tipo=MC&masterclass=mostrar",
       exemplos: exemplosAMontar(masterclassesAMontar),
-      // Masterclass não vira linha da fila (são dezenas): a Dashboard mostra o total por semana.
+      // Masterclass não vira linha da fila (são dezenas): o Painel de controle mostra o total por semana.
       fila: [],
       datas: masterclassesAMontar.map((evento) => evento.dataInicio),
     },

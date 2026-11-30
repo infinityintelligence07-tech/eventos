@@ -6,6 +6,7 @@ import {
   CalendarDays,
   Contact,
   Database,
+  ChartColumn,
   LayoutDashboard,
   Lock,
   LogOut,
@@ -31,7 +32,8 @@ import { type ContadoresDoMenu, GRUPOS_DO_MENU, type ItemDoMenu, itemAtivoDoMenu
 import { ProvedorDeToast } from "./ui/toast";
 
 const ICONES: Record<ItemDoMenu, LucideIcon> = {
-  Dashboard: LayoutDashboard,
+  "Painel de controle": LayoutDashboard,
+  Dashboard: ChartColumn,
   Calendário: CalendarDays,
   Escalas: Users,
   Comunicação: MessageCircle,
@@ -54,7 +56,7 @@ export type UsuarioDoPainel = {
 
 /** Calculado no servidor pelo layout (guarda de escrita e ator da requisição). */
 /** `motivoDaEscrita`: por que está somente leitura (texto da guarda, sem segredo), na dica do selo. */
-/** `contadores`: pendências por item do menu (as da fila da Dashboard); sem o campo o menu aparece sem números. */
+/** `contadores`: pendências por item do menu (as da fila do Painel de controle); sem o campo o menu aparece sem números. */
 export type AmbienteDoPainel = { escritaLiberada: boolean; motivoDaEscrita?: string; usuario: UsuarioDoPainel | null; contadores?: ContadoresDoMenu };
 
 // `tela-baixa:` (globals.css): com a janela baixa o menu aperta os espaços para caber sem rolagem.

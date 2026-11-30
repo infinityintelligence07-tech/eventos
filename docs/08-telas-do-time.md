@@ -14,7 +14,7 @@ Especificação das 8 abas que faltam no app do time de eventos, no mesmo visual
 1. Princípios e convenções
 2. Navegação e rotas
 3. Guia de componentes reutilizáveis
-4. Dashboard (a antiga "Início")
+4. Painel de controle (a antiga "Início", depois "Dashboard"); 4.1 Dashboard · Geral; 4.2 Dashboard · Staff
 5. Evento (detalhe) — porta de entrada para montar a escala
 6. Escalas (lista, montar escala, aprovação)
 7. Comunicação
@@ -90,20 +90,21 @@ porque texto selecionado e copiado à mão sai como está na tela. Para um caso 
 
 ## 2. Navegação e rotas
 
-O menu lateral (`painel.tsx`) vem em blocos (30/11/2026): **Dashboard** sozinha no topo; **Operação** (Calendário,
+O menu lateral (`painel.tsx`) vem em blocos (30/11/2026): **Painel de controle** e **Dashboard** no topo, sem título de bloco; **Operação** (Calendário,
 Escalas, Disponibilidade); **Comunicação e logística** (Comunicação, Voos, Hospedagem); **Gestão** (Pessoas, Custos,
 Configurações). Ao lado de Escalas, Disponibilidade, Comunicação, Voos e Custos aparece o número de pendências da área
-(as mesmas da fila da Dashboard). O número é refeito na carga da página e depois de uma ação que grava; navegando entre
+(as mesmas da fila do Painel de controle). O número é refeito na carga da página e depois de uma ação que grava; navegando entre
 telas ele pode ficar para trás. No rodapé do menu ficam o selo do ambiente, o usuário (iniciais, nome e perfil, na largura toda) e, na linha de
 baixo, os botões "Tema escuro" e "Sair", com o nome escrito: no computador
 não há barra no topo (no celular e no tablet fica só a barra com o botão do menu). O logo leva para `/inicio`.
 Com a janela baixa (840 px de altura ou menos, no computador) o menu aperta os espaços e a altura dos itens (34 px no
-lugar de 40) para caber inteiro num notebook de 768 px; a regra é a variante `tela-baixa` de `globals.css`. Se ainda
+lugar de 40; 32 px com 720 px de altura ou menos, desde que o menu ganhou a Dashboard) para caber inteiro num notebook de 768 px; a regra é a variante `tela-baixa` de `globals.css`. Se ainda
 assim não couber, a lista de itens rola com uma barra fina.
 
 | Menu | Rota | Telas internas |
 |---|---|---|
-| Dashboard (a antiga "Início"; a rota não mudou) | `/inicio` | — |
+| Painel de controle (a antiga "Início", depois "Dashboard"; a rota não mudou) | `/inicio` | — |
+| Dashboard (indicadores; §4.1 e §4.2) | `/dashboard` (visão Geral) | `/dashboard/staff` (visão Staff) |
 | Calendário | `/calendario` (pronta) | — |
 | Escalas | `/escalas` | `/escalas/aprovacao` (fila da líder) |
 | Comunicação | `/comunicacao` | — |
@@ -490,7 +491,7 @@ Acrescentar `scroll-padding-bottom` no `main` com a altura da barra, para o foco
 
 ---
 
-## 4. Dashboard (a antiga "Início")
+## 4. Painel de controle (a antiga "Início", depois "Dashboard")
 
 **Objetivo:** mostrar, em uma olhada, o que o time precisa resolver hoje e levar direto ao lugar de resolver.
 
@@ -501,7 +502,7 @@ Acrescentar `scroll-padding-bottom` no `main` com a altura da barra, para o foco
 Aprovado pelo Vitor em 30/11/2026 a partir do desenho em `design/eventos-ui-ux-2026-11.figcraft`. A tela antiga tinha
 12 cartões de pendência do mesmo tamanho, metade deles vazios; agora o que pede ação vem numa fila só, por prazo.
 
-1. **Cabeçalho:** a data por extenso acima do título ("Segunda-feira, 30 de novembro"), título "Dashboard" e, no
+1. **Cabeçalho:** a data por extenso acima do título ("Segunda-feira, 30 de novembro"), título "Painel de controle" e, no
    subtítulo, a conta das pendências ("12 pendências abertas · 6 para hoje"). À direita, a última sincronização com um
    ponto verde (laranja se atrasada ou se nunca rodou) e o botão secundário "Atualizar" (`RefreshCw`).
 2. **Números** (grade `sm:grid-cols-2 xl:grid-cols-4`): ícone, rótulo, valor e uma linha de contexto. O cartão inteiro é
@@ -564,6 +565,63 @@ Aprovado pelo Vitor em 30/11/2026 a partir do desenho em `design/eventos-ui-ux-2
   vagas e o rótulo da ação somem quando a fila fica estreita (consulta de contêiner), a etiqueta do prazo nunca.
 
 ---
+
+## 4.1 Dashboard · Geral
+
+**Objetivo:** os números do sistema num mês ou num ano: quantas escalas foram feitas, quantos voos foram pedidos e
+quanto custou, por evento e no consolidado. Não é fila de trabalho (isso é o Painel de controle): é para acompanhar.
+
+**Rota:** `/dashboard`. A visão do staff é a aba ao lado (`/dashboard/staff`, §4.2); no menu é um item só, "Dashboard".
+
+**Filtros (na URL):** `periodo` (mês, o padrão, ou `ano`), `ref` (`AAAA-MM` ou `AAAA`; sem ela vale hoje), `polo` e
+`tipo`. As setas ao lado do nome do período andam um mês (ou um ano). Polo e tipo filtram a tela inteira.
+
+**Como é contado** (regras em `modules/indicadores/domain/geral.ts`):
+
+- Tudo entra pelo dia em que o evento **começa**, no fuso de São Paulo. Evento cancelado ou apagado não entra.
+- **Escalas feitas:** eventos com a escala aprovada ou comunicada. "Em montagem" junta rascunho e não aprovada.
+- **Vagas preenchidas:** convocações que ocupam vaga sobre a soma das vagas das funções.
+- **Voos pedidos:** pedidos de voo feitos à agência para os eventos do período. Comprada = a agência registrou a
+  compra; aguardando = pedido ou alterado; cancelada conta no total, mas não na antecedência nem no gasto.
+- **Antecedência do pedido:** dias entre o pedido e o começo do evento. "Pedidas com menos de N dias" usa o mesmo N
+  do "atrasado" do aviso de voos (Configurações › Aviso de voos; 60 no padrão).
+- **Custo:** custos do staff (solicitações **aprovadas** na auditoria) + voos + hospedagem (compras da agência com
+  valor informado). Solicitação pendente e pedido sem compra não entram.
+- **Staffs servindo:** pessoas diferentes na escala dos eventos do período; participações = pessoa × evento.
+- **Comparação:** cada número do topo mostra a diferença para o período anterior ("+6 vs. out", "vs. 2025").
+
+**Layout:** quatro números no topo; "Custos por mês" (barras empilhadas dos 12 meses do ano, o mês escolhido em
+destaque; clicar num mês abre aquele mês) ao lado de "Escalas do mês" (por situação); "Custo por evento" (tabela, o
+maior primeiro, 8 linhas e "Ver os N eventos") ao lado de "Voos"; e um bloco por polo. As cores das três origens de
+custo são fixas (`--viz-1` a `--viz-3` em `globals.css`, com passo próprio no tema escuro) e a mesma conta do
+gráfico vai numa tabela só para leitor de tela.
+
+**Estados:** período sem evento mostra os números zerados e "Nenhum evento em …"; ano sem custo mostra "Nenhum custo
+registrado em AAAA" no lugar do gráfico.
+
+## 4.2 Dashboard · Staff
+
+**Objetivo:** os apontamentos de cada staff: quem mais serve, quem mais desmarca, quem responde às enquetes e quem
+nunca responde, com filtros e separado por polo ou não. É a base da próxima etapa (sugerir staff por função na escala).
+
+**Rota:** `/dashboard/staff`.
+
+**Filtros (na URL):** `periodo` (últimos 12 meses, o padrão; `este-ano`; `tudo`), `polo` (o polo da pessoa),
+`funcao`, `busca` (nome), `ordem` (serviu, desmarcou, responde, nao-responde, nome) e `agrupar=nao` (tira os blocos por
+polo). Polo e função filtram números, destaques e tabela; a busca filtra só a tabela.
+
+**Como é contado** (definições em `modules/indicadores/domain/staff.ts`; só entra o staff ativo):
+
+- **Serviu:** eventos do período, que já começaram, em que a pessoa está na escala. Duas funções no mesmo evento
+  contam uma vez.
+- **Desmarcou:** eventos em que a pessoa recusou ou foi tirada da escala depois de avisada e não ficou em nenhuma
+  outra função do evento. O sistema não guarda se foi a pessoa que pediu ou o time que tirou.
+- **Enquetes:** respondidas sobre recebidas. Toda enquete aberta no período vai para o staff ativo; para quem se
+  cadastrou depois, só contam as que ainda estavam abertas. "Nunca responde" = recebeu e não respondeu nenhuma.
+
+**Layout:** quatro números no topo; quatro blocos de destaque com os cinco primeiros de cada lista (o "Ver todos"
+leva à tabela já na ordem do bloco); a tabela "Todos os staffs", em blocos por polo (ou todos juntos), com as colunas
+de número ordenáveis pelo título e 50 linhas por vez; e o aviso da próxima etapa (sugestão de staff na escala).
 
 ## 5. Evento (detalhe) — porta de entrada para montar a escala
 

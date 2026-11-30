@@ -12,7 +12,7 @@ export type ItemDoInicio = {
   semCartao?: boolean;
   /** Os exemplos já são a lista inteira (as situações, com os totais): o cartão não mostra "e mais N". */
   listaCompleta?: boolean;
-  /** Linhas da fila "Precisa de ação" da Dashboard. */
+  /** Linhas da fila "Precisa de ação" do Painel de controle. */
   fila?: LinhaDaFila[];
   /** Dia (AAAA-MM-DD) de cada pendência, quando ela não vira linha da fila (Masterclasses por semana). */
   datas?: string[];

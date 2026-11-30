@@ -19,10 +19,10 @@ export async function resumoParaInicio(agora: Date): Promise<ItemDoInicio[]> {
     detalhe: [rotuloDoNivel(linha.nivel), espera(linha.criadoEm, agora)].filter(Boolean).join(" · "),
     href: `/custos?protocolo=${linha.protocolo}`,
   });
-  // Fila da Dashboard: uma linha só para a auditoria (as críticas contam dentro dela, em vermelho).
+  // Fila do Painel de controle: uma linha só para a auditoria (as críticas contam dentro dela, em vermelho).
   const maisAntiga = fila.reduce<Date | null>((antiga, linha) => (antiga === null || linha.criadoEm < antiga ? linha.criadoEm : antiga), null);
   const [primeira] = fila;
-  const naDashboard: LinhaDaFila[] =
+  const noPainel: LinhaDaFila[] =
     fila.length === 0
       ? []
       : [
@@ -42,7 +42,7 @@ export async function resumoParaInicio(agora: Date): Promise<ItemDoInicio[]> {
           },
         ];
   return [
-    { chave: "custos-para-auditar", titulo: "Custos para auditar", quantidade: fila.length, href: "/custos", exemplos: fila.slice(0, LIMITE_DE_EXEMPLOS).map(exemplo), fila: naDashboard },
+    { chave: "custos-para-auditar", titulo: "Custos para auditar", quantidade: fila.length, href: "/custos", exemplos: fila.slice(0, LIMITE_DE_EXEMPLOS).map(exemplo), fila: noPainel },
     { chave: "custos-criticos", titulo: "Custos com alerta crítico", quantidade: criticas.length, href: "/custos?alerta=CRITICO", exemplos: criticas.slice(0, LIMITE_DE_EXEMPLOS).map(exemplo), fila: [] },
   ];
 }

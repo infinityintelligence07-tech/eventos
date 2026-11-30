@@ -1,6 +1,7 @@
 import { type Ator, pode } from "@/core/autorizacao";
 
 export type ItemDoMenu =
+  | "Painel de controle"
   | "Dashboard"
   | "Calendário"
   | "Escalas"
@@ -12,10 +13,10 @@ export type ItemDoMenu =
   | "Custos"
   | "Configurações";
 
-/** Pendências de cada item (as mesmas da fila da Dashboard), para o contador ao lado do nome. */
+/** Pendências de cada item (as mesmas da fila do Painel de controle), para o contador ao lado do nome. */
 export type ContadoresDoMenu = Partial<Record<ItemDoMenu, number>>;
 
-/** Blocos do menu lateral. `null` = sem título (a Dashboard, sozinha no topo). */
+/** Blocos do menu lateral. `null` = sem título (o Painel de controle e a Dashboard, no topo). */
 export type GrupoDoMenu = "Operação" | "Comunicação e logística" | "Gestão";
 export const GRUPOS_DO_MENU: (GrupoDoMenu | null)[] = [null, "Operação", "Comunicação e logística", "Gestão"];
 
@@ -25,8 +26,10 @@ export const GRUPOS_DO_MENU: (GrupoDoMenu | null)[] = [null, "Operação", "Comu
  * escala do evento (/logistica/caronas é só um redirecionamento para lá). A ordem aqui é a do menu, dentro de cada grupo.
  */
 export const ROTAS_DO_MENU: { nome: ItemDoMenu; href: string; raizes: string[]; grupo: GrupoDoMenu | null }[] = [
-  // A antiga "Início" (a rota continua /inicio). Hoje é a dashboard do sistema; a dos staffs entra depois.
-  { nome: "Dashboard", href: "/inicio", raizes: ["/inicio"], grupo: null },
+  // A antiga "Início" (a rota continua /inicio): o que precisa de ação hoje.
+  { nome: "Painel de controle", href: "/inicio", raizes: ["/inicio"], grupo: null },
+  // Indicadores: a visão Geral (/dashboard) e a do Staff (/dashboard/staff) são abas dentro da página.
+  { nome: "Dashboard", href: "/dashboard", raizes: ["/dashboard"], grupo: null },
   { nome: "Calendário", href: "/calendario", raizes: ["/calendario"], grupo: "Operação" },
   { nome: "Escalas", href: "/escalas", raizes: ["/escalas"], grupo: "Operação" },
   { nome: "Disponibilidade", href: "/disponibilidade", raizes: ["/disponibilidade"], grupo: "Operação" },

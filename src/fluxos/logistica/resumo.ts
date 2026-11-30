@@ -19,7 +19,7 @@ export async function resumoParaInicio(agora: Date): Promise<ItemDoInicio[]> {
 
   const diaCurto = (dia: string) => `${dia.slice(8, 10)}/${dia.slice(5, 7)}`;
   const emQuantosDias = (dias: number) => (dias <= 0 ? "Evento hoje" : dias === 1 ? "Evento em 1 dia" : `Evento em ${dias} dias`);
-  // Fila da Dashboard: o voo vence no dia em que passa a contar como atrasado (D-60 no aviso padrão).
+  // Fila do Painel de controle: o voo vence no dia em que passa a contar como atrasado (D-60 no aviso padrão).
   const filaDeVoos = aviso.eventos.map((evento): LinhaDaFila => {
     const limite = somarDias(evento.dataInicio, -aviso.diasDoAtraso);
     const atrasado = evento.janela === "ATRASADO";

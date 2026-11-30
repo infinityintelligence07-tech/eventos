@@ -127,7 +127,7 @@ export type ItemDoInicio = {
   quantidade: number;
   href: string;
   exemplos: { rotulo: string; detalhe?: string; href: string }[];
-  /** Linhas da fila "Precisa de ação" da Dashboard. */
+  /** Linhas da fila "Precisa de ação" do Painel de controle. */
   fila?: LinhaDaFila[];
 };
 
@@ -156,7 +156,7 @@ export async function resumoParaInicio(agora: Date): Promise<ItemDoInicio[]> {
     naFila: { umaCopy: string; variasCopys: string; etiqueta: string },
   ): ItemDoInicio => {
     const nessaSituacao = copys.filter((copy) => copy.situacao === situacao);
-    // Fila da Dashboard: uma linha por evento (várias copys do mesmo evento viram uma linha só).
+    // Fila do Painel de controle: uma linha por evento (várias copys do mesmo evento viram uma linha só).
     const porEvento = new Map<string, CopyNaTela[]>();
     for (const copy of nessaSituacao) porEvento.set(copy.eventoId, [...(porEvento.get(copy.eventoId) ?? []), copy]);
     const fila = [...porEvento.entries()].map(([eventoId, doEvento]): LinhaDaFila => {

@@ -121,6 +121,20 @@
   }
 }
 
+/* Séries dos gráficos da Dashboard (custos do staff, voos, hospedagem). Paleta categórica conferida para daltonismo
+   e contraste, com um passo próprio para o tema escuro; a identidade nunca fica só na cor (legenda e tabela). */
+:root {
+  --viz-1: #2a78d6;
+  --viz-2: #eb6834;
+  --viz-3: #1baf7a;
+}
+[data-crm-dark],
+[data-ds-scheme="dark"] {
+  --viz-1: #3987e5;
+  --viz-2: #d95926;
+  --viz-3: #199e70;
+}
+
 /* Menu lateral: degradê da marca, como no IAM Control. */
 .app-sidebar {
   background: linear-gradient(180deg, var(--ds-brand) 0%, var(--ds-tint-deep) 100%);
@@ -150,6 +164,10 @@ html.dark .app-header {
   /* O mesmo recorte da variante `tela-baixa`. */
   @media (min-width: 1024px) and (max-height: 840px) {
     min-height: 34px;
+  }
+  /* Janela ainda mais baixa: com a Dashboard o menu tem 11 itens; 32 px devolvem a folga para caber sem rolar. */
+  @media (min-width: 1024px) and (max-height: 720px) {
+    min-height: 32px;
   }
 }
 
