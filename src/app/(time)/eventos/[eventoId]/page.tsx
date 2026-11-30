@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 
 import { situacaoDaEscrita } from "@/fluxos/_base";
+import { carregarConclusaoDoEvento } from "@/fluxos/escalas";
 import { carregarResumoDoEvento } from "@/fluxos/eventos";
 import type { Etapa, SituacaoDaEtapa } from "@/modules/escala";
 
@@ -13,6 +14,7 @@ import { Cartao } from "../../_componentes/ui/cartao";
 import { EstadoVazio, SomenteLeitura } from "../../_componentes/ui/estados";
 import { dataEHora, periodo } from "../../_componentes/ui/formatos";
 import { CabecaDaTabela, CelulaDaTabela, ColunaDaTabela, LinhaDaTabela, Tabela } from "../../_componentes/ui/tabela";
+import { EscalaELogistica } from "./_componentes/escala-e-logistica";
 import { PublicoEFila } from "./_componentes/resumo-publico-e-fila";
 import { salvarDadosDoEvento } from "./acoes";
 import { exigirAtor } from "@/app/(time)/_servidor/usuario-atual";
@@ -87,7 +89,7 @@ function Dado({ rotulo, children }: { rotulo: string; children: ReactNode }) {
 export default async function PaginaResumoDoEvento({ params }: { params: Promise<{ eventoId: string }> }) {
   await exigirAtor();
   const { eventoId } = await params;
-  const [resumo, escrita] = await Promise.all([carregarResumoDoEvento(eventoId), situacaoDaEscrita()]);
+  const [resumo, escrita, conclusao] = await Promise.all([carregarResumoDoEvento(eventoId), situacaoDaEscrita(), carregarConclusaoDoEvento(eventoId)]);
   if (!resumo) notFound();
   const { evento, vagas, andamento, proximoPasso } = resumo;
   const editavel = escrita.liberada && evento.status !== "CANCELADO";
@@ -130,6 +132,8 @@ export default async function PaginaResumoDoEvento({ params }: { params: Promise
           })}
         </ol>
       </Cartao>
+
+      {conclusao && evento.status !== "CANCELADO" && <EscalaELogistica eventoId={evento.id} conclusao={conclusao} masterclass={evento.tipoSigla === "MC"} className="lg:col-span-3" />}
 
       {vagas.sugestoesMudadas.length > 0 && (
         <Aviso

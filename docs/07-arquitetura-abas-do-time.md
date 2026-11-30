@@ -625,6 +625,41 @@ A fase 2 das trilhas: cada trilha anda sozinha e `evento.status_escala` vira o *
   com gente que ainda não foram enviadas e já estão com o envio vencendo).
 - **Ainda não faz** (fase 3): aprovar a trilha não gera pedido de voo nem libera hotel para a agência.
 
+### 4.11 Liberação para a agência: voo previsto, andamento e evento concluído (30/11/2026, migration 0024)
+
+A fase 3 das trilhas. Decisões do Vitor (30/11/2026): **quem monta preenche o voo antes** e a aprovação manda para a
+agência; no hotel a aprovação **só sinaliza** (pedir a hospedagem continua livre, como na §4.6); a agência informa
+**andamento e impedimento**; e o evento fica **concluído** com trilhas aprovadas, voos emitidos e hotel reservado.
+
+- **Voo previsto** (`eventos.voo_previsto`, um por pessoa no evento): cidade de saída e de chegada, ida, volta
+  (opcional), preferência de horário e observação. **Não é pedido e a agência não vê.** Só para quem está na escala
+  como Avião, sem pedido de voo ativo, e com a trilha com voo em montagem ou não aprovada
+  (`fluxos/logistica/voos-previstos.ts`). O formulário sugere ida na véspera, volta no último dia e a cidade do
+  cadastro (`vooSugerido`).
+- **Envio:** a trilha com voo só é enviada com o voo de todo mundo preenchido, previsto ou já pedido
+  (`quemEstaSemDadosDeVoo`): "Preencha o voo de … antes de enviar a trilha com voo." A ação da escala inteira
+  (`enviarParaAprovacao`) não faz essa conferência.
+- **Aprovação:** aprovar a trilha com voo (ou a escala inteira) chama `liberarVoosDaTrilha` na mesma transação: o voo
+  previsto de quem não tem pedido vira `pedido_sdc` pelo serviço de sempre (`registrarPedidoDeVoo`), com a data da
+  aprovação, e a linha de `voo_previsto` é apagada. Quem já tinha pedido (feito por fora da escala) fica com ele.
+  **Repetir não duplica:** depois da primeira vez não há mais voo previsto, e quem tem pedido é pulado.
+- **Andamento na agência** (`pedido_sdc.andamento`, `andamento_em`, `andamento_motivo`): `EM_ANDAMENTO` ("estou
+  cuidando") ou `IMPEDIDO` (com motivo obrigatório, de 3 a 500 caracteres). Só enquanto o pedido espera a compra
+  (`PEDIDO` ou `ALTERADO`; o banco garante). A agência informa pela área dela (`fluxos/sdc`, pela referência do
+  pedido) e o time pode informar em nome dela. **Qualquer mudança do pedido limpa o andamento** (alterar, registrar a
+  compra, cancelar: `mudarPedido`). Histórico: `ANDAMENTO_INFORMADO`, `IMPEDIMENTO_INFORMADO` (o motivo vai no
+  comentário) e `ANDAMENTO_LIMPO`. As listas de pedidos do time e da agência passam a trazer os dois campos.
+- **Evento concluído** (`carregarConclusaoDoEvento`, `logisticaConcluida`): todas as trilhas que contam aprovadas
+  (Masterclass: a escala concluída), todo mundo de avião com todos os pedidos emitidos e, se alguém precisa de hotel
+  (as três origens da §4.6) e o evento não está marcado como sem hospedagem, cada pessoa num quarto de hospedagem com a
+  reserva registrada pela agência. É calculado na hora, não é coluna. Evento cancelado nunca está concluído.
+- **Telas** (aprovadas pelo Vitor em 30/11/2026, docs/08 §4, §5, §6.2, §6.3, §10.1, §10.2 e §10.5): o voo na Montar
+  escala (`salvarVooPrevisto`, `removerVooPrevisto`, permissão `escala.montar`), "Ao aprovar, vai para a agência" na
+  fila da líder (`carregarAprovacaoPorTrilha().paraAAgencia`; por isso "voo sem pedido" deixou de ser ponto de atenção
+  da fila), os botões da agência (`informarAndamentoAcao`), o bloco "Escala e logística" no Resumo, o impedimento no
+  Painel de controle (item `pedidos-com-impedimento` de `resumoParaInicio`) e o selo da trilha na Hospedagem
+  (`carregarHospedagem().trilhaDe`, só aviso).
+
 ---
 
 ## 5. Mudanças de banco (migration 0004, só no banco local)

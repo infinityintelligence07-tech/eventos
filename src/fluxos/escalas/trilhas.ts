@@ -21,7 +21,7 @@ import {
   trilhaEditavel,
 } from "@/modules/escala";
 import { dataEmSaoPaulo, somarDias } from "@/modules/eventos";
-import { eventoDeCasa } from "@/modules/logistica";
+import { criarRepositorioVoosPrevistos, eventoDeCasa, situacaoDoVooDaPessoa } from "@/modules/logistica";
 
 // Trilhas da escala (docs/07 §4.9 e §4.10): o estado de cada uma no dia, os marcos e a etapa que falta, com o prazo.
 // Só leitura. Alimenta a Montar escala (os cartões de prazo e os blocos da equipe) e a Aprovação por trilha.
@@ -61,6 +61,8 @@ export type TrilhasDoEvento = {
   semClassificacao: number;
   /** O evento está marcado como "não precisa de voo". */
   semVoo: boolean;
+  /** Para sugerir o voo de quem vai de avião: a cidade do evento e o período (AAAA-MM-DD). */
+  evento: { cidade: string | null; dataInicio: string; dataFim: string };
   prazos: PrazosDasTrilhas;
 };
 
@@ -70,7 +72,8 @@ export async function carregarTrilhasDoEvento(eventoId: string, agora: Date): Pr
   if (!evento) return null;
   const prazos = await repositorio.prazos();
   const hoje = dataEmSaoPaulo(agora);
-  if (evento.masterclass) return { eventoId, hoje, trilhas: [], semClassificacao: 0, semVoo: evento.semVoo, prazos };
+  const doEvento = { cidade: evento.cidade, dataInicio: evento.dataInicio, dataFim: evento.dataFim };
+  if (evento.masterclass) return { eventoId, hoje, trilhas: [], semClassificacao: 0, semVoo: evento.semVoo, evento: doEvento, prazos };
 
   const [gravadas, pessoas] = await Promise.all([repositorio.detalhes(eventoId), repositorio.pessoasPorTrilha(eventoId)]);
   const encerrado = eventoEncerrado(evento.status);
@@ -99,7 +102,7 @@ export async function carregarTrilhasDoEvento(eventoId: string, agora: Date): Pr
       devolucao: gravada?.devolucao ?? null,
     };
   });
-  return { eventoId, hoje, trilhas, semClassificacao: pessoas.semClassificacao, semVoo: evento.semVoo, prazos };
+  return { eventoId, hoje, trilhas, semClassificacao: pessoas.semClassificacao, semVoo: evento.semVoo, evento: doEvento, prazos };
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -126,7 +129,21 @@ export type TrilhaParaAprovar = {
   porFuncao: { funcao: string; pessoas: number }[];
   /** Só na sem voo: gente sem deslocamento informado que vai junto. */
   semClassificacao: number;
+  /** Pessoas da trilha marcadas com Hotel. Só informa: pedir a hospedagem à agência continua sendo feito em Hospedagem. */
+  hotel: number;
+  /** Só na trilha com voo: o que a aprovação manda para a agência. */
+  paraAAgencia: ParaAAgencia | null;
   pontosDeAtencao: PontoDeAtencao[];
+};
+
+/** O que sai para a agência quando a líder aprova a trilha com voo (docs/07 §4.11). */
+export type ParaAAgencia = {
+  /** Voos previstos de quem ainda não tem pedido: viram pedido na aprovação. */
+  voos: { nome: string; origemCidade: string; destinoCidade: string; dataIda: string; dataVolta: string | null }[];
+  /** Quem já tem pedido de voo e continua com ele; `emitidos`: destes, quantos já estão emitidos. */
+  jaComPedido: { nomes: string[]; emitidos: number };
+  /** Gente de avião sem voo preenchido (só acontece em trilha enviada antes de o voo passar a ser exigido). */
+  semDados: string[];
 };
 
 export type TrilhaNaoEnviada = {
@@ -157,6 +174,7 @@ function somarPorTrilha(linhas: PessoasDaFuncao[], eventoId: string, tipo: TipoD
   for (const linha of daTrilha) porFuncao.set(linha.funcao, (porFuncao.get(linha.funcao) ?? 0) + linha.pessoas);
   return {
     pessoas: daTrilha.reduce((soma, linha) => soma + linha.pessoas, 0),
+    hotel: daTrilha.reduce((soma, linha) => soma + linha.hotel, 0),
     semClassificacao: tipo === "SEM_VOO" ? linhas.filter((linha) => linha.eventoId === eventoId && linha.tipo === null).reduce((soma, linha) => soma + linha.pessoas, 0) : 0,
     porFuncao: [...porFuncao].map(([funcao, pessoas]) => ({ funcao, pessoas })).sort((a, b) => b.pessoas - a.pessoas || a.funcao.localeCompare(b.funcao, "pt-BR")),
   };
@@ -178,6 +196,24 @@ export async function carregarAprovacaoPorTrilha(agora: Date): Promise<Aprovacao
     consulta.situacaoParaAtencao(idsDaFila),
   ]);
 
+  const voosPrevistos = criarRepositorioVoosPrevistos(db);
+  const paraAAgencia = new Map<string, ParaAAgencia>();
+  for (const trilha of fila.filter((item) => item.tipo === "COM_VOO")) {
+    const voos = await voosPrevistos.voosDasPessoas(trilha.eventoId, await repositorio.pessoasDeAviao(trilha.eventoId));
+    const nomes = await voosPrevistos.nomes(voos.map((voo) => voo.pessoaId));
+    const nome = (pessoaId: string) => nomes.get(pessoaId) ?? "pessoa sem nome";
+    const porNome = (a: string, b: string) => a.localeCompare(b, "pt-BR");
+    const comPedido = voos.filter((voo) => voo.pedidos.length > 0);
+    paraAAgencia.set(trilha.eventoId, {
+      voos: voos
+        .filter((voo) => voo.pedidos.length === 0 && voo.previsto)
+        .map((voo) => ({ nome: nome(voo.pessoaId), origemCidade: voo.previsto!.origemCidade, destinoCidade: voo.previsto!.destinoCidade, dataIda: voo.previsto!.dataIda, dataVolta: voo.previsto!.dataVolta }))
+        .sort((a, b) => porNome(a.nome, b.nome)),
+      jaComPedido: { nomes: comPedido.map((voo) => nome(voo.pessoaId)).sort(porNome), emitidos: comPedido.filter((voo) => situacaoDoVooDaPessoa(voo) === "EMITIDO").length },
+      semDados: voos.filter((voo) => situacaoDoVooDaPessoa(voo) === "SEM_DADOS").map((voo) => nome(voo.pessoaId)).sort(porNome),
+    });
+  }
+
   const paraAprovar = fila
     .map((trilha): TrilhaParaAprovar => {
       const marcos = marcosDaTrilha(trilha.tipo, trilha.dataInicio, prazos);
@@ -190,13 +226,16 @@ export async function carregarAprovacaoPorTrilha(agora: Date): Promise<Aprovacao
         envio: trilha.enviadaEm ? { noPrazo: diasDeAtraso === 0, diasDeAtraso } : null,
         aprovacao: { prazo: marcos.aprovacao, ...situacaoDePrazo(marcos.aprovacao, hoje, prazos.diasDeAtencao) },
         prazoDeEnvio: marcos.envio,
-        // As vagas são da escala inteira e ficam com a trilha sem voo (é ela que as completa); voo sem pedido é da com voo.
+        paraAAgencia: trilha.tipo === "COM_VOO" ? (paraAAgencia.get(trilha.eventoId) ?? null) : null,
+        // As vagas são da escala inteira e ficam com a trilha sem voo (é ela que as completa).
         pontosDeAtencao: pontosDeAtencao({
           vagasAbertas: trilha.tipo === "SEM_VOO" ? doEvento.map((linha) => ({ funcao: linha.nomeDaFuncao, abertas: Math.max(0, linha.quantidade - linha.ativas) })) : [],
           funcoesSemConfirmacao: doEvento.filter((linha) => !linha.confirmada).map((linha) => linha.nomeDaFuncao),
           disseramQueNaoPodem: atencao?.disseramQueNaoPodem ?? 0,
           semRespostaNaEnquete: atencao?.semRespostaNaEnquete ?? 0,
-          vooSemPedido: trilha.tipo === "COM_VOO" ? (atencao?.vooSemPedido ?? 0) : 0,
+          // Voo sem pedido não é ponto de atenção aqui: é justamente o que a aprovação manda para a agência (`paraAAgencia`,
+          // que também lista quem ficou sem o voo preenchido).
+          vooSemPedido: 0,
           trainees: atencao?.trainees ?? [],
         }),
       };

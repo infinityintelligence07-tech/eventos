@@ -1,5 +1,6 @@
 import type { Executor } from "@/core/db/database";
-import type { AtorDaEscrita } from "@/fluxos/_base";
+import { type AtorDaEscrita, RegraDeNegocioError } from "@/fluxos/_base";
+import { liberarVoosDaTrilha, quemEstaSemDadosDeVoo } from "@/fluxos/logistica";
 import { transferirSolicitacaoDaConvocacao } from "@/modules/custos";
 import * as escala from "@/modules/escala";
 import { manterNoQuartoSemOrigem, transferirLogisticaDaConvocacao, vincularHotelDaPessoa, vincularPedidosDeVooDaPessoa } from "@/modules/logistica";
@@ -95,8 +96,14 @@ export function enviarParaAprovacao(entrada: { eventoId: string; statusEsperado:
   return escrever(ator, (tx) => escala.enviarParaAprovacao(montagem(tx), { ...entrada, usuarioId: ator.usuarioId, instante: agora }));
 }
 
+/** Aprovar a escala inteira aprova também a trilha com voo: o voo previsto de quem não tem pedido vai para a agência. */
 export function aprovarEscala(entrada: { eventoId: string }, { ator, agora }: Quem) {
-  return escrever(ator, (tx) => escala.aprovarEscala(montagem(tx), { ...entrada, usuarioId: ator.usuarioId, instante: agora }));
+  return escrever(ator, async (tx) => {
+    const resultado = await escala.aprovarEscala(montagem(tx), { ...entrada, usuarioId: ator.usuarioId, instante: agora });
+    const comVoo = (await escala.criarRepositorioTrilhas(tx).estados(entrada.eventoId)).find((trilha) => trilha.tipo === "COM_VOO");
+    const voos = comVoo?.status === "APROVADA" ? await liberarVoosDaTrilha(tx, { eventoId: entrada.eventoId, usuarioId: ator.usuarioId, agora }) : { pedidos: [], semDados: 0 };
+    return { ...resultado, voos };
+  });
 }
 
 export function devolverEscala(entrada: { eventoId: string; comentario?: string }, { ator, agora }: Quem) {
@@ -111,12 +118,30 @@ export function reabrirEscala(entrada: { eventoId: string; statusEsperado: "APRO
 
 type Trilha = { eventoId: string; tipo: escala.TipoDaTrilha };
 
+const listar = (nomes: string[]) => (nomes.length <= 3 ? nomes.join(", ") : `${nomes.slice(0, 3).join(", ")} e mais ${nomes.length - 3}`);
+
+/**
+ * A trilha com voo só vai para a líder com o voo de todo mundo preenchido (previsto ou já pedido): é o que ela aprova
+ * e o que vai para a agência (docs/07 §4.11).
+ */
 export function enviarTrilha(entrada: Trilha & { statusEsperado: "EM_MONTAGEM" | "DEVOLVIDA" }, { ator, agora }: Quem) {
-  return escrever(ator, (tx) => escala.enviarTrilha(montagem(tx), { ...entrada, usuarioId: ator.usuarioId, instante: agora }));
+  return escrever(ator, async (tx) => {
+    const resultado = await escala.enviarTrilha(montagem(tx), { ...entrada, usuarioId: ator.usuarioId, instante: agora });
+    if (entrada.tipo === "COM_VOO") {
+      const semVoo = await quemEstaSemDadosDeVoo(tx, entrada.eventoId);
+      if (semVoo.length > 0) throw new RegraDeNegocioError(`Preencha o voo de ${listar(semVoo)} antes de enviar a trilha com voo.`);
+    }
+    return resultado;
+  });
 }
 
+/** Aprovar a trilha com voo libera para a agência: o voo previsto de quem ainda não tem pedido vira pedido. */
 export function aprovarTrilha(entrada: Trilha, { ator, agora }: Quem) {
-  return escrever(ator, (tx) => escala.aprovarTrilha(montagem(tx), { ...entrada, usuarioId: ator.usuarioId, instante: agora }));
+  return escrever(ator, async (tx) => {
+    const resultado = await escala.aprovarTrilha(montagem(tx), { ...entrada, usuarioId: ator.usuarioId, instante: agora });
+    const voos = entrada.tipo === "COM_VOO" ? await liberarVoosDaTrilha(tx, { eventoId: entrada.eventoId, usuarioId: ator.usuarioId, agora }) : { pedidos: [], semDados: 0 };
+    return { ...resultado, voos };
+  });
 }
 
 export function devolverTrilha(entrada: Trilha & { motivo: string }, { ator, agora }: Quem) {

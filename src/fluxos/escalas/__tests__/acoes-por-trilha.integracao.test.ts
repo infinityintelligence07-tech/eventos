@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ConflitoDeVersaoError, RegraDeNegocioError } from "@/fluxos/_base";
 import { type BancoDeTeste, criarBancoDeTeste, TEST_DATABASE_URL } from "@/test/banco";
 
+import { salvarVooPrevisto } from "../../logistica";
 import * as escalas from "..";
 
 const estado = vi.hoisted(() => ({ banco: null as BancoDeTeste | null }));
@@ -52,9 +53,14 @@ describe.skipIf(!TEST_DATABASE_URL)("enviar, aprovar, não aprovar e reabrir por
     return id;
   }
 
+  /** O voo de quem vai de avião precisa estar preenchido para a trilha com voo ser enviada (docs/07 §4.11). */
+  const preverVoo = (pessoaId: string, data: string, noEvento = eventoId) =>
+    salvarVooPrevisto({ eventoId: noEvento, pessoaId, origemCidade: "Manaus (AM)", destinoCidade: "Porto Alegre (RS)", dataIda: "2027-04-09", dataVolta: "2027-04-12" }, em(data).ator, em(data).agora);
+
   async function escalar(nome: string, { deAviao = false, deslocamento = null as "CARONA" | null, data = "2026-12-31" } = {}): Promise<string> {
     const pessoaId = pessoas[nome] ?? (await novaPessoa(nome));
     const { convocacaoId } = await escalas.porNaVaga({ eventoId, escalaId, pessoaId, deAviao }, em(data));
+    if (deAviao) await preverVoo(pessoaId, data);
     if (deslocamento) await escalas.atualizarConvocacao({ eventoId, convocacaoId, mudanca: { campo: "deslocamento", deslocamento } }, em(data));
     convocacoes[nome] = convocacaoId;
     return convocacaoId;
@@ -251,6 +257,7 @@ describe.skipIf(!TEST_DATABASE_URL)("enviar, aprovar, não aprovar e reabrir por
     const outro = await novoEvento("Imersao mista");
     const linha = (await escalas.adicionarVagaManual({ eventoId: outro, funcaoId: funcaoStaff, quantidade: 3 }, em("2026-12-01"))).escalaId;
     await escalas.porNaVaga({ eventoId: outro, escalaId: linha, pessoaId: await novaPessoa("Tito Voa"), deAviao: true }, em("2026-12-31"));
+    await preverVoo(pessoas["Tito Voa"]!, "2026-12-31", outro);
     await escalas.porNaVaga({ eventoId: outro, escalaId: linha, pessoaId: await novaPessoa("Lara Local") }, em("2026-12-31"));
     await escalas.enviarTrilha({ eventoId: outro, tipo: "COM_VOO", statusEsperado: "EM_MONTAGEM" }, em("2027-01-04"));
     await escalas.aprovarTrilha({ eventoId: outro, tipo: "COM_VOO" }, em("2027-01-05", lider));

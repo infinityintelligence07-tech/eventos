@@ -39,14 +39,14 @@ describe("área da SDC: portas próprias em tudo", () => {
     }
   });
 
-  it("as actions da SDC são só as duas de registrar compra, e todas passam por executarAcaoDaSdc", () => {
+  it("as actions da SDC são só as de registrar compra e a de informar o andamento, e todas passam por executarAcaoDaSdc", () => {
     const comUseServer = FONTES.filter((arquivo) => /^["']use server["']/m.test(ler(arquivo)));
     expect(comUseServer).toEqual(["acoes.ts"]);
     const partes = ler("acoes.ts")
       .split(/^(?=export )/m)
       .slice(1);
     const actions = Object.fromEntries(partes.map((parte) => [/^export (?:async )?(?:function|const) (\w+)/.exec(parte)?.[1] ?? parte.slice(0, 40), /^\s*return executarAcaoDaSdc\(form, \w+Schema, async/m.test(parte)]));
-    expect(actions).toEqual({ registrarCompraDeVooAcao: true, registrarReservaAcao: true });
+    expect(actions).toEqual({ registrarCompraDeVooAcao: true, registrarReservaAcao: true, informarAndamentoAcao: true });
   });
 
   it("nada na área da SDC usa as portas do time, as leituras do time nem o banco direto", () => {

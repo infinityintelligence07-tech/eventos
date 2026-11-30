@@ -54,7 +54,7 @@ import {
 } from "./formularios-de-voo";
 import { ChipDoPagamento, TotaisDoPagamentoNaTela } from "./pagamento";
 import { AtalhosDoRecorte } from "./recorte";
-import { ChipDoVoo, enderecoCom, paraCampoDeDataEHora, paraCampoDeDinheiro } from "./situacoes";
+import { AndamentoNaAgencia, ChipDoVoo, enderecoCom, paraCampoDeDataEHora, paraCampoDeDinheiro } from "./situacoes";
 
 // Voos como na planilha do time: pedidos agrupados por mês e por evento, uma linha por compra. Nós solicitamos, a SDC
 // compra e o time registra o retorno. O pedido não depende da escala: "Novo pedido" vale para qualquer evento futuro e
@@ -182,6 +182,7 @@ function LinhaDoVoo({
           <ChipDoVoo situacao={linha.situacao} />
           {pedido && <ChipDoPagamento pedido={pedido} />}
           {pedido && <QuemRegistrou pedido={pedido} />}
+          {pedido && <AndamentoNaAgencia andamento={pedido.andamento} motivo={pedido.andamentoMotivo} />}
         </span>
         {linha.situacao === "A_PEDIR" && (
           <span className="mt-1 block text-[12px] text-[var(--ds-label-2)]">
@@ -340,6 +341,7 @@ function DetalheDoPedido({ pedido, registrado, comHotel = false, escrita = false
           <ChipDoVoo situacao={pedido.situacao} />
           <ChipDoPagamento pedido={pedido} />
           <QuemRegistrou pedido={pedido} />
+          <AndamentoNaAgencia andamento={pedido.andamento} motivo={pedido.andamentoMotivo} />
         </dd>
         {pedido.aprovadoEm && (
           <>

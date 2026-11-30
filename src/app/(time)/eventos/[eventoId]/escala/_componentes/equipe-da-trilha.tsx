@@ -1,9 +1,10 @@
 "use client";
 
-import { Lock, PlaneTakeoff, UserPlus } from "lucide-react";
+import { Info, Lock, PlaneTakeoff, UserPlus } from "lucide-react";
 import Link from "next/link";
 
 import type { GrupoDaTrilha, TrilhaDoEvento } from "@/fluxos/escalas";
+import type { VooDeQuemVaiDeAviao } from "@/fluxos/logistica";
 
 import { useAcao } from "@/app/(time)/_componentes/ui";
 import { Botao } from "../../../../_componentes/ui/botao";
@@ -15,6 +16,7 @@ import { AprovarOuNaoAprovarTrilha, type EnvioDaTrilha, EnviarTrilha, ReabrirTri
 import { ChipDoEstado, ChipDoPrazo, IconeDaTrilha, NOME_DA_TRILHA, textoDosDias } from "../../../../escalas/_componentes/trilha-visual";
 import { dispensarLogisticaDoEventoAcao } from "../../../../logistica/acoes";
 import { LinhaDaPessoa } from "./equipe-da-funcao";
+import { type SugestaoDoVoo, VooDaPessoa } from "./voo-da-pessoa";
 
 // Bloco da equipe de uma trilha (docs/08 §6.2): quem está nela, por função, com o estado, o prazo e a ação da trilha.
 // Cada trilha tem o seu botão: não existe mais um "Enviar para aprovação" da escala inteira.
@@ -30,6 +32,13 @@ const BORDA_DO_ESTADO: Record<TrilhaDoEvento["estado"], string> = {
 };
 
 const TH = "px-4 py-2.5 text-[12px] font-medium text-[var(--ds-label-2)]";
+
+const sugestaoDoVoo = (cidadeDaPessoa: string | null, evento: { cidade: string | null; dataIda: string; dataVolta: string }): SugestaoDoVoo => ({
+  origemCidade: cidadeDaPessoa ?? "",
+  destinoCidade: evento.cidade ?? "",
+  dataIda: evento.dataIda,
+  dataVolta: evento.dataVolta,
+});
 
 const diasEntre = (de: string, ate: string) => Math.round((Date.parse(`${ate}T00:00:00Z`) - Date.parse(`${de}T00:00:00Z`)) / 86_400_000);
 
@@ -60,6 +69,8 @@ export function EquipeDaTrilha({
   aberta,
   semVoo,
   hoje,
+  voos = [],
+  eventoDoVoo,
 }: {
   eventoId: string;
   codigo: string;
@@ -79,6 +90,10 @@ export function EquipeDaTrilha({
   semVoo: boolean;
   /** Dia de hoje em São Paulo (AAAA-MM-DD), vindo do servidor. */
   hoje: string;
+  /** Só no bloco com voo: o voo de cada pessoa de avião (previsto, pedido ou emitido). */
+  voos?: VooDeQuemVaiDeAviao[];
+  /** Só no bloco com voo: de onde sai a sugestão do voo e o texto do painel ("Confronto 62 · 08/03 a 11/03"). */
+  eventoDoVoo?: { rotulo: string; cidade: string | null; dataIda: string; dataVolta: string };
 }) {
   const { tipo, estado } = trilha;
   const comVoo = tipo === "COM_VOO";
@@ -180,7 +195,7 @@ export function EquipeDaTrilha({
             </th>
             {comVoo && (
               <th scope="col" className={`${TH} text-left`}>
-                Pedido de voo
+                Voo
               </th>
             )}
             <th scope="col" className={`${TH} text-right`}>
@@ -203,7 +218,19 @@ export function EquipeDaTrilha({
                 pessoa={pessoa}
                 editavel={editavel}
                 deslocamentoEditavel={logisticaEditavel}
-                comVoo={comVoo}
+                voo={
+                  comVoo && eventoDoVoo ? (
+                    <VooDaPessoa
+                      eventoId={eventoId}
+                      pessoaId={pessoa.pessoaId}
+                      nome={pessoa.nome}
+                      contexto={`${grupo.titulo} · ${eventoDoVoo.rotulo}`}
+                      voo={voos.find((item) => item.pessoaId === pessoa.pessoaId)}
+                      sugestao={sugestaoDoVoo(pessoa.cidade, eventoDoVoo)}
+                      editavel={editavel}
+                    />
+                  ) : undefined
+                }
                 perguntarSeVoa={!comVoo && editavel && pessoa.deslocamento === null}
               />
             ))}
@@ -290,6 +317,12 @@ export function EquipeDaTrilha({
         <>
           {tabela}
           {atalhosDeAviao}
+          {comVoo && trilha.pessoas > 0 && (
+            <p className="flex items-start gap-2 rounded-b-[var(--ds-radius-lg)] border-t border-[var(--ds-separator)] bg-[var(--ds-surface-1)] px-5 py-3 text-[13px] text-[var(--ds-label-2)]">
+              <Info size={15} aria-hidden className="mt-0.5 shrink-0 text-[var(--ds-tint-text)]" />
+              Ao aprovar, a líder manda para a agência o voo previsto de quem ainda não tem pedido. Quem já tem pedido continua com o mesmo pedido.
+            </p>
+          )}
         </>
       )}
     </section>

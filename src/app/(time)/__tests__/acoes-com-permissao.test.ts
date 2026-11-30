@@ -26,6 +26,9 @@ const ESPERADO: Record<string, Record<string, Permissao>> = {
     aprovarTrilha: "escala.aprovar",
     devolverTrilha: "escala.aprovar",
     reabrirTrilha: "escala.reabrir",
+    // O voo de quem vai de avião, preenchido por quem monta antes de enviar a trilha com voo (docs/07 §4.11).
+    salvarVooPrevisto: "escala.montar",
+    removerVooPrevisto: "escala.montar",
   },
   "eventos/[eventoId]/comunicacao/acoes.ts": { marcarCopyComoEnviada: "comunicacao.enviar" },
   "disponibilidade/nova/acoes.ts": { abrirEnqueteAcao: "disponibilidade.gerir" },
@@ -119,6 +122,6 @@ describe("server actions com permissão (docs/09 §4.3)", () => {
   });
 
   it("73 actions no total", () => {
-    expect(Object.values(ESPERADO).flatMap(Object.keys)).toHaveLength(73);
+    expect(Object.values(ESPERADO).flatMap(Object.keys)).toHaveLength(75);
   });
 });

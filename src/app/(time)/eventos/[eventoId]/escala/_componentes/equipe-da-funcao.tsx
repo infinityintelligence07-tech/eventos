@@ -1,6 +1,7 @@
 "use client";
 
-import { CircleCheck, ExternalLink, Hourglass, Plane, Trash2, TriangleAlert, UserPlus } from "lucide-react";
+import { ExternalLink, Plane, Trash2, TriangleAlert, UserPlus } from "lucide-react";
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { useState } from "react";
 
@@ -88,37 +89,20 @@ function MarcacaoDaPessoa({
   );
 }
 
-/** O pedido de voo da pessoa neste evento, para o bloco da trilha com voo. */
-function PedidoDeVoo({ voo }: { voo: PessoaNaEscala["voo"] }) {
-  if (!voo) return <span className="text-[var(--ds-label-2)]">Sem pedido</span>;
-  if (voo.situacao === "EMITIDO") {
-    return (
-      <Chip tom="sucesso" icone={<CircleCheck size={14} aria-hidden />}>
-        {voo.referencia} · emitido
-      </Chip>
-    );
-  }
-  return (
-    <Chip tom="informacao" icone={<Hourglass size={14} aria-hidden />}>
-      {voo.referencia} · aguardando a agência
-    </Chip>
-  );
-}
-
 export function LinhaDaPessoa({
   eventoId,
   pessoa,
   editavel,
   deslocamentoEditavel,
-  comVoo = false,
+  voo,
   perguntarSeVoa = false,
 }: {
   eventoId: string;
   pessoa: PessoaNaEscala;
   editavel: boolean;
   deslocamentoEditavel: boolean;
-  /** Bloco da trilha com voo: mostra a coluna do pedido de voo. */
-  comVoo?: boolean;
+  /** Bloco da trilha com voo: a célula "Voo" da pessoa (falta, previsto, na agência, emitido). */
+  voo?: ReactNode;
   /** Sem deslocamento informado, numa trilha em montagem: a linha fica em destaque e oferece "Vai de avião". */
   perguntarSeVoa?: boolean;
 }) {
@@ -201,11 +185,7 @@ export function LinhaDaPessoa({
           editavel={deslocamentoEditavel}
         />
       </td>
-      {comVoo && (
-        <td className="whitespace-nowrap px-4 py-3">
-          <PedidoDeVoo voo={pessoa.voo} />
-        </td>
-      )}
+      {voo !== undefined && <td className="px-4 py-3">{voo}</td>}
       <td className="px-4 py-3 text-right">
         {editavel && (
           <>

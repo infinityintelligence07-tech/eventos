@@ -11,9 +11,10 @@ import { AtalhosDoRecorte } from "@/app/(time)/logistica/_componentes/recorte";
 import { dataEmSaoPaulo, recorteDaLogistica, rotuloDoMes } from "@/modules/logistica";
 
 import { enderecoDaSdc, FiltroDaSdc, Linha, SituacaoDoPedidoParaASdc, situacaoDoFiltroDaSdc, TituloDoEvento, TotaisDaSdc } from "../_componentes/comuns";
+import { AndamentoInformado, BotoesDoAndamento } from "../_componentes/andamento";
 import { BotaoRegistrarReserva } from "../_componentes/formularios";
 import { exigirAtorSdc } from "../_servidor/ator-sdc";
-import { registrarReservaAcao } from "../acoes";
+import { informarAndamentoAcao, registrarReservaAcao } from "../acoes";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Hospedagem" };
@@ -68,6 +69,10 @@ export default async function PaginaHospedagemDaSdc({ searchParams }: { searchPa
                           }
                           acoes={
                             hospedagem.podeRegistrar && (
+                              <>
+                              {hospedagem.paraASdc === "A_COMPRAR" && (
+                                <BotoesDoAndamento acao={informarAndamentoAcao} referencia={hospedagem.referencia} quem={evento.codigo ?? evento.nome} andamento={hospedagem.andamento} />
+                              )}
                               <BotaoRegistrarReserva
                                 acao={registrarReservaAcao}
                                 referencia={hospedagem.referencia}
@@ -87,12 +92,14 @@ export default async function PaginaHospedagemDaSdc({ searchParams }: { searchPa
                                 observacao={hospedagem.observacaoSdc ?? ""}
                                 datas={{ dataCompra: hospedagem.dataCompra ?? hoje, dataSolicitacao: hospedagem.dataSolicitacao, hoje }}
                               />
+                              </>
                             )
                           }
                         >
-                          <p className="mb-3">
+                          <div className="mb-3 flex flex-wrap items-start gap-2">
                             <SituacaoDoPedidoParaASdc situacao={hospedagem.paraASdc} aprovadoEm={hospedagem.aprovadoEm} />
-                          </p>
+                            {hospedagem.paraASdc === "A_COMPRAR" && <AndamentoInformado andamento={hospedagem.andamento} motivo={hospedagem.andamentoMotivo} />}
+                          </div>
                           <dl className="grid grid-cols-[92px_1fr] gap-x-3 gap-y-1 text-[14px]">
                             {hospedagem.checkIn && hospedagem.checkOut && (
                               <Linha rotulo="Período">

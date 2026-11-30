@@ -2,6 +2,7 @@ import { ErroDaLogistica, LogisticaMudouError } from "../domain/erros";
 import {
   type AcaoNoPedido,
   aeroportoAoAlterar,
+  aguardandoSdc,
   aeroportoAoRegistrar,
   mensagemDaTransicaoInvalida,
   type PontasDoTrecho,
@@ -22,6 +23,7 @@ import {
   type QuemMexeNaCompra,
 } from "../domain/pagamento";
 import { dataEmSaoPaulo, instanteDeSaoPaulo } from "../domain/datas";
+import type { AndamentoDoPedido } from "../domain/voo-previsto";
 import { dataRealDoLancamento, mensagemDaRecusaDaTurne, validarTurne } from "../domain/turne";
 import type { OrigemDoHotel } from "../domain/hotel";
 import type {
@@ -147,6 +149,9 @@ export type RepositorioPedidos = {
       aprovacaoCai?: boolean;
     },
   ): Promise<boolean>;
+  /** Grava (ou limpa, com `andamento` nulo) o andamento da agência. false = o pedido já não espera a compra. */
+  definirAndamento(pedidoId: string, entrada: { andamento: AndamentoDoPedido | null; motivo: string | null; instante: Date }): Promise<boolean>;
+  andamentoDoPedido(pedidoId: string): Promise<{ andamento: AndamentoDoPedido | null; motivo: string | null } | null>;
   /** Compare-and-set: aprova só se o pedido ainda está EMITIDO, sem aprovação, com o valor e a versão que o aprovador viu. */
   aprovarPagamento(pedidoId: string, visto: { valorCentavos: number; atualizadoEm: string }, aprovacao: { usuarioId: string; instante: Date; observacao: string | null }): Promise<boolean>;
   /** Compare-and-set: desfaz só se ainda está aprovado. */
@@ -571,4 +576,31 @@ export async function desfazerAprovacao(repo: RepositorioPedidos, entrada: { ped
   if (!(await repo.desfazerAprovacao(pedido.id, instante))) throw new LogisticaMudouError(`o pedido ${pedido.referencia} mudou`);
   await registrarQuedaDaAprovacao(repo, pedido, { usuarioId }, "desfeita pelo time");
   return { ...pedido, aprovadoEm: null };
+}
+
+/**
+ * Andamento do pedido na agência (docs/07 §4.11): "estou cuidando", "tenho um impedimento" (com o motivo) ou limpar.
+ * Só enquanto o pedido espera a compra. Quem informa é a agência, pela área dela, ou alguém do time em nome dela.
+ */
+export async function informarAndamento(
+  repo: RepositorioPedidos,
+  entrada: { pedidoId: string } & ({ andamento: "EM_ANDAMENTO" } | { andamento: "IMPEDIDO"; motivo: string } | { andamento: "NENHUM" }),
+  { autor, instante }: ContextoDoRetorno,
+): Promise<{ referencia: string }> {
+  const pedido = await repo.travarPedido(entrada.pedidoId);
+  if (!pedido) throw new ErroDaLogistica("Pedido não encontrado. Recarregue a página.");
+  if (!aguardandoSdc(pedido.situacao)) throw new ErroDaLogistica("Este pedido não está esperando a compra: o andamento só vale enquanto a agência ainda não comprou.");
+  const anterior = await repo.andamentoDoPedido(pedido.id);
+  const andamento = entrada.andamento === "NENHUM" ? null : entrada.andamento;
+  const motivo = entrada.andamento === "IMPEDIDO" ? entrada.motivo : null;
+  if (!(await repo.definirAndamento(pedido.id, { andamento, motivo, instante }))) throw new ErroDaLogistica("O pedido mudou antes de o andamento ser gravado. Recarregue a página.");
+  await repo.registrar({
+    pedidoId: pedido.id,
+    eventoId: pedido.eventoId,
+    acao: andamento === "IMPEDIDO" ? "IMPEDIMENTO_INFORMADO" : andamento === "EM_ANDAMENTO" ? "ANDAMENTO_INFORMADO" : "ANDAMENTO_LIMPO",
+    comentario: motivo,
+    ...autor,
+    dados: { ...(quemMexe(autor) === "TIME" ? { emNomeDe: "SDC" } : {}), de: anterior?.andamento ?? null, para: andamento },
+  });
+  return { referencia: pedido.referencia };
 }

@@ -5,6 +5,7 @@ export {
   type FiltroDaSdc,
   type HospedagemDaSdc,
   type HospedagensDaSdc,
+  informarAndamento,
   registrarCompraDeVoo,
   registrarReservaDeHospedagem,
   SITUACOES_DA_SDC,

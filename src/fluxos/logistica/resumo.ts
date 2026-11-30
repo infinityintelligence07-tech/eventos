@@ -15,7 +15,10 @@ export async function resumoParaInicio(agora: Date): Promise<ItemDoInicio[]> {
   const hoje = dataEmSaoPaulo(agora);
   const db = await bancoParaLeitura();
   const repo = criarRepositorioPedidos(db);
-  const [aviso, alterados, aAprovar] = await Promise.all([avisoDeVoosPorEvento(db, hoje), repo.pedidos({ desde: hoje, situacoes: ["ALTERADO"] }), repo.pedidos({ aAprovar: true })]);
+  const [aviso, esperandoAAgencia, aAprovar] = await Promise.all([avisoDeVoosPorEvento(db, hoje), repo.pedidos({ desde: hoje, situacoes: ["PEDIDO", "ALTERADO"] }), repo.pedidos({ aAprovar: true })]);
+  const alterados = esperandoAAgencia.filter((pedido) => pedido.situacao === "ALTERADO");
+  // A agência avisou que travou: o motivo fica à vista do time até ela resolver (docs/07 §4.11).
+  const comImpedimento = esperandoAAgencia.filter((pedido) => pedido.andamento === "IMPEDIDO");
 
   const diaCurto = (dia: string) => `${dia.slice(8, 10)}/${dia.slice(5, 7)}`;
   const emQuantosDias = (dias: number) => (dias <= 0 ? "Evento hoje" : dias === 1 ? "Evento em 1 dia" : `Evento em ${dias} dias`);
@@ -75,7 +78,33 @@ export async function resumoParaInicio(agora: Date): Promise<ItemDoInicio[]> {
           },
         ];
 
+  const enderecoDoPedido = (pedido: (typeof esperandoAAgencia)[number]) =>
+    pedido.tipo === "VOO" ? `/logistica/voos?evento=${pedido.evento.id}&ref=${pedido.referencia}` : `/logistica/hospedagem?evento=${pedido.evento.id}`;
+  const quemE = (pedido: (typeof esperandoAAgencia)[number]) => `${pedido.pessoaNome ?? "Hospedagem"} · ${pedido.evento.codigo ?? pedido.evento.nome}`;
+  const filaDeImpedimentos = comImpedimento.map(
+    (pedido): LinhaDaFila => ({
+      chave: `pedido-com-impedimento-${pedido.referencia}`,
+      titulo: `${pedido.referencia} · ${pedido.tipo === "VOO" ? "voo" : "hospedagem"} com impedimento na agência`,
+      detalhe: `${quemE(pedido)}${pedido.andamentoMotivo ? ` · “${pedido.andamentoMotivo}”` : ""}`,
+      href: enderecoDoPedido(pedido),
+      acao: "Abrir pedido",
+      vence: null,
+      urgencia: "agora",
+      etiqueta: "Resolver agora",
+      eventoId: pedido.evento.id,
+    }),
+  );
+
   return [
+    {
+      chave: "pedidos-com-impedimento",
+      titulo: "Pedidos com impedimento na agência",
+      explicacao: "A agência avisou que não consegue comprar como foi pedido. Leia o motivo e altere o pedido, ou combine com ela.",
+      fila: filaDeImpedimentos,
+      quantidade: comImpedimento.length,
+      href: "/logistica/voos?situacao=PEDIDO",
+      exemplos: comImpedimento.slice(0, LIMITE_DE_EXEMPLOS).map((pedido) => ({ rotulo: `${pedido.referencia} · ${pedido.pessoaNome ?? "Hospedagem"}`, detalhe: pedido.andamentoMotivo ?? undefined, href: enderecoDoPedido(pedido) })),
+    },
     {
       chave: "voos-a-pedir",
       titulo: "Eventos sem pedido de voo",

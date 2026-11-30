@@ -73,6 +73,11 @@ export const pedidoSdc = eventosSchema.table(
     motivoCancelamento: text("motivo_cancelamento"),
     // Como a compra foi paga, informado no retorno da SDC (ex.: "Faturado SDC"). Hoje só a hospedagem preenche.
     formaPagamento: text("forma_pagamento"),
+    // Como a agência está com o pedido enquanto ele espera a compra: cuidando dele (EM_ANDAMENTO) ou travada (IMPEDIDO,
+    // com o motivo). Vazio = só pedido. Qualquer mudança do pedido (alterar, registrar a compra, cancelar) limpa.
+    andamento: text("andamento"),
+    andamentoEm: timestamp("andamento_em", { withTimezone: true }),
+    andamentoMotivo: text("andamento_motivo"),
     criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
     atualizadoEm: timestamp("atualizado_em", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -104,6 +109,9 @@ export const pedidoSdc = eventosSchema.table(
     // A compra não acontece antes do pedido.
     check("pedido_sdc_data_compra_check", sql`${table.dataCompra} IS NULL OR ${table.dataCompra} >= ${table.dataSolicitacao}`),
     check("pedido_sdc_forma_pagamento_check", sql`${table.formaPagamento} IS NULL OR length(${table.formaPagamento}) BETWEEN 1 AND 60`),
+    // Andamento só existe enquanto o pedido espera a agência; impedimento sempre com motivo, e só ele tem motivo.
+    check("pedido_sdc_andamento_check", sql`${table.andamento} IS NULL OR (${table.andamento} IN ('EM_ANDAMENTO', 'IMPEDIDO') AND ${table.situacao} IN ('PEDIDO', 'ALTERADO') AND ${table.andamentoEm} IS NOT NULL)`),
+    check("pedido_sdc_andamento_motivo_check", sql`(${table.andamento} IS NOT DISTINCT FROM 'IMPEDIDO') = (${table.andamentoMotivo} IS NOT NULL) AND (${table.andamentoMotivo} IS NULL OR length(${table.andamentoMotivo}) BETWEEN 3 AND 500)`),
   ],
 );
 
@@ -270,4 +278,43 @@ export const hospedagemPessoa = eventosSchema.table(
     criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [primaryKey({ columns: [table.eventoId, table.pessoaId] }), index("hospedagem_pessoa_pessoa_idx").on(table.pessoaId), index("hospedagem_pessoa_criado_por_idx").on(table.criadoPor)],
+);
+
+// Voo previsto (docs/07 §4.11): o que quem monta preenche para quem vai de avião, antes de enviar a trilha com voo.
+// Ainda não é pedido: a agência não vê esta tabela. Quando a líder aprova a trilha com voo, cada voo previsto de quem
+// não tem pedido vira um pedido_sdc e a linha daqui é apagada. Um por pessoa no evento.
+export const vooPrevisto = eventosSchema.table(
+  "voo_previsto",
+  {
+    eventoId: uuid("evento_id")
+      .notNull()
+      .references(() => evento.id, { onDelete: "restrict" }),
+    pessoaId: uuid("pessoa_id")
+      .notNull()
+      .references(() => pessoa.id, { onDelete: "restrict" }),
+    // Cidades em texto, como no pedido ("Porto Alegre (RS)"): o aeroporto é a agência que escolhe.
+    origemCidade: text("origem_cidade").notNull(),
+    destinoCidade: text("destino_cidade").notNull(),
+    dataIda: date("data_ida").notNull(),
+    // Vazio = só a ida.
+    dataVolta: date("data_volta"),
+    preferenciaIda: text("preferencia_ida"),
+    preferenciaVolta: text("preferencia_volta"),
+    observacao: text("observacao"),
+    criadoPor: uuid("criado_por").references(() => usuario.id, { onDelete: "set null" }),
+    criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
+    atualizadoEm: timestamp("atualizado_em", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.eventoId, table.pessoaId] }),
+    index("voo_previsto_pessoa_idx").on(table.pessoaId),
+    index("voo_previsto_criado_por_idx").on(table.criadoPor),
+    check("voo_previsto_cidades_check", sql`length(${table.origemCidade}) BETWEEN 2 AND 80 AND length(${table.destinoCidade}) BETWEEN 2 AND 80`),
+    check("voo_previsto_datas_check", sql`${table.dataVolta} IS NULL OR ${table.dataVolta} >= ${table.dataIda}`),
+    check(
+      "voo_previsto_preferencia_check",
+      sql`(${table.preferenciaIda} IS NULL OR ${table.preferenciaIda} IN ('MANHA', 'TARDE', 'NOITE', 'QUALQUER')) AND (${table.preferenciaVolta} IS NULL OR ${table.preferenciaVolta} IN ('MANHA', 'TARDE', 'NOITE', 'QUALQUER'))`,
+    ),
+    check("voo_previsto_observacao_check", sql`${table.observacao} IS NULL OR length(${table.observacao}) <= 500`),
+  ],
 );

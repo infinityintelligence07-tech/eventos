@@ -57,8 +57,10 @@ export {
   carregarAprovacaoPorTrilha,
   carregarTrilhasDoEvento,
   type EtapaFeita,
+  type ParaAAgencia,
   type TrilhaDoEvento,
   type TrilhaNaoEnviada,
   type TrilhaParaAprovar,
   type TrilhasDoEvento,
 } from "./trilhas";
+export { carregarConclusaoDoEvento, type ConclusaoDoEvento } from "./conclusao";

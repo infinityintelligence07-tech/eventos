@@ -1,10 +1,10 @@
-import { CircleAlert, CircleCheck, Clock, Hourglass, Info, TriangleAlert } from "lucide-react";
+import { BedDouble, CircleAlert, CircleCheck, Clock, Hourglass, Info, Send, TriangleAlert } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { situacaoDaEscrita } from "@/fluxos/_base";
-import { carregarAprovacaoPorTrilha, type TrilhaNaoEnviada, type TrilhaParaAprovar } from "@/fluxos/escalas";
+import { carregarAprovacaoPorTrilha, type ParaAAgencia, type TrilhaNaoEnviada, type TrilhaParaAprovar } from "@/fluxos/escalas";
 
 import { FaixaSomenteLeitura } from "../../_componentes/ui/aviso";
 import { BotaoLink } from "../../_componentes/ui/botao-link";
@@ -57,6 +57,61 @@ function textoDoEnvio(trilha: TrilhaParaAprovar): string {
   return `enviada${quem} em ${dataEHora(trilha.enviadaEm)}${prazo}`;
 }
 
+const lista = (nomes: string[]) => (nomes.length <= 1 ? (nomes[0] ?? "") : `${nomes.slice(0, -1).join(", ")} e ${nomes.at(-1)}`);
+
+/** O que a aprovação da trilha com voo manda para a agência: o voo previsto de quem ainda não tem pedido. */
+function VaiParaAAgencia({ agencia, hotel }: { agencia: ParaAAgencia; hotel: number }) {
+  const { voos, jaComPedido, semDados } = agencia;
+  return (
+    <div className="mt-3 rounded-[var(--ds-radius-md)] bg-[var(--ds-tint-soft)] px-4 py-3">
+      <h4 className="flex items-center gap-2 text-[12.5px] font-bold text-[var(--ds-tint-text)]">
+        <Send size={15} aria-hidden /> Ao aprovar, vai para a agência
+      </h4>
+      {voos.length === 0 ? (
+        <p className="mt-2 text-[13px] text-[var(--ds-label-2)]">Nenhum pedido novo: todo mundo desta trilha já tem pedido de voo.</p>
+      ) : (
+        <ul className="mt-2 grid text-[13.5px]">
+          {voos.map((voo) => (
+            <li key={voo.nome} className="grid grid-cols-1 gap-x-4 border-t border-[var(--ds-separator)] py-2 first:border-t-0 md:grid-cols-[minmax(0,1.1fr)_minmax(0,1.6fr)_minmax(0,1fr)]">
+              <span className="font-semibold">{voo.nome}</span>
+              <span>
+                {voo.origemCidade} → {voo.destinoCidade}
+              </span>
+              <span className="text-[var(--ds-label-2)]">
+                ida {dataCurta(voo.dataIda)}
+                {voo.dataVolta ? ` · volta ${dataCurta(voo.dataVolta)}` : " · só ida"}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {jaComPedido.nomes.length > 0 && (
+        <p className="mt-2 flex items-start gap-2 text-[13px] text-[var(--ds-label-2)]">
+          <CircleCheck size={14} aria-hidden className="mt-0.5 shrink-0 text-[var(--ds-green-deep)]" />
+          <span>
+            {jaComPedido.nomes.length === 1 ? "Já tem pedido e continua com ele" : "Já têm pedido e continuam com ele"}: {lista(jaComPedido.nomes)}
+            {jaComPedido.emitidos > 0 ? ` (${jaComPedido.emitidos === 1 ? "1 emitido" : `${jaComPedido.emitidos} emitidos`})` : ""}.
+          </span>
+        </p>
+      )}
+      {semDados.length > 0 && (
+        <p className="mt-2 flex items-start gap-2 text-[13px] text-[var(--ds-orange-deep)]">
+          <TriangleAlert size={14} aria-hidden className="mt-0.5 shrink-0" />
+          <span>Sem voo preenchido, ficam sem pedido: {lista(semDados)}.</span>
+        </p>
+      )}
+      {hotel > 0 && (
+        <p className="mt-2 flex items-start gap-2 text-[13px] text-[var(--ds-label-2)]">
+          <BedDouble size={14} aria-hidden className="mt-0.5 shrink-0" />
+          <span>
+            Hotel: {hotel === 1 ? "1 pessoa desta trilha precisa" : `${hotel} pessoas desta trilha precisam`} de hotel. O pedido de hospedagem continua sendo feito em Hospedagem.
+          </span>
+        </p>
+      )}
+    </div>
+  );
+}
+
 function CartaoDaTrilha({ trilha, podeAgir }: { trilha: TrilhaParaAprovar; podeAgir: boolean }) {
   const codigo = trilha.codigo ?? trilha.nome;
   const idDoTitulo = `fila-${trilha.eventoId}-${trilha.tipo}`;
@@ -85,6 +140,19 @@ function CartaoDaTrilha({ trilha, podeAgir }: { trilha: TrilhaParaAprovar; podeA
         <dt className="text-[12px] text-[var(--ds-label-3)]">Pessoas</dt>
         <dd className="text-[14px]">{pessoasDaTrilha(trilha)}</dd>
       </dl>
+
+      {trilha.paraAAgencia ? (
+        <VaiParaAAgencia agencia={trilha.paraAAgencia} hotel={trilha.hotel} />
+      ) : (
+        trilha.hotel > 0 && (
+          <p className="mt-3 flex items-start gap-2 text-[13px] text-[var(--ds-label-2)]">
+            <BedDouble size={14} aria-hidden className="mt-0.5 shrink-0" />
+            <span>
+              Hotel: {trilha.hotel === 1 ? "1 pessoa desta trilha precisa" : `${trilha.hotel} pessoas desta trilha precisam`} de hotel. O pedido de hospedagem continua sendo feito em Hospedagem.
+            </span>
+          </p>
+        )
+      )}
 
       <div className="mt-3">
         {trilha.pontosDeAtencao.length === 0 ? (

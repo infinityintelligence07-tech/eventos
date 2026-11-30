@@ -2,7 +2,7 @@ import { and, eq, inArray, isNull, type SQL, sql } from "drizzle-orm";
 
 import { polo } from "@/core/db/schema/core";
 import type { Executor } from "@/core/db/database";
-import { configuracao, convocacao, escala, evento, tipoEvento, trilhaEscala } from "@/core/db/schema/eventos";
+import { configuracao, convocacao, escala, evento, local, tipoEvento, trilhaEscala } from "@/core/db/schema/eventos";
 
 import type { StatusConvocacao } from "../domain/convite";
 import { CHAVES_DE_PRAZO, type PrazosDasTrilhas, prazosConfigurados, type StatusDaTrilha, type TipoDaTrilha, TIPOS_DE_TRILHA, trilhaDoDeslocamento } from "../domain/trilha";
@@ -82,7 +82,7 @@ export type EventoComTrilhas = {
 };
 
 /** Pessoas da escala por evento, trilha e função (convocação principal ativa). `tipo` nulo: sem deslocamento informado. */
-export type PessoasDaFuncao = { eventoId: string; tipo: TipoDaTrilha | null; funcao: string; pessoas: number };
+export type PessoasDaFuncao = { eventoId: string; tipo: TipoDaTrilha | null; funcao: string; pessoas: number; /** Destas, quantas estão marcadas com Hotel. */ hotel: number };
 
 // Quem fez aparece pelo nome: o da pessoa ligada ao usuário; sem pessoa, o nome de usuário; por último, o e-mail.
 const nomeDoUsuario = (id: SQL) => sql`(select coalesce(
@@ -103,6 +103,12 @@ export type EventoDasTrilhas = {
   semVoo: boolean;
   poloCodigo: string | null;
   masterclass: boolean;
+  /** A escala do evento está aprovada (ou já comunicada). */
+  escalaAprovada: boolean;
+  /** Cidade do local do evento ("Porto Alegre (RS)"), para sugerir o destino do voo. Nulo sem local. */
+  cidade: string | null;
+  /** AAAA-MM-DD no fuso de São Paulo. */
+  dataFim: string;
 };
 
 /** Pessoas da escala do evento por trilha, pela convocação principal. `semClassificacao`: sem deslocamento informado. */
@@ -274,15 +280,16 @@ export function criarRepositorioTrilhas(executor: Executor) {
     /** Quantas pessoas cada função tem em cada trilha, nos eventos pedidos. Cada pessoa conta uma vez, na função principal. */
     async pessoasPorFuncao(eventoIds: readonly string[]): Promise<PessoasDaFuncao[]> {
       if (eventoIds.length === 0) return [];
-      const resultado = await executor.execute<{ evento_id: string; deslocamento: string | null; funcao: string; pessoas: number }>(sql`
-        select e.evento_id, c.deslocamento, coalesce(f.nome, 'Função sem nome') as funcao, count(distinct c.pessoa_id)::int as pessoas
+      const resultado = await executor.execute<{ evento_id: string; deslocamento: string | null; funcao: string; pessoas: number; hotel: number }>(sql`
+        select e.evento_id, c.deslocamento, coalesce(f.nome, 'Função sem nome') as funcao, count(distinct c.pessoa_id)::int as pessoas,
+               count(distinct c.pessoa_id) filter (where c.precisa_hotel)::int as hotel
           from eventos.convocacao c
           join eventos.escala e on e.id = c.escala_id and e.deleted_at is null
           left join eventos.funcao f on f.id = e.funcao_id
          where e.evento_id in (${sql.join(eventoIds.map((id) => sql`${id}::uuid`), sql`, `)}) and c.principal and c.status in ('SUGERIDA', 'CONVIDADA', 'ACEITA')
          group by e.evento_id, c.deslocamento, f.nome
          order by e.evento_id, pessoas desc, funcao`);
-      return resultado.rows.map((linha) => ({ eventoId: linha.evento_id, tipo: trilhaDoDeslocamento(linha.deslocamento), funcao: linha.funcao, pessoas: linha.pessoas }));
+      return resultado.rows.map((linha) => ({ eventoId: linha.evento_id, tipo: trilhaDoDeslocamento(linha.deslocamento), funcao: linha.funcao, pessoas: linha.pessoas, hotel: linha.hotel }));
     },
 
     /** Os dias dos marcos em eventos.configuracao; o que faltar (ou estiver inválido) fica com o padrão. */
@@ -300,14 +307,28 @@ export function criarRepositorioTrilhas(executor: Executor) {
           semVoo: evento.semVoo,
           poloCodigo: polo.codigo,
           tipoSigla: tipoEvento.sigla,
+          statusEscala: evento.statusEscala,
+          cidade: sql<string | null>`case when ${local.cidade} is null then null else ${local.cidade} || ' (' || ${local.uf} || ')' end`,
+          dataFim: sql<string>`to_char(${evento.fim} at time zone 'America/Sao_Paulo', 'YYYY-MM-DD')`,
         })
         .from(evento)
+        .leftJoin(local, eq(local.id, evento.localId))
         .leftJoin(polo, eq(polo.id, evento.poloId))
         .leftJoin(tipoEvento, eq(tipoEvento.id, evento.tipoEventoId))
         .where(and(eq(evento.id, eventoId), isNull(evento.deletedAt)));
       if (!linha) return null;
-      const { tipoSigla, ...resto } = linha;
-      return { ...resto, masterclass: tipoSigla === "MC" };
+      const { tipoSigla, statusEscala, ...resto } = linha;
+      return { ...resto, masterclass: tipoSigla === "MC", escalaAprovada: statusEscala === "APROVADA" || statusEscala === "COMUNICADA" };
+    },
+
+    /** Quem vai de avião no evento (convocação principal ativa com deslocamento Avião): os ids das pessoas. */
+    async pessoasDeAviao(eventoId: string): Promise<string[]> {
+      const linhas = await executor
+        .selectDistinct({ pessoaId: convocacao.pessoaId })
+        .from(convocacao)
+        .innerJoin(escala, eq(escala.id, convocacao.escalaId))
+        .where(and(eq(escala.eventoId, eventoId), isNull(escala.deletedAt), eq(convocacao.principal, true), eq(convocacao.deslocamento, "VOO"), inArray(convocacao.status, ATIVAS)));
+      return linhas.map((linha) => linha.pessoaId);
     },
 
     /** Conta cada pessoa uma vez: o deslocamento é da pessoa no evento e fica na convocação principal. */

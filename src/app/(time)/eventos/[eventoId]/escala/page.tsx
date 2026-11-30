@@ -5,7 +5,7 @@ import { notFound } from "next/navigation";
 import { situacaoDaEscrita } from "@/fluxos/_base";
 import { permissoesDoAtor } from "@/app/(time)/_servidor/usuario-atual";
 import { carregarMontagem, carregarTrilhasDoEvento, equipePorTrilha, type MontagemDaEscala, sugerirPessoas, type TrilhaDoEvento } from "@/fluxos/escalas";
-import { carregarCaronas } from "@/fluxos/logistica";
+import { carregarCaronas, carregarVoosDeQuemVaiDeAviao, type VooDeQuemVaiDeAviao } from "@/fluxos/logistica";
 
 import { Aviso, FaixaSomenteLeitura } from "../../../_componentes/ui/aviso";
 import { BotaoLink } from "../../../_componentes/ui/botao-link";
@@ -38,12 +38,17 @@ const ROTULO_DO_HISTORICO: Record<string, string> = {
   STATUS_RECALCULADO: "Situação refeita (mudou quem vai de avião)",
 };
 
+/** A véspera do evento: a ida sugerida para quem vai de avião. */
+const vespera = (dia: string) => new Date(Date.parse(`${dia}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+
 /** As conferências do envio de uma trilha: as da escala inteira, mais ter alguém de avião na trilha com voo. */
-function envioDaTrilha(montagem: MontagemDaEscala, trilha: TrilhaDoEvento, semClassificacao: number) {
+function envioDaTrilha(montagem: MontagemDaEscala, trilha: TrilhaDoEvento, semClassificacao: number, semVoo: string[]) {
   if (trilha.status !== "EM_MONTAGEM" && trilha.status !== "DEVOLVIDA") return null;
   const { envio, vagasAbertas } = montagem.resumo;
   const motivos = envio.pode ? [] : [...envio.motivos];
   if (trilha.pessoas === 0) motivos.push(trilha.tipo === "COM_VOO" ? "Adicione quem vai de avião antes de enviar esta trilha." : "Adicione as pessoas desta trilha antes de enviar.");
+  // O voo de todo mundo precisa estar preenchido: é o que a líder aprova e o que vai para a agência.
+  if (trilha.tipo === "COM_VOO" && semVoo.length > 0) motivos.push(`Preencha o voo de ${semVoo.length <= 3 ? semVoo.join(", ") : `${semVoo.slice(0, 3).join(", ")} e mais ${semVoo.length - 3}`}.`);
   // As vagas são da escala inteira e quem as completa é a trilha sem voo: o aviso de vaga aberta fica com ela.
   return { statusEsperado: trilha.status, motivos, vagasAbertas: trilha.tipo === "SEM_VOO" ? vagasAbertas : 0, semClassificacao: trilha.tipo === "SEM_VOO" ? semClassificacao : 0 };
 }
@@ -114,11 +119,18 @@ export default async function PaginaEscalaDoEvento({ params, searchParams }: Par
   const deAviao = aviao === "sim";
   const podeAdicionar = porTrilha ? Boolean(trilhaDe(deAviao ? "COM_VOO" : "SEM_VOO")?.editavel) : true;
   // As caronas do evento são montadas aqui, logo abaixo da equipe (é na escala que se marca quem vai de carona).
-  const [sugestoes, caronas] = await Promise.all([editavel && podeAdicionar && vaga ? sugerirPessoas(evento.id, vaga, agora) : null, carregarCaronas(evento.id, agora)]);
+  const [sugestoes, caronas, voos] = await Promise.all([
+    editavel && podeAdicionar && vaga ? sugerirPessoas(evento.id, vaga, agora) : null,
+    carregarCaronas(evento.id, agora),
+    porTrilha ? carregarVoosDeQuemVaiDeAviao(evento.id) : ([] as VooDeQuemVaiDeAviao[]),
+  ]);
   const varios = montagem.dias.length > 1;
   const codigo = evento.codigo ?? evento.nome;
   const equipe = equipePorTrilha(montagem.linhas, (linha) => (varios ? `${linha.nomeDaFuncao} · ${dataCurta(linha.data)}` : linha.nomeDaFuncao));
   const semClassificacao = doEvento?.semClassificacao ?? 0;
+  // Quem vai de avião e ainda não tem o voo preenchido (nem previsto, nem pedido), pelo nome.
+  const nomes = new Map(montagem.linhas.flatMap((linha) => linha.convocacoes.map((pessoa) => [pessoa.pessoaId, pessoa.nome] as const)));
+  const semVooPreenchido = voos.filter((voo) => voo.situacao === "SEM_DADOS").map((voo) => nomes.get(voo.pessoaId) ?? "pessoa sem nome");
 
   return (
     <>
@@ -296,7 +308,9 @@ export default async function PaginaEscalaDoEvento({ params, searchParams }: Par
                   escreve={escreve && !montagem.encerrado}
                   podeAprovar={permissoes["escala.aprovar"]}
                   podeReabrir={permissoes["escala.reabrir"]}
-                  envio={escreve ? envioDaTrilha(montagem, trilha, semClassificacao) : null}
+                  envio={escreve ? envioDaTrilha(montagem, trilha, semClassificacao, semVooPreenchido) : null}
+                  voos={voos}
+                  eventoDoVoo={{ rotulo: `${codigo} · ${periodo(evento.dataInicio, evento.dataFim)}`, cidade: doEvento.evento.cidade, dataIda: vespera(evento.dataInicio), dataVolta: evento.dataFim }}
                   aberta={montar === trilha.tipo}
                   semVoo={doEvento.semVoo}
                   hoje={doEvento.hoje}

@@ -1,7 +1,7 @@
-import { BedDouble, Hotel, Sparkles } from "lucide-react";
+import { BedDouble, CircleCheck, Hotel, Hourglass, Pencil, Sparkles, Undo2 } from "lucide-react";
 import Link from "next/link";
 
-import type { HospedagemDoEventoCarregada } from "@/fluxos/logistica";
+import type { HospedagemDoEventoCarregada, TrilhaDeQuemSeHospeda } from "@/fluxos/logistica";
 import {
   destinoDaTroca,
   destinoNoQuarto,
@@ -51,6 +51,7 @@ import { BotaoDefinirHospedagem, BotaoPeriodoDoOcupante, BotaoRegistrarReserva, 
 import { AtalhosDoRecorte } from "./recorte";
 import { BotaoAprovarPagamento, BotaoCancelarPedido, BotaoDesfazerAprovacao } from "./formularios-de-voo";
 import { ChipDoPagamento } from "./pagamento";
+import { Chip } from "../../_componentes/ui/situacao";
 import { ChipDoVoo, paraCampoDeDinheiro } from "./situacoes";
 
 // Hospedagem do evento: nós montamos os quartos (quem divide com quem), a SDC escolhe e reserva o hotel.
@@ -282,6 +283,45 @@ function MoverDeQuarto({ pessoaId, nome, quartoAtual, quartos, trocas }: { pesso
 }
 
 // Bloco dentro de um cartão: borda e fundo um tom abaixo, para o quarto e a pessoa se destacarem do cartão.
+/**
+ * A trilha de quem está na lista de hotel e em que pé ela está (docs/08 §10.2). É só um aviso: o hotel pode ser pedido
+ * com a trilha aprovada ou não. Sem trilha (fora da escala, ou Masterclass), não aparece nada.
+ */
+function ChipDaTrilhaDeQuemSeHospeda({ trilha }: { trilha: TrilhaDeQuemSeHospeda | undefined }) {
+  if (!trilha) return null;
+  const nome = trilha.tipo === "COM_VOO" ? "com voo" : "sem voo";
+  switch (trilha.status) {
+    case "APROVADA":
+      return (
+        <Chip tom="sucesso" icone={<CircleCheck size={14} aria-hidden />}>
+          Trilha {nome} aprovada
+        </Chip>
+      );
+    case "AGUARDANDO_APROVACAO":
+      return (
+        <Chip tom="informacao" icone={<Hourglass size={14} aria-hidden />}>
+          Trilha {nome} com a líder
+        </Chip>
+      );
+    case "DEVOLVIDA":
+      return (
+        <Chip tom="atencao" icone={<Undo2 size={14} aria-hidden />}>
+          Trilha {nome} não aprovada
+        </Chip>
+      );
+    case "EM_MONTAGEM":
+      return (
+        <Chip tom="neutro" icone={<Pencil size={14} aria-hidden />}>
+          Trilha {nome} em montagem
+        </Chip>
+      );
+    default: {
+      const desconhecido: never = trilha.status;
+      throw new Error(`status de trilha desconhecido: ${String(desconhecido)}`);
+    }
+  }
+}
+
 const BLOCO = "rounded-[var(--ds-radius-md)] border border-[var(--ds-separator)]";
 
 export function SecaoDeHospedagem({ dados, escrita, comSeletorDeEvento }: { dados: HospedagemDoEventoCarregada; escrita: boolean; comSeletorDeEvento: boolean }) {
@@ -447,6 +487,11 @@ export function SecaoDeHospedagem({ dados, escrita, comSeletorDeEvento }: { dado
                   <p className="mt-0.5 text-[12px] text-[var(--ds-label-2)]">
                     {[pessoa.funcao, textoDasOrigens(pessoa.origens), pessoa.naEscala ? null : "fora da escala"].filter(Boolean).join(" · ")}
                   </p>
+                  {dados.trilhaDe[pessoa.pessoaId] && (
+                    <p className="mt-1.5">
+                      <ChipDaTrilhaDeQuemSeHospeda trilha={dados.trilhaDe[pessoa.pessoaId]} />
+                    </p>
+                  )}
                   {escrita && (totalDeQuartos > 0 || pessoa.origens.includes("AVULSA")) && (
                     <div className="mt-2 flex flex-wrap items-center gap-2">
                       <ColocarNoQuarto pessoa={pessoa} quartos={quartos} />
@@ -613,6 +658,11 @@ export function SecaoDeHospedagem({ dados, escrita, comSeletorDeEvento }: { dado
                                 <p className="mt-0.5 text-[12px] text-[var(--ds-label-2)]">
                                   {[pessoaDaLista.get(ocupante.pessoaId)?.funcao, textoDasOrigens(pessoaDaLista.get(ocupante.pessoaId)?.origens ?? [])].filter(Boolean).join(" · ")}
                                 </p>
+                                {dados.trilhaDe[ocupante.pessoaId] && (
+                                  <p className="mt-1.5">
+                                    <ChipDaTrilhaDeQuemSeHospeda trilha={dados.trilhaDe[ocupante.pessoaId]} />
+                                  </p>
+                                )}
                                 {ocupante.checkIn && ocupante.checkOut && (
                                   <p className="text-[12px] text-[var(--ds-label-2)]">
                                     {textoDoPeriodo({ checkIn: ocupante.checkIn, checkOut: ocupante.checkOut })} · {diarias(diasEntre(ocupante.checkIn, ocupante.checkOut))}

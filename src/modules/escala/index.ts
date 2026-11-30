@@ -60,6 +60,7 @@ export {
   trilhaEditavel,
   type MarcosDaTrilha,
   marcosDaTrilha,
+  motivoDaTravaDaTrilha,
   type PendenciaDaTrilha,
   PRAZOS_PADRAO,
   type PrazosDasTrilhas,

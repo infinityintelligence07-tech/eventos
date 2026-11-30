@@ -502,6 +502,11 @@ Acrescentar `scroll-padding-bottom` no `main` com a altura da barra, para o foco
 Aprovado pelo Vitor em 30/11/2026 a partir do desenho em `design/eventos-ui-ux-2026-11.figcraft`. A tela antiga tinha
 12 cartões de pendência do mesmo tamanho, metade deles vazios; agora o que pede ação vem numa fila só, por prazo.
 
+**Impedimento da agência (fase 3, 30/11/2026).** Pedido em que a agência avisou que travou entra na fila, em Voos, uma
+linha por pedido, sempre em "Hoje": "SDC-000012 · voo com impedimento na agência", embaixo o passageiro, o evento e o
+motivo entre aspas, etiqueta "Resolver agora" e a ação "Abrir pedido". Sai da fila quando a agência resolve, quando o
+time altera ou cancela o pedido, ou quando a compra é registrada.
+
 1. **Cabeçalho:** a data por extenso acima do título ("Segunda-feira, 30 de novembro"), título "Painel de controle" e, no
    subtítulo, a conta das pendências ("12 pendências abertas · 6 para hoje"). À direita, a última sincronização com um
    ponto verde (laranja se atrasada ou se nunca rodou) e o botão secundário "Atualizar" (`RefreshCw`).
@@ -654,6 +659,16 @@ Grade `lg:grid-cols-3 gap-3`:
    - Depois de salvar, se mudar a sugestão de vagas e a escala já tiver número confirmado: faixa de atenção "A sugestão de vagas mudou: Staff líder agora é 8 (antes 7). Revise em Escala." + link "Revisar vagas".
 4. **Vagas sugeridas** (largura total): tabela simples Função | Sugerido | Confirmado | Preenchidas. Rodapé: link "Abrir escala".
 
+> **Escala e logística (fase 3, 30/11/2026, aprovado pelo Vitor no FigCraft).** Logo abaixo de Andamento, um cartão de
+> largura total diz se o evento está **concluído**: "O evento fica concluído com as trilhas aprovadas, os voos emitidos
+> e o hotel reservado." Três linhas, cada uma com círculo vazio ou check verde, o que falta e o link:
+> **Escala** ("Falta aprovar a trilha sem voo." / "As trilhas estão aprovadas." · "Ver escala"), **Voos** ("1 de 4 voos
+> emitidos. Falta a agência emitir os demais." / "Os 2 voos estão emitidos." / "Ninguém da escala vai de avião." · "Ver voos") e
+> **Hotel** ("6 pessoas precisam de hotel; 0 com reserva registrada pela agência." / "… e todas têm reserva registrada
+> pela agência." / "Ninguém precisa de hotel." / "Evento marcado como sem hospedagem." · "Ver hospedagem"). No canto, o chip **"Concluído"** (verde) ou
+> **"Faltam N de 3"** (laranja). Na Masterclass (sem trilhas) a linha Escala diz "Escala concluída." ou "Falta concluir
+> a escala."; evento cancelado não mostra o cartão.
+
 ### Estados
 
 - **Carregando:** esqueleto do cabeçalho + cartões.
@@ -737,6 +752,21 @@ stateDiagram-v2
 >   escolher o meio de transporte.)
 > - Enviar com vaga aberta ou gente sem deslocamento pede confirmação, como antes.
 > O resto desta seção (vagas, painel de sugestões, remover) continua valendo; onde diz "a escala", leia "a trilha".
+>
+> **Voo de quem vai de avião (fase 3, 30/11/2026, aprovado pelo Vitor no FigCraft).** No bloco com voo a coluna
+> "Pedido de voo" virou **"Voo"**, com uma destas situações por pessoa:
+> - **"Falta o voo"** (laranja) + botão **"Preencher voo"**: abre o painel "Voo de {nome}" com Sai de, Chega em, Ida,
+>   Horário da ida, Volta, Horário da volta, "Só a ida (sem voo de volta)" e "Observação para a agência (opcional)". Vem
+>   preenchido com a sugestão (cidade do cadastro, cidade do evento, ida na véspera, volta no último dia) e o aviso
+>   "Sugestão: … Confira e ajuste.". Rodapé: "A agência só recebe este voo depois que a líder aprovar a trilha com voo."
+> - **"Previsto · ida 07/03 · volta 10/03"** + "Editar" (o mesmo painel, com "Remover voo previsto").
+> - Com pedido: **"SDC-000012 · aguardando a agência"**, **"· em andamento na agência"**, **"· com impedimento"** (em
+>   vermelho, com o motivo que a agência escreveu embaixo) ou **"· emitido"** (verde).
+>
+> **Enviar a trilha com voo exige o voo de todo mundo**: enquanto faltar, o botão fica desligado com "Preencha o voo de
+> {nomes}." Com a trilha na mão da líder ou aprovada, o voo previsto fica travado como o resto da trilha. Rodapé do
+> bloco: "Ao aprovar, a líder manda para a agência o voo previsto de quem ainda não tem pedido. Quem já tem pedido
+> continua com o mesmo pedido." O pedido de voo avulso (Voos › Novo pedido) continua existindo para pedir antes da escala.
 
 **Rota:** `/eventos/[eventoId]/escala`. Atualiza ao vivo (Realtime) e **salva cada ação na hora** (não há botão "Salvar").
 
@@ -838,8 +868,15 @@ stateDiagram-v2
 > foi no prazo, as pessoas por função e os pontos de atenção (vagas abertas ficam com a trilha sem voo; voo sem pedido,
 > com a com voo). No topo, três números: aguardando aprovação, atrasadas e vencendo em até 2 dias. No fim, **"Ainda não
 > enviadas"**: trilhas liberadas, com gente, cujo envio está vencendo ou vencido, com o prazo da líder. **Não aprovar
-> pede o motivo** (obrigatório, até 500 caracteres) e o diálogo lembra que o prazo de envio não recomeça. O bloco "A
-> aprovação libera para a agência" do desenho fica para a fase 3, quando aprovar passar a liberar voo e hotel.
+> pede o motivo** (obrigatório, até 500 caracteres) e o diálogo lembra que o prazo de envio não recomeça.
+>
+> **"Ao aprovar, vai para a agência" (fase 3, 30/11/2026).** O cartão da trilha **com voo** ganhou um bloco azul com o
+> que a aprovação manda: uma linha por voo previsto (nome, "Goiânia (GO) → Vitória (ES)", "ida 25/02 · volta 28/02"),
+> "Já com pedido de voo: {nomes}" (e quantos emitidos), "Sem voo preenchido, ficam sem pedido: {nomes}" (só em trilha
+> enviada antes de o voo ser exigido) e, se houver, "Hotel: N pessoas desta trilha precisam de hotel. O pedido de
+> hospedagem continua sendo feito em Hospedagem." Sem voo novo: "Nenhum pedido novo: todo mundo desta trilha já tem
+> pedido de voo." Por isso **"voo sem pedido" deixou de ser ponto de atenção na fila**. Ao aprovar, o toast diz quantos
+> pedidos foram para a agência ("Trilha com voo de IPR_VIX_33 aprovada. 3 pedidos de voo foram para a agência.").
 
 **Layout:**
 1. Cabeçalho: "Aprovação de escalas" / "Escalas enviadas para a líder aprovar. Aprovar só registra; nada é enviado às pessoas."
@@ -1068,6 +1105,11 @@ Títulos da aba do navegador: "Voos", "Hospedagem", "Créditos de hotel · Hospe
 O voo é pedido até 3 meses antes do evento, quase sempre **antes de a escala existir**. Por isso o pedido não depende da
 escala: é de um **evento** e de uma **pessoa do staff**, como uma linha da planilha do time.
 
+**Os dois caminhos (fase 3, 30/11/2026).** Além do pedido avulso desta tela, a **aprovação da trilha com voo** cria os
+pedidos de quem tinha o voo previsto na escala (§6.2 e §6.3), no dia da aprovação e em nome de quem aprovou. Na coluna
+Situação, o pedido que espera a compra mostra também o que a agência informou: **"Em andamento na agência"** (azul) ou
+**"Com impedimento"** (vermelho) com "Agência: “motivo”" embaixo.
+
 **Layout:**
 1. **Aviso de voos, por evento** (faixa de atenção, só na tela, para a líder e para o time): eventos que já entraram no prazo configurado em Configurações › Aviso de voos (§12.5) e ainda não têm **nenhum** pedido de voo. Título "3 eventos no prazo ainda sem pedido de voo" e uma linha por evento, o mais próximo primeiro: "CONF_AM_60 · 12/02 faltam 75 dias" (com "· atrasado" depois do limite e, se houver, "· 2 pessoas marcadas como Avião na escala"). Em cada linha: **"Pedir voo"** (abre o novo pedido já no evento) e **"Não precisa de voo"** (o evento sai do aviso; a maioria dos eventos, os de casa, não tem voo). Masterclasses não entram. Rodapé com os dias em vigor e o link "Configurações". Na aba Logística do evento a faixa mostra só aquele evento.
 2. Filtros: seletor de evento (todos os eventos de hoje em diante, com ou sem escala) e atalhos de situação "A pedir (N) | Pedido à SDC (N) | Emitidos | Alterados | Cancelados | Todos". Ação primária: **"Novo pedido"**.
@@ -1124,6 +1166,12 @@ Toast: "Voo do pedido SDC-000013 registrado. A copy de hospedagem da pessoa foi 
 
 **Nós montamos os quartos; a SDC escolhe e reserva o hotel.** A tela parte de **quem precisa de hotel no evento** e serve
 para dizer **quem fica com quem**. O hotel só aparece depois que a SDC responde ao pedido.
+
+**Selo da trilha (fase 3, 30/11/2026).** Cada pessoa da lista que está na escala mostra, embaixo do nome (em "Sem
+quarto" e dentro dos quartos), em que pé está a trilha dela: **"Trilha com voo aprovada"** (verde), **"… com a líder"**
+(azul), **"… não aprovada"** (laranja) ou **"… em montagem"** (cinza); o mesmo com "sem voo". **É só um aviso** (decisão
+do Vitor: "só sinaliza"): pedir o hotel continua livre, com a trilha aprovada ou não. Quem está fora da escala e a
+Masterclass não têm selo.
 
 **Hotel sem depender da escala (25/11/2026).** O hotel é pedido à SDC junto com o voo, até 3 meses antes, quando a escala
 ainda não existe. A lista de quem precisa de hotel é a união de três origens, sem repetir a pessoa, e a tela mostra de
@@ -1218,6 +1266,7 @@ Vazio: "Nenhum crédito de hotel registrado."
 - Pedidos por mês e por evento ("16 a 18/12 · IPR_POA_12 · Imersão · Centro de Eventos — Porto Alegre (RS)"). Cada pedido: referência `SDC-…`, nome do passageiro, o que o time pediu por trecho ("Ida: VCP → POA em 14/12 (manhã)"), a observação do time e, depois da compra, companhia, voo, horários, reserva e valor.
 - **"Registrar compra"** (a comprar) ou **"Corrigir compra"** (aguardando aprovação): por trecho, **"Aeroporto de origem"** e **"Aeroporto de destino"** ("Opcional. Código de 3 letras."; é a SDC quem escolhe o aeroporto), Companhia (lista: Azul, LATAM, GOL ou "Outra", que abre "Nome da companhia"), Número do voo, Código da reserva (localizador), Partida e Chegada (sem link de cartão de embarque: só o time põe); "Valor total da compra (R$)", **"Forma de pagamento"** (sugere "Faturado SDC"), **"Data da compra"** (hoje por padrão; não futura nem antes do pedido do time) e "Observação para o time (opcional)". Na turnê de Masterclass o cartão mostra a linha "Turnê: Volta da última palestra: 14/03 · Hotel … — Macapá (AP)" (o título é a primeira palestra). As datas mostradas são "pedido em" (a do time) e "comprado em" (a informada).
 - Situação: "A comprar", "Aguardando aprovação do time", "Aprovado para pagamento em dd/mm" (só leitura), "Cancelado" (só leitura). Pedido alterado pelo time depois da compra: "O time alterou este pedido depois da compra. Confira o trecho e registre a compra de novo."
+- **Andamento e impedimento (fase 3, 30/11/2026, aprovado pelo Vitor no FigCraft).** Em todo pedido a comprar (voo e hospedagem), ao lado de "Registrar compra": **"Estou cuidando"** (um toque; o pedido ganha o chip "Você está cuidando" e o time vê "Em andamento na agência") e **"Tenho um impedimento"** (abre "Qual é o impedimento?", com o motivo obrigatório, de 3 a 500 caracteres, e o botão "Avisar o time"; o pedido ganha o chip vermelho "Com impedimento" e o motivo). Com impedimento, o botão vira **"Resolvi o impedimento"**. Registrar a compra, ou o time alterar ou cancelar o pedido, limpa o que foi informado.
 
 **Hospedagem (`/sdc/hospedagem`)** — cada pedido mostra o evento, check-in e check-out, quantos quartos e pessoas e a lista de quartos com os nomes de quem divide. **"Registrar reserva"** (ou "Corrigir reserva"): o hotel (Nome, Cidade, UF e, se quiser, rua, número e bairro), Número da reserva, Valor total, Forma de pagamento (padrão "Faturado SDC") e **Data da reserva** (hoje por padrão; não futura nem antes do pedido). Os textos são de uma linha e não aceitam links ("Não use links nem endereços de site neste campo."). Corrigir o nome do hotel corrige o mesmo cadastro, sem criar outro.
 

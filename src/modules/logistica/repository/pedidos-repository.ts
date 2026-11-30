@@ -8,6 +8,7 @@ import { alias } from "drizzle-orm/pg-core";
 import { acessoSdc, convocacao, escala, evento, hospedagem, local, pedidoSdc, pessoaEvento, quarto, quartoOcupante, tipoEvento, trechoVoo } from "@/core/db/schema/eventos";
 
 import type { PreferenciaDeHorario, Sentido, SituacaoDoPedido, TipoDoPedido } from "../domain/pedido";
+import type { AndamentoDoPedido } from "../domain/voo-previsto";
 import type { RepositorioPedidos } from "../service/pedidos";
 import { origensDoHotel } from "./hospedagem-repository";
 import { CONVOCACAO_ATIVA, convocacaoPrincipal, eventoTerminaDesde, fimDoEvento, inicioDoEvento, mesmaVersao, nomeDaPessoa, travarLinha } from "./comum";
@@ -79,6 +80,9 @@ export type PedidoDaSdc = {
   formaPagamento: string | null;
   observacaoTime: string | null;
   observacaoSdc: string | null;
+  /** O que a agência disse sobre o pedido enquanto ele espera a compra: cuidando dele ou travada, com o motivo. */
+  andamento: AndamentoDoPedido | null;
+  andamentoMotivo: string | null;
   /** Dia em que o pedido foi feito à SDC e dia em que ela comprou (AAAA-MM-DD), informados por quem lança. */
   dataSolicitacao: string;
   dataCompra: string | null;
@@ -335,6 +339,8 @@ export function criarRepositorioPedidos(executor: Executor): RepositorioPedidos 
           formaPagamento: pedidoSdc.formaPagamento,
           observacaoTime: pedidoSdc.observacaoTime,
           observacaoSdc: pedidoSdc.observacaoSdc,
+          andamento: pedidoSdc.andamento,
+          andamentoMotivo: pedidoSdc.andamentoMotivo,
           dataSolicitacao: pedidoSdc.dataSolicitacao,
           dataCompra: pedidoSdc.dataCompra,
           solicitadoEm: pedidoSdc.solicitadoEm,
@@ -366,6 +372,7 @@ export function criarRepositorioPedidos(executor: Executor): RepositorioPedidos 
         // tipo e situacao têm CHECK no banco com esses valores.
         tipo: linha.tipo as TipoDoPedido,
         situacao: linha.situacao as SituacaoDoPedido,
+        andamento: linha.andamento as AndamentoDoPedido | null,
         atualizadoEm: linha.atualizadoEm.toISOString(),
         trechos: trechos.get(linha.id) ?? [],
       }));
@@ -506,6 +513,10 @@ export function criarRepositorioPedidos(executor: Executor): RepositorioPedidos 
         .set({
           situacao: mudanca.para,
           atualizadoEm: mudanca.instante,
+          // O andamento da agência vale só para o pedido como estava: qualquer mudança (alterar, comprar, cancelar) limpa.
+          andamento: null,
+          andamentoEm: null,
+          andamentoMotivo: null,
           ...(mudanca.observacaoTime !== undefined ? { observacaoTime: mudanca.observacaoTime } : {}),
           ...(mudanca.emissao
             ? {
@@ -534,6 +545,21 @@ export function criarRepositorioPedidos(executor: Executor): RepositorioPedidos 
         )
         .returning({ id: pedidoSdc.id });
       return alterados.length === 1;
+    },
+
+    async definirAndamento(pedidoId, { andamento, motivo, instante }) {
+      const alterados = await executor
+        .update(pedidoSdc)
+        .set({ andamento, andamentoEm: andamento ? instante : null, andamentoMotivo: andamento === "IMPEDIDO" ? motivo : null, atualizadoEm: instante })
+        .where(and(eq(pedidoSdc.id, pedidoId), inArray(pedidoSdc.situacao, ["PEDIDO", "ALTERADO"])))
+        .returning({ id: pedidoSdc.id });
+      return alterados.length === 1;
+    },
+
+    async andamentoDoPedido(pedidoId) {
+      const [linha] = await executor.select({ andamento: pedidoSdc.andamento, motivo: pedidoSdc.andamentoMotivo }).from(pedidoSdc).where(eq(pedidoSdc.id, pedidoId));
+      // andamento tem CHECK no banco com os valores de AndamentoDoPedido.
+      return linha ? { andamento: linha.andamento as AndamentoDoPedido | null, motivo: linha.motivo } : null;
     },
 
     async aprovarPagamento(pedidoId, visto, { usuarioId, instante, observacao }) {

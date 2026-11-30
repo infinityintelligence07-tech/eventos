@@ -135,8 +135,30 @@ export {
   tirarDoQuartoSchema,
   type TrocarDeQuarto,
   trocarDeQuartoSchema,
+  ANDAMENTOS,
+  type InformarAndamento,
+  type InformarAndamentoPelaSdc,
+  informarAndamentoPelaSdcSchema,
+  informarAndamentoSchema,
+  type RemoverVooPrevisto,
+  removerVooPrevistoSchema,
+  type SalvarVooPrevisto,
+  salvarVooPrevistoSchema,
 } from "./domain/schemas";
 export * as servicoDePedidos from "./service/pedidos";
+export * as servicoDeVoosPrevistos from "./service/voos-previstos";
+export { criarRepositorioVoosPrevistos, type RepositorioVoosPrevistos } from "./repository/voos-previstos-repository";
+export {
+  type AndamentoDoPedido,
+  type LogisticaDoEvento,
+  logisticaConcluida,
+  rotuloDoAndamento,
+  type SituacaoDoVooDaPessoa,
+  situacaoDoVooDaPessoa,
+  type VooDaPessoa,
+  type VooPrevisto,
+  vooSugerido,
+} from "./domain/voo-previsto";
 export * as servicoDeHospedagem from "./service/hospedagem";
 export * as servicoDeCaronas from "./service/caronas";
 export { type ContextoDaAcao } from "./service/pedidos";

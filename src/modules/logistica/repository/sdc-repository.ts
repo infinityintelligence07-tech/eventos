@@ -6,6 +6,7 @@ import type { Executor } from "@/core/db/database";
 import { evento, hospedagem, local, pedidoSdc, quarto, quartoOcupante, trechoVoo } from "@/core/db/schema/eventos";
 
 import type { PreferenciaDeHorario, Sentido, SituacaoDoPedido, TipoDoPedido } from "../domain/pedido";
+import type { AndamentoDoPedido } from "../domain/voo-previsto";
 import { fimDoEvento, inicioDoEvento, nomeDaPessoa } from "./comum";
 
 // O que a SDC enxerga (docs/09 §15, decisão do Vitor): SÓ os pedidos de voo e de hospedagem. Estas consultas são
@@ -66,6 +67,9 @@ type PedidoParaASdc = {
   formaPagamento: string | null;
   /** Preenchido = o time aprovou o pagamento. */
   aprovadoEm: Date | null;
+  /** O que a própria agência disse sobre o pedido enquanto ele espera a compra (nulo = nada). */
+  andamento: AndamentoDoPedido | null;
+  andamentoMotivo: string | null;
 };
 
 export type VooParaASdc = PedidoParaASdc & {
@@ -108,6 +112,8 @@ const COLUNAS_DO_PEDIDO = {
   observacaoSdc: pedidoSdc.observacaoSdc,
   valorCentavos: pedidoSdc.valorCentavos,
   aprovadoEm: pedidoSdc.aprovadoEm,
+  andamento: pedidoSdc.andamento,
+  andamentoMotivo: pedidoSdc.andamentoMotivo,
 };
 
 type LinhaDoPedido = {
@@ -130,6 +136,8 @@ type LinhaDoPedido = {
   observacaoSdc: string | null;
   valorCentavos: number | null;
   aprovadoEm: Date | null;
+  andamento: string | null;
+  andamentoMotivo: string | null;
 };
 
 /** Evento terminou a partir deste dia (AAAA-MM-DD), no fuso de São Paulo. */
@@ -165,6 +173,9 @@ function paraASdc(linha: LinhaDoPedido, chaves: Map<string, string>): PedidoPara
     dataCompra: linha.situacao === "EMITIDO" ? linha.dataCompra : null,
     formaPagamento: linha.formaPagamento,
     aprovadoEm: linha.aprovadoEm,
+    // andamento tem CHECK no banco com os valores de AndamentoDoPedido.
+    andamento: linha.andamento as AndamentoDoPedido | null,
+    andamentoMotivo: linha.andamentoMotivo,
   };
 }
 
