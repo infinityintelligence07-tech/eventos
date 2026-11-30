@@ -547,6 +547,53 @@ letras, opcional) ao registrar ou corrigir a compra; o time, registrando em nome
 - **SDC:** o que ela recebe ganhou `origemCidade` e `destinoCidade` de cada trecho (a cidade do trecho, nunca o
   endereço da pessoa); o que ela grava ganhou `origemIata` e `destinoIata` (docs/09 §15.4).
 
+### 4.9 Trilhas da escala e prazos (30/11/2026, migration 0023)
+
+O evento passa a ter **até duas trilhas**, cada uma com os seus prazos. Os marcos são contados do **começo do evento**,
+em dias corridos, no dia de São Paulo (o prazo vale até o fim do dia):
+
+| Trilha | Quem | Liberação | Envio (quem monta) | Aprovação (a líder) |
+|---|---|---|---|---|
+| `COM_VOO` | quem vai de avião | D-100 | D-95 | D-90 |
+| `SEM_VOO` | os demais | D-40 | D-37 | D-35 |
+
+- **Decisões do Vitor (30/11/2026):** vale esta leitura dos marcos (D-100 é a liberação, não o prazo de quem monta);
+  **Masterclass fica fora** (não tem trilha, prazo nem aprovação: segue a §4.1); o pedido de voo continua podendo ser
+  feito antes da escala (§4.5), e a aprovação da trilha com voo passará a gerar os pedidos que faltam; os indicadores de
+  prazo vão para abas por perfil na Dashboard. O prazo da agência ainda não foi definido.
+- **Modelo:** `eventos.trilha_escala` (`evento_id`, `tipo`, `status`, `enviada_em/por`, `aprovada_em/por`; uma linha por
+  evento e tipo). Status: `EM_MONTAGEM`, `AGUARDANDO_APROVACAO`, `DEVOLVIDA`, `APROVADA`. **Trilha sem linha está em
+  montagem**: a linha nasce quando a escala é enviada pela primeira vez. As datas dos marcos **não são gravadas**:
+  saem de `evento.inicio` e dos dias configurados, então mudar a data do evento muda os marcos sem migração de dado.
+- **Dias configuráveis:** chaves em `eventos.configuracao` (`prazo_com_voo_liberacao`, `prazo_com_voo_envio`,
+  `prazo_com_voo_aprovacao`, as três de `prazo_sem_voo_*` e `prazo_dias_de_atencao`). Sem valor vale o padrão do código.
+  Os três marcos de uma trilha valem juntos: faltando um, ou fora de ordem, a trilha inteira fica no padrão
+  (`prazosConfigurados`). Ainda não há tela para editar.
+- **De quem é cada trilha:** pelo deslocamento da convocação **principal** da pessoa no evento. `VOO` → com voo; outro
+  deslocamento → sem voo; **sem deslocamento informado não é "sem voo"**: fica sem classificação e aparece como
+  pendência (`semClassificacao`), contando por enquanto na trilha sem voo.
+- **Quando a trilha existe** (`trilhaAplicavel`): a sem voo, sempre. A com voo, quando alguém da escala vai de avião ou
+  quando o evento ainda pode precisar de voo (não está marcado "não precisa de voo" e não é do polo de casa, como no
+  aviso de voos). Trilha que não se aplica não gera pendência.
+- **Estado e prazo são coisas separadas** (`situacaoDaTrilha`). Estado: não se aplica, aguardando liberação, pendente
+  de criação (liberada, sem ninguém), em preenchimento, aguardando aprovação, não aprovada, aprovada. Situação de
+  prazo da etapa que falta: no prazo (faltam mais de 2 dias), atenção (de 2 a 0) e atrasado. Uma trilha pode estar
+  aguardando aprovação **e** atrasada. Antes da liberação não há pendência. A devolução **não reinicia** o prazo: volta
+  para quem monta com o prazo de envio original. Evento cadastrado depois de um marco já nasce liberado e atrasado
+  pelos dias reais. Evento cancelado ou terminado fica sem pendência.
+- **Nesta fase a escala continua sendo enviada e aprovada por inteiro.** `evento.status_escala` segue valendo para as
+  telas, e cada ação do evento (enviar, aprovar, não aprovar, reabrir) é levada para as duas trilhas na mesma transação
+  (`service/aprovacao.ts`, `levarParaAsTrilhas`). `COMUNICADA` é do evento: para a trilha, continua aprovada.
+- **Histórico:** cada trilha ganha a sua linha em `registro_acao` (entidade `TRILHA_ESCALA`). Quando a ação conclui uma
+  etapa, `dados` guarda `etapa`, `prazo`, `noPrazo` e `diasDeAtraso` **do dia em que aconteceu**: o atraso continua
+  visível depois de resolvido, mesmo que a data do evento ou os dias configurados mudem depois.
+- **Carga da 0023:** escalas que já saíram da montagem ganham as duas trilhas no status do evento, com a aprovação do
+  evento e o último envio do histórico. Em montagem, Masterclass e evento apagado ficam sem linha.
+- **Leitura:** `carregarTrilhasDoEvento(eventoId, agora)` em `@/fluxos/escalas`. Nenhuma tela usa ainda.
+- **Próximas fases:** montar, enviar e aprovar por trilha (com `status_escala` virando resumo); aprovação da trilha
+  liberando voo e hotel para a agência e o estado "escala e logística concluídas"; Painel de controle e Dashboard por
+  prazo; notificações; mudança de data, cancelamento e troca de pessoa depois da aprovação.
+
 ---
 
 ## 5. Mudanças de banco (migration 0004, só no banco local)

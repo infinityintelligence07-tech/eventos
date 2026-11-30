@@ -9,3 +9,4 @@ export * from "./logistica";
 export * from "./pessoa";
 export * from "./processo";
 export * from "./registro-acao";
+export * from "./trilha";

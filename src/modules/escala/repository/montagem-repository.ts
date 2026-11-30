@@ -7,6 +7,7 @@ import { convocacao, escala, evento, funcao, mensagem, pessoaEvento, tipoEvento 
 
 import type { StatusConvocacao, StatusEscala } from "../domain/convite";
 import type { LinhaTravada, RepositorioMontagem } from "../service/portas";
+import { criarRepositorioTrilhas } from "./trilha-repository";
 import { HORARIO_PADRAO } from "./vagas-repository";
 
 const ATIVAS: StatusConvocacao[] = ["SUGERIDA", "CONVIDADA", "ACEITA"];
@@ -361,6 +362,14 @@ export function criarRepositorioMontagem(executor: Executor): RepositorioMontage
         .where(and(eq(evento.id, eventoId), eq(evento.statusEscala, de), isNull(evento.deletedAt)))
         .returning({ id: evento.id });
       return alterados.length === 1;
+    },
+
+    mudarTrilhas(eventoId, entrada) {
+      return criarRepositorioTrilhas(executor).mudarTodas(eventoId, entrada);
+    },
+
+    prazosDasTrilhas() {
+      return criarRepositorioTrilhas(executor).prazos();
     },
 
     registrar(entrada) {

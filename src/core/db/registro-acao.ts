@@ -24,7 +24,8 @@ export type EntidadeRegistrada =
   | "LOCAL"
   | "ENQUETE"
   | "EVENTO"
-  | "VAGA";
+  | "VAGA"
+  | "TRILHA_ESCALA";
 
 /**
  * Valores do CHECK registro_acao_origem_check. USUARIO exige usuario_id; SISTEMA (sincronização) não tem autor;

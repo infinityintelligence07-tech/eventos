@@ -46,6 +46,27 @@ export {
   transicaoDaEscala,
 } from "./domain/status-escala";
 export { type AcaoDaConvocacao, rotuloDaConvocacao, transicaoDaConvocacao } from "./domain/convocacao";
+export {
+  CHAVE_DIAS_DE_ATENCAO,
+  CHAVES_DE_PRAZO,
+  CHAVES_DOS_MARCOS,
+  type EstadoDaTrilha,
+  type EtapaDaTrilha,
+  type MarcosDaTrilha,
+  marcosDaTrilha,
+  type PendenciaDaTrilha,
+  PRAZOS_PADRAO,
+  type PrazosDasTrilhas,
+  type ResponsavelDaEtapa,
+  type SituacaoDaTrilha,
+  situacaoDaTrilha,
+  type SituacaoDePrazo,
+  type StatusDaTrilha,
+  type TipoDaTrilha,
+  TIPOS_DE_TRILHA,
+  trilhaAplicavel,
+} from "./domain/trilha";
+export { criarRepositorioTrilhas, type RepositorioTrilhas } from "./repository/trilha-repository";
 export { type Candidato, type Disponibilidade, type NivelNaFuncao, nivelParaSugestao, ordenarSugestoes, pontuacaoDaSugestao, type Sugestoes } from "./domain/sugestao";
 export { type Coordenada, distanciaKm } from "./domain/distancia";
 export { type LinhaDaMontagem, type LinhaResumida, type ResumoDaMontagem, resumoDaMontagem } from "./domain/montagem";

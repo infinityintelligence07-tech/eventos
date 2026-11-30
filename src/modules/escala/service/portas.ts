@@ -1,5 +1,6 @@
 import type { StatusConvocacao, StatusEscala } from "../domain/convite";
 import type { Deslocamento } from "../domain/schemas";
+import type { PrazosDasTrilhas, StatusDaTrilha, TipoDaTrilha } from "../domain/trilha";
 
 // O que a montagem, a aprovação e a resposta do staff precisam do banco. Tudo roda no executor da transação
 // do fluxo; as leituras "travar…" usam FOR UPDATE. Ordem das travas: evento → linha → convocação.
@@ -51,7 +52,7 @@ export type ConvocacaoTravada = {
 export type AoTrocarPrincipal = (troca: { de: string; para: string }) => Promise<void>;
 
 export type EntradaDoHistorico = {
-  entidade: "ESCALA_DO_EVENTO" | "CONVOCACAO" | "VAGA";
+  entidade: "ESCALA_DO_EVENTO" | "TRILHA_ESCALA" | "CONVOCACAO" | "VAGA";
   entidadeId: string;
   eventoId: string;
   acao: string;
@@ -124,5 +125,15 @@ export type RepositorioMontagem = {
     eventoId: string,
     entrada: { de: StatusEscala; para: StatusEscala; instante: Date; aprovadoPor?: string; limparAprovacao?: boolean },
   ): Promise<boolean>;
+  /**
+   * Leva a mudança da escala do evento para as duas trilhas (docs/07 §4.9), criando as que faltam. Devolve cada trilha
+   * com o status que tinha antes. `enviadaPor`/`aprovadaPor` gravam quem e quando; `limparAprovacao` zera a aprovação.
+   */
+  mudarTrilhas(
+    eventoId: string,
+    entrada: { status: StatusDaTrilha; instante: Date; enviadaPor?: string; aprovadaPor?: string; limparAprovacao?: boolean },
+  ): Promise<{ id: string; tipo: TipoDaTrilha; statusAnterior: StatusDaTrilha }[]>;
+  /** Os dias dos marcos das trilhas (eventos.configuracao, com o padrão no que faltar). */
+  prazosDasTrilhas(): Promise<PrazosDasTrilhas>;
   registrar(entrada: EntradaDoHistorico): Promise<void>;
 };

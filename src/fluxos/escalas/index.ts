@@ -38,3 +38,4 @@ export {
   type ResultadoDoRecalculo,
   salvarRegraDeVagas,
 } from "./regras-de-vagas";
+export { carregarTrilhasDoEvento, type TrilhasDoEvento } from "./trilhas";

@@ -2,6 +2,7 @@ import { EscalaMudouError, type StatusEscala } from "../domain/convite";
 import { EnvioBloqueadoError, EscalaTravadaError, NaoEncontradoError, TransicaoInvalidaError } from "../domain/erros";
 import { resumoDaMontagem } from "../domain/montagem";
 import { type AcaoDaEscala, acaoRegistrada, eventoEncerrado, transicaoDaEscala } from "../domain/status-escala";
+import { conclusaoDaEtapa, diaDoPrazo, type EtapaDaTrilha, marcosDaTrilha, prazoDaEtapa, statusDaTrilhaNoEvento } from "../domain/trilha";
 import type { EventoTravado, RepositorioMontagem } from "./portas";
 
 // Enviar, concluir (Masterclass), aprovar, não aprovar ("devolver" no código) e reabrir (docs/07 §4.1 e §11.1). Compare-and-set no status e registro_acao.
@@ -50,7 +51,53 @@ async function aplicar(
     usuarioId,
     dados,
   });
+  // Masterclass não tem trilha: quem monta conclui a escala, sem prazo de envio nem de aprovação.
+  if (!evento.masterclass) await levarParaAsTrilhas(repo, evento, acao, transicao.para, { usuarioId, instante, comentario });
   return transicao.para;
+}
+
+/** A etapa da trilha que a ação conclui: enviar é de quem monta; aprovar, da líder. */
+function etapaConcluida(acao: AcaoDaEscala): EtapaDaTrilha | null {
+  if (acao === "ENVIAR") return "ENVIO";
+  return acao === "APROVAR" ? "APROVACAO" : null;
+}
+
+/**
+ * Trilhas (docs/07 §4.9): por enquanto a escala é enviada e aprovada por inteiro, então a ação do evento vale para as
+ * duas. Cada trilha ganha a sua linha no histórico; quando a ação conclui uma etapa, a linha guarda o prazo que valia
+ * no dia e se ele foi cumprido, para o atraso continuar visível depois de resolvido.
+ */
+async function levarParaAsTrilhas(
+  repo: RepositorioMontagem,
+  evento: EventoTravado,
+  acao: AcaoDaEscala,
+  para: StatusEscala,
+  { usuarioId, instante, comentario }: { usuarioId: string; instante: Date; comentario?: string | null },
+): Promise<void> {
+  const status = statusDaTrilhaNoEvento(para);
+  const trilhas = await repo.mudarTrilhas(evento.id, {
+    status,
+    instante,
+    enviadaPor: acao === "ENVIAR" ? usuarioId : undefined,
+    aprovadaPor: acao === "APROVAR" ? usuarioId : undefined,
+    limparAprovacao: acao === "REABRIR",
+  });
+  const etapa = etapaConcluida(acao);
+  const prazos = etapa ? await repo.prazosDasTrilhas() : null;
+  for (const trilha of trilhas) {
+    const prazo = etapa && prazos ? prazoDaEtapa(etapa, marcosDaTrilha(trilha.tipo, evento.dataInicio, prazos)) : null;
+    await repo.registrar({
+      entidade: "TRILHA_ESCALA",
+      entidadeId: trilha.id,
+      eventoId: evento.id,
+      acao: acaoRegistrada(acao),
+      statusDe: trilha.statusAnterior,
+      statusPara: status,
+      comentario: comentario ?? null,
+      usuarioId,
+      dados: { tipo: trilha.tipo, ...(etapa && prazo ? { etapa, prazo, ...conclusaoDaEtapa(prazo, diaDoPrazo(instante)) } : {}) },
+    });
+  }
 }
 
 /**
