@@ -1,4 +1,5 @@
 import { type AtorSdcDaEscrita, bancoParaLeitura, type Executor, transacao, type AtorDaEscrita } from "@/fluxos/_base";
+import { avisarAgenciaDePedidos } from "@/fluxos/avisos";
 import { ehMasterclass } from "@/modules/eventos";
 import {
   agruparPorMesEEvento,
@@ -258,6 +259,7 @@ export function registrarPedidoDeVoo(entrada: RegistrarPedidoDeVoo, ator: AtorDa
     transacao(ator, async (tx) => {
       const pedido = await servicoDePedidos.registrarPedidoDeVoo(criarRepositorioPedidos(tx), entrada, { usuarioId: ator.usuarioId, instante: agora });
       await desfazerDispensa(tx, pedido.eventoId, "VOO", ator.usuarioId);
+      await avisarAgenciaDePedidos(tx, { eventoId: pedido.eventoId, oQue: "VOO", quantidade: 1, motivo: "PEDIDO_DO_TIME", agora });
       return pedido;
     }),
   );

@@ -1,4 +1,5 @@
 import { type AtorSdcDaEscrita, type AutorDaAcao, bancoParaLeitura, type Executor, RegraDeNegocioError, transacao, type AtorDaEscrita } from "@/fluxos/_base";
+import { avisarAgenciaDePedidos } from "@/fluxos/avisos";
 import { criarRepositorioTrilhas, type StatusDaTrilha, type TipoDaTrilha, trilhaDaPessoa } from "@/modules/escala";
 import { criarRepositorioLocal, mudancasDoLocal } from "@/modules/eventos";
 import {
@@ -196,7 +197,13 @@ export function alterarHospedagem(entrada: AlterarHospedagem, ator: AtorDaEscrit
 }
 
 export function registrarPedidoDeHospedagem(entrada: RegistrarPedidoDeHospedagem, ator: AtorDaEscrita, agora: Date) {
-  return traduzirErros(() => transacao(ator, (tx) => servicoDePedidos.registrarPedidoDeHospedagem(criarRepositorioPedidos(tx), entrada, contexto(ator.usuarioId, agora))));
+  return traduzirErros(() =>
+    transacao(ator, async (tx) => {
+      const pedido = await servicoDePedidos.registrarPedidoDeHospedagem(criarRepositorioPedidos(tx), entrada, contexto(ator.usuarioId, agora));
+      await avisarAgenciaDePedidos(tx, { eventoId: pedido.eventoId, oQue: "HOSPEDAGEM", quantidade: 1, motivo: "PEDIDO_DO_TIME", agora });
+      return pedido;
+    }),
+  );
 }
 
 /**

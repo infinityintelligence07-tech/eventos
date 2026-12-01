@@ -691,6 +691,36 @@ já gravam. Uma leitura só alimenta o Painel de controle e o Dashboard, para os
   `pedidos-com-a-agencia` (só o número do topo). `montarInicio` tira da fila as trilhas de evento sem código e a linha
   "sem pedido de voo" de quem já tem a trilha com voo pendente.
 
+### 4.13 Avisos dentro do sistema (01/12/2026, migration 0025)
+
+A fase 5 das trilhas (docs/08 §4.7). Decisões do Vitor (01/12/2026): os avisos ficam **dentro do sistema** (sino; e-mail
+e WhatsApp ficam para depois); os de quem monta vão para **todo o time** e os de aprovação para a líder (não há
+responsável por evento); cada prazo tem **três lembretes** (faltando os dias de atenção, no dia e no dia seguinte) e para.
+
+- **Um aviso por público, lido por pessoa.** `eventos.aviso` guarda o aviso uma vez, com a audiência (`TIME`, `LIDER`,
+  `TIME_E_LIDER` ou `AGENCIA`); `eventos.aviso_lido` guarda quem leu (alguém do time ou da agência). É assim porque o
+  worker, que gera os avisos de prazo, não enxerga a lista de usuários (só lê `core.polo`). Quem lê é resolvido na
+  consulta: os perfis de quem entrou dizem quais audiências ele vê (`audienciasDoLeitor`).
+- **Sem repetição:** `chave` é única. Os de prazo levam o prazo na chave (`prazo:<evento>:<trilha>:<etapa>:<data>:<marco>`):
+  se a data do evento mudar, o prazo novo tem os lembretes dele. Os de ação levam o instante: reenviar avisa de novo.
+- **Quem fez não recebe:** `autor_usuario_id` tira o aviso da lista de quem fez a ação.
+- **Avisos de ação** (`fluxos/avisos/emitir.ts`), gravados na mesma transação da ação: trilha enviada (líder), aprovada
+  e não aprovada (time), pedidos liberados para a agência (os voos da trilha aprovada, voo ou hospedagem pedidos à
+  parte) e impedimento informado pela agência (time e líder). As ações da escala inteira avisam só das trilhas que
+  mudaram (`comAvisoDasTrilhas`).
+- **Avisos do dia** (`jobs/avisos-do-dia`, todo dia às 6h de São Paulo, `gerarAvisosDoDia`): trilha que liberou (no dia
+  ou no seguinte; o que já estava liberado antes não gera aviso atrasado), os três lembretes de cada prazo e evento que
+  ficou concluído. Lê o quadro das trilhas (§4.12) com `semNomes`, que é o que o papel do worker enxerga.
+- **Ligar e desligar:** `eventos.configuracao`, chave `aviso_<tipo>` com o valor `nao` (sem a chave, ligado). Desligar
+  vale dali em diante; o que já saiu continua no sino.
+- **Guarda:** avisos com mais de 90 dias são apagados pelo job, com as marcas de lido. Aviso não é histórico: o que
+  aconteceu continua em `registro_acao`.
+- **Marcar como lido não entra no histórico** (exceção registrada na docs/09 §7.2): passa pelas travas de escrita
+  (`bancoParaEscrita`), mas fora de `transacao`. Com a escrita desligada o aviso abre do mesmo jeito, só não fica lido.
+- **Privilégios (0025):** o app grava e apaga avisos e marcas de lido; a leitura só lê; o worker grava e apaga avisos e
+  passa a ler `trilha_escala`, `pedido_sdc`, `voo_previsto`, `hospedagem`, `hospedagem_pessoa`, `quarto`,
+  `quarto_ocupante` e `configuracao`. Não escreve em nenhuma delas e continua sem ler o core.
+
 ---
 
 ## 5. Mudanças de banco (migration 0004, só no banco local)

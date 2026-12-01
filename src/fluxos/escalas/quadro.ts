@@ -22,3 +22,8 @@ export async function carregarQuadroDasTrilhas(agora: Date, filtro: { poloCodigo
   const [eventos, prazos] = await Promise.all([repositorio.quadro({ de: hoje, ...filtro }), repositorio.prazos()]);
   return { hoje, eventos, trilhas: montarQuadro(eventos, { hoje, prazos, deCasa: eventoDeCasa }), prazos };
 }
+
+/** Os prazos em vigor (dias de cada marco e dias de atenção), para as telas que os explicam. */
+export async function carregarPrazosDasTrilhas(): Promise<PrazosDasTrilhas> {
+  return criarRepositorioTrilhas(await bancoParaLeitura()).prazos();
+}

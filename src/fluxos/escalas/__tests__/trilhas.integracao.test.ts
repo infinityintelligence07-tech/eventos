@@ -233,12 +233,14 @@ describe.skipIf(!TEST_DATABASE_URL)("trilhas da escala no banco", () => {
     expect(await escalas.carregarTrilhasDoEvento("00000000-0000-7000-8000-000000000000", dia("2027-01-04"))).toBeNull();
   });
 
-  it("papéis: o app cria e atualiza trilha, mas não apaga; a leitura só lê; o worker não acessa", async () => {
+  it("papéis: o app cria e atualiza trilha, mas não apaga; a leitura só lê; o worker só lê (para os avisos de prazo)", async () => {
     const NEGADO = /permission denied/;
     expect(await banco.comoPapel("app_eventos", `update eventos.trilha_escala set atualizado_em = now() where evento_id = $1 returning tipo`, [eventoId])).toHaveLength(2);
     await expect(banco.comoPapel("app_eventos", `delete from eventos.trilha_escala where evento_id = $1`, [eventoId])).rejects.toThrow(NEGADO);
     expect(await banco.comoPapel("app_eventos_leitura", `select tipo from eventos.trilha_escala where evento_id = $1`, [eventoId])).toHaveLength(2);
     await expect(banco.comoPapel("app_eventos_leitura", `update eventos.trilha_escala set atualizado_em = now()`)).rejects.toThrow(NEGADO);
-    await expect(banco.comoPapel("app_eventos_worker", `select 1 from eventos.trilha_escala`)).rejects.toThrow(NEGADO);
+    // Desde a 0025 o worker lê as trilhas para gerar os avisos do dia; continua sem escrever nelas.
+    expect(await banco.comoPapel("app_eventos_worker", `select tipo from eventos.trilha_escala where evento_id = $1`, [eventoId])).toHaveLength(2);
+    await expect(banco.comoPapel("app_eventos_worker", `update eventos.trilha_escala set atualizado_em = now()`)).rejects.toThrow(NEGADO);
   });
 });

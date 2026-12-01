@@ -31,6 +31,9 @@ const ESPERADO: Record<string, Record<string, Permissao>> = {
     removerVooPrevisto: "escala.montar",
   },
   "eventos/[eventoId]/comunicacao/acoes.ts": { marcarCopyComoEnviada: "comunicacao.enviar" },
+  // O sino (docs/07 §4.13): todo o time abre e marca os próprios avisos; só a líder liga e desliga os tipos.
+  "avisos/acoes.ts": { abrirAvisoAcao: "avisos.ler", marcarTodosComoLidosAcao: "avisos.ler" },
+  "configuracoes/avisos/acoes.ts": { definirAvisoAcao: "config.avisos" },
   "disponibilidade/nova/acoes.ts": { abrirEnqueteAcao: "disponibilidade.gerir" },
   "disponibilidade/[enqueteId]/acoes.ts": {
     encerrarEnqueteAcao: "disponibilidade.gerir",
@@ -121,7 +124,7 @@ describe("server actions com permissão (docs/09 §4.3)", () => {
     for (const permissao of Object.values(encontradas)) expect(PERMISSOES).toContain(permissao);
   });
 
-  it("73 actions no total", () => {
-    expect(Object.values(ESPERADO).flatMap(Object.keys)).toHaveLength(75);
+  it("78 actions no total", () => {
+    expect(Object.values(ESPERADO).flatMap(Object.keys)).toHaveLength(78);
   });
 });

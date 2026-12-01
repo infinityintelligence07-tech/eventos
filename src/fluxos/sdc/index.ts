@@ -1,3 +1,4 @@
+export { abrirAvisoDaSdc, carregarAvisosDaSdc, carregarSinoDaSdc, marcarAvisosDaSdcComoLidos } from "./avisos";
 export { type AcessoDaSdcNaTela, definirAcessoDaSdc, incluirAcessoDaSdc, listarAcessoDaSdc } from "./acesso";
 export {
   carregarHospedagensDaSdc,

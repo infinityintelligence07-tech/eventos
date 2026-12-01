@@ -271,13 +271,15 @@ describe.skipIf(!TEST_DATABASE_URL)("liberação para a agência: voo previsto, 
     expect(await escalas.carregarConclusaoDoEvento("00000000-0000-7000-8000-000000000000")).toBeNull();
   });
 
-  it("papéis: o app preenche e apaga voo previsto; a leitura só lê; o worker não acessa", async () => {
+  it("papéis: o app preenche e apaga voo previsto; a leitura só lê; o worker só lê (para os avisos de prazo)", async () => {
     const NEGADO = /permission denied/;
     const linha = `insert into eventos.voo_previsto (evento_id, pessoa_id, origem_cidade, destino_cidade, data_ida) values ($1, $2, 'Manaus (AM)', 'Porto Alegre (RS)', '2027-04-09') returning pessoa_id`;
     expect(await banco.comoPapel("app_eventos", linha, [eventoId, pessoas["Caio Carona"]])).toHaveLength(1);
     await expect(banco.comoPapel("app_eventos_leitura", linha, [eventoId, pessoas["Caio Carona"]])).rejects.toThrow(NEGADO);
     expect(await banco.comoPapel("app_eventos_leitura", `select 1 from eventos.voo_previsto`)).toEqual([]);
-    await expect(banco.comoPapel("app_eventos_worker", `select 1 from eventos.voo_previsto`)).rejects.toThrow(NEGADO);
+    // Desde a 0025 o worker lê o voo previsto ("falta o voo de N pessoas" no aviso); continua sem escrever.
+    expect(await banco.comoPapel("app_eventos_worker", `select 1 from eventos.voo_previsto`)).toEqual([]);
+    await expect(banco.comoPapel("app_eventos_worker", `delete from eventos.voo_previsto`)).rejects.toThrow(NEGADO);
     // Volta antes da ida é recusada também pelo banco.
     await expect(
       banco.sql(`insert into eventos.voo_previsto (evento_id, pessoa_id, origem_cidade, destino_cidade, data_ida, data_volta) values ($1, $2, 'Manaus (AM)', 'Porto Alegre (RS)', '2027-04-09', '2027-04-08')`, [eventoId, pessoas["Caio Carona"]]),

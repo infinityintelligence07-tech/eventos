@@ -28,6 +28,8 @@ export function motivoSemPermissao(permissao: Permissao): string {
       return "Só a líder pode liberar ou retirar o acesso ao sistema.";
     case "config.acesso_da_sdc":
       return "Só a líder pode liberar ou retirar o acesso da SDC.";
+    case "config.avisos":
+      return "Só a líder pode ligar ou desligar os avisos.";
     case "logistica.aprovar_pagamento":
     case "evento.editar":
     case "escala.montar":
@@ -42,6 +44,7 @@ export function motivoSemPermissao(permissao: Permissao): string {
     case "custos.auditar":
     case "config.locais":
     case "config.modelos_copy":
+    case "avisos.ler":
       return "Você não tem permissão para esta ação.";
     default: {
       const desconhecida: never = permissao;

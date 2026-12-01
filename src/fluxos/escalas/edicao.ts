@@ -1,5 +1,6 @@
 import type { Executor } from "@/core/db/database";
 import { type AtorDaEscrita, RegraDeNegocioError } from "@/fluxos/_base";
+import { type AcaoNaTrilha, avisarAgenciaDePedidos, avisarDasTrilhas } from "@/fluxos/avisos";
 import { liberarVoosDaTrilha, quemEstaSemDadosDeVoo } from "@/fluxos/logistica";
 import { transferirSolicitacaoDaConvocacao } from "@/modules/custos";
 import * as escala from "@/modules/escala";
@@ -92,22 +93,60 @@ export function registrarRespostaDoStaff(
   });
 }
 
-export function enviarParaAprovacao(entrada: { eventoId: string; statusEsperado: "RASCUNHO" | "DEVOLVIDA" }, { ator, agora }: Quem) {
-  return escrever(ator, (tx) => escala.enviarParaAprovacao(montagem(tx), { ...entrada, usuarioId: ator.usuarioId, instante: agora }));
+const STATUS_DEPOIS: Record<AcaoNaTrilha, escala.StatusDaTrilha> = { ENVIADA: "AGUARDANDO_APROVACAO", APROVADA: "APROVADA", NAO_APROVADA: "DEVOLVIDA" };
+
+/**
+ * As ações da escala inteira valem para as trilhas que podem fazê-las: roda a ação e avisa só das trilhas que mudaram
+ * (docs/07 §4.13). Devolve o resultado da ação e as trilhas mudadas.
+ */
+async function comAvisoDasTrilhas<T>(tx: Executor, eventoId: string, acao: AcaoNaTrilha, { ator, agora }: Quem, trabalho: () => Promise<T>, voos?: (mudadas: escala.TipoDaTrilha[]) => Promise<number>): Promise<T> {
+  const trilhas = escala.criarRepositorioTrilhas(tx);
+  const antes = await trilhas.estados(eventoId);
+  const resultado = await trabalho();
+  const depois = await trilhas.estados(eventoId);
+  const mudadas = depois.filter((trilha) => trilha.status === STATUS_DEPOIS[acao] && antes.find((anterior) => anterior.tipo === trilha.tipo)?.status !== trilha.status).map((trilha) => trilha.tipo);
+  await avisarDasTrilhas(tx, { eventoId, tipos: mudadas, acao, usuarioId: ator.usuarioId, agora, voosParaAAgencia: voos ? await voos(mudadas) : 0 });
+  return resultado;
+}
+
+/** Os voos da trilha com voo aprovada viram pedidos, e a agência é avisada deles. */
+async function liberarVoosEAvisar(tx: Executor, eventoId: string, { ator, agora }: Quem) {
+  const voos = await liberarVoosDaTrilha(tx, { eventoId, usuarioId: ator.usuarioId, agora });
+  await avisarAgenciaDePedidos(tx, { eventoId, oQue: "VOO", quantidade: voos.pedidos.length, motivo: "TRILHA_APROVADA", agora });
+  return voos;
+}
+
+export function enviarParaAprovacao(entrada: { eventoId: string; statusEsperado: "RASCUNHO" | "DEVOLVIDA" }, quem: Quem) {
+  const { ator, agora } = quem;
+  return escrever(ator, (tx) => comAvisoDasTrilhas(tx, entrada.eventoId, "ENVIADA", quem, () => escala.enviarParaAprovacao(montagem(tx), { ...entrada, usuarioId: ator.usuarioId, instante: agora })));
 }
 
 /** Aprovar a escala inteira aprova também a trilha com voo: o voo previsto de quem não tem pedido vai para a agência. */
-export function aprovarEscala(entrada: { eventoId: string }, { ator, agora }: Quem) {
+export function aprovarEscala(entrada: { eventoId: string }, quem: Quem) {
+  const { ator, agora } = quem;
   return escrever(ator, async (tx) => {
-    const resultado = await escala.aprovarEscala(montagem(tx), { ...entrada, usuarioId: ator.usuarioId, instante: agora });
-    const comVoo = (await escala.criarRepositorioTrilhas(tx).estados(entrada.eventoId)).find((trilha) => trilha.tipo === "COM_VOO");
-    const voos = comVoo?.status === "APROVADA" ? await liberarVoosDaTrilha(tx, { eventoId: entrada.eventoId, usuarioId: ator.usuarioId, agora }) : { pedidos: [], semDados: 0 };
+    let voos: { pedidos: string[]; semDados: number } = { pedidos: [], semDados: 0 };
+    const resultado = await comAvisoDasTrilhas(
+      tx,
+      entrada.eventoId,
+      "APROVADA",
+      quem,
+      () => escala.aprovarEscala(montagem(tx), { ...entrada, usuarioId: ator.usuarioId, instante: agora }),
+      async () => {
+        const comVoo = (await escala.criarRepositorioTrilhas(tx).estados(entrada.eventoId)).find((trilha) => trilha.tipo === "COM_VOO");
+        if (comVoo?.status === "APROVADA") voos = await liberarVoosEAvisar(tx, entrada.eventoId, quem);
+        return voos.pedidos.length;
+      },
+    );
     return { ...resultado, voos };
   });
 }
 
-export function devolverEscala(entrada: { eventoId: string; comentario?: string }, { ator, agora }: Quem) {
-  return escrever(ator, (tx) => escala.devolverEscala(montagem(tx), { ...entrada, comentario: entrada.comentario ?? null, usuarioId: ator.usuarioId, instante: agora }));
+export function devolverEscala(entrada: { eventoId: string; comentario?: string }, quem: Quem) {
+  const { ator, agora } = quem;
+  return escrever(ator, (tx) =>
+    comAvisoDasTrilhas(tx, entrada.eventoId, "NAO_APROVADA", quem, () => escala.devolverEscala(montagem(tx), { ...entrada, comentario: entrada.comentario ?? null, usuarioId: ator.usuarioId, instante: agora })),
+  );
 }
 
 export function reabrirEscala(entrada: { eventoId: string; statusEsperado: "APROVADA" | "COMUNICADA"; motivo?: string }, { ator, agora }: Quem) {
@@ -131,21 +170,28 @@ export function enviarTrilha(entrada: Trilha & { statusEsperado: "EM_MONTAGEM" |
       const semVoo = await quemEstaSemDadosDeVoo(tx, entrada.eventoId);
       if (semVoo.length > 0) throw new RegraDeNegocioError(`Preencha o voo de ${listar(semVoo)} antes de enviar a trilha com voo.`);
     }
+    await avisarDasTrilhas(tx, { eventoId: entrada.eventoId, tipos: [entrada.tipo], acao: "ENVIADA", usuarioId: ator.usuarioId, agora });
     return resultado;
   });
 }
 
 /** Aprovar a trilha com voo libera para a agência: o voo previsto de quem ainda não tem pedido vira pedido. */
-export function aprovarTrilha(entrada: Trilha, { ator, agora }: Quem) {
+export function aprovarTrilha(entrada: Trilha, quem: Quem) {
+  const { ator, agora } = quem;
   return escrever(ator, async (tx) => {
     const resultado = await escala.aprovarTrilha(montagem(tx), { ...entrada, usuarioId: ator.usuarioId, instante: agora });
-    const voos = entrada.tipo === "COM_VOO" ? await liberarVoosDaTrilha(tx, { eventoId: entrada.eventoId, usuarioId: ator.usuarioId, agora }) : { pedidos: [], semDados: 0 };
+    const voos = entrada.tipo === "COM_VOO" ? await liberarVoosEAvisar(tx, entrada.eventoId, quem) : { pedidos: [], semDados: 0 };
+    await avisarDasTrilhas(tx, { eventoId: entrada.eventoId, tipos: [entrada.tipo], acao: "APROVADA", usuarioId: ator.usuarioId, agora, voosParaAAgencia: voos.pedidos.length });
     return { ...resultado, voos };
   });
 }
 
 export function devolverTrilha(entrada: Trilha & { motivo: string }, { ator, agora }: Quem) {
-  return escrever(ator, (tx) => escala.devolverTrilha(montagem(tx), { ...entrada, usuarioId: ator.usuarioId, instante: agora }));
+  return escrever(ator, async (tx) => {
+    const resultado = await escala.devolverTrilha(montagem(tx), { ...entrada, usuarioId: ator.usuarioId, instante: agora });
+    await avisarDasTrilhas(tx, { eventoId: entrada.eventoId, tipos: [entrada.tipo], acao: "NAO_APROVADA", usuarioId: ator.usuarioId, agora });
+    return resultado;
+  });
 }
 
 export function reabrirTrilha(entrada: Trilha & { motivo?: string }, { ator, agora }: Quem) {

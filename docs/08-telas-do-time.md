@@ -719,6 +719,29 @@ Embaixo, **cumprimento dos prazos no período da aba** (mês ou ano), pela data 
 prazo", "Aprovação no prazo" (percentual, "N de M" e barra) e "Etapas feitas com atraso" (envios e aprovações, que
 continuam no histórico depois de resolvidos). Sem etapa no período: "sem dados". O resto da aba continua como na §4.1.
 
+## 4.7 Avisos: o sino e a página (fase 5, 01/12/2026)
+
+Aprovado pelo Vitor em 01/12/2026 (desenho na quarta fileira de `design/eventos-ui-ux-2026-11.figcraft`). Regras em
+docs/07 §4.13.
+
+- **O sino** fica no topo do menu lateral, ao lado do logo (no celular, na barra de cima), com o número de não lidos
+  em vermelho. O rótulo para leitor de tela diz a conta ("Avisos: 3 não lidos"). Abre um painel lateral com os últimos
+  8 avisos, em grupos **Hoje**, **Ontem** e **Antes**. Cada aviso tem ícone e cor do tipo, título, uma linha de detalhe e
+  quando saiu; o não lido tem fundo azul claro e um ponto. No rodapé, "Ver todos os avisos" e "Marcar todos como lidos".
+- **Abrir um aviso** marca como lido e leva para a tela onde se resolve (a escala, a fila de aprovação, o pedido em Voos
+  ou o evento).
+- **Página `/avisos`:** a lista inteira (até 100), com "Todos" e "Não lidos", filtro por assunto (prazos e liberação,
+  envio e aprovação, agência e pedidos, evento) e o nome da ação em cada linha. Ao lado, o cartão "Quem recebe o quê".
+  Vazio: "Nenhum aviso por enquanto. Eles aparecem aqui quando uma trilha libera, um prazo se aproxima ou algo muda."
+- **Textos:** "Vence em 2 dias · IPR_POA_31 · trilha com voo" / "Prazo de envio: 03/12. Falta o voo de 1 pessoa.";
+  "Envio atrasado · …" / "O prazo era ontem, 30/11. …"; "Para aprovar · …" / "Enviada por Juliana. Aprove até 08/12.";
+  "Não aprovada · …" / "“motivo” O prazo de envio continua 29/11."; "Aprovada · …" / "Aprovada por Patricia. 4 voos
+  foram para a agência."; "Impedimento na agência · SDC-000003" / "Diego Santana · CONF_POA_62 · “motivo”".
+- **Configurações › Avisos** (`/configuracoes/avisos`, só a líder muda; `config.avisos`): uma linha por tipo, com
+  quando sai, quem recebe e um interruptor. Embaixo, os três lembretes de prazo (os dias de atenção vêm dos prazos das
+  trilhas) e a nota de que os avisos não vão por e-mail nem por WhatsApp.
+- **Fora desta entrega:** o filtro por evento do desenho.
+
 ---
 
 ## 5. Evento (detalhe) — porta de entrada para montar a escala
@@ -1346,6 +1369,11 @@ Vazio: "Nenhum crédito de hotel registrado."
 
 ### 10.5 Área da SDC (`/sdc`)
 
+**Sino da agência (fase 5, 01/12/2026).** Na barra de cima, o mesmo sino do time (§4.7), só com os avisos dos pedidos
+dela: voos e hospedagens liberados, pedido alterado ou cancelado pelo time e evento cancelado. "Ver todos os avisos" abre
+`/sdc/avisos`. Ela não vê nenhum aviso do time, e nada sai por e-mail.
+
+
 **Objetivo:** a agência faz no sistema o que fazia na planilha: vê o que o time pediu e registra a compra e o valor. Ela só enxerga pedidos de voo e de hospedagem (docs/09 §15).
 
 **Quem entra:** os e-mails que a líder incluiu em Configurações › Acesso da SDC (§12.6), pelo mesmo `/login`, com o Google. Quem é da SDC cai direto em `/sdc/voos`; qualquer rota do time a devolve para `/sdc`.
@@ -1621,6 +1649,10 @@ apartamentos da IAM.
 - **O aviso é por evento** (desde 24/11/2026): entra o evento que chegou ao prazo e ainda não tem nenhum pedido de voo; sai quando o primeiro pedido é registrado ou quando o time marca "não precisa de voo" (§10.1). Não depende de ninguém estar marcado como Avião na escala, porque o voo é pedido antes dela. Os eventos do polo de casa (Americana, código `AM`) nunca entram no aviso, porque a equipe é de lá; o pedido de voo continua liberado para eles.
 - O aviso é só na tela (Início e topo de Voos, §4 e §10.1), para a líder e para o time; não manda e-mail nem WhatsApp. Mudar o prazo vale dali em diante e fica no histórico (`registro_acao`, `CONFIGURACAO_ALTERADA`).
 - Toast: "Aviso de voos salvo: começa 120 dias antes do evento e o pedido conta como atrasado a partir de 60 dias." Erros no campo: "Use um número inteiro de dias, sem vírgula." / "Use de 7 a 365 dias."
+
+### 12.5.1 Avisos (`/configuracoes/avisos`)
+
+Liga e desliga cada tipo de aviso do sino (§4.7). O time vê a aba como "só leitura".
 
 ### 12.6 Acesso da SDC (`/configuracoes/acesso-da-sdc`)
 

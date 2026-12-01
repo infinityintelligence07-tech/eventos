@@ -64,4 +64,4 @@ export {
   type TrilhasDoEvento,
 } from "./trilhas";
 export { carregarConclusaoDoEvento, type ConclusaoDoEvento } from "./conclusao";
-export { carregarQuadroDasTrilhas, type QuadroDasTrilhas } from "./quadro";
+export { carregarPrazosDasTrilhas, carregarQuadroDasTrilhas, type QuadroDasTrilhas } from "./quadro";

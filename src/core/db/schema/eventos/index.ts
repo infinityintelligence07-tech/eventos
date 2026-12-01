@@ -1,4 +1,5 @@
 export * from "./acesso-sdc";
+export * from "./aviso";
 export * from "./cadastros";
 export * from "./comunicacao";
 export * from "./configuracao";

@@ -176,6 +176,13 @@
       "when": 1796071755734,
       "tag": "0024_voo-previsto-e-andamento",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1796095926650,
+      "tag": "0025_avisos",
+      "breakpoints": true
     }
   ]
 }

@@ -1,4 +1,5 @@
 import { type AtorDaEscrita, type AtorSdcDaEscrita, bancoParaLeitura, type Executor, RegraDeNegocioError, transacao } from "@/fluxos/_base";
+import { avisarDoImpedimento } from "@/fluxos/avisos";
 import { criarRepositorioTrilhas, motivoDaTravaDaTrilha, trilhaEditavel } from "@/modules/escala";
 import {
   criarRepositorioPedidos,
@@ -84,9 +85,22 @@ export async function carregarVoosDeQuemVaiDeAviao(eventoId: string): Promise<Vo
 // Andamento do pedido na agência: a própria agência informa na área dela; o time pode informar em nome dela.
 
 export function informarAndamentoDoPedido(entrada: InformarAndamento, ator: AtorDaEscrita, agora: Date): Promise<{ referencia: string }> {
-  return traduzirErros(() => transacao(ator, (tx) => servicoDePedidos.informarAndamento(criarRepositorioPedidos(tx), entrada, { autor: { usuarioId: ator.usuarioId }, instante: agora })));
+  return traduzirErros(() =>
+    transacao(ator, async (tx) => {
+      const resultado = await servicoDePedidos.informarAndamento(criarRepositorioPedidos(tx), entrada, { autor: { usuarioId: ator.usuarioId }, instante: agora });
+      if (entrada.andamento === "IMPEDIDO") await avisarDoImpedimento(tx, { referencia: resultado.referencia, autorUsuarioId: ator.usuarioId, agora });
+      return resultado;
+    }),
+  );
 }
 
 export function informarAndamentoPelaSdc(entrada: InformarAndamento, sdc: AtorSdcDaEscrita, agora: Date): Promise<{ referencia: string }> {
-  return traduzirErros(() => transacao(sdc, (tx) => servicoDePedidos.informarAndamento(criarRepositorioPedidos(tx), entrada, { autor: { acessoSdcId: sdc.acessoSdcId }, instante: agora })));
+  return traduzirErros(() =>
+    transacao(sdc, async (tx) => {
+      const resultado = await servicoDePedidos.informarAndamento(criarRepositorioPedidos(tx), entrada, { autor: { acessoSdcId: sdc.acessoSdcId }, instante: agora });
+      // A agência travou: o time e a líder ficam sabendo na hora, com o motivo.
+      if (entrada.andamento === "IMPEDIDO") await avisarDoImpedimento(tx, { referencia: resultado.referencia, autorUsuarioId: null, agora });
+      return resultado;
+    }),
+  );
 }

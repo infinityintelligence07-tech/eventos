@@ -321,6 +321,8 @@ A leitura de todas as telas vale para os dois perfis. Não há permissão só de
 | `config.regras_custo` | — | ✓ | dinheiro |
 | `config.acesso_do_time` | — | ✓ | quem entra no sistema do time (§14) |
 | `config.acesso_da_sdc` | — | ✓ | quem da SDC entra na área dela (§15) |
+| `config.avisos` | — | ✓ | liga e desliga os avisos que todo o time, a líder e a agência recebem |
+| `avisos.ler` | ✓ | ✓ | abrir um aviso do sino e marcar como lido (só os próprios) |
 
 A SDC **não tem perfil nem permissão desta matriz**: ela não é um `Ator` (§15.2).
 
@@ -342,6 +344,8 @@ A SDC **não tem perfil nem permissão desta matriz**: ela não é um `Ator` (§
 | `configuracoes/locais/acoes.ts` | `salvarLocalAcao`, `ajustarLocalDoIamControlAcao`, `arquivarLocalAcao` → `config.locais` |
 | `configuracoes/modelos-de-copy/acoes.ts` | `salvarModeloAcao`, `definirModeloAtivoAcao`, `previaDoModeloAcao` (não grava) → `config.modelos_copy`; `salvarLinkDeCustosAcao` → `config.link_custos` |
 | `configuracoes/voos/acoes.ts` | `salvarAvisoDeVoosAcao` → `config.aviso_de_voos` |
+| `configuracoes/avisos/acoes.ts` | `definirAvisoAcao` → `config.avisos` |
+| `avisos/acoes.ts` | `abrirAvisoAcao`, `marcarTodosComoLidosAcao` → `avisos.ler` |
 | `configuracoes/vagas/acoes.ts` | `salvarRegraDeVagas`, `recalcularVagasDoTipo` → `config.regras_vagas` |
 | `configuracoes/regras-de-custo/acoes.ts` | `criarVigenciaDeRegraAcao`, `desativarRegraAcao` → `config.regras_custo` |
 
@@ -514,6 +518,9 @@ Mudanças no `registro_acao` (na 0004):
 - Teste de integração por action (tabela de casos): executa e confere a linha em `registro_acao` com `usuario_id` do ator.
 - Login e acesso negado **não** vão para `registro_acao` (é trilha de negócio): vão para o log (pino) com `usuarioId`, sem
   e-mail. Logins ficam também no log de auditoria do próprio Supabase Auth.
+- **Exceção (01/12/2026): marcar aviso como lido.** Ler um aviso do sino não é ação de negócio e não vai para
+  `registro_acao`. `marcarAvisosComoLidos` passa pelas quatro travas (`bancoParaEscrita`), mas fora de `transacao`, e só
+  grava em `eventos.aviso_lido`, para a própria pessoa. É a única escrita sem registro (docs/07 §4.13).
 
 ---
 

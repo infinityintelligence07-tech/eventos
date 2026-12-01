@@ -1,9 +1,11 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { z } from "zod";
 
 import type { ResultadoAcao } from "@/app/(time)/_servidor/formulario";
-import { informarAndamento, registrarCompraDeVoo, registrarReservaDeHospedagem } from "@/fluxos/sdc";
+import { abrirAvisoDaSdc, informarAndamento, marcarAvisosDaSdcComoLidos, registrarCompraDeVoo, registrarReservaDeHospedagem } from "@/fluxos/sdc";
 import { informarAndamentoPelaSdcSchema, registrarCompraDeVooPelaSdcSchema, registrarReservaPelaSdcSchema } from "@/modules/logistica";
 
 import { executarAcaoDaSdc } from "./_servidor/acao";
@@ -42,5 +44,26 @@ export async function informarAndamentoAcao(_estado: ResultadoAcao, form: FormDa
     revalidarCompra();
     if (dados.andamento === "IMPEDIDO") return `O time de eventos foi avisado do impedimento no pedido ${referencia}.`;
     return dados.andamento === "EM_ANDAMENTO" ? `Pedido ${referencia} marcado como em andamento.` : `Impedimento do pedido ${referencia} resolvido.`;
+  });
+}
+
+// O sino da agência (docs/08 §10.5): ela só abre e marca como lidos os avisos dos pedidos dela.
+
+const abrirAvisoSchema = z.object({ avisoId: z.uuid() });
+const semCamposSchema = z.object({});
+
+export async function abrirAvisoDaSdcAcao(_estado: ResultadoAcao, form: FormData): Promise<ResultadoAcao> {
+  return executarAcaoDaSdc(form, abrirAvisoSchema, async (dados, sdc) => {
+    const destino = await abrirAvisoDaSdc(dados.avisoId, sdc, new Date());
+    revalidatePath("/sdc", "layout");
+    redirect(destino ?? "/sdc/avisos");
+  });
+}
+
+export async function marcarTodosComoLidosDaSdcAcao(_estado: ResultadoAcao, form: FormData): Promise<ResultadoAcao> {
+  return executarAcaoDaSdc(form, semCamposSchema, async (_dados, sdc) => {
+    const quantos = await marcarAvisosDaSdcComoLidos(sdc, new Date());
+    revalidatePath("/sdc", "layout");
+    return quantos === 0 ? "Nenhum aviso para marcar." : quantos === 1 ? "1 aviso marcado como lido." : `${quantos} avisos marcados como lidos.`;
   });
 }

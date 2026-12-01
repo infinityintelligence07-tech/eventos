@@ -97,6 +97,8 @@ const data = (valor: string | Date | null) => (valor === null ? null : new Date(
 
 export type EventoDasTrilhas = {
   id: string;
+  codigo: string | null;
+  nome: string;
   /** Status do evento no IAM Control (PLANEJADO, CANCELADO...). */
   status: string;
   /** AAAA-MM-DD no fuso de São Paulo. */
@@ -113,7 +115,16 @@ export type EventoDasTrilhas = {
 };
 
 /** Recorte do quadro e do histórico das trilhas. `de`: o evento termina deste dia em diante. */
-export type FiltroDoQuadro = { de: string; poloCodigo?: string | null; tipoSigla?: string | null };
+export type FiltroDoQuadro = {
+  de: string;
+  poloCodigo?: string | null;
+  tipoSigla?: string | null;
+  /**
+   * Não lê quem enviou nem o motivo da devolução. É como o worker lê (avisos do dia): o papel dele não enxerga
+   * core.usuario nem o histórico.
+   */
+  semNomes?: boolean;
+};
 
 /** `de` e `ate` (exclusivo) são dias em São Paulo: o dia em que a etapa foi feita. */
 export type FiltroDasEtapas = { de: string; ate: string; poloCodigo?: string | null; tipoSigla?: string | null };
@@ -330,9 +341,13 @@ export function criarRepositorioTrilhas(executor: Executor) {
      * concluídos), com as duas trilhas, as pessoas de cada uma e o que a logística já tem. Uma consulta só, para o
      * Painel de controle e o Dashboard lerem os mesmos números.
      */
-    async quadro({ de, poloCodigo, tipoSigla }: FiltroDoQuadro): Promise<EventoDoQuadro[]> {
+    async quadro({ de, poloCodigo, tipoSigla, semNomes = false }: FiltroDoQuadro): Promise<EventoDoQuadro[]> {
       const dia = (coluna: SQL) => sql`to_char(${coluna} at time zone 'America/Sao_Paulo', 'YYYY-MM-DD')`;
-      const devolucao = (trilha: SQL) => sql`
+      const quem = (id: SQL) => (semNomes ? sql`null::text` : nomeDoUsuario(id));
+      const devolucao = (trilha: SQL) =>
+        semNomes
+          ? sql`left join lateral (select null::timestamptz as criado_em, null::text as comentario) d${trilha} on true`
+          : sql`
           left join lateral (
             select r.criado_em, r.comentario from eventos.registro_acao r
              where r.entidade = 'TRILHA_ESCALA' and r.entidade_id = ${trilha}.id and r.acao = 'DEVOLVIDA'
@@ -350,9 +365,9 @@ export function criarRepositorioTrilhas(executor: Executor) {
                pe.de_aviao, pe.de_outro_jeito, pe.sem_classificacao, pe.voos_faltando, pe.voos_emitidos,
                ho.precisam as hotel_precisam, ho.com_reserva as hotel_com_reserva,
                (select count(*) from eventos.pedido_sdc p where p.evento_id = ev.id and p.situacao in ('PEDIDO', 'ALTERADO'))::int as pedidos_abertos,
-               cv.status as cv_status, ${dia(sql`cv.enviada_em`)} as cv_enviada_em, ${nomeDoUsuario(sql`cv.enviada_por`)} as cv_enviada_por,
+               cv.status as cv_status, ${dia(sql`cv.enviada_em`)} as cv_enviada_em, ${quem(sql`cv.enviada_por`)} as cv_enviada_por,
                ${dia(sql`dcv.criado_em`)} as cv_devolvida_em, dcv.comentario as cv_motivo,
-               sv.status as sv_status, ${dia(sql`sv.enviada_em`)} as sv_enviada_em, ${nomeDoUsuario(sql`sv.enviada_por`)} as sv_enviada_por,
+               sv.status as sv_status, ${dia(sql`sv.enviada_em`)} as sv_enviada_em, ${quem(sql`sv.enviada_por`)} as sv_enviada_por,
                ${dia(sql`dsv.criado_em`)} as sv_devolvida_em, dsv.comentario as sv_motivo
           from eventos.evento ev
           left join eventos.tipo_evento te on te.id = ev.tipo_evento_id
@@ -515,6 +530,8 @@ export function criarRepositorioTrilhas(executor: Executor) {
       const [linha] = await executor
         .select({
           id: evento.id,
+          codigo: evento.codigo,
+          nome: evento.nome,
           status: evento.status,
           dataInicio: diaEmSaoPaulo(evento.inicio),
           semVoo: evento.semVoo,
