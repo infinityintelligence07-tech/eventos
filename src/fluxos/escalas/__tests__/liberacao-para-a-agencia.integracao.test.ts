@@ -168,7 +168,7 @@ describe.skipIf(!TEST_DATABASE_URL)("liberação para a agência: voo previsto, 
   });
 
   it("reabrir, reenviar e aprovar de novo não cria pedido repetido", async () => {
-    await escalas.reabrirTrilha({ eventoId, tipo: "COM_VOO" }, em("2027-01-08", lider));
+    await escalas.reabrirTrilha({ eventoId, tipo: "COM_VOO", motivo: "Conferir os voos" }, em("2027-01-08", lider));
     // Com pedido, não há mais voo previsto para preencher: mudar o voo é alterar o pedido.
     await expect(prever("Vera Voa", "2027-01-08")).rejects.toThrow(/já tem o pedido/);
     await escalas.enviarTrilha({ eventoId, tipo: "COM_VOO", statusEsperado: "EM_MONTAGEM" }, em("2027-01-08"));
@@ -261,7 +261,7 @@ describe.skipIf(!TEST_DATABASE_URL)("liberação para a agência: voo previsto, 
     expect(await conclusao()).toMatchObject({ concluido: true, escala: { aprovada: true }, voos: { ok: true }, hotel: { precisam: 1, comReserva: 1, ok: true } });
 
     // Reabrir uma trilha tira o evento de concluído; cancelado nunca está concluído.
-    await escalas.reabrirTrilha({ eventoId, tipo: "SEM_VOO" }, em("2027-03-05", lider));
+    await escalas.reabrirTrilha({ eventoId, tipo: "SEM_VOO", motivo: "Trocar uma pessoa" }, em("2027-03-05", lider));
     expect((await conclusao()).concluido).toBe(false);
     await escalas.enviarTrilha({ eventoId, tipo: "SEM_VOO", statusEsperado: "EM_MONTAGEM" }, em("2027-03-05"));
     await escalas.aprovarTrilha({ eventoId, tipo: "SEM_VOO" }, em("2027-03-06", lider));

@@ -1,10 +1,10 @@
 "use client";
 
-import { Info, Lock, PlaneTakeoff, UserPlus } from "lucide-react";
+import { Info, Lock, PlaneTakeoff, RotateCcw, TriangleAlert, UserPlus } from "lucide-react";
 import Link from "next/link";
 
 import type { GrupoDaTrilha, TrilhaDoEvento } from "@/fluxos/escalas";
-import type { VooDeQuemVaiDeAviao } from "@/fluxos/logistica";
+import type { PedidoParaRevisar, VooDeQuemVaiDeAviao } from "@/fluxos/logistica";
 
 import { useAcao } from "@/app/(time)/_componentes/ui";
 import { Botao } from "../../../../_componentes/ui/botao";
@@ -12,7 +12,7 @@ import { BotaoLink } from "../../../../_componentes/ui/botao-link";
 import { dataCurta, dataEHora } from "../../../../_componentes/ui/formatos";
 import { RotulosDasCelulas } from "../../../../_componentes/ui/rotulos-das-celulas";
 import { Chip } from "../../../../_componentes/ui/situacao";
-import { AprovarOuNaoAprovarTrilha, type EnvioDaTrilha, EnviarTrilha, ReabrirTrilha } from "../../../../escalas/_componentes/acoes-da-trilha";
+import { AprovarOuNaoAprovarTrilha, type EnvioDaTrilha, EnviarTrilha, type PedidoNaAgencia, ReabrirTrilha } from "../../../../escalas/_componentes/acoes-da-trilha";
 import { ChipDoEstado, ChipDoPrazo, IconeDaTrilha, NOME_DA_TRILHA, textoDosDias } from "../../../../escalas/_componentes/trilha-visual";
 import { dispensarLogisticaDoEventoAcao } from "../../../../logistica/acoes";
 import { LinhaDaPessoa } from "./equipe-da-funcao";
@@ -70,6 +70,7 @@ export function EquipeDaTrilha({
   semVoo,
   hoje,
   voos = [],
+  paraRevisar = [],
   eventoDoVoo,
 }: {
   eventoId: string;
@@ -94,6 +95,8 @@ export function EquipeDaTrilha({
   voos?: VooDeQuemVaiDeAviao[];
   /** Só no bloco com voo: de onde sai a sugestão do voo e o texto do painel ("Confronto 62 · 08/03 a 11/03"). */
   eventoDoVoo?: { rotulo: string; cidade: string | null; dataIda: string; dataVolta: string };
+  /** Só no bloco com voo: pedidos de voo marcados "Revisar" porque a pessoa saiu da escala ou deixou de ir de avião. */
+  paraRevisar?: PedidoParaRevisar[];
 }) {
   const { tipo, estado } = trilha;
   const comVoo = tipo === "COM_VOO";
@@ -109,6 +112,24 @@ export function EquipeDaTrilha({
   const comVaga = grupos.filter((grupo) => grupo.abertas > 0);
   const pessoas = trilha.pessoas === 1 ? "1 pessoa" : `${trilha.pessoas} pessoas`;
   const adicionar = (escalaId: string) => `${caminho}?vaga=${escalaId}${comVoo ? "&aviao=sim" : ""}`;
+
+  // O que já foi para a agência: o diálogo de reabrir mostra antes, porque reabrir não cancela nenhum pedido.
+  const nomeDe = new Map(grupos.flatMap((grupo) => grupo.pessoas.map((pessoa) => [pessoa.pessoaId, pessoa.nome] as const)));
+  const pedidosNaAgencia: PedidoNaAgencia[] = comVoo
+    ? voos.flatMap((voo) =>
+        voo.pedidos.map((pedido) => ({
+          referencia: pedido.referencia,
+          quem: nomeDe.get(voo.pessoaId) ?? "pessoa da escala",
+          ...(pedido.situacao === "EMITIDO"
+            ? { situacao: "Comprado", tom: "sucesso" as const }
+            : pedido.andamento === "IMPEDIDO"
+              ? { situacao: "Com impedimento", tom: "perigo" as const }
+              : pedido.andamento === "EM_ANDAMENTO"
+                ? { situacao: "Em andamento", tom: "informacao" as const }
+                : { situacao: "Aguardando a agência", tom: "neutro" as const }),
+        })),
+      )
+    : [];
 
   const cabecalho = (
     <div className="flex flex-wrap items-center justify-between gap-3 px-5 pt-4 pb-3">
@@ -126,6 +147,11 @@ export function EquipeDaTrilha({
             Travada
           </Chip>
         )}
+        {trilha.reabertura && (
+          <Chip tom="neutro" icone={<RotateCcw size={14} aria-hidden />}>
+            Alterada depois da aprovação
+          </Chip>
+        )}
       </div>
       <div className="flex flex-wrap items-center gap-2">
         {editavel && envio && !(estado === "AGUARDANDO_LIBERACAO" && trilha.pessoas === 0) && <EnviarTrilha eventoId={eventoId} tipo={tipo} envio={envio} />}
@@ -137,7 +163,7 @@ export function EquipeDaTrilha({
               Ver na fila da líder
             </Link>
           ))}
-        {escreve && trilha.status === "APROVADA" && podeReabrir && <ReabrirTrilha eventoId={eventoId} tipo={tipo} />}
+        {escreve && trilha.status === "APROVADA" && podeReabrir && <ReabrirTrilha eventoId={eventoId} tipo={tipo} pedidos={pedidosNaAgencia} />}
       </div>
     </div>
   );
@@ -287,6 +313,15 @@ export function EquipeDaTrilha({
           <span className="sem-caixa-alta">“{trilha.devolucao.motivo ?? "Sem motivo informado."}”</span> O prazo de envio continua o mesmo: {dataCurta(trilha.marcos.envio)}.
         </p>
       )}
+      {trilha.reabertura && (
+        <p className="mx-5 mb-3 rounded-[var(--ds-radius-md)] bg-[var(--ds-orange-soft)] px-4 py-3 text-[14px]">
+          <span className="font-semibold">
+            Trilha reaberta em {dataEHora(trilha.reabertura.em)}
+            {trilha.reabertura.por ? ` (${trilha.reabertura.por})` : ""}.
+          </span>{" "}
+          {trilha.reabertura.motivo && <span className="sem-caixa-alta">“{trilha.reabertura.motivo}” </span>}O prazo de envio continua o mesmo: {dataCurta(trilha.marcos.envio)}. A líder aprova de novo depois das mudanças.
+        </p>
+      )}
       {trilha.status === "AGUARDANDO_APROVACAO" && (
         <p className="px-5 pb-3 text-[14px] text-[var(--ds-label-2)]">
           Esta trilha está com a líder{trilha.enviadaEm ? ` desde ${dataEHora(trilha.enviadaEm)}` : ""}. Ela fica travada até a líder decidir; a outra trilha continua como está.
@@ -317,6 +352,27 @@ export function EquipeDaTrilha({
         <>
           {tabela}
           {atalhosDeAviao}
+      {comVoo && paraRevisar.length > 0 && (
+        <div className="border-t border-[var(--ds-separator)] px-5 py-3">
+          <p className="flex items-center gap-2 text-[13px] font-semibold text-[var(--ds-orange-deep)]">
+            <TriangleAlert size={16} aria-hidden /> {paraRevisar.length === 1 ? "1 pedido de voo para revisar" : `${paraRevisar.length} pedidos de voo para revisar`}
+          </p>
+          <ul className="mt-2 grid gap-1.5 text-[14px]">
+            {paraRevisar.map((pedido) => (
+              <li key={pedido.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                <span className="sem-caixa-alta">
+                  <span className="font-medium">{pedido.pessoaNome ?? "Pessoa"}</span> · {pedido.motivo === "SAIU_DA_ESCALA" ? "saiu da escala" : "deixou de ir de avião"} · {pedido.referencia}{" "}
+                  {pedido.situacao === "EMITIDO" ? "já comprado" : "com a agência"}
+                </span>
+                <Link href={`/logistica/voos?evento=${eventoId}&ref=${pedido.referencia}`} className="text-[13px] font-semibold text-[var(--ds-tint-text)] hover:underline">
+                  Abrir em Voos ›
+                </Link>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-2 text-[12.5px] text-[var(--ds-label-2)]">Nada foi cancelado. Decida em cada um: alterar, cancelar ou manter.</p>
+        </div>
+      )}
           {comVoo && trilha.pessoas > 0 && (
             <p className="flex items-start gap-2 rounded-b-[var(--ds-radius-lg)] border-t border-[var(--ds-separator)] bg-[var(--ds-surface-1)] px-5 py-3 text-[13px] text-[var(--ds-label-2)]">
               <Info size={15} aria-hidden className="mt-0.5 shrink-0 text-[var(--ds-tint-text)]" />

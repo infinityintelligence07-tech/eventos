@@ -2,7 +2,14 @@ import { describe, expect, it } from "vitest";
 
 import {
   audienciasDoLeitor,
+  AUDIENCIA_DO_TIPO,
+  avisoDeDataAlterada,
+  avisoDeEventoCancelado,
   avisoDeImpedimento,
+  avisoDePedidoAlterado,
+  avisoDePedidoCancelado,
+  avisoDePedidosParaRevisar,
+  avisoDeTrilhaReaberta,
   avisoDePedidosLiberados,
   avisoDeTrilhaAprovada,
   avisoDeTrilhaEnviada,
@@ -127,5 +134,84 @@ describe("quem recebe e o que está ligado", () => {
     expect(tiposDesligados(new Map([[chaveDaConfiguracao("EVENTO_CONCLUIDO"), "nao"], [chaveDaConfiguracao("IMPEDIMENTO"), null], ["aviso_qualquer", "nao"]]))).toEqual(new Set(["EVENTO_CONCLUIDO"]));
     expect(chaveDaConfiguracao("PRAZO_DE_ENVIO")).toBe("aviso_prazo_de_envio");
     expect(CATALOGO_DE_AVISOS.find((item) => item.tipo === "TRILHA_ENVIADA")).toMatchObject({ nome: "Trilha enviada para aprovação", quem: "A líder" });
+  });
+});
+
+describe("avisos das exceções (fase 6)", () => {
+  const pedido = { id: "p1", referencia: "SDC-0042", tipo: "VOO" as const, pessoaNome: "Vera Voa" };
+
+  it("trilha reaberta: para o time, com o motivo e quem reabriu", () => {
+    const aviso = avisoDeTrilhaReaberta({ evento, tipo: "COM_VOO", motivo: "Trocar a Vera pelo Tito.", por: "Patricia", enviarAte: "2026-12-03", autorUsuarioId: "u1", instante });
+    expect(aviso).toMatchObject({
+      tipo: "TRILHA_REABERTA",
+      audiencia: "TIME",
+      titulo: "Reaberta · IPR_POA_36 · trilha com voo",
+      detalhe: "“Trocar a Vera pelo Tito.” Reaberta por Patricia. O prazo de envio continua 03/12.",
+      href: "/eventos/e1/escala",
+      autorUsuarioId: "u1",
+    });
+  });
+
+  it("pedidos para revisar: um pedido leva a referência; vários, a quantidade; nenhum, nada", () => {
+    const base = { evento, porque: "Saiu da escala", detalhe: null, autorUsuarioId: null, chave: "revisar:x" };
+    expect(avisoDePedidosParaRevisar({ ...base, referencias: [] })).toBeNull();
+    expect(avisoDePedidosParaRevisar({ ...base, referencias: ["SDC-0042"], pessoaNome: "Vera Voa" })).toMatchObject({
+      audiencia: "TIME",
+      titulo: "Revisar SDC-0042 · IPR_POA_36",
+      detalhe: "Vera Voa · Saiu da escala. Nada foi cancelado: decida entre alterar, cancelar ou manter.",
+      href: "/logistica/voos",
+      autorUsuarioId: null,
+    });
+    expect(avisoDePedidosParaRevisar({ ...base, referencias: ["SDC-0042", "SDC-0043"], porque: "A data do evento mudou", detalhe: "Era de 07/01 a 09/01, agora é de 14/01 a 16/01." })).toMatchObject({
+      titulo: "Revisar 2 pedidos · IPR_POA_36",
+      detalhe: "A data do evento mudou. Era de 07/01 a 09/01, agora é de 14/01 a 16/01. Nada foi cancelado: decida entre alterar, cancelar ou manter.",
+    });
+  });
+
+  it("data alterada: diz o que mudou e quantos pedidos ficaram para revisar; cada mudança é um aviso", () => {
+    const oQueMudou = "Era de 07/01 a 09/01, agora é de 14/01 a 16/01.";
+    const semPedidos = avisoDeDataAlterada({ evento, oQueMudou, pedidos: 0, instante });
+    expect(semPedidos).toMatchObject({ audiencia: "TIME", titulo: "A data mudou · IPR_POA_36", detalhe: `${oQueMudou} Os prazos das etapas que faltam foram recalculados.`, href: "/eventos/e1" });
+    expect(avisoDeDataAlterada({ evento, oQueMudou, pedidos: 1, instante }).detalhe).toBe(`${oQueMudou} Os prazos das etapas que faltam foram recalculados e 1 pedido ficou para revisar.`);
+    // A data pode ir e voltar: a chave leva o instante.
+    expect(avisoDeDataAlterada({ evento, oQueMudou, pedidos: 0, instante: new Date("2026-12-02T15:00:00Z") }).chave).not.toBe(semPedidos.chave);
+  });
+
+  it("evento cancelado: a agência só é avisada quando tem pedido do evento", () => {
+    expect(avisoDeEventoCancelado({ evento, pedidos: 0, instante })).toBeNull();
+    expect(avisoDeEventoCancelado({ evento, pedidos: 3, instante })).toMatchObject({
+      audiencia: "AGENCIA",
+      titulo: "Evento cancelado · IPR_POA_36",
+      detalhe: "Não compre: 3 pedidos estão em revisão pelo time de eventos.",
+      href: "/sdc/voos",
+    });
+  });
+
+  it("pedido alterado e cancelado: para a agência, sem dado além do que ela já vê no pedido", () => {
+    expect(avisoDePedidoAlterado({ pedido, evento, jaComprado: false, instante })).toMatchObject({
+      audiencia: "AGENCIA",
+      titulo: "Pedido alterado pelo time · SDC-0042",
+      detalhe: "Vera Voa · IPR_POA_36. Confira o pedido antes de comprar.",
+      href: "/sdc/voos",
+    });
+    expect(avisoDePedidoAlterado({ pedido, evento, jaComprado: true, instante }).detalhe).toBe("Vera Voa · IPR_POA_36. Confira o pedido e registre a compra de novo.");
+    expect(avisoDePedidoCancelado({ pedido: { ...pedido, tipo: "HOSPEDAGEM", pessoaNome: null }, evento, motivo: "O evento mudou de cidade.", jaComprado: true, instante })).toMatchObject({
+      audiencia: "AGENCIA",
+      titulo: "Pedido cancelado pelo time · SDC-0042",
+      detalhe: "Hospedagem · IPR_POA_36. “O evento mudou de cidade.” A compra já estava registrada: combine com o time o que fazer com ela.",
+      href: "/sdc/hospedagem",
+    });
+  });
+
+  it("o público de cada aviso é o do catálogo", () => {
+    const avisos = [
+      avisoDeTrilhaReaberta({ evento, tipo: "SEM_VOO", motivo: "x", por: "y", enviarAte: "2026-12-03", autorUsuarioId: "u1", instante }),
+      avisoDePedidosParaRevisar({ evento, referencias: ["SDC-1"], porque: "x", detalhe: null, autorUsuarioId: null, chave: "k" })!,
+      avisoDeDataAlterada({ evento, oQueMudou: "x", pedidos: 0, instante }),
+      avisoDeEventoCancelado({ evento, pedidos: 1, instante })!,
+      avisoDePedidoAlterado({ pedido, evento, jaComprado: false, instante }),
+      avisoDePedidoCancelado({ pedido, evento, motivo: null, jaComprado: false, instante }),
+    ];
+    for (const aviso of avisos) expect(aviso.audiencia).toBe(AUDIENCIA_DO_TIPO[aviso.tipo]);
   });
 });

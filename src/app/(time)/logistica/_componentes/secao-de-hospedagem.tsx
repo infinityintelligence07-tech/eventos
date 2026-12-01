@@ -761,7 +761,7 @@ export function SecaoDeHospedagem({ dados, escrita, comSeletorDeEvento }: { dado
                               pedidoId={pedido.id}
                               referencia={pedido.referencia}
                               tamanho="pequeno"
-                              descricao="Avise a SDC pelo canal de sempre. Os quartos continuam montados e dá para pedir de novo."
+                              descricao="A agência é avisada no sino dela. Os quartos continuam montados e dá para pedir de novo."
                             />
                           )}
                         </>

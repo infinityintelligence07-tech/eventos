@@ -64,7 +64,7 @@ export default async function LayoutDoEvento({ params, children }: Parametros & 
       />
       {evento.status === "CANCELADO" && (
         <Aviso tom="perigo" className="mb-5">
-          Este evento foi cancelado no IAM Control. A escala e as copys ficam só para consulta.
+          Este evento foi cancelado no IAM Control. A escala e as copys ficam só para consulta. Os pedidos que estavam com a agência ficam marcados para revisar no Resumo: nada é cancelado sozinho.
         </Aviso>
       )}
       {evento.codigo === null && evento.status !== "CANCELADO" && (

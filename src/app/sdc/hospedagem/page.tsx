@@ -10,7 +10,7 @@ import { carregarHospedagensDaSdc } from "@/fluxos/sdc";
 import { AtalhosDoRecorte } from "@/app/(time)/logistica/_componentes/recorte";
 import { dataEmSaoPaulo, recorteDaLogistica, rotuloDoMes } from "@/modules/logistica";
 
-import { enderecoDaSdc, FiltroDaSdc, Linha, SituacaoDoPedidoParaASdc, situacaoDoFiltroDaSdc, TituloDoEvento, TotaisDaSdc } from "../_componentes/comuns";
+import { AvisoDeRevisaoParaASdc, enderecoDaSdc, FiltroDaSdc, Linha, SituacaoDoPedidoParaASdc, situacaoDoFiltroDaSdc, TituloDoEvento, TotaisDaSdc } from "../_componentes/comuns";
 import { AndamentoInformado, BotoesDoAndamento } from "../_componentes/andamento";
 import { BotaoRegistrarReserva } from "../_componentes/formularios";
 import { exigirAtorSdc } from "../_servidor/ator-sdc";
@@ -96,6 +96,7 @@ export default async function PaginaHospedagemDaSdc({ searchParams }: { searchPa
                             )
                           }
                         >
+                          {hospedagem.paraASdc !== "CANCELADO" && <AvisoDeRevisaoParaASdc motivo={hospedagem.revisarMotivo} detalhe={hospedagem.revisarDetalhe} comprado={hospedagem.paraASdc !== "A_COMPRAR"} />}
                           <div className="mb-3 flex flex-wrap items-start gap-2">
                             <SituacaoDoPedidoParaASdc situacao={hospedagem.paraASdc} aprovadoEm={hospedagem.aprovadoEm} />
                             {hospedagem.paraASdc === "A_COMPRAR" && <AndamentoInformado andamento={hospedagem.andamento} motivo={hospedagem.andamentoMotivo} />}

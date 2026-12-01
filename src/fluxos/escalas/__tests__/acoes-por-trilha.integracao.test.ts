@@ -228,7 +228,7 @@ describe.skipIf(!TEST_DATABASE_URL)("enviar, aprovar, não aprovar e reabrir por
     expect(await trilhas()).toEqual({ COM_VOO: "EM_MONTAGEM", SEM_VOO: "APROVADA" });
     expect(await doEvento()).toMatchObject({ status_escala: "RASCUNHO", aprovado_por: null, aprovado_em: null });
     expect(await ultimoDaEscala()).toMatchObject({ acao: "REABERTA", status_de: "APROVADA", status_para: "RASCUNHO", comentario: "Trocar a Vera", trilhas: ["COM_VOO"] });
-    await expect(escalas.reabrirTrilha({ eventoId, tipo: "COM_VOO" }, em("2027-03-08", lider))).rejects.toThrow(/Só dá para reabrir a trilha com voo depois de aprovada/);
+    await expect(escalas.reabrirTrilha({ eventoId, tipo: "COM_VOO", motivo: "Trocar de novo" }, em("2027-03-08", lider))).rejects.toThrow(/Só dá para reabrir a trilha com voo depois de aprovada/);
     // A sem voo continua aprovada e travada.
     await expect(escalas.tirarDaVaga({ eventoId, convocacaoId: convocacoes["Caio Carona"]! }, em("2027-03-08"))).rejects.toThrow(/Reabra a trilha sem voo/);
   });

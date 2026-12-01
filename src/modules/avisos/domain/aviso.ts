@@ -198,6 +198,92 @@ export function avisoDeImpedimento(entrada: { pedido: { id: string; referencia: 
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
+// Exceções depois da aprovação (docs/07 §4.14).
+
+export function avisoDeTrilhaReaberta(entrada: { evento: Evento; tipo: Trilha; motivo: string; por: string; enviarAte: string; autorUsuarioId: string; instante: Date }): NovoAviso {
+  return {
+    tipo: "TRILHA_REABERTA",
+    audiencia: "TIME",
+    eventoId: entrada.evento.id,
+    titulo: `Reaberta · ${identificacao(entrada.evento)} · ${trilha(entrada.tipo)}`,
+    detalhe: `${citar(entrada.motivo)} Reaberta por ${entrada.por}. O prazo de envio continua ${dataCurta(entrada.enviarAte)}.`,
+    href: escala(entrada.evento.id),
+    chave: `reaberta:${entrada.evento.id}:${entrada.tipo}:${quando(entrada.instante)}`,
+    autorUsuarioId: entrada.autorUsuarioId,
+  };
+}
+
+/** Para o time: pedidos que ganharam a marca "Revisar". `porque`: "Saiu da escala", "A data do evento mudou"... */
+export function avisoDePedidosParaRevisar(entrada: { evento: Evento; referencias: readonly string[]; porque: string; detalhe: string | null; pessoaNome?: string | null; autorUsuarioId: string | null; chave: string }): NovoAviso | null {
+  if (entrada.referencias.length === 0) return null;
+  const quais = entrada.referencias.length === 1 ? entrada.referencias[0]! : `${entrada.referencias.length} pedidos`;
+  const quem = entrada.pessoaNome ? `${entrada.pessoaNome} · ` : "";
+  return {
+    tipo: "PEDIDO_PARA_REVISAR",
+    audiencia: "TIME",
+    eventoId: entrada.evento.id,
+    titulo: `Revisar ${quais} · ${identificacao(entrada.evento)}`,
+    detalhe: `${quem}${entrada.porque}.${entrada.detalhe ? ` ${entrada.detalhe}` : ""} Nada foi cancelado: decida entre alterar, cancelar ou manter.`,
+    href: "/logistica/voos",
+    chave: entrada.chave,
+    autorUsuarioId: entrada.autorUsuarioId,
+  };
+}
+
+export function avisoDeDataAlterada(entrada: { evento: Evento; oQueMudou: string; pedidos: number; instante: Date }): NovoAviso {
+  return {
+    tipo: "DATA_DO_EVENTO_MUDOU",
+    audiencia: "TIME",
+    eventoId: entrada.evento.id,
+    titulo: `A data mudou · ${identificacao(entrada.evento)}`,
+    detalhe: `${entrada.oQueMudou} Os prazos das etapas que faltam foram recalculados${entrada.pedidos > 0 ? ` e ${plural(entrada.pedidos, "pedido ficou", "pedidos ficaram")} para revisar` : ""}.`,
+    href: `/eventos/${entrada.evento.id}`,
+    // O instante entra na chave: a data pode ir e voltar, e cada mudança é um aviso.
+    chave: `data:${entrada.evento.id}:${quando(entrada.instante)}`,
+  };
+}
+
+/** Para a agência: o evento foi cancelado e ela ainda tem pedido dele. */
+export function avisoDeEventoCancelado(entrada: { evento: Evento; pedidos: number; instante: Date }): NovoAviso | null {
+  if (entrada.pedidos === 0) return null;
+  return {
+    tipo: "EVENTO_CANCELADO",
+    audiencia: "AGENCIA",
+    eventoId: entrada.evento.id,
+    titulo: `Evento cancelado · ${identificacao(entrada.evento)}`,
+    detalhe: `Não compre: ${plural(entrada.pedidos, "pedido está", "pedidos estão")} em revisão pelo time de eventos.`,
+    href: "/sdc/voos",
+    chave: `cancelado:${entrada.evento.id}:${quando(entrada.instante)}`,
+  };
+}
+
+type PedidoNoAviso = { id: string; referencia: string; tipo: "VOO" | "HOSPEDAGEM"; pessoaNome: string | null };
+
+export function avisoDePedidoAlterado(entrada: { pedido: PedidoNoAviso; evento: Evento; jaComprado: boolean; instante: Date }): NovoAviso {
+  return {
+    tipo: "PEDIDO_ALTERADO",
+    audiencia: "AGENCIA",
+    eventoId: entrada.evento.id,
+    titulo: `Pedido alterado pelo time · ${entrada.pedido.referencia}`,
+    detalhe: `${entrada.pedido.pessoaNome ?? "Hospedagem"} · ${identificacao(entrada.evento)}. ${entrada.jaComprado ? "Confira o pedido e registre a compra de novo." : "Confira o pedido antes de comprar."}`,
+    href: entrada.pedido.tipo === "VOO" ? "/sdc/voos" : "/sdc/hospedagem",
+    chave: `alterado:${entrada.pedido.id}:${quando(entrada.instante)}`,
+  };
+}
+
+export function avisoDePedidoCancelado(entrada: { pedido: PedidoNoAviso; evento: Evento; motivo: string | null; jaComprado: boolean; instante: Date }): NovoAviso {
+  return {
+    tipo: "PEDIDO_CANCELADO",
+    audiencia: "AGENCIA",
+    eventoId: entrada.evento.id,
+    titulo: `Pedido cancelado pelo time · ${entrada.pedido.referencia}`,
+    detalhe: `${entrada.pedido.pessoaNome ?? "Hospedagem"} · ${identificacao(entrada.evento)}.${entrada.motivo ? ` ${citar(entrada.motivo)}` : ""}${entrada.jaComprado ? " A compra já estava registrada: combine com o time o que fazer com ela." : ""}`,
+    href: entrada.pedido.tipo === "VOO" ? "/sdc/voos" : "/sdc/hospedagem",
+    chave: `cancelado-pedido:${entrada.pedido.id}`,
+  };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
 // Avisos do dia (o job das 6h): liberação, os três lembretes de cada prazo e o evento concluído.
 
 /** O que o aviso precisa de cada trilha do quadro (docs/07 §4.12); a trilha do quadro serve como está. */

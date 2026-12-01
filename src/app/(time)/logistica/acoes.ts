@@ -19,6 +19,7 @@ import {
   definirHotelDoVoo,
   definirPeriodoDoOcupante,
   dispensarLogisticaDoEvento,
+  manterPedidoComoEsta,
   porNoQuarto,
   registrarPedidoDeHospedagem,
   registrarPedidoDeVoo,
@@ -38,6 +39,7 @@ import {
   desfazerAprovacaoSchema,
   alterarHospedagemSchema,
   alterarPedidoSchema,
+  manterPedidoSchema,
   aplicarRoomingSugeridoSchema,
   cancelarPedidoSchema,
   criarCaronaSchema,
@@ -112,7 +114,19 @@ export async function cancelarPedidoAcao(_estado: ResultadoAcao, form: FormData)
     const pedido = await cancelarPedido(dados, ator, new Date());
     revalidarLogistica(pedido.eventoId);
     const quarto = pedido.mantidaNoQuarto ? " A pessoa continua no quarto: tire em Hospedagem se ela não for mais dormir no hotel." : "";
-    return `Pedido ${pedido.referencia} cancelado. Avise a SDC pelo canal de sempre.${quarto}`;
+    return `Pedido ${pedido.referencia} cancelado. A agência foi avisada.${quarto}`;
+  });
+}
+
+/** "Manter como está": o pedido marcado "Revisar" fica como está, com a justificativa no histórico (docs/07 §4.14). */
+export async function manterPedidoAcao(_estado: ResultadoAcao, form: FormData): Promise<ResultadoAcao> {
+  return executarAcao(form, manterPedidoSchema, "logistica.gerir", async (dados, ator) => {
+    const pedido = await manterPedidoComoEsta(dados, ator);
+    revalidatePath("/logistica", "layout");
+    revalidatePath("/sdc", "layout");
+    revalidatePath("/eventos/[eventoId]", "layout");
+    revalidatePath("/inicio");
+    return `Pedido ${pedido.referencia} mantido como está. A justificativa ficou no histórico.`;
   });
 }
 

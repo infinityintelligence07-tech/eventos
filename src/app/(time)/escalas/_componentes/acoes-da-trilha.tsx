@@ -1,6 +1,6 @@
 "use client";
 
-import { BadgeCheck, RotateCcw, Send, Undo2 } from "lucide-react";
+import { BadgeCheck, Plane, RotateCcw, Send, Undo2 } from "lucide-react";
 import { useState } from "react";
 
 import type { TipoDaTrilha } from "@/modules/escala";
@@ -10,6 +10,7 @@ import { Botao } from "../../_componentes/ui/botao";
 import { CampoDeTextoLongo } from "../../_componentes/ui/campo";
 import { Confirmacao } from "../../_componentes/ui/dialogo";
 import { dataCurta } from "../../_componentes/ui/formatos";
+import { Chip, type TomDoChip } from "../../_componentes/ui/situacao";
 import { aprovarTrilha, devolverTrilha, enviarTrilha, reabrirTrilha } from "../../eventos/[eventoId]/escala/acoes";
 
 // Ações de uma trilha da escala (docs/08 §6.2 e §6.3): enviar (quem monta), aprovar ou não aprovar (a líder) e reabrir.
@@ -171,9 +172,29 @@ export function AprovarOuNaoAprovarTrilha({
   );
 }
 
-export function ReabrirTrilha({ eventoId, tipo, tamanho = "normal" }: { eventoId: string; tipo: TipoDaTrilha; tamanho?: "normal" | "pequeno" }) {
+/** Pedido que já está com a agência, para o diálogo de reabrir avisar antes (docs/08 §6.2). */
+export type PedidoNaAgencia = { referencia: string; quem: string; situacao: string; tom: TomDoChip };
+
+export function ReabrirTrilha({
+  eventoId,
+  tipo,
+  tamanho = "normal",
+  pedidos = [],
+}: {
+  eventoId: string;
+  tipo: TipoDaTrilha;
+  tamanho?: "normal" | "pequeno";
+  /** Só na trilha com voo: os voos que já foram para a agência. Reabrir não cancela nenhum. */
+  pedidos?: PedidoNaAgencia[];
+}) {
   const [aberto, setAberto] = useState(false);
-  const { despachar, pendente } = useAcao(reabrirTrilha, { aoConcluir: () => setAberto(false), toastDeCampo: true });
+  const [motivo, setMotivo] = useState("");
+  const { despachar, pendente, erros } = useAcao(reabrirTrilha, {
+    aoConcluir: () => {
+      setAberto(false);
+      setMotivo("");
+    },
+  });
   return (
     <>
       <Botao tamanho={tamanho} icone={<RotateCcw size={tamanho === "pequeno" ? 16 : 18} aria-hidden />} onClick={() => setAberto(true)}>
@@ -183,13 +204,41 @@ export function ReabrirTrilha({ eventoId, tipo, tamanho = "normal" }: { eventoId
         aberto={aberto}
         aoFechar={() => setAberto(false)}
         titulo={`Reabrir a trilha ${NOME[tipo]}?`}
-        descricao="Só esta trilha volta para a montagem e a aprovação dela é desfeita; a outra trilha fica como está. Depois das mudanças, envie para aprovação de novo. Quem já recebeu a copy continua na escala."
+        descricao="Só esta trilha volta para a montagem e a aprovação dela é desfeita; a outra trilha fica como está. O prazo de envio não recomeça. Depois das mudanças, envie para aprovação de novo. Quem já recebeu a copy continua na escala."
         rotuloConfirmar="Reabrir trilha"
         carregando={pendente}
         acao={despachar}
       >
         <Campos eventoId={eventoId} tipo={tipo} />
-        <CampoDeTextoLongo nome="motivo" rotulo="Motivo (opcional)" maxLength={1000} />
+        <CampoDeTextoLongo
+          nome="motivo"
+          id={`motivo-de-reabrir-${eventoId}-${tipo}`}
+          rotulo="Motivo"
+          obrigatorio
+          maxLength={1000}
+          value={motivo}
+          onChange={(evento) => setMotivo(evento.target.value)}
+          ajuda="Obrigatório. Fica no histórico e vai no aviso para o time."
+          erros={erros("motivo")}
+        />
+        {pedidos.length > 0 && (
+          <div className="mt-3 rounded-[var(--ds-radius-md)] bg-[var(--ds-orange-soft)] px-4 py-3 text-[13.5px]">
+            <p className="flex items-center gap-2 text-[12.5px] font-bold text-[var(--ds-orange-deep)]">
+              <Plane size={15} aria-hidden /> Já está com a agência
+            </p>
+            <ul className="mt-2 grid gap-1.5">
+              {pedidos.map((pedido) => (
+                <li key={pedido.referencia} className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="sem-caixa-alta">
+                    {pedido.referencia} · {pedido.quem}
+                  </span>
+                  <Chip tom={pedido.tom}>{pedido.situacao}</Chip>
+                </li>
+              ))}
+            </ul>
+            <p className="mt-2 text-[12.5px]">Reabrir não cancela nenhum pedido. Se alguém sair da escala, o pedido dela ganha a marca “Revisar”, e o time decide o que fazer com ele.</p>
+          </div>
+        )}
       </Confirmacao>
     </>
   );

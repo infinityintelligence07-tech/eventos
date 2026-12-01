@@ -193,3 +193,5 @@ export {
   validarTurne,
 } from "./domain/turne";
 export { ORIGENS_DO_HOTEL, type OrigemDoHotel, podeTirarOrigem, precisaManterComoAvulsa, rotuloDaOrigemDoHotel } from "./domain/hotel";
+export { compraSuspensa, detalheDaDataAlterada, explicacaoDaRevisao, type MotivoDeRevisao, MOTIVOS_DE_REVISAO, type RevisaoDoPedido, rotuloDaRevisao } from "./domain/revisao";
+export { type ManterPedido, manterPedidoSchema } from "./domain/schemas";

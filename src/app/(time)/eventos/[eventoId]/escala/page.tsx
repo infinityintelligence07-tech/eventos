@@ -5,7 +5,7 @@ import { notFound } from "next/navigation";
 import { situacaoDaEscrita } from "@/fluxos/_base";
 import { permissoesDoAtor } from "@/app/(time)/_servidor/usuario-atual";
 import { carregarMontagem, carregarTrilhasDoEvento, equipePorTrilha, type MontagemDaEscala, sugerirPessoas, type TrilhaDoEvento } from "@/fluxos/escalas";
-import { carregarCaronas, carregarVoosDeQuemVaiDeAviao, type VooDeQuemVaiDeAviao } from "@/fluxos/logistica";
+import { carregarCaronas, carregarPedidosParaRevisar, carregarVoosDeQuemVaiDeAviao, type PedidoParaRevisar, type VooDeQuemVaiDeAviao } from "@/fluxos/logistica";
 
 import { Aviso, FaixaSomenteLeitura } from "../../../_componentes/ui/aviso";
 import { BotaoLink } from "../../../_componentes/ui/botao-link";
@@ -119,11 +119,14 @@ export default async function PaginaEscalaDoEvento({ params, searchParams }: Par
   const deAviao = aviao === "sim";
   const podeAdicionar = porTrilha ? Boolean(trilhaDe(deAviao ? "COM_VOO" : "SEM_VOO")?.editavel) : true;
   // As caronas do evento são montadas aqui, logo abaixo da equipe (é na escala que se marca quem vai de carona).
-  const [sugestoes, caronas, voos] = await Promise.all([
+  const [sugestoes, caronas, voos, revisar] = await Promise.all([
     editavel && podeAdicionar && vaga ? sugerirPessoas(evento.id, vaga, agora) : null,
     carregarCaronas(evento.id, agora),
     porTrilha ? carregarVoosDeQuemVaiDeAviao(evento.id) : ([] as VooDeQuemVaiDeAviao[]),
+    porTrilha ? carregarPedidosParaRevisar({ eventoId: evento.id }) : ([] as PedidoParaRevisar[]),
   ]);
+  // No bloco com voo entram só os voos de quem saiu da escala ou deixou de ir de avião (data e cancelamento ficam no Resumo).
+  const paraRevisar = revisar.filter((pedido) => pedido.tipo === "VOO" && (pedido.motivo === "SAIU_DA_ESCALA" || pedido.motivo === "DEIXOU_DE_VOAR"));
   const varios = montagem.dias.length > 1;
   const codigo = evento.codigo ?? evento.nome;
   const equipe = equipePorTrilha(montagem.linhas, (linha) => (varios ? `${linha.nomeDaFuncao} · ${dataCurta(linha.data)}` : linha.nomeDaFuncao));
@@ -310,6 +313,7 @@ export default async function PaginaEscalaDoEvento({ params, searchParams }: Par
                   podeReabrir={permissoes["escala.reabrir"]}
                   envio={escreve ? envioDaTrilha(montagem, trilha, semClassificacao, semVooPreenchido) : null}
                   voos={voos}
+                  paraRevisar={paraRevisar}
                   eventoDoVoo={{ rotulo: `${codigo} · ${periodo(evento.dataInicio, evento.dataFim)}`, cidade: doEvento.evento.cidade, dataIda: vespera(evento.dataInicio), dataVolta: evento.dataFim }}
                   aberta={montar === trilha.tipo}
                   semVoo={doEvento.semVoo}

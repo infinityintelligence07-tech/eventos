@@ -50,3 +50,4 @@ export {
   salvarVooPrevisto,
   type VooDeQuemVaiDeAviao,
 } from "./voos-previstos";
+export { avisarAgenciaDaMudanca, carregarPedidosParaRevisar, manterPedidoComoEsta, marcarRevisaoDaPessoa, type PedidoParaRevisar } from "./revisao";

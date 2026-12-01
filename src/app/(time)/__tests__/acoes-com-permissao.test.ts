@@ -51,6 +51,7 @@ const ESPERADO: Record<string, Record<string, Permissao>> = {
     dispensarLogisticaDoEventoAcao: "logistica.gerir",
     alterarPedidoAcao: "logistica.gerir",
     cancelarPedidoAcao: "logistica.gerir",
+    manterPedidoAcao: "logistica.gerir",
     definirHotelDoVooAcao: "logistica.gerir",
     acrescentarHospedeAcao: "logistica.gerir",
     tirarHospedeAcao: "logistica.gerir",
@@ -124,7 +125,7 @@ describe("server actions com permissão (docs/09 §4.3)", () => {
     for (const permissao of Object.values(encontradas)) expect(PERMISSOES).toContain(permissao);
   });
 
-  it("78 actions no total", () => {
-    expect(Object.values(ESPERADO).flatMap(Object.keys)).toHaveLength(78);
+  it("79 actions no total", () => {
+    expect(Object.values(ESPERADO).flatMap(Object.keys)).toHaveLength(79);
   });
 });

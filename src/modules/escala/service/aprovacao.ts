@@ -133,6 +133,8 @@ async function agirNasTrilhas(
     tipos.push(trilha.tipo);
   }
   if (para === null) throw new TransicaoInvalidaError(semTrilha);
+  // Reabrir desfaz uma aprovação: o motivo é obrigatório e vai no aviso para o time (docs/07 §4.14).
+  if (acao === "REABRIR" && (comentario ?? "").trim().length < 3) throw new TransicaoInvalidaError("Escreva o motivo para reabrir.");
 
   const mudadas = await repo.mudarTrilhas(evento.id, {
     tipos,

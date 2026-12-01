@@ -2,6 +2,7 @@ import { type AtorSdcDaEscrita, bancoParaLeitura, RegraDeNegocioError } from "@/
 import { informarAndamentoPelaSdc, registrarRetornoDeHospedagemPelaSdc, registrarRetornoDeVooPelaSdc } from "@/fluxos/logistica";
 import {
   agruparPorMesEEvento,
+  compraSuspensa,
   criarRepositorioDaSdc,
   dataEmSaoPaulo,
   type EventoParaASdc,
@@ -81,7 +82,8 @@ function montar<T extends VooParaASdc | HospedagemParaASdc>(todos: T[], filtro: 
   const pedidos = todos.filter((pedido) => noRecorte(recorte, pedido.evento));
   const comSituacao = pedidos.map((pedido) => {
     const situacao = paraASdc(situacaoDoPagamento(pedido));
-    return { ...pedido, paraASdc: situacao, podeRegistrar: situacao === "A_COMPRAR" || situacao === "AGUARDANDO_APROVACAO" };
+    // Evento cancelado: a compra fica suspensa para a agência até o time decidir o que fazer com o pedido (docs/07 §4.14).
+    return { ...pedido, paraASdc: situacao, podeRegistrar: (situacao === "A_COMPRAR" || situacao === "AGUARDANDO_APROVACAO") && !compraSuspensa(pedido.revisarMotivo) };
   });
   const filtrados = filtro.situacao ? comSituacao.filter((pedido) => pedido.paraASdc === filtro.situacao) : comSituacao;
   return {

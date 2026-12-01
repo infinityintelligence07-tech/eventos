@@ -38,6 +38,8 @@ export type TrilhaDoEvento = SituacaoDaTrilha & {
   aprovacao: EtapaFeita | null;
   /** Só com a trilha não aprovada. */
   devolucao: DetalheDaTrilha["devolucao"];
+  /** Já foi aprovada e voltou para a montagem ("alterada depois da aprovação"): quem reabriu, quando e por quê. */
+  reabertura: DetalheDaTrilha["reabertura"];
 };
 
 export type EtapaFeita = { dia: string; noPrazo: boolean; diasDeAtraso: number };
@@ -100,6 +102,7 @@ export async function carregarTrilhasDoEvento(eventoId: string, agora: Date): Pr
       envio: trilhaEditavel(situacao.status) ? null : etapaFeita(gravada?.enviadaEm ?? null, situacao.marcos.envio),
       aprovacao: situacao.status === "APROVADA" ? etapaFeita(gravada?.aprovadaEm ?? null, situacao.marcos.aprovacao) : null,
       devolucao: gravada?.devolucao ?? null,
+      reabertura: gravada?.reabertura ?? null,
     };
   });
   return { eventoId, hoje, trilhas, semClassificacao: pessoas.semClassificacao, semVoo: evento.semVoo, evento: doEvento, prazos };

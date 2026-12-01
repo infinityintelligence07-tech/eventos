@@ -1,5 +1,5 @@
 import { bancoParaLeitura, type LinhaDaFila } from "@/fluxos/_base";
-import { criarRepositorioPedidos, dataEmSaoPaulo, somarDias, textoDosDiasQueFaltam } from "@/modules/logistica";
+import { criarRepositorioPedidos, dataEmSaoPaulo, rotuloDaRevisao, somarDias, textoDosDiasQueFaltam } from "@/modules/logistica";
 
 const reais = (centavos: number) => (centavos / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
@@ -15,7 +15,12 @@ export async function resumoParaInicio(agora: Date): Promise<ItemDoInicio[]> {
   const hoje = dataEmSaoPaulo(agora);
   const db = await bancoParaLeitura();
   const repo = criarRepositorioPedidos(db);
-  const [aviso, esperandoAAgencia, aAprovar] = await Promise.all([avisoDeVoosPorEvento(db, hoje), repo.pedidos({ desde: hoje, situacoes: ["PEDIDO", "ALTERADO"] }), repo.pedidos({ aAprovar: true })]);
+  const [aviso, esperandoAAgencia, aAprovar, paraRevisar] = await Promise.all([
+    avisoDeVoosPorEvento(db, hoje),
+    repo.pedidos({ desde: hoje, situacoes: ["PEDIDO", "ALTERADO"] }),
+    repo.pedidos({ aAprovar: true }),
+    repo.pedidos({ paraRevisar: true }),
+  ]);
   const alterados = esperandoAAgencia.filter((pedido) => pedido.situacao === "ALTERADO");
   // A agência avisou que travou: o motivo fica à vista do time até ela resolver (docs/07 §4.11).
   const comImpedimento = esperandoAAgencia.filter((pedido) => pedido.andamento === "IMPEDIDO");
@@ -95,7 +100,37 @@ export async function resumoParaInicio(agora: Date): Promise<ItemDoInicio[]> {
     }),
   );
 
+  // "Revisar" (docs/07 §4.14): uma linha por evento, porque a decisão costuma ser tomada evento a evento.
+  const revisarPorEvento = new Map<string, typeof paraRevisar>();
+  for (const pedido of paraRevisar) revisarPorEvento.set(pedido.evento.id, [...(revisarPorEvento.get(pedido.evento.id) ?? []), pedido]);
+  const filaDeRevisao = [...revisarPorEvento.values()].map((pedidos): LinhaDaFila => {
+    const [primeiro] = pedidos;
+    const evento = primeiro!.evento;
+    const motivos = [...new Set(pedidos.map((pedido) => rotuloDaRevisao(pedido.revisarMotivo!)))];
+    return {
+      chave: `pedidos-para-revisar-${evento.id}`,
+      titulo: pedidos.length === 1 ? `${primeiro!.referencia} para revisar · ${evento.codigo ?? evento.nome}` : `${pedidos.length} pedidos para revisar · ${evento.codigo ?? evento.nome}`,
+      detalhe: `${motivos.join(" · ")}${pedidos.length > 1 ? ` · ${referencias(pedidos)}` : primeiro!.pessoaNome ? ` · ${primeiro!.pessoaNome}` : ""}`,
+      href: `/eventos/${evento.id}`,
+      acao: "Abrir evento",
+      vence: null,
+      urgencia: "agora",
+      etiqueta: "Revisar",
+      quantidade: pedidos.length,
+      eventoId: evento.id,
+    };
+  });
+
   return [
+    {
+      chave: "pedidos-para-revisar",
+      titulo: "Pedidos para revisar",
+      explicacao: "Pedidos à agência que deixaram de valer como estão: a pessoa saiu da escala, deixou de ir de avião, a data do evento mudou ou o evento foi cancelado. Decida: alterar, cancelar ou manter.",
+      fila: filaDeRevisao,
+      quantidade: paraRevisar.length,
+      href: "/logistica/voos",
+      exemplos: paraRevisar.slice(0, LIMITE_DE_EXEMPLOS).map((pedido) => ({ rotulo: `${pedido.referencia} · ${pedido.pessoaNome ?? "Hospedagem"}`, detalhe: rotuloDaRevisao(pedido.revisarMotivo!), href: `/eventos/${pedido.evento.id}` })),
+    },
     // Só o número do topo "Com a agência": pedidos de voo e de hospedagem que ela ainda não confirmou.
     { chave: "pedidos-com-a-agencia", titulo: "Com a agência", quantidade: esperandoAAgencia.length, href: "/dashboard/agencia", exemplos: [], semCartao: true },
     {

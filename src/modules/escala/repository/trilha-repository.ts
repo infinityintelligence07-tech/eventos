@@ -56,6 +56,11 @@ export type DetalheDaTrilha = {
   aprovadaPor: string | null;
   /** Só com a trilha não aprovada: a última devolução. */
   devolucao: { em: Date; motivo: string | null; por: string | null } | null;
+  /**
+   * A trilha já foi aprovada e voltou para a montagem: a última reabertura, enquanto ela não é aprovada de novo. É o que
+   * a tela marca como "alterada depois da aprovação" (docs/07 §4.14).
+   */
+  reabertura: { em: Date; motivo: string | null; por: string | null } | null;
 };
 
 /** Uma trilha esperando a líder, com o evento dela. */
@@ -243,16 +248,25 @@ export function criarRepositorioTrilhas(executor: Executor) {
         devolvida_em: string | null;
         motivo: string | null;
         devolvida_por: string | null;
+        reaberta_em: string | null;
+        reaberta_motivo: string | null;
+        reaberta_por: string | null;
       }>(sql`
         select t.tipo, t.status, t.enviada_em, ${nomeDoUsuario(sql`t.enviada_por`)} as enviada_por,
                t.aprovada_em, ${nomeDoUsuario(sql`t.aprovada_por`)} as aprovada_por,
-               dev.criado_em as devolvida_em, dev.comentario as motivo, ${nomeDoUsuario(sql`dev.usuario_id`)} as devolvida_por
+               dev.criado_em as devolvida_em, dev.comentario as motivo, ${nomeDoUsuario(sql`dev.usuario_id`)} as devolvida_por,
+               rea.criado_em as reaberta_em, rea.comentario as reaberta_motivo, ${nomeDoUsuario(sql`rea.usuario_id`)} as reaberta_por
           from eventos.trilha_escala t
           left join lateral (
             select r.criado_em, r.comentario, r.usuario_id from eventos.registro_acao r
              where r.entidade = 'TRILHA_ESCALA' and r.entidade_id = t.id and r.acao = 'DEVOLVIDA'
              order by r.criado_em desc limit 1
           ) dev on t.status = 'DEVOLVIDA'
+          left join lateral (
+            select r.criado_em, r.comentario, r.usuario_id from eventos.registro_acao r
+             where r.entidade = 'TRILHA_ESCALA' and r.entidade_id = t.id and r.acao = 'REABERTA'
+             order by r.criado_em desc limit 1
+          ) rea on t.status <> 'APROVADA'
          where t.evento_id = ${eventoId}`);
       return resultado.rows.map((linha) => ({
         tipo: linha.tipo as TipoDaTrilha,
@@ -262,6 +276,7 @@ export function criarRepositorioTrilhas(executor: Executor) {
         aprovadaEm: data(linha.aprovada_em),
         aprovadaPor: linha.aprovada_por,
         devolucao: linha.devolvida_em ? { em: new Date(linha.devolvida_em), motivo: linha.motivo, por: linha.devolvida_por } : null,
+        reabertura: linha.reaberta_em ? { em: new Date(linha.reaberta_em), motivo: linha.reaberta_motivo, por: linha.reaberta_por } : null,
       }));
     },
 
@@ -518,6 +533,18 @@ export function criarRepositorioTrilhas(executor: Executor) {
          group by e.evento_id, c.deslocamento, f.nome
          order by e.evento_id, pessoas desc, funcao`);
       return resultado.rows.map((linha) => ({ eventoId: linha.evento_id, tipo: trilhaDoDeslocamento(linha.deslocamento), funcao: linha.funcao, pessoas: linha.pessoas, hotel: linha.hotel }));
+    },
+
+    /** A última vez em que a data do evento mudou na sincronização (docs/07 §4.14): quando, de quando e para quando. */
+    async ultimaMudancaDeData(eventoId: string): Promise<{ em: Date; de: { inicio: string; fim: string }; para: { inicio: string; fim: string } } | null> {
+      const resultado = await executor.execute<{ criado_em: string; dados: { de?: { inicio?: string; fim?: string }; para?: { inicio?: string; fim?: string } } }>(sql`
+        select r.criado_em, r.dados from eventos.registro_acao r
+         where r.entidade = 'EVENTO' and r.entidade_id = ${eventoId} and r.acao = 'DATA_ALTERADA'
+         order by r.criado_em desc limit 1`);
+      const linha = resultado.rows[0];
+      const { de, para } = linha?.dados ?? {};
+      if (!linha || !de?.inicio || !de.fim || !para?.inicio || !para.fim) return null;
+      return { em: new Date(linha.criado_em), de: { inicio: de.inicio, fim: de.fim }, para: { inicio: para.inicio, fim: para.fim } };
     },
 
     /** Os dias dos marcos em eventos.configuracao; o que faltar (ou estiver inválido) fica com o padrão. */

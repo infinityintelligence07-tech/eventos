@@ -721,6 +721,51 @@ responsável por evento); cada prazo tem **três lembretes** (faltando os dias d
   passa a ler `trilha_escala`, `pedido_sdc`, `voo_previsto`, `hospedagem`, `hospedagem_pessoa`, `quarto`,
   `quarto_ocupante` e `configuracao`. Não escreve em nenhuma delas e continua sem ler o core.
 
+### 4.14 Exceções: reabrir, pedidos para revisar, data alterada e evento cancelado (01/12/2026, migration 0026)
+
+A fase 6 das trilhas (docs/08 §6.2, §10.6 e §5). Decisões do Vitor (01/12/2026): trocar gente depois da aprovação é
+**reabrir a trilha** (com motivo); pedido à agência que deixa de valer é **só sinalizado** (nada é cancelado sozinho);
+quando a data do evento muda, **a aprovação continua valendo**.
+
+- **Reabrir pede o motivo.** `reabrirTrilha` e `reabrirEscala` recusam sem motivo ("Escreva o motivo para reabrir.",
+  mínimo de 3 letras), no serviço e no schema da ação. O motivo vai para o `registro_acao` e para o aviso
+  `TRILHA_REABERTA` (time). `detalhes()` das trilhas devolve `reabertura {em, motivo, por}` enquanto a trilha não é
+  aprovada de novo: é o que acende "Alterada depois da aprovação" na tela. O prazo de envio não recomeça.
+- **A marca "Revisar"** são três colunas em `eventos.pedido_sdc`: `revisar_motivo` (`SAIU_DA_ESCALA`, `DEIXOU_DE_VOAR`,
+  `DATA_DO_EVENTO_MUDOU`, `EVENTO_CANCELADO`), `revisar_detalhe` (o que mudou, até 300 letras) e `revisar_em`. O CHECK
+  `pedido_sdc_revisar_check` exige motivo e data juntos, motivo da lista e nenhuma marca em pedido cancelado. A marca
+  não muda a situação nem a versão (`atualizado_em`) do pedido.
+- **Quem marca:** tirar a pessoa da escala (`tirarDaVaga`, quando ela não fica em outra função do evento) e trocar o
+  deslocamento de avião para outro (`atualizarConvocacao`) marcam os pedidos de voo ativos dela, na mesma transação, e
+  devolvem `pedidosParaRevisar` (as referências) para a tela avisar. A sincronização marca os do evento inteiro quando
+  a data muda ou o evento é cancelado (abaixo).
+- **Quem tira a marca:** o time, de três jeitos: **alterar** o pedido, **cancelar** o pedido ou **manter como está**
+  (`manterPedido`, justificativa obrigatória, registro `REVISAO_MANTIDA`). Alterar e cancelar passam a avisar a agência
+  no sino (`PEDIDO_ALTERADO`, `PEDIDO_CANCELADO`). Evento que deixa de estar cancelado perde sozinho a marca
+  `EVENTO_CANCELADO`. A marca entra no histórico como `REVISAO_PEDIDA`.
+- **O que a agência vê:** `revisarMotivo` e `revisarDetalhe` entram na lista fechada do que ela recebe (docs/09 §15):
+  um aviso no cartão do pedido. Só no `EVENTO_CANCELADO` a compra fica **suspensa** (`compraSuspensa`): o serviço recusa
+  o registro da compra e da reserva feito por ela ("a compra está suspensa até o time de eventos decidir"). Nos outros
+  motivos ela vê o aviso e pode comprar.
+- **Sincronização com o IAM Control** (`jobs/excecoes-do-evento.ts`): `salvarEventoDaTurma` compara o que tinha com o
+  que chegou e devolve `excecao {data: {de, para} | null, cancelou, voltou}` (dias em São Paulo; mudar só a hora não
+  conta). O job passa `aoMudar`, que roda **na mesma transação que grava o evento**: se a marca ou o aviso falhar, a
+  mudança do evento também não é gravada, a turma entra em `falhas` e a próxima rodada encontra a exceção de novo.
+  - **Data alterada:** registro `DATA_ALTERADA` no evento (origem SISTEMA, com `de` e `para`; antes a data era trocada
+    sem registro), marca `DATA_DO_EVENTO_MUDOU` em todos os pedidos ativos do evento, com "Era de 10/04 a 12/04, agora
+    é de 17/04 a 19/04.", e aviso `DATA_DO_EVENTO_MUDOU` (time). As trilhas não mudam de estado; os prazos das etapas
+    que faltam saem da data nova (são calculados na leitura) e os lembretes do prazo novo têm chave própria (§4.13).
+  - **Cancelado:** registro `EVENTO_CANCELADO`, marca `EVENTO_CANCELADO` nos pedidos ativos (vale sobre a marca da
+    data), aviso `EVENTO_CANCELADO` para a agência (só se ela tem pedido do evento) e `PEDIDO_PARA_REVISAR` para o time.
+  - **Voltou a valer:** registro `EVENTO_REATIVADO` e a marca `EVENTO_CANCELADO` sai.
+- **Leituras:** `carregarPedidosParaRevisar({eventoId?})` (Voos, Hospedagem, Resumo do evento e bloco da trilha),
+  `carregarExcecoesDoEvento` (a faixa do Resumo: a última mudança de data, com os prazos antes e depois, enquanto houver
+  pedido para revisar por causa dela ou por 30 dias) e a linha `pedidos-para-revisar` do Painel de controle (uma por
+  evento, em Voos, sempre em "Hoje").
+- **Privilégios (0026):** o worker ganha `UPDATE` só nas três colunas da marca (`GRANT UPDATE (revisar_motivo,
+  revisar_detalhe, revisar_em)`), com a política `app_eventos_worker_revisar`. Não muda situação, valor nem versão do
+  pedido, e continua sem apagar.
+
 ---
 
 ## 5. Mudanças de banco (migration 0004, só no banco local)

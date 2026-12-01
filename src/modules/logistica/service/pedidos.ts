@@ -12,6 +12,7 @@ import {
   type TrechoDesejado,
   transicaoDoPedido,
 } from "../domain/pedido";
+import { compraSuspensa, type MotivoDeRevisao } from "../domain/revisao";
 import {
   aprovacaoValeParaACompra,
   efeitoNaAprovacao,
@@ -67,6 +68,8 @@ export type PedidoTravado = {
   /** Preenchido = pagamento aprovado pelo time. */
   aprovadoEm: Date | null;
   atualizadoEm: Date;
+  /** "Revisar": o motivo, se o pedido está marcado. */
+  revisarMotivo: MotivoDeRevisao | null;
   sentidos: ("IDA" | "VOLTA")[];
   /** Só no voo: as pontas de cada trecho como estão gravadas (cidades pedidas e aeroportos já informados). */
   trechos: (PontasDoTrecho & { sentido: "IDA" | "VOLTA" })[];
@@ -147,8 +150,22 @@ export type RepositorioPedidos = {
       cancelamento?: { usuarioId: string; motivo: string };
       /** A compra mudou: a aprovação do pagamento (se havia) deixa de valer. */
       aprovacaoCai?: boolean;
+      /** Alterar e cancelar resolvem o "Revisar". */
+      limparRevisao?: boolean;
     },
   ): Promise<boolean>;
+  /**
+   * Marca "Revisar" nos pedidos ativos do evento (de uma pessoa ou de um tipo, se pedido). Devolve os que mudaram: quem
+   * já tinha a mesma marca fica de fora.
+   */
+  marcarParaRevisar(
+    filtro: { eventoId: string; pessoaId?: string; tipo?: TipoDoPedido },
+    revisao: { motivo: MotivoDeRevisao; detalhe: string | null; instante: Date },
+  ): Promise<{ id: string; referencia: string; tipo: TipoDoPedido; situacao: SituacaoDoPedido; pessoaId: string | null; eventoId: string }[]>;
+  /** Tira a marca de um pedido, ou de todos os do evento com aquele motivo. Devolve quantos. */
+  limparRevisao(filtro: { pedidoId: string } | { eventoId: string; motivo: MotivoDeRevisao }): Promise<number>;
+  /** Histórico da revisão. Sem `usuarioId`, foi o sistema (sincronização). */
+  registrarRevisao(entrada: { pedidoId: string; eventoId: string; acao: string; comentario?: string | null; dados?: Record<string, unknown>; usuarioId: string | null }): Promise<void>;
   /** Grava (ou limpa, com `andamento` nulo) o andamento da agência. false = o pedido já não espera a compra. */
   definirAndamento(pedidoId: string, entrada: { andamento: AndamentoDoPedido | null; motivo: string | null; instante: Date }): Promise<boolean>;
   andamentoDoPedido(pedidoId: string): Promise<{ andamento: AndamentoDoPedido | null; motivo: string | null } | null>;
@@ -186,6 +203,16 @@ function dataDaCompra(informada: string | undefined, pedido: PedidoTravado, inst
       ? "A data da compra não pode ser no futuro."
       : `A compra não pode ser antes da solicitação do pedido (${dataCurta(pedido.dataSolicitacao)}).${informada === undefined ? " Informe a data em que a compra foi feita." : ""}`,
   );
+}
+
+/**
+ * Evento cancelado: a agência não registra a compra enquanto o time não decidir o que fazer com o pedido (docs/07 §4.14).
+ * O time continua podendo registrar em nome dela (a compra pode ter acontecido antes do cancelamento).
+ */
+function recusarCompraSuspensa(pedido: PedidoTravado, autor: AutorDoRetorno): void {
+  if (quemMexe(autor) === "SDC" && compraSuspensa(pedido.revisarMotivo)) {
+    throw new ErroDaLogistica("Este evento foi cancelado: a compra está suspensa até o time de eventos decidir o que fazer com o pedido.");
+  }
 }
 
 async function pedidoTravado(repo: RepositorioPedidos, pedidoId: string): Promise<PedidoTravado> {
@@ -342,7 +369,7 @@ export async function alterarPedido(repo: RepositorioPedidos, entrada: AlterarPe
   const mudou = await repo.mudarPedido(
     pedido.id,
     { de: pedido.situacao, atualizadoEm: entrada.atualizadoEm },
-    { para, instante, observacaoTime: entrada.observacaoTime ?? null, aprovacaoCai },
+    { para, instante, observacaoTime: entrada.observacaoTime ?? null, aprovacaoCai, limparRevisao: true },
   );
   if (!mudou) throw new LogisticaMudouError(`o pedido ${pedido.referencia} mudou`);
   if (aprovacaoCai) await registrarQuedaDaAprovacao(repo, pedido, { usuarioId }, "pedido alterado");
@@ -370,7 +397,7 @@ export async function cancelarPedido(repo: RepositorioPedidos, entrada: Cancelar
   const pedido = await pedidoTravado(repo, entrada.pedidoId);
   const para = destinoDaAcao(pedido, "CANCELAR");
   const aprovacaoCai = aprovacaoAoMexer(pedido, "TIME");
-  const mudou = await repo.mudarPedido(pedido.id, { de: pedido.situacao }, { para, instante, cancelamento: { usuarioId, motivo: entrada.motivo }, aprovacaoCai });
+  const mudou = await repo.mudarPedido(pedido.id, { de: pedido.situacao }, { para, instante, cancelamento: { usuarioId, motivo: entrada.motivo }, aprovacaoCai, limparRevisao: true });
   if (!mudou) throw new LogisticaMudouError(`o pedido ${pedido.referencia} mudou`);
   if (aprovacaoCai) await registrarQuedaDaAprovacao(repo, pedido, { usuarioId }, "pedido cancelado");
   // A hospedagem fica sem pedido para poder pedir de novo; o pedido cancelado continua na lista da SDC.
@@ -401,6 +428,7 @@ export async function registrarRetornoDeVoo(
 ): Promise<PedidoTravado> {
   const pedido = await pedidoTravado(repo, entrada.pedidoId);
   if (pedido.tipo !== "VOO") throw new ErroDaLogistica("Este pedido é de hospedagem: registre o número da reserva.");
+  recusarCompraSuspensa(pedido, autor);
   const para = destinoDaAcao(pedido, "REGISTRAR_RETORNO");
   const aprovacaoCai = aprovacaoAoMexer(pedido, quemMexe(autor));
 
@@ -512,6 +540,7 @@ export async function registrarRetornoDeHospedagem(
 ): Promise<PedidoTravado> {
   const pedido = await pedidoTravado(repo, entrada.pedidoId);
   if (pedido.tipo !== "HOSPEDAGEM") throw new ErroDaLogistica("Este pedido é de voo: registre os dados do voo.");
+  recusarCompraSuspensa(pedido, autor);
   const para = destinoDaAcao(pedido, "REGISTRAR_RETORNO");
   const aprovacaoCai = aprovacaoAoMexer(pedido, quemMexe(autor));
   const tipoDoLocal = await repo.tipoDoLocal(entrada.localId);
@@ -603,4 +632,37 @@ export async function informarAndamento(
     dados: { ...(quemMexe(autor) === "TIME" ? { emNomeDe: "SDC" } : {}), de: anterior?.andamento ?? null, para: andamento },
   });
   return { referencia: pedido.referencia };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// "Revisar" (docs/07 §4.14): o pedido que deixou de valer como está. Nada é cancelado sozinho.
+
+/** Marca os pedidos e registra em cada um. `usuarioId` nulo: foi a sincronização. Devolve os pedidos marcados agora. */
+export async function marcarPedidosParaRevisar(
+  repo: RepositorioPedidos,
+  filtro: { eventoId: string; pessoaId?: string; tipo?: TipoDoPedido },
+  revisao: { motivo: MotivoDeRevisao; detalhe: string | null },
+  { usuarioId, instante }: { usuarioId: string | null; instante: Date },
+) {
+  const marcados = await repo.marcarParaRevisar(filtro, { ...revisao, instante });
+  for (const pedido of marcados) {
+    await repo.registrarRevisao({ pedidoId: pedido.id, eventoId: pedido.eventoId, acao: "REVISAO_PEDIDA", dados: { motivo: revisao.motivo }, usuarioId });
+  }
+  return marcados;
+}
+
+/** O time olhou e decidiu manter o pedido como está: a marca sai e a justificativa fica no histórico. */
+export async function manterPedido(repo: RepositorioPedidos, entrada: { pedidoId: string; justificativa: string }, { usuarioId }: Pick<ContextoDaAcao, "usuarioId">): Promise<{ referencia: string }> {
+  const pedido = await pedidoTravado(repo, entrada.pedidoId);
+  if (!pedido.revisarMotivo) throw new ErroDaLogistica("Este pedido não está marcado para revisar. Recarregue a página.");
+  const justificativa = entrada.justificativa.trim();
+  if (justificativa.length < 3) throw new ErroDaLogistica("Escreva por que o pedido fica como está.");
+  await repo.limparRevisao({ pedidoId: pedido.id });
+  await repo.registrarRevisao({ pedidoId: pedido.id, eventoId: pedido.eventoId, acao: "REVISAO_MANTIDA", comentario: justificativa, dados: { motivo: pedido.revisarMotivo }, usuarioId });
+  return { referencia: pedido.referencia };
+}
+
+/** O evento voltou a valer (deixou de estar cancelado): a marca de "evento cancelado" sai dos pedidos dele. */
+export async function desfazerRevisaoDoEvento(repo: RepositorioPedidos, entrada: { eventoId: string; motivo: MotivoDeRevisao }): Promise<number> {
+  return repo.limparRevisao(entrada);
 }

@@ -1,10 +1,10 @@
 import type { Executor } from "@/core/db/database";
 import { type AtorDaEscrita, RegraDeNegocioError } from "@/fluxos/_base";
 import { type AcaoNaTrilha, avisarAgenciaDePedidos, avisarDasTrilhas } from "@/fluxos/avisos";
-import { liberarVoosDaTrilha, quemEstaSemDadosDeVoo } from "@/fluxos/logistica";
+import { liberarVoosDaTrilha, marcarRevisaoDaPessoa, quemEstaSemDadosDeVoo } from "@/fluxos/logistica";
 import { transferirSolicitacaoDaConvocacao } from "@/modules/custos";
 import * as escala from "@/modules/escala";
-import { manterNoQuartoSemOrigem, transferirLogisticaDaConvocacao, vincularHotelDaPessoa, vincularPedidosDeVooDaPessoa } from "@/modules/logistica";
+import { criarRepositorioPedidos, manterNoQuartoSemOrigem, transferirLogisticaDaConvocacao, vincularHotelDaPessoa, vincularPedidosDeVooDaPessoa } from "@/modules/logistica";
 
 import { escrever } from "./comum";
 
@@ -66,12 +66,30 @@ export function tirarDaVaga(entrada: { eventoId: string; convocacaoId: string },
     const resultado = await escala.tirarDaVaga(montagem(tx), { ...entrada, usuarioId: ator.usuarioId, instante: agora, aoTrocarPrincipal: levarVinculos(tx) });
     // Sair da escala não tira ninguém do quarto: se a escala era a única origem do hotel, a pessoa fica como acrescentada na Hospedagem.
     const mantidaNoQuarto = await manterNoQuartoSemOrigem(tx, { eventoId: entrada.eventoId, pessoaId: resultado.pessoaId, usuarioId: ator.usuarioId, instante: agora, motivo: "SAIU_DA_ESCALA" });
-    return { ...resultado, mantidaNoQuarto };
+    // Saiu de vez da escala (não ficou em outra função) e tem voo pedido: o pedido fica para o time revisar. Nada é
+    // cancelado sozinho (docs/07 §4.14).
+    const aindaNaEscala = (await criarRepositorioPedidos(tx).convocacaoPrincipal(entrada.eventoId, resultado.pessoaId)) !== null;
+    const pedidosParaRevisar = aindaNaEscala ? [] : await marcarRevisaoDaPessoa(tx, { eventoId: entrada.eventoId, pessoaId: resultado.pessoaId, motivo: "SAIU_DA_ESCALA", usuarioId: ator.usuarioId, agora });
+    return { ...resultado, mantidaNoQuarto, pedidosParaRevisar };
   });
 }
 
 export function atualizarConvocacao(entrada: { eventoId: string; convocacaoId: string; mudanca: escala.MudancaDaConvocacao }, { ator, agora }: Quem) {
-  return escrever(ator, (tx) => escala.atualizarConvocacao(montagem(tx), { ...entrada, usuarioId: ator.usuarioId, instante: agora }));
+  return escrever(ator, async (tx) => {
+    const trilhas = escala.criarRepositorioTrilhas(tx);
+    const mudouODeslocamento = entrada.mudanca.campo === "deslocamento";
+    const deAviaoAntes = mudouODeslocamento ? await trilhas.pessoasDeAviao(entrada.eventoId) : [];
+    await escala.atualizarConvocacao(montagem(tx), { ...entrada, usuarioId: ator.usuarioId, instante: agora });
+    // Quem ia de avião e deixou de ir: o voo já pedido fica para o time revisar.
+    const pedidosParaRevisar: string[] = [];
+    if (mudouODeslocamento) {
+      const deAviaoDepois = new Set(await trilhas.pessoasDeAviao(entrada.eventoId));
+      for (const pessoaId of deAviaoAntes.filter((id) => !deAviaoDepois.has(id))) {
+        pedidosParaRevisar.push(...(await marcarRevisaoDaPessoa(tx, { eventoId: entrada.eventoId, pessoaId, motivo: "DEIXOU_DE_VOAR", usuarioId: ator.usuarioId, agora })));
+      }
+    }
+    return { pedidosParaRevisar };
+  });
 }
 
 export function registrarRespostaDoStaff(
@@ -93,7 +111,7 @@ export function registrarRespostaDoStaff(
   });
 }
 
-const STATUS_DEPOIS: Record<AcaoNaTrilha, escala.StatusDaTrilha> = { ENVIADA: "AGUARDANDO_APROVACAO", APROVADA: "APROVADA", NAO_APROVADA: "DEVOLVIDA" };
+const STATUS_DEPOIS: Record<AcaoNaTrilha, escala.StatusDaTrilha> = { ENVIADA: "AGUARDANDO_APROVACAO", APROVADA: "APROVADA", NAO_APROVADA: "DEVOLVIDA", REABERTA: "EM_MONTAGEM" };
 
 /**
  * As ações da escala inteira valem para as trilhas que podem fazê-las: roda a ação e avisa só das trilhas que mudaram
@@ -149,8 +167,12 @@ export function devolverEscala(entrada: { eventoId: string; comentario?: string 
   );
 }
 
-export function reabrirEscala(entrada: { eventoId: string; statusEsperado: "APROVADA" | "COMUNICADA"; motivo?: string }, { ator, agora }: Quem) {
-  return escrever(ator, (tx) => escala.reabrirEscala(montagem(tx), { ...entrada, motivo: entrada.motivo ?? null, usuarioId: ator.usuarioId, instante: agora }));
+/** Na escala com trilhas o motivo é obrigatório (o serviço confere); na Masterclass, que não tem aprovação, continua opcional. */
+export function reabrirEscala(entrada: { eventoId: string; statusEsperado: "APROVADA" | "COMUNICADA"; motivo?: string }, quem: Quem) {
+  const { ator, agora } = quem;
+  return escrever(ator, (tx) =>
+    comAvisoDasTrilhas(tx, entrada.eventoId, "REABERTA", quem, () => escala.reabrirEscala(montagem(tx), { ...entrada, motivo: entrada.motivo ?? null, usuarioId: ator.usuarioId, instante: agora })),
+  );
 }
 
 // Por trilha (docs/07 §4.10): cada uma é enviada, aprovada, não aprovada e reaberta sozinha.
@@ -194,6 +216,11 @@ export function devolverTrilha(entrada: Trilha & { motivo: string }, { ator, ago
   });
 }
 
-export function reabrirTrilha(entrada: Trilha & { motivo?: string }, { ator, agora }: Quem) {
-  return escrever(ator, (tx) => escala.reabrirTrilha(montagem(tx), { ...entrada, motivo: entrada.motivo ?? null, usuarioId: ator.usuarioId, instante: agora }));
+/** Reabrir não cancela nenhum pedido que já está com a agência; o time é avisado, com o motivo. */
+export function reabrirTrilha(entrada: Trilha & { motivo: string }, { ator, agora }: Quem) {
+  return escrever(ator, async (tx) => {
+    const resultado = await escala.reabrirTrilha(montagem(tx), { ...entrada, usuarioId: ator.usuarioId, instante: agora });
+    await avisarDasTrilhas(tx, { eventoId: entrada.eventoId, tipos: [entrada.tipo], acao: "REABERTA", usuarioId: ator.usuarioId, agora });
+    return resultado;
+  });
 }

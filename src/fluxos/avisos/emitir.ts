@@ -5,6 +5,7 @@ import {
   avisoDeTrilhaAprovada,
   avisoDeTrilhaEnviada,
   avisoDeTrilhaNaoAprovada,
+  avisoDeTrilhaReaberta,
   criarRepositorioAvisos,
   type NovoAviso,
 } from "@/modules/avisos";
@@ -22,7 +23,7 @@ export async function avisar(tx: Executor, avisos: readonly NovoAviso[]): Promis
   return repositorio.criar(avisos.filter((aviso) => !desligados.has(aviso.tipo)));
 }
 
-export type AcaoNaTrilha = "ENVIADA" | "APROVADA" | "NAO_APROVADA";
+export type AcaoNaTrilha = "ENVIADA" | "APROVADA" | "NAO_APROVADA" | "REABERTA";
 
 /**
  * Avisa da ação feita nas trilhas: enviada (para a líder), aprovada ou não aprovada (para o time). Lê o evento, os
@@ -48,6 +49,8 @@ export async function avisarDasTrilhas(
         return avisoDeTrilhaAprovada({ ...base, por: detalhe?.aprovadaPor ?? "a líder", voosParaAAgencia });
       case "NAO_APROVADA":
         return avisoDeTrilhaNaoAprovada({ ...base, motivo: detalhe?.devolucao?.motivo ?? null, enviarAte: marcos.envio });
+      case "REABERTA":
+        return avisoDeTrilhaReaberta({ ...base, motivo: detalhe?.reabertura?.motivo ?? "", por: detalhe?.reabertura?.por ?? "a líder", enviarAte: marcos.envio });
       default: {
         const desconhecida: never = acao;
         throw new Error(`ação desconhecida: ${String(desconhecida)}`);

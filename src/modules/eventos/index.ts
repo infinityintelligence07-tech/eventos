@@ -45,7 +45,9 @@ export { repositorioCalendario } from "./repository/padrao";
 export {
   type AcaoSincronizacao,
   criarRepositorioSincronizacao,
+  type AoMudarOEvento,
   type EventoSalvo,
+  type ExcecaoDoEvento,
   type LocalSalvo,
   type RepositorioSincronizacao,
 } from "./repository/sincronizacao-repository";

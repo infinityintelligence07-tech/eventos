@@ -193,6 +193,13 @@ const andamentoDoPedido = z.discriminatedUnion("andamento", [
 export const informarAndamentoSchema = z.intersection(z.object({ pedidoId: id }), andamentoDoPedido);
 export type InformarAndamento = z.output<typeof informarAndamentoSchema>;
 
+/** "Manter como está": o time olhou o pedido marcado "Revisar" e decidiu não mexer. A justificativa fica no histórico. */
+export const manterPedidoSchema = z.object({
+  pedidoId: id,
+  justificativa: z.string({ error: "Escreva por que o pedido fica como está." }).trim().min(3, "Escreva por que o pedido fica como está.").max(500, "Use até 500 caracteres."),
+});
+export type ManterPedido = z.output<typeof manterPedidoSchema>;
+
 /** Marca ou desmarca "Também precisa de hotel" num pedido de voo que já existe. */
 export const definirHotelDoVooSchema = z.object({ pedidoId: id, precisaHotel: z.stringbool() });
 export type DefinirHotelDoVoo = z.output<typeof definirHotelDoVooSchema>;

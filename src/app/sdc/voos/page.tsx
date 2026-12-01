@@ -23,7 +23,7 @@ import {
   type TrechoParaASdc,
 } from "@/modules/logistica";
 
-import { enderecoDaSdc, FiltroDaSdc, Linha, ondeE, SituacaoDoPedidoParaASdc, situacaoDoFiltroDaSdc, TituloDoEvento, TotaisDaSdc } from "../_componentes/comuns";
+import { AvisoDeRevisaoParaASdc, enderecoDaSdc, FiltroDaSdc, Linha, ondeE, SituacaoDoPedidoParaASdc, situacaoDoFiltroDaSdc, TituloDoEvento, TotaisDaSdc } from "../_componentes/comuns";
 import { AndamentoInformado, BotoesDoAndamento } from "../_componentes/andamento";
 import { BotaoRegistrarCompraDeVoo } from "../_componentes/formularios";
 import { exigirAtorSdc } from "../_servidor/ator-sdc";
@@ -131,6 +131,7 @@ export default async function PaginaVoosDaSdc({ searchParams }: { searchParams: 
                             )
                           }
                         >
+                          {voo.paraASdc !== "CANCELADO" && <AvisoDeRevisaoParaASdc motivo={voo.revisarMotivo} detalhe={voo.revisarDetalhe} comprado={voo.paraASdc !== "A_COMPRAR"} />}
                           <div className="mb-3 flex flex-wrap items-start gap-2">
                             <SituacaoDoPedidoParaASdc situacao={voo.paraASdc} aprovadoEm={voo.aprovadoEm} />
                             {voo.paraASdc === "A_COMPRAR" && <AndamentoInformado andamento={voo.andamento} motivo={voo.andamentoMotivo} />}

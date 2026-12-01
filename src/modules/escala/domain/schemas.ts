@@ -111,7 +111,12 @@ export const devolverTrilhaSchema = z.object({
   motivo: z.string({ error: "Escreva o motivo." }).trim().min(3, "Escreva o motivo para não aprovar.").max(500, "Use até 500 caracteres."),
 });
 
-export const reabrirTrilhaSchema = z.object({ eventoId: id, tipo: tipoDaTrilha, motivo: textoOpcional(1000) });
+export const reabrirTrilhaSchema = z.object({
+  eventoId: id,
+  tipo: tipoDaTrilha,
+  // Obrigatório desde a fase 6: fica no histórico e vai no aviso para o time.
+  motivo: z.string({ error: "Escreva o motivo." }).trim().min(3, "Escreva o motivo para reabrir.").max(1000, "Use até 1.000 caracteres."),
+});
 
 export const reabrirEscalaSchema = z.object({
   eventoId: id,

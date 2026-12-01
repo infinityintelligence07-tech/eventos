@@ -128,6 +128,7 @@ const AREA_DA_CHAVE: Record<string, AreaDaFila> = {
   "compras-a-aprovar": "voos",
   "pedidos-alterados": "voos",
   "pedidos-com-impedimento": "voos",
+  "pedidos-para-revisar": "voos",
   "comunicacao-falta-dado": "copys",
   "comunicacao-desatualizadas": "copys",
   "custos-para-auditar": "custos",

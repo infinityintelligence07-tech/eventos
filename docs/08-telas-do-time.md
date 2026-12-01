@@ -507,6 +507,11 @@ linha por pedido, sempre em "Hoje": "SDC-000012 · voo com impedimento na agênc
 motivo entre aspas, etiqueta "Resolver agora" e a ação "Abrir pedido". Sai da fila quando a agência resolve, quando o
 time altera ou cancela o pedido, ou quando a compra é registrada.
 
+**Pedidos para revisar (fase 6, 01/12/2026).** Entram na fila, em Voos, **uma linha por evento**, sempre em "Hoje":
+"3 pedidos para revisar · IPR_GYN_39" (ou "SDC-000004 para revisar · IPR_BSB_32"), embaixo o motivo ("A data do evento
+mudou", "Evento cancelado", "Saiu da escala", "Deixou de ir de avião") e as referências, etiqueta "Revisar" e a ação
+"Abrir evento" (o Resumo, onde se decide). Sai quando todos os pedidos do evento foram alterados, cancelados ou mantidos.
+
 **Por prazo das trilhas (fase 4, 30/11/2026).** Aprovado pelo Vitor em 30/11/2026. As escalas deixam de entrar por
 evento (uma linha que vencia no começo do evento) e passam a entrar **por trilha e etapa**, cada linha vencendo no prazo
 daquela etapa (docs/07 §4.9 e §4.12): criar, enviar, corrigir e reenviar (quem monta) e aprovar (a líder). Os números do
@@ -741,6 +746,11 @@ docs/07 §4.13.
   quando sai, quem recebe e um interruptor. Embaixo, os três lembretes de prazo (os dias de atenção vêm dos prazos das
   trilhas) e a nota de que os avisos não vão por e-mail nem por WhatsApp.
 - **Fora desta entrega:** o filtro por evento do desenho.
+- **Fase 6:** entram "Reaberta · …" / "“motivo” Reaberta por Patricia. O prazo de envio continua 05/01."; "Revisar
+  SDC-000004 · …" / "Olívia Nascente · Saiu da escala. Nada foi cancelado: decida entre alterar, cancelar ou manter.";
+  "A data mudou · …" / "Era de 04/01 a 06/01, agora é de 11/01 a 13/01. Os prazos das etapas que faltam foram
+  recalculados e 3 pedidos ficaram para revisar."; e, para a agência, "Pedido alterado pelo time · SDC-…", "Pedido
+  cancelado pelo time · SDC-…" e "Evento cancelado · …" / "Não compre: 2 pedidos estão em revisão pelo time de eventos."
 
 ---
 
@@ -784,6 +794,16 @@ Grade `lg:grid-cols-3 gap-3`:
 > pela agência." / "Ninguém precisa de hotel." / "Evento marcado como sem hospedagem." · "Ver hospedagem"). No canto, o chip **"Concluído"** (verde) ou
 > **"Faltam N de 3"** (laranja). Na Masterclass (sem trilhas) a linha Escala diz "Escala concluída." ou "Falta concluir
 > a escala."; evento cancelado não mostra o cartão.
+
+> **Exceções (fase 6, 01/12/2026, aprovado pelo Vitor no FigCraft).** Antes de Andamento, quando houver:
+> - **"A data deste evento mudou em 01/12 às 01:06"** (faixa laranja): "Era 04/01 a 06/01. Agora é 11/01 a 13/01 (veio
+>   do IAM Control). As aprovações da líder continuam valendo; os prazos das etapas que faltam foram recalculados."
+>   Embaixo, a tabela **Prazos das trilhas** (Trilha | Etapa | O prazo era | Prazo novo | Situação): etapa já feita
+>   mostra "Feita em dd/mm" e "no prazo" ou o atraso, sem prazo novo; a que falta mostra o prazo antigo riscado, o
+>   novo e o chip do prazo. A faixa fica enquanto houver pedido para revisar por causa da data, ou por 30 dias.
+> - **"N pedidos para revisar"** (§10.6), só com os pedidos deste evento.
+> - Evento cancelado: a faixa vermelha do cabeçalho passa a dizer "Os pedidos que estavam com a agência ficam marcados
+>   para revisar no Resumo: nada é cancelado sozinho."
 
 ### Estados
 
@@ -856,6 +876,17 @@ stateDiagram-v2
 >   seu botão: "Enviar para aprovação" (quem monta), "Não aprovar" e "Aprovar trilha" (a líder) ou "Reabrir trilha".
 >   **A barra fixa "Enviar para aprovação" deixou de existir nos eventos.** Colunas novas: "Sai de" (cidade do
 >   cadastro) e, no bloco com voo, "Pedido de voo".
+> - **Reabrir a trilha aprovada (fase 6, 01/12/2026, aprovado pelo Vitor no FigCraft).** "Reabrir trilha" abre a
+>   confirmação "Reabrir a trilha com voo?" com o **Motivo (obrigatório)** ("Fica no histórico e vai no aviso para o
+>   time."; sem ele: "Escreva o motivo.") e, quando a trilha tem pedido na agência, o quadro **"Já está com a
+>   agência"**: uma linha por pedido (referência, pessoa e "Comprado", "Em andamento", "Com impedimento" ou "Aguardando
+>   a agência") e a frase "Reabrir não cancela nenhum pedido. Se alguém sair da escala, o pedido dela ganha a marca
+>   “Revisar”, e o time decide o que fazer com ele." Depois de reaberta, o bloco da trilha mostra o chip **"Alterada
+>   depois da aprovação"** e a faixa "Trilha reaberta em 01/12 às 01:08 (Patricia). “motivo” O prazo de envio continua
+>   o mesmo: 05/10. A líder aprova de novo depois das mudanças." Somem quando a líder aprova de novo.
+> - **Quem sai deixa o pedido para revisar.** Tirar da escala (ou trocar de avião para outro deslocamento) alguém com
+>   voo pedido avisa no toast ("Olívia Nascente saiu da escala. O pedido de voo SDC-000004 ficou para revisar em
+>   Voos.") e o bloco com voo ganha "1 pedido de voo para revisar", com "Abrir em Voos ›".
 > - Bloco **com voo**: só as funções com alguém de avião; embaixo, um atalho por função com vaga aberta
 >   ("Adicionar quem vai de avião em: Líder · 5 vagas"), que abre o painel já marcando Avião. Sem ninguém, oferece
 >   "Este evento não precisa de voo".
@@ -893,7 +924,7 @@ stateDiagram-v2
    - Confronto sem fila: atenção — "Falta o número de pessoas na fila. Sem ele, as vagas de pai e mãe não são sugeridas." + ação "Informar fila" (abre campo inline).
    - Sem expectativa de público: atenção — "Falta a expectativa de público. Sem ela, as vagas de líderes não são sugeridas." + "Informar público".
    - Não aprovada (no código, DEVOLVIDA): informação — "A líder não aprovou esta escala em 06/11 às 10:12." + comentário entre aspas, se houver. Some depois de reenviar.
-   - Aprovada: informação — "Escala aprovada em 05/11 às 16:40. Trocas de pessoa ainda podem ser feitas e ficam marcadas como 'alterada depois da aprovação'." (ver Perguntas).
+   - Aprovada: informação — "Escala aprovada em 05/11 às 16:40." Trocar gente depois da aprovação é **reabrir a trilha** (fase 6, abaixo): a trilha reaberta mostra "Alterada depois da aprovação".
 3. **Vagas por função** (`h2`, cartão com tabela):
 
 | Coluna | Conteúdo |
@@ -1268,7 +1299,7 @@ No **Novo pedido**, o primeiro campo é **"Viagem para"**: Evento ou Masterclass
 **Painel "Registrar voo"** (em nome da SDC): faixa neutra "Você está registrando o voo informado pela SDC." Formulário por trecho: Companhia, Número do voo, Localizador, **Aeroporto de origem** e **Aeroporto de destino** (opcionais; "O código de 3 letras que a SDC informou."; os dois não podem ser o mesmo), Partida (data e hora), Chegada (data e hora), link do cartão de embarque (opcional); o Valor (R$), a **Forma de pagamento** (opcional; sugere "Faturado SDC"; uma linha, sem link) e a **Data da compra** (hoje por padrão; não futura nem antes da solicitação: "A compra não pode ser antes da solicitação do pedido (03/08/2026)."). Primário "Registrar voo".
 Toast: "Voo do pedido SDC-000013 registrado. A copy de hospedagem da pessoa foi atualizada."
 
-**Alterar e cancelar** continuam como eram (ao alterar, o aeroporto já informado continua na ponta em que a cidade não mudou e sai da ponta em que mudou) (alterar depois de emitido deixa "Alterado pelo time" até o novo retorno). Cancelar: confirmação "Cancelar o pedido SDC-000013?" — "Avise a SDC pelo canal de sempre. O voo some da copy da pessoa." Pedido cancelado não conta como "já tem pedido".
+**Alterar e cancelar** continuam como eram (ao alterar, o aeroporto já informado continua na ponta em que a cidade não mudou e sai da ponta em que mudou) (alterar depois de emitido deixa "Alterado pelo time" até o novo retorno). Cancelar: confirmação "Cancelar o pedido SDC-000013?" — "A agência é avisada no sino dela. O voo some da copy da pessoa." Pedido cancelado não conta como "já tem pedido". Alterar também avisa a agência no sino (fase 6).
 
 **Pagamento: time solicita, SDC registra o valor, time aprova (25/11/2026).** Desde que a SDC tem acesso (§10.5), a compra pode ser registrada **por ela** ou, como antes, pelo time em nome dela. A linha mostra quem registrou ("Compra registrada pela SDC ([nome da lista])" ou o selo "Registrado pelo time").
 - **Chip de pagamento** ao lado do preço: "A aprovar" (compra registrada com valor), "Aprovado para pagamento" (com a data) ou nada (sem compra). Cancelado não tem pagamento.
@@ -1367,11 +1398,42 @@ Vazio: "Nenhum crédito de hotel registrado."
 
 ---
 
+### 10.6 Pedidos para revisar (fase 6, 01/12/2026)
+
+Aprovado pelo Vitor em 01/12/2026 (desenho na quinta fileira de `design/eventos-ui-ux-2026-11.figcraft`). Regras em
+docs/07 §4.14. Decisão: o sistema **só sinaliza**; nada é cancelado sozinho.
+
+- **Onde aparece:** no alto de Voos (todos os pedidos de voo marcados), de Hospedagem (os de hospedagem), no Resumo do
+  evento (os do evento) e no bloco da trilha com voo. Some quando não há nenhum.
+- **O bloco:** faixa laranja "N pedidos para revisar" — "Algo mudou depois do pedido. Nada foi cancelado sozinho. Decida
+  em cada um: alterar, cancelar ou manter." Uma linha por pedido: referência e pessoa (ou "Hospedagem"), o chip da
+  situação ("A comprar", "Comprado", "Reservada") e o valor pago, o código do evento (fora do Resumo) e a frase
+  "**Revisar · motivo.** detalhe explicação":
+  - Saiu da escala: "A pessoa não está mais na escala deste evento."
+  - Deixou de ir de avião: "O deslocamento da pessoa mudou e ela não vai mais de avião."
+  - A data do evento mudou: "Era de 04/01 a 06/01, agora é de 11/01 a 13/01." + "A agência ainda não comprou." ou "O
+    que foi comprado é para o período antigo."
+  - Evento cancelado: "A compra fica suspensa até o time decidir." ou "Cancelar aqui não cancela com a companhia aérea
+    nem com o hotel."
+- **Ações de cada linha:** o link "Abrir pedido para alterar ou cancelar ›" (abre o painel do pedido em Voos; na
+  hospedagem, "Abrir na Hospedagem ›") e o botão **"Manter como está"** (só quem gere a logística): confirmação "Manter
+  o pedido SDC-000009 como está?" — "A marca “Revisar” sai e o pedido segue como foi feito. Fica no histórico quem
+  decidiu manter e por quê.", com **"Por que fica como está" (obrigatório)**. No desenho os três botões ficavam na
+  linha; alterar e cancelar ficaram no painel do pedido, que já tinha os dois formulários.
+- **Para a agência** (§10.5): o cartão do pedido ganha o aviso do motivo, e no evento cancelado ela não registra compra.
+
 ### 10.5 Área da SDC (`/sdc`)
 
 **Sino da agência (fase 5, 01/12/2026).** Na barra de cima, o mesmo sino do time (§4.7), só com os avisos dos pedidos
 dela: voos e hospedagens liberados, pedido alterado ou cancelado pelo time e evento cancelado. "Ver todos os avisos" abre
 `/sdc/avisos`. Ela não vê nenhum aviso do time, e nada sai por e-mail.
+
+**Pedido em revisão pelo time (fase 6, 01/12/2026).** O cartão do pedido marcado "Revisar" (§10.6) ganha uma faixa
+laranja: "O time de eventos está revisando este pedido: a pessoa pode não viajar mais. Confirme com ele antes de
+comprar." (saiu da escala ou deixou de ir de avião); "A data do evento mudou. Era de 04/01 a 06/01, agora é de 11/01 a
+13/01. O time de eventos está revisando este pedido."; ou "Evento cancelado. Compra suspensa até o time de eventos
+decidir." Só neste último os botões de compra e de andamento somem e o servidor recusa o registro. Ela recebe só o
+motivo e o que mudou na data: nada da escala.
 
 
 **Objetivo:** a agência faz no sistema o que fazia na planilha: vê o que o time pediu e registra a compra e o valor. Ela só enxerga pedidos de voo e de hospedagem (docs/09 §15).

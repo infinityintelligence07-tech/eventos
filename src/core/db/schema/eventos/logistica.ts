@@ -78,6 +78,11 @@ export const pedidoSdc = eventosSchema.table(
     andamento: text("andamento"),
     andamentoEm: timestamp("andamento_em", { withTimezone: true }),
     andamentoMotivo: text("andamento_motivo"),
+    // "Revisar" (docs/07 §4.14): algo mudou depois do pedido (a pessoa saiu da escala, deixou de ir de avião, a data do
+    // evento mudou ou o evento foi cancelado). Nada é cancelado sozinho: fica marcado até o time alterar, cancelar ou manter.
+    revisarMotivo: text("revisar_motivo"),
+    revisarDetalhe: text("revisar_detalhe"),
+    revisarEm: timestamp("revisar_em", { withTimezone: true }),
     criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
     atualizadoEm: timestamp("atualizado_em", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -111,6 +116,10 @@ export const pedidoSdc = eventosSchema.table(
     check("pedido_sdc_forma_pagamento_check", sql`${table.formaPagamento} IS NULL OR length(${table.formaPagamento}) BETWEEN 1 AND 60`),
     // Andamento só existe enquanto o pedido espera a agência; impedimento sempre com motivo, e só ele tem motivo.
     check("pedido_sdc_andamento_check", sql`${table.andamento} IS NULL OR (${table.andamento} IN ('EM_ANDAMENTO', 'IMPEDIDO') AND ${table.situacao} IN ('PEDIDO', 'ALTERADO') AND ${table.andamentoEm} IS NOT NULL)`),
+    check(
+      "pedido_sdc_revisar_check",
+      sql`(${table.revisarMotivo} IS NULL) = (${table.revisarEm} IS NULL) AND (${table.revisarMotivo} IS NULL OR ${table.revisarMotivo} IN ('SAIU_DA_ESCALA', 'DEIXOU_DE_VOAR', 'DATA_DO_EVENTO_MUDOU', 'EVENTO_CANCELADO')) AND (${table.revisarDetalhe} IS NULL OR (${table.revisarMotivo} IS NOT NULL AND length(${table.revisarDetalhe}) <= 300)) AND (${table.revisarMotivo} IS NULL OR ${table.situacao} <> 'CANCELADO')`,
+    ),
     check("pedido_sdc_andamento_motivo_check", sql`(${table.andamento} IS NOT DISTINCT FROM 'IMPEDIDO') = (${table.andamentoMotivo} IS NOT NULL) AND (${table.andamentoMotivo} IS NULL OR length(${table.andamentoMotivo}) BETWEEN 3 AND 500)`),
   ],
 );

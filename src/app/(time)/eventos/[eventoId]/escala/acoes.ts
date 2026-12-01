@@ -29,8 +29,16 @@ import { type Ator, executarAcao, type ResultadoAcao } from "../../../_servidor/
 
 // Montar escala (docs/07 §6.2). Toda action: Zod → usuário atual → fluxo → revalidatePath.
 
+/** O voo já pedido não é cancelado sozinho: fica marcado "Revisar" (docs/07 §4.14), e a mensagem diz onde resolver. */
+function avisoDaRevisao(referencias: string[]): string {
+  if (referencias.length === 0) return "";
+  return referencias.length === 1 ? ` O pedido de voo ${referencias[0]} ficou para revisar em Voos.` : ` Os pedidos de voo ${referencias.join(", ")} ficaram para revisar em Voos.`;
+}
+
 function atualizarTelas(eventoId: string) {
   revalidatePath(`/eventos/${eventoId}`, "layout");
+  // Sair da escala ou deixar de ir de avião pode marcar um pedido para revisar.
+  revalidatePath("/logistica", "layout");
   revalidatePath("/escalas");
   revalidatePath("/escalas/aprovacao");
   revalidatePath("/calendario");
@@ -89,21 +97,21 @@ export async function porNaVaga(_estado: ResultadoAcao, form: FormData): Promise
 
 export async function tirarDaVaga(_estado: ResultadoAcao, form: FormData): Promise<ResultadoAcao> {
   return executarAcao(form, tirarDaVagaSchema, "escala.montar", async (dados, ator) => {
-    const { nome, jaAvisada, mantidaNoQuarto } = await fluxo.tirarDaVaga(dados, quem(ator));
+    const { nome, jaAvisada, mantidaNoQuarto, pedidosParaRevisar } = await fluxo.tirarDaVaga(dados, quem(ator));
     atualizarTelas(dados.eventoId);
     const quarto = mantidaNoQuarto ? " Ela continua no quarto: tire em Hospedagem se não for mais dormir no hotel." : "";
-    return `${jaAvisada ? `${nome} saiu da escala. Avise a pessoa.` : `${nome} saiu da escala.`}${quarto}`;
+    return `${jaAvisada ? `${nome} saiu da escala. Avise a pessoa.` : `${nome} saiu da escala.`}${quarto}${avisoDaRevisao(pedidosParaRevisar)}`;
   });
 }
 
 export async function atualizarConvocacao(_estado: ResultadoAcao, form: FormData): Promise<ResultadoAcao> {
   return executarAcao(form, atualizarConvocacaoSchema, "escala.montar", async (dados, ator) => {
     const mudanca = mudancaDaConvocacao(dados);
-    await fluxo.atualizarConvocacao({ eventoId: dados.eventoId, convocacaoId: dados.convocacaoId, mudanca }, quem(ator));
+    const { pedidosParaRevisar } = await fluxo.atualizarConvocacao({ eventoId: dados.eventoId, convocacaoId: dados.convocacaoId, mudanca }, quem(ator));
     atualizarTelas(dados.eventoId);
     switch (mudanca.campo) {
       case "deslocamento":
-        return "Deslocamento salvo.";
+        return `Deslocamento salvo.${avisoDaRevisao(pedidosParaRevisar)}`;
       case "montagem":
         return mudanca.montagem ? "Marcada para a montagem." : "Tirada da montagem.";
       case "hotel":

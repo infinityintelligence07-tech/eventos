@@ -337,7 +337,7 @@ A SDC **não tem perfil nem permissão desta matriz**: ela não é um `Ator` (§
 | `disponibilidade/nova/acoes.ts` | `abrirEnqueteAcao` → `disponibilidade.gerir` |
 | `disponibilidade/[enqueteId]/acoes.ts` | `encerrarEnqueteAcao`, `reabrirEnqueteAcao` → `disponibilidade.gerir`; `registrarRespostaAcao` → `disponibilidade.registrar_resposta` |
 | `pessoas/[pessoaId]/acoes.ts` | `salvarPerfilAcao`, `definirFuncoesAcao`, `salvarVeiculoAcao`, `salvarCoordenadasAcao` → `pessoas.editar` |
-| `logistica/acoes.ts` | `registrarPedidoDeVooAcao`, `dispensarLogisticaDoEventoAcao`, `alterarPedidoAcao`, `cancelarPedidoAcao`, `definirHotelDoVooAcao`, `acrescentarHospedeAcao`, `tirarHospedeAcao`, `criarHospedagemAcao`, `alterarHospedagemAcao`, `removerHospedagemAcao`, `registrarPedidoDeHospedagemAcao`, `adicionarQuartoAcao`, `removerQuartoAcao`, `porNoQuartoAcao`, `moverDeQuartoAcao`, `tirarDoQuartoAcao`, `definirPeriodoDoOcupanteAcao`, `aplicarRoomingSugeridoAcao`, `criarCaronaAcao`, `removerCaronaAcao`, `definirCaronaAcao`, `tirarDaCaronaAcao` → `logistica.gerir`; `registrarRetornoDeVooAcao`, `registrarRetornoDeHospedagemAcao` → `logistica.registrar_retorno_sdc`; `aprovarPagamentoAcao`, `desfazerAprovacaoAcao` → `logistica.aprovar_pagamento` |
+| `logistica/acoes.ts` | `registrarPedidoDeVooAcao`, `dispensarLogisticaDoEventoAcao`, `alterarPedidoAcao`, `cancelarPedidoAcao`, `definirHotelDoVooAcao`, `acrescentarHospedeAcao`, `tirarHospedeAcao`, `criarHospedagemAcao`, `alterarHospedagemAcao`, `removerHospedagemAcao`, `registrarPedidoDeHospedagemAcao`, `manterPedidoAcao`, `adicionarQuartoAcao`, `removerQuartoAcao`, `porNoQuartoAcao`, `moverDeQuartoAcao`, `tirarDoQuartoAcao`, `definirPeriodoDoOcupanteAcao`, `aplicarRoomingSugeridoAcao`, `criarCaronaAcao`, `removerCaronaAcao`, `definirCaronaAcao`, `tirarDaCaronaAcao` → `logistica.gerir`; `registrarRetornoDeVooAcao`, `registrarRetornoDeHospedagemAcao` → `logistica.registrar_retorno_sdc`; `aprovarPagamentoAcao`, `desfazerAprovacaoAcao` → `logistica.aprovar_pagamento` |
 | `custos/acoes.ts` | `registrarSolicitacaoAcao`, `corrigirSolicitacaoAcao`, `calcularPreviaAcao` (não grava) → `custos.registrar`; `aprovarSolicitacaoAcao`, `reprovarSolicitacaoAcao` → `custos.auditar`; `reabrirAuditoriaAcao` → `custos.reabrir_auditoria` |
 | `configuracoes/acesso/acoes.ts` | `definirAcessoAcao` → `config.acesso_do_time` |
 | `configuracoes/acesso-da-sdc/acoes.ts` | `incluirAcessoDaSdcAcao`, `definirAcessoDaSdcAcao` → `config.acesso_da_sdc` |
@@ -352,7 +352,7 @@ A SDC **não tem perfil nem permissão desta matriz**: ela não é um `Ator` (§
 As 26 actions de `logistica/acoes.ts` estão todas na linha acima (conferido com o arquivo em 25/11/2026: as três da
 lista de hotel sem escala — `definirHotelDoVooAcao`, `acrescentarHospedeAcao`, `tirarHospedeAcao` — faltavam aqui). A
 rodada de Masterclass e data real não criou action: os campos novos (evento da volta, datas, forma de pagamento no voo)
-entram nas actions que já existiam, com as mesmas permissões. O teste `acoes-com-permissao.test.ts` é a fonte da contagem.
+entram nas actions que já existiam, com as mesmas permissões. O teste `acoes-com-permissao.test.ts` é a fonte da contagem. A fase 6 (01/12/2026) acrescentou `manterPedidoAcao` (`logistica.gerir`): tira a marca "Revisar" de um pedido, com justificativa.
 
 Actions que não gravam (`calcularPreviaAcao`, `previaDoModeloAcao`) continuam exigindo login e permissão (gastam CPU e
 leem dados), mas não passam pela guarda de escrita. Action nova sem permissão não compila (parâmetro obrigatório) e um
@@ -894,6 +894,13 @@ time nem o banco).
   sugere a cidade do cadastro da pessoa como origem, a SDC passa a saber de que cidade o passageiro sai (é o que ela
   precisa para comprar a passagem); rua, bairro, CEP e o resto do endereço continuam fora. No que ela **grava**, o
   trecho ganhou `origemIata` e `destinoIata` (opcionais): é ela quem escolhe o aeroporto.
+- **Pedido em revisão (0026, 01/12/2026, lista fechada atualizada de propósito):** cada pedido que ela recebe ganhou
+  `revisarMotivo` (saiu da escala, deixou de ir de avião, a data do evento mudou ou evento cancelado) e
+  `revisarDetalhe` (a data antiga e a nova). É o aviso do cartão: ela precisa saber que o time está revendo o pedido
+  antes de comprar. Não vai quem saiu de qual função nem nada da escala. No evento cancelado o servidor recusa o
+  registro da compra e da reserva feito por ela (docs/07 §4.14).
+- **Avisos (0025):** ela lê e marca como lidos só os avisos de audiência `AGENCIA` (`abrirAvisoDaSdcAcao`,
+  `marcarTodosComoLidosDaSdcAcao`); aviso do time não abre para ela.
 - **Faz:** registrar ou corrigir a compra de um pedido que já existe, enquanto o time não aprovou
   (`registrarCompraDeVooAcao`, `registrarReservaAcao`). Voo: companhia, número do voo, código da reserva, horários e
   valor, e desde a 0019 a forma de pagamento e a **data da compra** (hoje por padrão; não futura nem antes do pedido
