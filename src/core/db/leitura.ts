@@ -2,6 +2,7 @@ import { modoLocal } from "@/core/ambiente";
 import { lerConfig } from "@/core/config/leitura";
 
 import { criarDb, type Db } from "./database";
+import { VAGAS } from "./vagas";
 
 // Banco das leituras das telas (docs/09 §6 e M4). Em core/db para os repositórios do módulo (o Calendário, que a
 // página chama direto) e os fluxos usarem o mesmo caminho.
@@ -22,6 +23,6 @@ let somenteLeitura: Db | undefined;
  */
 export async function bancoParaLeitura(): Promise<Db> {
   if (modoLocal()) return bancoDoAmbiente();
-  somenteLeitura ??= criarDb(lerConfig().DATABASE_URL, "eventos-web-leitura", { somenteLeitura: true }).db;
+  somenteLeitura ??= criarDb(lerConfig().DATABASE_URL, "eventos-web-leitura", { somenteLeitura: true, max: VAGAS.leitura }).db;
   return somenteLeitura;
 }

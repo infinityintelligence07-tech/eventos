@@ -14,6 +14,7 @@ import type { QuemEscreve } from "@/core/autorizacao";
 import { criarDb, type Db, type Executor } from "@/core/db/database";
 import { bancoDoAmbiente, bancoParaLeitura } from "@/core/db/leitura";
 import { contandoRegistros } from "@/core/db/registro-acao";
+import { VAGAS } from "@/core/db/vagas";
 
 import { AcaoSemRegistroError, EscritaDesligadaError } from "./erros";
 
@@ -26,7 +27,7 @@ async function bancoDeEscrita(modo: ModoDeEscrita): Promise<Db> {
     case "PRODUCAO": {
       const url = urlDeEscritaDeProducao();
       if (!url) throw new EscritaDesligadaError("Sem DATABASE_URL_ESCRITA.");
-      escritaDeProducao ??= criarDb(url, "eventos-web-escrita", { max: 3 }).db;
+      escritaDeProducao ??= criarDb(url, "eventos-web-escrita", { max: VAGAS.escrita }).db;
       return escritaDeProducao;
     }
     default: {
