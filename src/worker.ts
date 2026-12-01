@@ -1,6 +1,7 @@
 import { createJobQueue, errorMessage, isTransientDbError } from "@/core/jobs";
 import { logger, withCorrelationId } from "@/core/logging";
 
+import { registrarAvisosDoDia } from "./jobs/avisos-do-dia-job";
 import { registrarSincronizacaoDeColaboradores } from "./jobs/sincronizar-colaboradores-job";
 import { registrarSincronizacaoDeTurmas } from "./jobs/sincronizar-turmas-job";
 import { anotarVersaoDoWorker } from "./jobs/versao-do-worker";
@@ -34,6 +35,7 @@ async function runWorkerOnce(): Promise<void> {
   await boss.start();
   await registrarSincronizacaoDeTurmas(boss);
   await registrarSincronizacaoDeColaboradores(boss);
+  await registrarAvisosDoDia(boss);
   // Próximos jobs: rotas do Google Maps, envio de mensagens.
 
   const versao = await anotarVersaoDoWorker();

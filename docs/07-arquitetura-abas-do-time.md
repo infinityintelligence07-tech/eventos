@@ -547,6 +547,225 @@ letras, opcional) ao registrar ou corrigir a compra; o time, registrando em nome
 - **SDC:** o que ela recebe ganhou `origemCidade` e `destinoCidade` de cada trecho (a cidade do trecho, nunca o
   endereço da pessoa); o que ela grava ganhou `origemIata` e `destinoIata` (docs/09 §15.4).
 
+### 4.9 Trilhas da escala e prazos (30/11/2026, migration 0023)
+
+O evento passa a ter **até duas trilhas**, cada uma com os seus prazos. Os marcos são contados do **começo do evento**,
+em dias corridos, no dia de São Paulo (o prazo vale até o fim do dia):
+
+| Trilha | Quem | Liberação | Envio (quem monta) | Aprovação (a líder) |
+|---|---|---|---|---|
+| `COM_VOO` | quem vai de avião | D-100 | D-95 | D-90 |
+| `SEM_VOO` | os demais | D-40 | D-37 | D-35 |
+
+- **Decisões do Vitor (30/11/2026):** vale esta leitura dos marcos (D-100 é a liberação, não o prazo de quem monta);
+  **Masterclass fica fora** (não tem trilha, prazo nem aprovação: segue a §4.1); o pedido de voo continua podendo ser
+  feito antes da escala (§4.5), e a aprovação da trilha com voo passará a gerar os pedidos que faltam; os indicadores de
+  prazo vão para abas por perfil na Dashboard. O prazo da agência ainda não foi definido.
+- **Modelo:** `eventos.trilha_escala` (`evento_id`, `tipo`, `status`, `enviada_em/por`, `aprovada_em/por`; uma linha por
+  evento e tipo). Status: `EM_MONTAGEM`, `AGUARDANDO_APROVACAO`, `DEVOLVIDA`, `APROVADA`. **Trilha sem linha está em
+  montagem**: a linha nasce quando a escala é enviada pela primeira vez. As datas dos marcos **não são gravadas**:
+  saem de `evento.inicio` e dos dias configurados, então mudar a data do evento muda os marcos sem migração de dado.
+- **Dias configuráveis:** chaves em `eventos.configuracao` (`prazo_com_voo_liberacao`, `prazo_com_voo_envio`,
+  `prazo_com_voo_aprovacao`, as três de `prazo_sem_voo_*` e `prazo_dias_de_atencao`). Sem valor vale o padrão do código.
+  Os três marcos de uma trilha valem juntos: faltando um, ou fora de ordem, a trilha inteira fica no padrão
+  (`prazosConfigurados`). Ainda não há tela para editar.
+- **De quem é cada trilha:** pelo deslocamento da convocação **principal** da pessoa no evento. `VOO` → com voo; outro
+  deslocamento → sem voo; **sem deslocamento informado não é "sem voo"**: fica sem classificação e aparece como
+  pendência (`semClassificacao`), contando por enquanto na trilha sem voo.
+- **Quando a trilha existe** (`trilhaAplicavel`): a sem voo, sempre. A com voo, quando alguém da escala vai de avião ou
+  quando o evento ainda pode precisar de voo (não está marcado "não precisa de voo" e não é do polo de casa, como no
+  aviso de voos). Trilha que não se aplica não gera pendência.
+- **Estado e prazo são coisas separadas** (`situacaoDaTrilha`). Estado: não se aplica, aguardando liberação, pendente
+  de criação (liberada, sem ninguém), em preenchimento, aguardando aprovação, não aprovada, aprovada. Situação de
+  prazo da etapa que falta: no prazo (faltam mais de 2 dias), atenção (de 2 a 0) e atrasado. Uma trilha pode estar
+  aguardando aprovação **e** atrasada. Antes da liberação não há pendência. A devolução **não reinicia** o prazo: volta
+  para quem monta com o prazo de envio original. Evento cadastrado depois de um marco já nasce liberado e atrasado
+  pelos dias reais. Evento cancelado ou terminado fica sem pendência.
+- **Nesta fase a escala continua sendo enviada e aprovada por inteiro.** `evento.status_escala` segue valendo para as
+  telas, e cada ação do evento (enviar, aprovar, não aprovar, reabrir) é levada para as duas trilhas na mesma transação
+  (`service/aprovacao.ts`, `levarParaAsTrilhas`). `COMUNICADA` é do evento: para a trilha, continua aprovada.
+- **Histórico:** cada trilha ganha a sua linha em `registro_acao` (entidade `TRILHA_ESCALA`). Quando a ação conclui uma
+  etapa, `dados` guarda `etapa`, `prazo`, `noPrazo` e `diasDeAtraso` **do dia em que aconteceu**: o atraso continua
+  visível depois de resolvido, mesmo que a data do evento ou os dias configurados mudem depois.
+- **Carga da 0023:** escalas que já saíram da montagem ganham as duas trilhas no status do evento, com a aprovação do
+  evento e o último envio do histórico. Em montagem, Masterclass e evento apagado ficam sem linha.
+- **Leitura:** `carregarTrilhasDoEvento(eventoId, agora)` em `@/fluxos/escalas`. Nenhuma tela usa ainda.
+- **Próximas fases:** montar, enviar e aprovar por trilha (com `status_escala` virando resumo); aprovação da trilha
+  liberando voo e hotel para a agência e o estado "escala e logística concluídas"; Painel de controle e Dashboard por
+  prazo; notificações; mudança de data, cancelamento e troca de pessoa depois da aprovação.
+
+### 4.10 Enviar, aprovar e reabrir por trilha (30/11/2026, sem migration)
+
+A fase 2 das trilhas: cada trilha anda sozinha e `evento.status_escala` vira o **resumo** delas.
+
+- **Ações por trilha** (`service/aprovacao.ts`): `enviarTrilha`, `aprovarTrilha`, `devolverTrilha` (o **motivo é
+  obrigatório**) e `reabrirTrilha`. Transições em `transicaoDaTrilha`: em montagem ou não aprovada → com a líder →
+  aprovada ou não aprovada; aprovada → em montagem (reabrir). Não aprovar não reinicia o prazo de envio.
+- **Resumo do evento** (`statusDoEvento`): não aprovada se alguma trilha voltou; com a líder se alguma espera; aprovada
+  só com **todas as que contam** aprovadas (comunicada continua comunicada); senão, em montagem. A aprovação do evento
+  (`aprovado_por/em`) é a da última trilha aprovada e é limpa quando a escala deixa de estar aprovada. Como as copys só
+  saem com a escala aprovada, **a comunicação espera as duas trilhas**.
+- **Qual trilha conta** (`trilhaContaNoEvento`): a sem voo, sempre. A com voo, quando alguém da escala vai de avião ou
+  quando ela já saiu da montagem. Evento em que ninguém voa não fica preso esperando uma trilha vazia: o prazo dela
+  continua como pendência na tela (até marcarem "não precisa de voo"), mas não impede a aprovação. Por isso entrar ou
+  sair gente de avião refaz o resumo (`recalcularStatusDoEvento`, registrado como `STATUS_RECALCULADO`).
+- **Ações "da escala"** (sem trilha: `enviarParaAprovacao`, `aprovarEscala`...): continuam existindo e valem para todas
+  as trilhas que podem fazer aquela transição. Masterclass segue sem trilha, com a escala inteira.
+- **Trava por trilha na montagem** (`service/montar-escala.ts`): as vagas mudam enquanto **alguma** trilha está em
+  montagem; pôr ou tirar alguém exige a trilha daquela pessoa em montagem ou não aprovada. Trocar o deslocamento de ou
+  para Avião muda a pessoa de trilha, então as **duas** precisam estar em montagem. Montagem e hotel continuam livres,
+  menos com a trilha da pessoa na mão da líder. Quem entra pelo bloco com voo já entra marcado como Avião
+  (`porNaVaga` com `deslocamento: "VOO"`); quem volta para a escala não herda o deslocamento antigo.
+- **Envio:** as conferências de vagas são as da escala inteira; a trilha precisa ter ao menos uma pessoa. Vaga aberta
+  e gente sem deslocamento não impedem (a tela pede confirmação).
+- **Histórico:** cada ação grava a linha da escala do evento (com `dados.trilhas`) e uma linha por trilha
+  (`TRILHA_ESCALA`), como na §4.9.
+- **Leituras:** `carregarTrilhasDoEvento` (estado, marcos, etapas feitas e motivo da devolução de cada trilha),
+  `equipePorTrilha` (a equipe em dois blocos, por função) e `carregarAprovacaoPorTrilha` (a fila da líder e as trilhas
+  com gente que ainda não foram enviadas e já estão com o envio vencendo).
+- **Ainda não faz** (fase 3): aprovar a trilha não gera pedido de voo nem libera hotel para a agência.
+
+### 4.11 Liberação para a agência: voo previsto, andamento e evento concluído (30/11/2026, migration 0024)
+
+A fase 3 das trilhas. Decisões do Vitor (30/11/2026): **quem monta preenche o voo antes** e a aprovação manda para a
+agência; no hotel a aprovação **só sinaliza** (pedir a hospedagem continua livre, como na §4.6); a agência informa
+**andamento e impedimento**; e o evento fica **concluído** com trilhas aprovadas, voos emitidos e hotel reservado.
+
+- **Voo previsto** (`eventos.voo_previsto`, um por pessoa no evento): cidade de saída e de chegada, ida, volta
+  (opcional), preferência de horário e observação. **Não é pedido e a agência não vê.** Só para quem está na escala
+  como Avião, sem pedido de voo ativo, e com a trilha com voo em montagem ou não aprovada
+  (`fluxos/logistica/voos-previstos.ts`). O formulário sugere ida na véspera, volta no último dia e a cidade do
+  cadastro (`vooSugerido`).
+- **Envio:** a trilha com voo só é enviada com o voo de todo mundo preenchido, previsto ou já pedido
+  (`quemEstaSemDadosDeVoo`): "Preencha o voo de … antes de enviar a trilha com voo." A ação da escala inteira
+  (`enviarParaAprovacao`) não faz essa conferência.
+- **Aprovação:** aprovar a trilha com voo (ou a escala inteira) chama `liberarVoosDaTrilha` na mesma transação: o voo
+  previsto de quem não tem pedido vira `pedido_sdc` pelo serviço de sempre (`registrarPedidoDeVoo`), com a data da
+  aprovação, e a linha de `voo_previsto` é apagada. Quem já tinha pedido (feito por fora da escala) fica com ele.
+  **Repetir não duplica:** depois da primeira vez não há mais voo previsto, e quem tem pedido é pulado.
+- **Andamento na agência** (`pedido_sdc.andamento`, `andamento_em`, `andamento_motivo`): `EM_ANDAMENTO` ("estou
+  cuidando") ou `IMPEDIDO` (com motivo obrigatório, de 3 a 500 caracteres). Só enquanto o pedido espera a compra
+  (`PEDIDO` ou `ALTERADO`; o banco garante). A agência informa pela área dela (`fluxos/sdc`, pela referência do
+  pedido) e o time pode informar em nome dela. **Qualquer mudança do pedido limpa o andamento** (alterar, registrar a
+  compra, cancelar: `mudarPedido`). Histórico: `ANDAMENTO_INFORMADO`, `IMPEDIMENTO_INFORMADO` (o motivo vai no
+  comentário) e `ANDAMENTO_LIMPO`. As listas de pedidos do time e da agência passam a trazer os dois campos.
+- **Evento concluído** (`carregarConclusaoDoEvento`, `logisticaConcluida`): todas as trilhas que contam aprovadas
+  (Masterclass: a escala concluída), todo mundo de avião com todos os pedidos emitidos e, se alguém precisa de hotel
+  (as três origens da §4.6) e o evento não está marcado como sem hospedagem, cada pessoa num quarto de hospedagem com a
+  reserva registrada pela agência. É calculado na hora, não é coluna. Evento cancelado nunca está concluído.
+- **Telas** (aprovadas pelo Vitor em 30/11/2026, docs/08 §4, §5, §6.2, §6.3, §10.1, §10.2 e §10.5): o voo na Montar
+  escala (`salvarVooPrevisto`, `removerVooPrevisto`, permissão `escala.montar`), "Ao aprovar, vai para a agência" na
+  fila da líder (`carregarAprovacaoPorTrilha().paraAAgencia`; por isso "voo sem pedido" deixou de ser ponto de atenção
+  da fila), os botões da agência (`informarAndamentoAcao`), o bloco "Escala e logística" no Resumo, o impedimento no
+  Painel de controle (item `pedidos-com-impedimento` de `resumoParaInicio`) e o selo da trilha na Hospedagem
+  (`carregarHospedagem().trilhaDe`, só aviso).
+
+### 4.12 Quadro das trilhas: Painel de controle e Dashboard por prazo (30/11/2026, sem migration)
+
+A fase 4 das trilhas (docs/08 §4 e §4.3 a §4.6). Não cria estado nem tabela: é leitura sobre o que as fases 1 a 3
+já gravam. Uma leitura só alimenta o Painel de controle e o Dashboard, para os dois mostrarem os mesmos números.
+
+- **Quadro** (`criarRepositorioTrilhas().quadro`, `montarQuadro`, `carregarQuadroDasTrilhas` em `fluxos/escalas`):
+  os eventos que ainda não terminaram, fora Masterclass, cancelados e concluídos, com as duas trilhas, as pessoas de
+  cada uma (quem não tem deslocamento informado conta na sem voo), os voos que faltam preencher, os emitidos, o hotel
+  e os pedidos abertos. Cada trilha que se aplica sai com o estado (§4.9) e o prazo da etapa que falta. Evento sem
+  código entra (o Início é que tira as linhas dele).
+- **Operacional** (`numerosDoOperacional`, `trilhasDoOperacional`): os estados não se sobrepõem (para criar, em
+  preenchimento, não aprovada, aguardando liberação) e o prazo de envio é outro recorte das mesmas trilhas.
+- **Tático** (`numerosDoTatico`, `trilhasDoTatico`): aguardando aprovação pelo prazo da líder e, à parte, **em risco**
+  (`emRisco`): trilha editável, que conta para a aprovação do evento, ainda não enviada, com o prazo da líder em
+  atenção ou vencido.
+- **Gestão** (`gestaoDosEventos`, `eventoConcluido`): eventos distintos com escala pendente, com escala atrasada, com
+  logística pendente e concluídos. `eventoConcluido` repete, sobre a linha do quadro, a regra de
+  `carregarConclusaoDoEvento` (§4.11); mudar uma pede mudar a outra.
+- **Histórico** (`criarRepositorioTrilhas().etapasFeitas`, `cumprimentoDosPrazos`): vem de `registro_acao` com
+  entidade `TRILHA_ESCALA` (ações `ENVIADA_APROVACAO`, `APROVADA`, `DEVOLVIDA`), que desde a §4.10 guarda em `dados` a
+  etapa, o prazo que valia e se foi cumprido. O período é o dia em que a etapa foi feita (`criado_em`, São Paulo), não
+  a data do evento. Cada trilha conta uma vez por ação no período (a primeira). Registro sem prazo conta no total, mas
+  não no percentual; sem nada para medir, `percentualNoPrazo` devolve nulo ("sem dados").
+- **Agência** (`criarConsultaIndicadores().pedidosDaAgencia`, `montarIndicadoresDaAgencia`, em `modules/indicadores`):
+  pedidos não cancelados dos eventos que ainda vão acontecer. Sem prazo da agência definido, mede só o tempo em aberto.
+- **Painel de controle** (`fluxos/escalas/inicio.ts`): os itens `trilhas-a-enviar` e `trilhas-a-aprovar` trazem uma
+  `LinhaDaFila` por trilha, com `trilha: { tipo, etapa }` e `tom` (a cor pela regra dos prazos: o dia do prazo é
+  atenção, não atraso). `trilhas-liberam-em-breve` não é pendência (quantidade 0, só `agenda`). A logística entrega
+  `pedidos-com-a-agencia` (só o número do topo). `montarInicio` tira da fila as trilhas de evento sem código e a linha
+  "sem pedido de voo" de quem já tem a trilha com voo pendente.
+
+### 4.13 Avisos dentro do sistema (01/12/2026, migration 0025)
+
+A fase 5 das trilhas (docs/08 §4.7). Decisões do Vitor (01/12/2026): os avisos ficam **dentro do sistema** (sino; e-mail
+e WhatsApp ficam para depois); os de quem monta vão para **todo o time** e os de aprovação para a líder (não há
+responsável por evento); cada prazo tem **três lembretes** (faltando os dias de atenção, no dia e no dia seguinte) e para.
+
+- **Um aviso por público, lido por pessoa.** `eventos.aviso` guarda o aviso uma vez, com a audiência (`TIME`, `LIDER`,
+  `TIME_E_LIDER` ou `AGENCIA`); `eventos.aviso_lido` guarda quem leu (alguém do time ou da agência). É assim porque o
+  worker, que gera os avisos de prazo, não enxerga a lista de usuários (só lê `core.polo`). Quem lê é resolvido na
+  consulta: os perfis de quem entrou dizem quais audiências ele vê (`audienciasDoLeitor`).
+- **Sem repetição:** `chave` é única. Os de prazo levam o prazo na chave (`prazo:<evento>:<trilha>:<etapa>:<data>:<marco>`):
+  se a data do evento mudar, o prazo novo tem os lembretes dele. Os de ação levam o instante: reenviar avisa de novo.
+- **Quem fez não recebe:** `autor_usuario_id` tira o aviso da lista de quem fez a ação.
+- **Avisos de ação** (`fluxos/avisos/emitir.ts`), gravados na mesma transação da ação: trilha enviada (líder), aprovada
+  e não aprovada (time), pedidos liberados para a agência (os voos da trilha aprovada, voo ou hospedagem pedidos à
+  parte) e impedimento informado pela agência (time e líder). As ações da escala inteira avisam só das trilhas que
+  mudaram (`comAvisoDasTrilhas`).
+- **Avisos do dia** (`jobs/avisos-do-dia`, todo dia às 6h de São Paulo, `gerarAvisosDoDia`): trilha que liberou (no dia
+  ou no seguinte; o que já estava liberado antes não gera aviso atrasado), os três lembretes de cada prazo e evento que
+  ficou concluído. Lê o quadro das trilhas (§4.12) com `semNomes`, que é o que o papel do worker enxerga.
+- **Ligar e desligar:** `eventos.configuracao`, chave `aviso_<tipo>` com o valor `nao` (sem a chave, ligado). Desligar
+  vale dali em diante; o que já saiu continua no sino.
+- **Guarda:** avisos com mais de 90 dias são apagados pelo job, com as marcas de lido. Aviso não é histórico: o que
+  aconteceu continua em `registro_acao`.
+- **Marcar como lido não entra no histórico** (exceção registrada na docs/09 §7.2): passa pelas travas de escrita
+  (`bancoParaEscrita`), mas fora de `transacao`. Com a escrita desligada o aviso abre do mesmo jeito, só não fica lido.
+- **Privilégios (0025):** o app grava e apaga avisos e marcas de lido; a leitura só lê; o worker grava e apaga avisos e
+  passa a ler `trilha_escala`, `pedido_sdc`, `voo_previsto`, `hospedagem`, `hospedagem_pessoa`, `quarto`,
+  `quarto_ocupante` e `configuracao`. Não escreve em nenhuma delas e continua sem ler o core.
+
+### 4.14 Exceções: reabrir, pedidos para revisar, data alterada e evento cancelado (01/12/2026, migration 0026)
+
+A fase 6 das trilhas (docs/08 §6.2, §10.6 e §5). Decisões do Vitor (01/12/2026): trocar gente depois da aprovação é
+**reabrir a trilha** (com motivo); pedido à agência que deixa de valer é **só sinalizado** (nada é cancelado sozinho);
+quando a data do evento muda, **a aprovação continua valendo**.
+
+- **Reabrir pede o motivo.** `reabrirTrilha` e `reabrirEscala` recusam sem motivo ("Escreva o motivo para reabrir.",
+  mínimo de 3 letras), no serviço e no schema da ação. O motivo vai para o `registro_acao` e para o aviso
+  `TRILHA_REABERTA` (time). `detalhes()` das trilhas devolve `reabertura {em, motivo, por}` enquanto a trilha não é
+  aprovada de novo: é o que acende "Alterada depois da aprovação" na tela. O prazo de envio não recomeça.
+- **A marca "Revisar"** são três colunas em `eventos.pedido_sdc`: `revisar_motivo` (`SAIU_DA_ESCALA`, `DEIXOU_DE_VOAR`,
+  `DATA_DO_EVENTO_MUDOU`, `EVENTO_CANCELADO`), `revisar_detalhe` (o que mudou, até 300 letras) e `revisar_em`. O CHECK
+  `pedido_sdc_revisar_check` exige motivo e data juntos, motivo da lista e nenhuma marca em pedido cancelado. A marca
+  não muda a situação nem a versão (`atualizado_em`) do pedido.
+- **Quem marca:** tirar a pessoa da escala (`tirarDaVaga`, quando ela não fica em outra função do evento) e trocar o
+  deslocamento de avião para outro (`atualizarConvocacao`) marcam os pedidos de voo ativos dela, na mesma transação, e
+  devolvem `pedidosParaRevisar` (as referências) para a tela avisar. A sincronização marca os do evento inteiro quando
+  a data muda ou o evento é cancelado (abaixo).
+- **Quem tira a marca:** o time, de três jeitos: **alterar** o pedido, **cancelar** o pedido ou **manter como está**
+  (`manterPedido`, justificativa obrigatória, registro `REVISAO_MANTIDA`). Alterar e cancelar passam a avisar a agência
+  no sino (`PEDIDO_ALTERADO`, `PEDIDO_CANCELADO`). Evento que deixa de estar cancelado perde sozinho a marca
+  `EVENTO_CANCELADO`. A marca entra no histórico como `REVISAO_PEDIDA`.
+- **O que a agência vê:** `revisarMotivo` e `revisarDetalhe` entram na lista fechada do que ela recebe (docs/09 §15):
+  um aviso no cartão do pedido. Só no `EVENTO_CANCELADO` a compra fica **suspensa** (`compraSuspensa`): o serviço recusa
+  o registro da compra e da reserva feito por ela ("a compra está suspensa até o time de eventos decidir"). Nos outros
+  motivos ela vê o aviso e pode comprar.
+- **Sincronização com o IAM Control** (`jobs/excecoes-do-evento.ts`): `salvarEventoDaTurma` compara o que tinha com o
+  que chegou e devolve `excecao {data: {de, para} | null, cancelou, voltou}` (dias em São Paulo; mudar só a hora não
+  conta). O job passa `aoMudar`, que roda **na mesma transação que grava o evento**: se a marca ou o aviso falhar, a
+  mudança do evento também não é gravada, a turma entra em `falhas` e a próxima rodada encontra a exceção de novo.
+  - **Data alterada:** registro `DATA_ALTERADA` no evento (origem SISTEMA, com `de` e `para`; antes a data era trocada
+    sem registro), marca `DATA_DO_EVENTO_MUDOU` em todos os pedidos ativos do evento, com "Era de 10/04 a 12/04, agora
+    é de 17/04 a 19/04.", e aviso `DATA_DO_EVENTO_MUDOU` (time). As trilhas não mudam de estado; os prazos das etapas
+    que faltam saem da data nova (são calculados na leitura) e os lembretes do prazo novo têm chave própria (§4.13).
+  - **Cancelado:** registro `EVENTO_CANCELADO`, marca `EVENTO_CANCELADO` nos pedidos ativos (vale sobre a marca da
+    data), aviso `EVENTO_CANCELADO` para a agência (só se ela tem pedido do evento) e `PEDIDO_PARA_REVISAR` para o time.
+  - **Voltou a valer:** registro `EVENTO_REATIVADO` e a marca `EVENTO_CANCELADO` sai.
+- **Leituras:** `carregarPedidosParaRevisar({eventoId?})` (Voos, Hospedagem, Resumo do evento e bloco da trilha),
+  `carregarExcecoesDoEvento` (a faixa do Resumo: a última mudança de data, com os prazos antes e depois, enquanto houver
+  pedido para revisar por causa dela ou por 30 dias) e a linha `pedidos-para-revisar` do Painel de controle (uma por
+  evento, em Voos, sempre em "Hoje").
+- **Privilégios (0026):** o worker ganha `UPDATE` só nas três colunas da marca (`GRANT UPDATE (revisar_motivo,
+  revisar_detalhe, revisar_em)`), com a política `app_eventos_worker_revisar`. Não muda situação, valor nem versão do
+  pedido, e continua sem apagar.
+
 ---
 
 ## 5. Mudanças de banco (migration 0004, só no banco local)
@@ -1005,7 +1224,7 @@ Nada disso exige mudança de banco no Eventos: o cliente e a sincronização já
 | | |
 |---|---|
 | Rota | `inicio/page.tsx`; `src/app/page.tsx` passa a redirecionar para `/inicio` |
-| Lê | escalas a montar (30 dias), aguardando aprovação, devolvidas, eventos sem código ("Confronto sem fila" saiu do Início em 24/11/2026), copys bloqueadas e desatualizadas, voos na janela D-90 sem pedido, custos para auditar (com críticos) |
+| Lê | trilhas a enviar e a aprovar, pelo prazo de cada etapa (§4.12; até a fase 4 eram escalas a montar em 30 dias, aguardando aprovação e devolvidas), Masterclasses a montar (30 dias), eventos sem código ("Confronto sem fila" saiu do Início em 24/11/2026), copys bloqueadas e desatualizadas, voos na janela D-90 sem pedido, custos para auditar (com críticos) |
 | Escreve | nada |
 | Fluxo | `carregarInicio(agora)` combina os `resumoParaInicio(agora)` de cada fluxo (contrato em §7.1) |
 
@@ -1067,7 +1286,8 @@ type ItemDoInicio = { chave: string; titulo: string; quantidade: number; href: s
 
 | Fluxo | Itens |
 |---|---|
-| `escalas` (B) | escalas a montar (30 dias), aguardando aprovação, devolvidas ("sem resposta há mais de 2 dias" saiu na 0013: quem está na escala já conta como confirmado) |
+| `escalas` (B) | desde a fase 4 das trilhas (§4.12): `trilhas-a-enviar` e `trilhas-a-aprovar` (uma linha por trilha e etapa, no prazo dela), `escalas-a-montar-masterclass` (30 dias, por semana) e `trilhas-liberam-em-breve` (só agenda). Antes: escalas a montar (30 dias), aguardando aprovação e devolvidas, por evento |
+| `logistica` (D), desde a fase 4 | `pedidos-com-a-agencia`: quantos pedidos a agência ainda não confirmou (só o número do topo) |
 | `eventos` (B) | eventos sem código (reaproveita `pendenciasDosEventos`). "Confronto sem fila" saiu do Início em 24/11/2026; a falta da fila aparece só na escala do evento |
 | `comunicacao` (C) | copys com falta de dado, copys desatualizadas |
 | `logistica` (D) | eventos no prazo do aviso (padrão D-90, configurável) ainda sem nenhum pedido de voo, fora os marcados como "não precisa de voo" e as Masterclasses: por evento, dias que faltam; pedidos alterados sem novo retorno da SDC |

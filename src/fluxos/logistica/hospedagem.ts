@@ -1,4 +1,6 @@
 import { type AtorSdcDaEscrita, type AutorDaAcao, bancoParaLeitura, type Executor, RegraDeNegocioError, transacao, type AtorDaEscrita } from "@/fluxos/_base";
+import { avisarAgenciaDePedidos } from "@/fluxos/avisos";
+import { criarRepositorioTrilhas, type StatusDaTrilha, type TipoDaTrilha, trilhaDaPessoa } from "@/modules/escala";
 import { criarRepositorioLocal, mudancasDoLocal } from "@/modules/eventos";
 import {
   type AdicionarQuarto,
@@ -70,7 +72,15 @@ export type HospedagemDoEventoCarregada = {
   naEscalaSemHotel: number;
   /** Quantas pessoas sem quarto a sugestão por sexo consegue alocar. */
   sugestaoAloca: number;
+  /**
+   * A trilha de cada pessoa da lista que está na escala e em que pé ela está (docs/07 §4.11). É só um aviso: pedir o
+   * hotel continua livre, com a trilha aprovada ou não. Quem está fora da escala não aparece aqui; Masterclass não tem
+   * trilhas e vem vazio.
+   */
+  trilhaDe: Record<string, TrilhaDeQuemSeHospeda>;
 };
+
+export type TrilhaDeQuemSeHospeda = { tipo: TipoDaTrilha; status: StatusDaTrilha };
 
 const HOTEL_A_DEFINIR = "hotel a definir pela SDC";
 
@@ -104,15 +114,21 @@ export async function carregarHospedagem(eventoId: string | null, agora: Date, r
   const comTrabalho = new Set([...comEquipe.map((item) => item.id), ...comHotel]);
   const candidatos = eventos.filter((item) => comTrabalho.has(item.id));
   const evento = escolhido ?? candidatos.find((item) => !item.semHospedagem) ?? candidatos[0] ?? eventos[0] ?? null;
-  if (!evento) return { recorte, hoje, eventos, evento: null, hospedagens: [], locais, equipe: [], semQuarto: [], paraAcrescentar: [], acrescentarDe: "STAFF", podeAcrescentar: false, naEscalaSemHotel: 0, sugestaoAloca: 0 };
+  if (!evento) return { recorte, hoje, eventos, evento: null, hospedagens: [], locais, equipe: [], semQuarto: [], paraAcrescentar: [], acrescentarDe: "STAFF", podeAcrescentar: false, naEscalaSemHotel: 0, sugestaoAloca: 0, trilhaDe: {} };
 
-  const [hospedagens, equipe, daEscalaSemHotel, staff, situacao] = await Promise.all([
+  const [hospedagens, equipe, daEscalaSemHotel, staff, situacao, trilhas] = await Promise.all([
     repo.hospedagensDoEvento(evento.id),
     repo.precisamDeHotel(evento.id),
     repo.daEscalaSemHotel(evento.id),
     pedidos.staffAtivoPorNome(),
     repo.eventoParaHospedar(evento.id),
+    evento.masterclass ? Promise.resolve([]) : criarRepositorioTrilhas(db).estados(evento.id),
   ]);
+  const trilhaDe: Record<string, TrilhaDeQuemSeHospeda> = {};
+  for (const pessoa of equipe) {
+    const trilha = pessoa.naEscala ? trilhas.find((item) => item.tipo === trilhaDaPessoa(pessoa.deslocamento)) : undefined;
+    if (trilha) trilhaDe[pessoa.pessoaId] = { tipo: trilha.tipo, status: trilha.status };
+  }
   const semQuarto = equipe.filter((pessoa) => pessoa.quartoId === null);
   const naLista = new Set(equipe.map((pessoa) => pessoa.pessoaId));
   // Com gente na escala, só entram nomes dela. Sem escala, o hotel ainda pode ser pedido (ele vem antes da escala).
@@ -133,6 +149,7 @@ export async function carregarHospedagem(eventoId: string | null, agora: Date, r
     podeAcrescentar: situacao !== null && !situacao.cancelado && situacao.dataFim >= dataEmSaoPaulo(agora),
     naEscalaSemHotel: daEscalaSemHotel.length,
     sugestaoAloca: sugerirRooming(semQuarto, quartos).alocacoes.length,
+    trilhaDe,
     hospedagens: hospedagens.map((hospedagem) => {
       const quartosEmTexto = hospedagem.quartos.map((quarto) => ({ nome: quarto.nome, capacidade: quarto.capacidade, ocupantes: quarto.ocupantes.map((ocupante) => nomeComPeriodo(ocupante.nome, ocupante)) }));
       return {
@@ -180,7 +197,13 @@ export function alterarHospedagem(entrada: AlterarHospedagem, ator: AtorDaEscrit
 }
 
 export function registrarPedidoDeHospedagem(entrada: RegistrarPedidoDeHospedagem, ator: AtorDaEscrita, agora: Date) {
-  return traduzirErros(() => transacao(ator, (tx) => servicoDePedidos.registrarPedidoDeHospedagem(criarRepositorioPedidos(tx), entrada, contexto(ator.usuarioId, agora))));
+  return traduzirErros(() =>
+    transacao(ator, async (tx) => {
+      const pedido = await servicoDePedidos.registrarPedidoDeHospedagem(criarRepositorioPedidos(tx), entrada, contexto(ator.usuarioId, agora));
+      await avisarAgenciaDePedidos(tx, { eventoId: pedido.eventoId, oQue: "HOSPEDAGEM", quantidade: 1, motivo: "PEDIDO_DO_TIME", agora });
+      return pedido;
+    }),
+  );
 }
 
 /**

@@ -1,4 +1,5 @@
 import { type AtorSdcDaEscrita, bancoParaLeitura, type Executor, transacao, type AtorDaEscrita } from "@/fluxos/_base";
+import { avisarAgenciaDePedidos } from "@/fluxos/avisos";
 import { ehMasterclass } from "@/modules/eventos";
 import {
   agruparPorMesEEvento,
@@ -37,6 +38,7 @@ import {
 import { diasDoAvisoDeVoos } from "./aviso";
 import { traduzirErros } from "./comum";
 import { desfazerDispensa } from "./dispensa";
+import { avisarAgenciaDaMudanca } from "./revisao";
 
 // Voos como na planilha do time: nós solicitamos, a SDC compra, o time registra o retorno. O pedido é da pessoa no
 // evento e não depende da escala (o voo é pedido até 3 meses antes, em geral antes de a escala existir).
@@ -258,13 +260,20 @@ export function registrarPedidoDeVoo(entrada: RegistrarPedidoDeVoo, ator: AtorDa
     transacao(ator, async (tx) => {
       const pedido = await servicoDePedidos.registrarPedidoDeVoo(criarRepositorioPedidos(tx), entrada, { usuarioId: ator.usuarioId, instante: agora });
       await desfazerDispensa(tx, pedido.eventoId, "VOO", ator.usuarioId);
+      await avisarAgenciaDePedidos(tx, { eventoId: pedido.eventoId, oQue: "VOO", quantidade: 1, motivo: "PEDIDO_DO_TIME", agora });
       return pedido;
     }),
   );
 }
 
 export function alterarPedido(entrada: AlterarPedido, ator: AtorDaEscrita, agora: Date) {
-  return traduzirErros(() => transacao(ator, (tx) => servicoDePedidos.alterarPedido(criarRepositorioPedidos(tx), entrada, { usuarioId: ator.usuarioId, instante: agora })));
+  return traduzirErros(() =>
+    transacao(ator, async (tx) => {
+      const pedido = await servicoDePedidos.alterarPedido(criarRepositorioPedidos(tx), entrada, { usuarioId: ator.usuarioId, instante: agora });
+      await avisarAgenciaDaMudanca(tx, { referencia: pedido.referencia, mudanca: "ALTERADO", agora });
+      return pedido;
+    }),
+  );
 }
 
 /** "Também precisa de hotel" num pedido de voo que já existe (marcar ou desmarcar). */
@@ -284,6 +293,7 @@ export function cancelarPedido(entrada: CancelarPedido, ator: AtorDaEscrita, ago
         pedido.tipo === "VOO" && pedido.pessoaId !== null && pedido.precisaHotel
           ? await manterNoQuartoSemOrigem(tx, { eventoId: pedido.eventoId, pessoaId: pedido.pessoaId, usuarioId: ator.usuarioId, instante: agora, motivo: "VOO_CANCELADO" })
           : false;
+      await avisarAgenciaDaMudanca(tx, { referencia: pedido.referencia, mudanca: "CANCELADO", motivo: entrada.motivo, agora });
       return { ...pedido, mantidaNoQuarto };
     }),
   );

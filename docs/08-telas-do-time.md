@@ -104,7 +104,7 @@ assim não couber, a lista de itens rola com uma barra fina.
 | Menu | Rota | Telas internas |
 |---|---|---|
 | Painel de controle (a antiga "Início", depois "Dashboard"; a rota não mudou) | `/inicio` | — |
-| Dashboard (indicadores; §4.1 e §4.2) | `/dashboard` (visão Geral) | `/dashboard/staff` (visão Staff) |
+| Dashboard (indicadores; §4.1 a §4.6) | `/dashboard` (visão Geral) | `/dashboard/staff` (Staff), `/dashboard/operacional`, `/dashboard/tatico`, `/dashboard/agencia` |
 | Calendário | `/calendario` (pronta) | — |
 | Escalas | `/escalas` | `/escalas/aprovacao` (fila da líder) |
 | Comunicação | `/comunicacao` | — |
@@ -502,6 +502,21 @@ Acrescentar `scroll-padding-bottom` no `main` com a altura da barra, para o foco
 Aprovado pelo Vitor em 30/11/2026 a partir do desenho em `design/eventos-ui-ux-2026-11.figcraft`. A tela antiga tinha
 12 cartões de pendência do mesmo tamanho, metade deles vazios; agora o que pede ação vem numa fila só, por prazo.
 
+**Impedimento da agência (fase 3, 30/11/2026).** Pedido em que a agência avisou que travou entra na fila, em Voos, uma
+linha por pedido, sempre em "Hoje": "SDC-000012 · voo com impedimento na agência", embaixo o passageiro, o evento e o
+motivo entre aspas, etiqueta "Resolver agora" e a ação "Abrir pedido". Sai da fila quando a agência resolve, quando o
+time altera ou cancela o pedido, ou quando a compra é registrada.
+
+**Pedidos para revisar (fase 6, 01/12/2026).** Entram na fila, em Voos, **uma linha por evento**, sempre em "Hoje":
+"3 pedidos para revisar · IPR_GYN_39" (ou "SDC-000004 para revisar · IPR_BSB_32"), embaixo o motivo ("A data do evento
+mudou", "Evento cancelado", "Saiu da escala", "Deixou de ir de avião") e as referências, etiqueta "Revisar" e a ação
+"Abrir evento" (o Resumo, onde se decide). Sai quando todos os pedidos do evento foram alterados, cancelados ou mantidos.
+
+**Por prazo das trilhas (fase 4, 30/11/2026).** Aprovado pelo Vitor em 30/11/2026. As escalas deixam de entrar por
+evento (uma linha que vencia no começo do evento) e passam a entrar **por trilha e etapa**, cada linha vencendo no prazo
+daquela etapa (docs/07 §4.9 e §4.12): criar, enviar, corrigir e reenviar (quem monta) e aprovar (a líder). Os números do
+topo mudaram junto e entrou o cartão "Liberam em breve". As tabelas abaixo já descrevem a tela nova.
+
 1. **Cabeçalho:** a data por extenso acima do título ("Segunda-feira, 30 de novembro"), título "Painel de controle" e, no
    subtítulo, a conta das pendências ("12 pendências abertas · 6 para hoje"). À direita, a última sincronização com um
    ponto verde (laranja se atrasada ou se nunca rodou) e o botão secundário "Atualizar" (`RefreshCw`).
@@ -510,21 +525,22 @@ Aprovado pelo Vitor em 30/11/2026 a partir do desenho em `design/eventos-ui-ux-2
 
 | Número | Conta | Contexto | Leva para |
 |---|---|---|---|
-| Escalas a montar | eventos (sem Masterclass) nos próximos 30 dias sem escala aprovada, fora os sem código | "Próxima: ASM_AM_237, em 4 dias" | `/escalas?situacao=a-montar` |
-| Aguardando aprovação | escalas na fila da líder | "Esperando a líder" | `/escalas/aprovacao` |
+| Trilhas a enviar | trilhas liberadas que falta criar, enviar ou corrigir (sem Masterclass e sem evento sem código) | "2 atrasadas · 2 em atenção" (vermelho com atrasada, laranja só com atenção) ou "Todas no prazo" | `/dashboard/operacional` |
+| Aguardando aprovação | trilhas na fila da líder | o mesmo, pelo prazo da líder | `/escalas/aprovacao` |
 | Copys para reenviar | desatualizadas + com falta de dado | "1 desatualizada · 0 com falta de dado" | `/comunicacao` |
-| Voos a pedir | eventos sem pedido de voo dentro do aviso | "1 atrasado · 1 no prazo" (vermelho se houver atrasado) | `/logistica/voos` |
+| Com a agência | pedidos de voo e de hospedagem que a agência ainda não confirmou | "2 com impedimento" (laranja) ou "Nenhum com impedimento"; zero: "Nenhum pedido aberto" | `/dashboard/agencia` |
 
 3. **Precisa de ação** (`h2`, à esquerda, com o total em pílula): **uma fila só**, do mais urgente para o menos, em três
-   grupos: **Hoje**, **Esta semana** (até 6 dias) e **Próximas semanas** (o resto e o que não tem prazo, no fim).
-   Cada linha tem o ícone da área, título, detalhe, barra de vagas (só nas escalas), etiqueta do prazo e a ação. A linha
-   inteira é o link. Acima da fila, filtro por área (`?area=escalas`), só com as áreas que têm pendência.
+   grupos: **Hoje e atrasadas**, **Esta semana** (até 6 dias) e **Próximas semanas** (o resto e o que não tem prazo,
+   no fim). Cada linha tem o ícone (da área; nas trilhas, o da etapa: criar, enviar, corrigir, aprovar), título,
+   detalhe, etiqueta do prazo e a ação. A linha inteira é o link. Acima da fila, filtro por área (`?area=escalas`), só com as áreas que têm pendência.
 
 | Linha | Uma por | Vence em | Etiqueta | Ação |
 |---|---|---|---|---|
-| `ASM_AM_237` (escala a montar) | evento | início do evento (já começou: crítico, "Evento em andamento") | "Em 4 dias" | Montar escala / Continuar escala |
-| `… · escala não aprovada` | evento | resolver agora | "Não aprovada" | Rever escala |
-| `… · aguardando aprovação` | evento | resolver agora | "Aprovar" | Abrir aprovação |
+| `ASM_BC_245 · trilha com voo · criar` | trilha liberada sem ninguém | prazo de envio da trilha | "Em 3 dias", "Vence amanhã", "Vence hoje", "Atrasada há 3 dias" | Montar escala |
+| `IPR_POA_36 · trilha com voo · enviar` | trilha com gente, ainda não enviada | prazo de envio | idem | Continuar escala |
+| `IPR_VIX_38 · trilha sem voo · corrigir e reenviar` | trilha não aprovada (o detalhe é o motivo, entre aspas) | prazo de envio (não recomeça) | idem | Rever escala |
+| `IPR_VIX_33 · trilha com voo · aprovar` | trilha com a líder | prazo de aprovação | idem | Abrir aprovação |
 | `4 enquetes de disponibilidade fecham hoje` | dia de fechamento (as do mesmo dia juntas) | dia em que fecham | "Fecha às 23:59" | Ver respostas |
 | `ASM_POA_242 sem pedido de voo` | evento | dia em que o pedido passa a contar como atrasado (D-60 no aviso padrão) | "Em 14 dias" ou "Atrasado" | Pedir voo |
 | `Copy desatualizada · [Staff 03]` / `3 copys desatualizadas · MG_AM_14` | evento e situação | resolver agora | "Reenviar" / "Falta dado" | Abrir copy |
@@ -535,15 +551,24 @@ Aprovado pelo Vitor em 30/11/2026 a partir do desenho em `design/eventos-ui-ux-2
 
    - **Cores:** vermelho para o crítico e o que vence hoje; laranja para o "resolver agora" e o que vence na semana; azul
      para o resto; cinza para o que não tem prazo. A cor reforça: a etiqueta sempre diz o prazo em texto.
-   - **Evento sem código** aparece uma vez só, como pendência de cadastro: sai das escalas a montar (e da conta delas) e
-     da agenda da semana. Na linha dele entra "· escala a montar" quando for o caso.
+   - **Nas trilhas a cor segue a regra dos prazos** (docs/07 §4.9): vermelho só depois do prazo, laranja faltando até os
+     dias de atenção (2 no padrão) e no próprio dia ("Vence hoje" ainda não é atraso), cinza no prazo. O detalhe diz o
+     que falta: "2 pessoas de avião · falta o voo de 1 · era até 27/11", "4 de 23 vagas · até 30/11".
+   - **Evento sem código** aparece uma vez só, como pendência de cadastro: as trilhas dele saem da fila (e da conta) e
+     ele sai da agenda da semana. Na linha dele entra "· escala a montar" quando for o caso.
+   - **Trilha com voo pendente e "sem pedido de voo" são a mesma pendência:** o evento que tem a trilha com voo na
+     fila não ganha a linha "sem pedido de voo". Fica a da trilha, com o prazo dela. Masterclass (não tem trilha) e
+     evento só com a trilha sem voo pendente continuam com a linha do voo.
    - **Masterclass não entra na fila** (são dezenas): vai para o cartão de resumo (item 5).
    - **Em dia:** faixa verde no fim da fila com o nome de cada área sem pendência (a explicação antiga do cartão fica na
      dica). Não aparece com o filtro por área ligado.
    - Origem que falha vira uma faixa de erro no topo da fila; o resto continua.
    - Cada fluxo monta as próprias linhas no campo `fila` do `resumoParaInicio` (`LinhaDaFila`, em `fluxos/_base`); o
      agrupamento, a ordem e as cores ficam em `montarInicio` (`fluxos/inicio`).
-4. **Próximos 7 dias** (`h2`, coluna da direita): os 7 dias a partir de hoje com uma faixa por evento, e cada evento com
+4. **Liberam em breve** (coluna da direita, no topo): até quatro trilhas que ainda não têm prazo correndo, pela data
+   em que liberam ("10/12 · IPR_AM_35 · Sem voo · em 10 dias"). Não são pendência: ficam fora da fila, dos números e do
+   "tudo em dia". "Ver todas" abre `/dashboard/operacional?ver=liberacao`. Sem nenhuma, o cartão não aparece.
+   Depois dele vêm os **Próximos 7 dias** (`h2`, coluna da direita): os 7 dias a partir de hoje com uma faixa por evento, e cada evento com
    data, código (link), chip da situação da escala, período, cidade e barra de vagas. Masterclasses numa linha só
    ("15 Masterclasses nesta semana").
 5. **Masterclasses · 30 dias:** total de escalas a concluir e quantas caem nesta semana, na seguinte e depois.
@@ -623,6 +648,112 @@ polo). Polo e função filtram números, destaques e tabela; a busca filtra só 
 leva à tabela já na ordem do bloco); a tabela "Todos os staffs", em blocos por polo (ou todos juntos), com as colunas
 de número ordenáveis pelo título e 50 linhas por vez; e o aviso da próxima etapa (sugestão de staff na escala).
 
+## 4.3 Dashboard · Operacional (fase 4, 30/11/2026)
+
+**Objetivo:** o que o time monta e envia, por prazo. Aprovado pelo Vitor em 30/11/2026 (desenho na terceira fileira de
+`design/eventos-ui-ux-2026-11.figcraft`). As três abas por perfil aparecem para todo o time, como Geral e Staff.
+
+**Rota:** `/dashboard/operacional`. **Filtros (na URL):** `polo`, `tipo`, `trilha` (`com` ou `sem`) e `ver` (o número
+clicado). Não há filtro por responsável: o evento não tem responsável operacional nem tático no cadastro.
+
+**A unidade é a trilha**, não o evento, e só entram as que se aplicam, dos eventos que ainda não terminaram (sem
+Masterclass, cancelados e concluídos). As contas ficam em `modules/escala/domain/quadro.ts` (docs/07 §4.12).
+
+- **Agora** (sem período): "Para criar" (liberada, sem ninguém), "Em preenchimento" (com gente, não enviada), "Não
+  aprovadas" (a líder pediu correção) e "Aguardando liberação" (ainda sem prazo correndo, com a data da próxima).
+  Cada trilha conta em um cartão só.
+- **Pelo prazo de envio:** as mesmas trilhas a enviar em outro recorte (no prazo, em atenção, atrasadas), numa faixa
+  com barra proporcional. Não soma com os cartões de cima.
+- **No mês de hoje**, pela data em que a etapa foi feita (não pela data do evento): "Enviadas para aprovação" (com
+  "N no prazo · N com atraso"), "Envio no prazo" (percentual, "7 de 8" e a comparação com o mês anterior) e "Voltaram
+  para correção" ("N já reenviadas · N ainda com o time"). Cada trilha conta uma vez, pelo primeiro envio do mês; o
+  reenvio depois da correção não conta de novo. Sem nada para medir, o percentual é "sem dados", nunca 0% nem 100%.
+- **Lista:** clicar em qualquer número troca a lista de baixo pelos registros que formam aquele número (clicar de novo
+  desfaz; o número escolhido vira um filtro com "x" no título da lista). Sem número, a lista traz todas as trilhas a
+  enviar, a mais apertada primeiro. Colunas das trilhas: evento (período e cidade), trilha, situação (com o motivo
+  quando não aprovada), "Enviar até", prazo ("Atrasada há 3 dias", "Vence amanhã", "Em 3 dias"), pessoas ("2 de
+  avião" ou "11 de 23 vagas") e a ação (Montar, Continuar ou Rever escala). Nas listas do mês: quando, por quem, o
+  prazo que valia e o resultado ("no prazo", "com 4 dias de atraso").
+
+## 4.4 Dashboard · Tático (fase 4, 30/11/2026)
+
+**Objetivo:** o que a líder aprova. **Rota:** `/dashboard/tatico`, com os mesmos filtros da §4.3.
+
+- **Agora:** "Aguardando aprovação" (com há quantos dias a mais antiga foi enviada), "Vencem em até N dias" (N = dias
+  de atenção das Configurações), "Aprovação atrasada" e "Em risco: ainda não enviadas".
+- **Em risco** é um indicador à parte: trilha que ainda não foi enviada mas cujo prazo **da líder** já está em atenção
+  ou vencido. Não dá para aprovar; aparece para a líder cobrar. Trilha com voo vazia não entra (é pendência de quem
+  monta).
+- **No mês**, pela data da decisão: "Aprovadas", "Aprovação no prazo" e "Não aprovadas" (com o motivo na lista).
+- **Listas:** sem número escolhido aparecem as duas, "Aguardando aprovação" (o prazo mais apertado primeiro; colunas
+  enviada em/por, "Aprovar até", prazo, pessoas e "Abrir aprovação") e "Em risco" (situação, "Aprovar até", prazo da
+  líder e "Ver escala").
+
+## 4.5 Dashboard · Agência (fase 4, 30/11/2026)
+
+**Objetivo:** os pedidos de voo e de hospedagem com a agência. É uma tela **do time**: a agência continua só com a
+área dela (§10.5) e não vê estes números. **Rota:** `/dashboard/agencia`; filtros `polo`, `tipo` e `ver`.
+
+- Faixa fixa no topo: "O prazo da agência ainda não foi definido. Por enquanto a tela mostra há quanto tempo cada
+  pedido está aberto, sem marcar atraso." Quando o prazo existir, entram os avisos de atenção e de atraso.
+- **Agora** (eventos que ainda vão acontecer, sem cancelados): "Voos pendentes" (e quantos já emitidos),
+  "Hospedagens pendentes" (e quantas reservadas), "Em andamento" e "Com impedimento". Pendente = pedido, ou alterado
+  depois da emissão, esperando a agência.
+- "Pessoas com pedido pendente" (quem tem voo e hotel conta uma vez; na hospedagem contam os hóspedes dos quartos do
+  pedido) e "Tempo em aberto" (média em dias e o mais antigo), contado da data da solicitação.
+- **Lista**, o mais antigo primeiro: pedido (voo ida e volta, só ida, hospedagem), pessoa e rota (com o motivo do
+  impedimento), evento, "Pedido em", "Aberto há" (com barra proporcional ao mais antigo), o que a agência disse
+  (Aguardando, Em andamento, Com impedimento) e "Abrir pedido". Contas em `modules/indicadores/domain/agencia.ts`.
+
+## 4.6 Dashboard · Geral: bloco "Escalas e logística dos eventos" (fase 4, 30/11/2026)
+
+No topo da aba Geral, antes dos números do período. Conta **eventos distintos** entre os que ainda vão acontecer (sem
+cancelados e sem Masterclass), com os filtros de polo e tipo da aba; o período da aba **não** entra nesses quatro:
+
+| Cartão | Evento entra quando |
+|---|---|
+| Com escala pendente | alguma trilha que se aplica já liberou e ainda não foi aprovada |
+| Com escala atrasada | alguma trilha tem o envio ou a aprovação fora do prazo |
+| Com logística pendente | tem pedido de voo ou de hospedagem esperando a agência |
+| Concluídos ("de N") | trilhas aprovadas, voos emitidos e hotel reservado (docs/07 §4.11) |
+
+O mesmo evento pode aparecer em mais de um cartão; os cartões não se somam (o texto diz isso na tela). Clicar num
+cartão abre, logo abaixo do bloco, os eventos daquele número, com as trilhas (estado e prazo) e a logística.
+
+Embaixo, **cumprimento dos prazos no período da aba** (mês ou ano), pela data em que a etapa foi feita: "Envio no
+prazo", "Aprovação no prazo" (percentual, "N de M" e barra) e "Etapas feitas com atraso" (envios e aprovações, que
+continuam no histórico depois de resolvidos). Sem etapa no período: "sem dados". O resto da aba continua como na §4.1.
+
+## 4.7 Avisos: o sino e a página (fase 5, 01/12/2026)
+
+Aprovado pelo Vitor em 01/12/2026 (desenho na quarta fileira de `design/eventos-ui-ux-2026-11.figcraft`). Regras em
+docs/07 §4.13.
+
+- **O sino** fica no topo do menu lateral, ao lado do logo (no celular, na barra de cima), com o número de não lidos
+  em vermelho. O rótulo para leitor de tela diz a conta ("Avisos: 3 não lidos"). Abre um painel lateral com os últimos
+  8 avisos, em grupos **Hoje**, **Ontem** e **Antes**. Cada aviso tem ícone e cor do tipo, título, uma linha de detalhe e
+  quando saiu; o não lido tem fundo azul claro e um ponto. No rodapé, "Ver todos os avisos" e "Marcar todos como lidos".
+- **Abrir um aviso** marca como lido e leva para a tela onde se resolve (a escala, a fila de aprovação, o pedido em Voos
+  ou o evento).
+- **Página `/avisos`:** a lista inteira (até 100), com "Todos" e "Não lidos", filtro por assunto (prazos e liberação,
+  envio e aprovação, agência e pedidos, evento) e o nome da ação em cada linha. Ao lado, o cartão "Quem recebe o quê".
+  Vazio: "Nenhum aviso por enquanto. Eles aparecem aqui quando uma trilha libera, um prazo se aproxima ou algo muda."
+- **Textos:** "Vence em 2 dias · IPR_POA_31 · trilha com voo" / "Prazo de envio: 03/12. Falta o voo de 1 pessoa.";
+  "Envio atrasado · …" / "O prazo era ontem, 30/11. …"; "Para aprovar · …" / "Enviada por Juliana. Aprove até 08/12.";
+  "Não aprovada · …" / "“motivo” O prazo de envio continua 29/11."; "Aprovada · …" / "Aprovada por Patricia. 4 voos
+  foram para a agência."; "Impedimento na agência · SDC-000003" / "Diego Santana · CONF_POA_62 · “motivo”".
+- **Configurações › Avisos** (`/configuracoes/avisos`, só a líder muda; `config.avisos`): uma linha por tipo, com
+  quando sai, quem recebe e um interruptor. Embaixo, os três lembretes de prazo (os dias de atenção vêm dos prazos das
+  trilhas) e a nota de que os avisos não vão por e-mail nem por WhatsApp.
+- **Fora desta entrega:** o filtro por evento do desenho.
+- **Fase 6:** entram "Reaberta · …" / "“motivo” Reaberta por Patricia. O prazo de envio continua 05/01."; "Revisar
+  SDC-000004 · …" / "Olívia Nascente · Saiu da escala. Nada foi cancelado: decida entre alterar, cancelar ou manter.";
+  "A data mudou · …" / "Era de 04/01 a 06/01, agora é de 11/01 a 13/01. Os prazos das etapas que faltam foram
+  recalculados e 3 pedidos ficaram para revisar."; e, para a agência, "Pedido alterado pelo time · SDC-…", "Pedido
+  cancelado pelo time · SDC-…" e "Evento cancelado · …" / "Não compre: 2 pedidos estão em revisão pelo time de eventos."
+
+---
+
 ## 5. Evento (detalhe) — porta de entrada para montar a escala
 
 **Objetivo:** reunir tudo de um evento em um só lugar; é para onde o Calendário, o Início e as listas levam.
@@ -653,6 +784,26 @@ Grade `lg:grid-cols-3 gap-3`:
    - "Pessoas na fila" (só Confronto) — ajuda: "Usada para calcular as vagas de pai e mãe (1 a cada 15 pessoas)."
    - Depois de salvar, se mudar a sugestão de vagas e a escala já tiver número confirmado: faixa de atenção "A sugestão de vagas mudou: Staff líder agora é 8 (antes 7). Revise em Escala." + link "Revisar vagas".
 4. **Vagas sugeridas** (largura total): tabela simples Função | Sugerido | Confirmado | Preenchidas. Rodapé: link "Abrir escala".
+
+> **Escala e logística (fase 3, 30/11/2026, aprovado pelo Vitor no FigCraft).** Logo abaixo de Andamento, um cartão de
+> largura total diz se o evento está **concluído**: "O evento fica concluído com as trilhas aprovadas, os voos emitidos
+> e o hotel reservado." Três linhas, cada uma com círculo vazio ou check verde, o que falta e o link:
+> **Escala** ("Falta aprovar a trilha sem voo." / "As trilhas estão aprovadas." · "Ver escala"), **Voos** ("1 de 4 voos
+> emitidos. Falta a agência emitir os demais." / "Os 2 voos estão emitidos." / "Ninguém da escala vai de avião." · "Ver voos") e
+> **Hotel** ("6 pessoas precisam de hotel; 0 com reserva registrada pela agência." / "… e todas têm reserva registrada
+> pela agência." / "Ninguém precisa de hotel." / "Evento marcado como sem hospedagem." · "Ver hospedagem"). No canto, o chip **"Concluído"** (verde) ou
+> **"Faltam N de 3"** (laranja). Na Masterclass (sem trilhas) a linha Escala diz "Escala concluída." ou "Falta concluir
+> a escala."; evento cancelado não mostra o cartão.
+
+> **Exceções (fase 6, 01/12/2026, aprovado pelo Vitor no FigCraft).** Antes de Andamento, quando houver:
+> - **"A data deste evento mudou em 01/12 às 01:06"** (faixa laranja): "Era 04/01 a 06/01. Agora é 11/01 a 13/01 (veio
+>   do IAM Control). As aprovações da líder continuam valendo; os prazos das etapas que faltam foram recalculados."
+>   Embaixo, a tabela **Prazos das trilhas** (Trilha | Etapa | O prazo era | Prazo novo | Situação): etapa já feita
+>   mostra "Feita em dd/mm" e "no prazo" ou o atraso, sem prazo novo; a que falta mostra o prazo antigo riscado, o
+>   novo e o chip do prazo. A faixa fica enquanto houver pedido para revisar por causa da data, ou por 30 dias.
+> - **"N pedidos para revisar"** (§10.6), só com os pedidos deste evento.
+> - Evento cancelado: a faixa vermelha do cabeçalho passa a dizer "Os pedidos que estavam com a agência ficam marcados
+>   para revisar no Resumo: nada é cancelado sozinho."
 
 ### Estados
 
@@ -717,6 +868,53 @@ stateDiagram-v2
 
 **Objetivo:** confirmar o número de vagas de cada função, preencher com as pessoas sugeridas e enviar para aprovação.
 
+> **Por trilha (30/11/2026, aprovado pelo Vitor no FigCraft).** Nos eventos (não na Masterclass) a tela passa a ter:
+> - **Prazos desta escala**, acima das vagas: um cartão por trilha (Com voo, Sem voo) com o estado e os três marcos em
+>   linha do tempo (Liberada, Enviar para aprovação até, A líder aprova até). Etapa feita mostra o dia e "no prazo" ou
+>   "com N dias de atraso"; a que falta mostra o prazo em cinza (no prazo), laranja (até 2 dias) ou vermelho (atrasado).
+> - **Equipe em dois blocos**, um por trilha, cada um com as pessoas por função, o chip do estado, o chip do prazo e o
+>   seu botão: "Enviar para aprovação" (quem monta), "Não aprovar" e "Aprovar trilha" (a líder) ou "Reabrir trilha".
+>   **A barra fixa "Enviar para aprovação" deixou de existir nos eventos.** Colunas novas: "Sai de" (cidade do
+>   cadastro) e, no bloco com voo, "Pedido de voo".
+> - **Reabrir a trilha aprovada (fase 6, 01/12/2026, aprovado pelo Vitor no FigCraft).** "Reabrir trilha" abre a
+>   confirmação "Reabrir a trilha com voo?" com o **Motivo (obrigatório)** ("Fica no histórico e vai no aviso para o
+>   time."; sem ele: "Escreva o motivo.") e, quando a trilha tem pedido na agência, o quadro **"Já está com a
+>   agência"**: uma linha por pedido (referência, pessoa e "Comprado", "Em andamento", "Com impedimento" ou "Aguardando
+>   a agência") e a frase "Reabrir não cancela nenhum pedido. Se alguém sair da escala, o pedido dela ganha a marca
+>   “Revisar”, e o time decide o que fazer com ele." Depois de reaberta, o bloco da trilha mostra o chip **"Alterada
+>   depois da aprovação"** e a faixa "Trilha reaberta em 01/12 às 01:08 (Patricia). “motivo” O prazo de envio continua
+>   o mesmo: 05/10. A líder aprova de novo depois das mudanças." Somem quando a líder aprova de novo.
+> - **Quem sai deixa o pedido para revisar.** Tirar da escala (ou trocar de avião para outro deslocamento) alguém com
+>   voo pedido avisa no toast ("Olívia Nascente saiu da escala. O pedido de voo SDC-000004 ficou para revisar em
+>   Voos.") e o bloco com voo ganha "1 pedido de voo para revisar", com "Abrir em Voos ›".
+> - Bloco **com voo**: só as funções com alguém de avião; embaixo, um atalho por função com vaga aberta
+>   ("Adicionar quem vai de avião em: Líder · 5 vagas"), que abre o painel já marcando Avião. Sem ninguém, oferece
+>   "Este evento não precisa de voo".
+> - Trilha **aprovada** fica recolhida e travada ("Ver pessoas"). Trilha **não aprovada** mostra o motivo e lembra que
+>   o prazo de envio é o mesmo.
+> - Trilha **ainda não liberada** e vazia fica recolhida, com "Montar antes da liberação" (decisão: é permitido
+>   adiantar; só não há prazo correndo).
+> - Pessoa **sem deslocamento** aparece em destaque no bloco sem voo, com o botão "Vai de avião"; a faixa no topo
+>   avisa quantas faltam classificar. (O botão "Não vai" do desenho não entrou: para dizer que não vai de avião basta
+>   escolher o meio de transporte.)
+> - Enviar com vaga aberta ou gente sem deslocamento pede confirmação, como antes.
+> O resto desta seção (vagas, painel de sugestões, remover) continua valendo; onde diz "a escala", leia "a trilha".
+>
+> **Voo de quem vai de avião (fase 3, 30/11/2026, aprovado pelo Vitor no FigCraft).** No bloco com voo a coluna
+> "Pedido de voo" virou **"Voo"**, com uma destas situações por pessoa:
+> - **"Falta o voo"** (laranja) + botão **"Preencher voo"**: abre o painel "Voo de {nome}" com Sai de, Chega em, Ida,
+>   Horário da ida, Volta, Horário da volta, "Só a ida (sem voo de volta)" e "Observação para a agência (opcional)". Vem
+>   preenchido com a sugestão (cidade do cadastro, cidade do evento, ida na véspera, volta no último dia) e o aviso
+>   "Sugestão: … Confira e ajuste.". Rodapé: "A agência só recebe este voo depois que a líder aprovar a trilha com voo."
+> - **"Previsto · ida 07/03 · volta 10/03"** + "Editar" (o mesmo painel, com "Remover voo previsto").
+> - Com pedido: **"SDC-000012 · aguardando a agência"**, **"· em andamento na agência"**, **"· com impedimento"** (em
+>   vermelho, com o motivo que a agência escreveu embaixo) ou **"· emitido"** (verde).
+>
+> **Enviar a trilha com voo exige o voo de todo mundo**: enquanto faltar, o botão fica desligado com "Preencha o voo de
+> {nomes}." Com a trilha na mão da líder ou aprovada, o voo previsto fica travado como o resto da trilha. Rodapé do
+> bloco: "Ao aprovar, a líder manda para a agência o voo previsto de quem ainda não tem pedido. Quem já tem pedido
+> continua com o mesmo pedido." O pedido de voo avulso (Voos › Novo pedido) continua existindo para pedir antes da escala.
+
 **Rota:** `/eventos/[eventoId]/escala`. Atualiza ao vivo (Realtime) e **salva cada ação na hora** (não há botão "Salvar").
 
 **Layout (de cima para baixo):**
@@ -726,7 +924,7 @@ stateDiagram-v2
    - Confronto sem fila: atenção — "Falta o número de pessoas na fila. Sem ele, as vagas de pai e mãe não são sugeridas." + ação "Informar fila" (abre campo inline).
    - Sem expectativa de público: atenção — "Falta a expectativa de público. Sem ela, as vagas de líderes não são sugeridas." + "Informar público".
    - Não aprovada (no código, DEVOLVIDA): informação — "A líder não aprovou esta escala em 06/11 às 10:12." + comentário entre aspas, se houver. Some depois de reenviar.
-   - Aprovada: informação — "Escala aprovada em 05/11 às 16:40. Trocas de pessoa ainda podem ser feitas e ficam marcadas como 'alterada depois da aprovação'." (ver Perguntas).
+   - Aprovada: informação — "Escala aprovada em 05/11 às 16:40." Trocar gente depois da aprovação é **reabrir a trilha** (fase 6, abaixo): a trilha reaberta mostra "Alterada depois da aprovação".
 3. **Vagas por função** (`h2`, cartão com tabela):
 
 | Coluna | Conteúdo |
@@ -811,6 +1009,21 @@ stateDiagram-v2
 **Objetivo:** a líder revisa as escalas enviadas e aprova ou não aprova (26/11/2026: "devolvida" passou a se chamar **"não aprovada"** em todas as telas; no código e no banco continua DEVOLVIDA). **Só escalas de evento chegam aqui: Masterclass não passa por aprovação** (§6.2). Aprovar **só registra** (data e hora; com login, quem aprovou).
 
 **Rota:** `/escalas/aprovacao`.
+
+> **Por trilha (30/11/2026, aprovado pelo Vitor no FigCraft).** A fila passa a ter **um cartão por trilha enviada**, o
+> prazo de aprovação mais apertado primeiro, com: selo da trilha, evento e código, período e cidade, quem enviou e se
+> foi no prazo, as pessoas por função e os pontos de atenção (vagas abertas ficam com a trilha sem voo; voo sem pedido,
+> com a com voo). No topo, três números: aguardando aprovação, atrasadas e vencendo em até 2 dias. No fim, **"Ainda não
+> enviadas"**: trilhas liberadas, com gente, cujo envio está vencendo ou vencido, com o prazo da líder. **Não aprovar
+> pede o motivo** (obrigatório, até 500 caracteres) e o diálogo lembra que o prazo de envio não recomeça.
+>
+> **"Ao aprovar, vai para a agência" (fase 3, 30/11/2026).** O cartão da trilha **com voo** ganhou um bloco azul com o
+> que a aprovação manda: uma linha por voo previsto (nome, "Goiânia (GO) → Vitória (ES)", "ida 25/02 · volta 28/02"),
+> "Já com pedido de voo: {nomes}" (e quantos emitidos), "Sem voo preenchido, ficam sem pedido: {nomes}" (só em trilha
+> enviada antes de o voo ser exigido) e, se houver, "Hotel: N pessoas desta trilha precisam de hotel. O pedido de
+> hospedagem continua sendo feito em Hospedagem." Sem voo novo: "Nenhum pedido novo: todo mundo desta trilha já tem
+> pedido de voo." Por isso **"voo sem pedido" deixou de ser ponto de atenção na fila**. Ao aprovar, o toast diz quantos
+> pedidos foram para a agência ("Trilha com voo de IPR_VIX_33 aprovada. 3 pedidos de voo foram para a agência.").
 
 **Layout:**
 1. Cabeçalho: "Aprovação de escalas" / "Escalas enviadas para a líder aprovar. Aprovar só registra; nada é enviado às pessoas."
@@ -1039,6 +1252,11 @@ Títulos da aba do navegador: "Voos", "Hospedagem", "Créditos de hotel · Hospe
 O voo é pedido até 3 meses antes do evento, quase sempre **antes de a escala existir**. Por isso o pedido não depende da
 escala: é de um **evento** e de uma **pessoa do staff**, como uma linha da planilha do time.
 
+**Os dois caminhos (fase 3, 30/11/2026).** Além do pedido avulso desta tela, a **aprovação da trilha com voo** cria os
+pedidos de quem tinha o voo previsto na escala (§6.2 e §6.3), no dia da aprovação e em nome de quem aprovou. Na coluna
+Situação, o pedido que espera a compra mostra também o que a agência informou: **"Em andamento na agência"** (azul) ou
+**"Com impedimento"** (vermelho) com "Agência: “motivo”" embaixo.
+
 **Layout:**
 1. **Aviso de voos, por evento** (faixa de atenção, só na tela, para a líder e para o time): eventos que já entraram no prazo configurado em Configurações › Aviso de voos (§12.5) e ainda não têm **nenhum** pedido de voo. Título "3 eventos no prazo ainda sem pedido de voo" e uma linha por evento, o mais próximo primeiro: "CONF_AM_60 · 12/02 faltam 75 dias" (com "· atrasado" depois do limite e, se houver, "· 2 pessoas marcadas como Avião na escala"). Em cada linha: **"Pedir voo"** (abre o novo pedido já no evento) e **"Não precisa de voo"** (o evento sai do aviso; a maioria dos eventos, os de casa, não tem voo). Masterclasses não entram. Rodapé com os dias em vigor e o link "Configurações". Na aba Logística do evento a faixa mostra só aquele evento.
 2. Filtros: seletor de evento (todos os eventos de hoje em diante, com ou sem escala) e atalhos de situação "A pedir (N) | Pedido à SDC (N) | Emitidos | Alterados | Cancelados | Todos". Ação primária: **"Novo pedido"**.
@@ -1081,7 +1299,7 @@ No **Novo pedido**, o primeiro campo é **"Viagem para"**: Evento ou Masterclass
 **Painel "Registrar voo"** (em nome da SDC): faixa neutra "Você está registrando o voo informado pela SDC." Formulário por trecho: Companhia, Número do voo, Localizador, **Aeroporto de origem** e **Aeroporto de destino** (opcionais; "O código de 3 letras que a SDC informou."; os dois não podem ser o mesmo), Partida (data e hora), Chegada (data e hora), link do cartão de embarque (opcional); o Valor (R$), a **Forma de pagamento** (opcional; sugere "Faturado SDC"; uma linha, sem link) e a **Data da compra** (hoje por padrão; não futura nem antes da solicitação: "A compra não pode ser antes da solicitação do pedido (03/08/2026)."). Primário "Registrar voo".
 Toast: "Voo do pedido SDC-000013 registrado. A copy de hospedagem da pessoa foi atualizada."
 
-**Alterar e cancelar** continuam como eram (ao alterar, o aeroporto já informado continua na ponta em que a cidade não mudou e sai da ponta em que mudou) (alterar depois de emitido deixa "Alterado pelo time" até o novo retorno). Cancelar: confirmação "Cancelar o pedido SDC-000013?" — "Avise a SDC pelo canal de sempre. O voo some da copy da pessoa." Pedido cancelado não conta como "já tem pedido".
+**Alterar e cancelar** continuam como eram (ao alterar, o aeroporto já informado continua na ponta em que a cidade não mudou e sai da ponta em que mudou) (alterar depois de emitido deixa "Alterado pelo time" até o novo retorno). Cancelar: confirmação "Cancelar o pedido SDC-000013?" — "A agência é avisada no sino dela. O voo some da copy da pessoa." Pedido cancelado não conta como "já tem pedido". Alterar também avisa a agência no sino (fase 6).
 
 **Pagamento: time solicita, SDC registra o valor, time aprova (25/11/2026).** Desde que a SDC tem acesso (§10.5), a compra pode ser registrada **por ela** ou, como antes, pelo time em nome dela. A linha mostra quem registrou ("Compra registrada pela SDC ([nome da lista])" ou o selo "Registrado pelo time").
 - **Chip de pagamento** ao lado do preço: "A aprovar" (compra registrada com valor), "Aprovado para pagamento" (com a data) ou nada (sem compra). Cancelado não tem pagamento.
@@ -1095,6 +1313,12 @@ Toast: "Voo do pedido SDC-000013 registrado. A copy de hospedagem da pessoa foi 
 
 **Nós montamos os quartos; a SDC escolhe e reserva o hotel.** A tela parte de **quem precisa de hotel no evento** e serve
 para dizer **quem fica com quem**. O hotel só aparece depois que a SDC responde ao pedido.
+
+**Selo da trilha (fase 3, 30/11/2026).** Cada pessoa da lista que está na escala mostra, embaixo do nome (em "Sem
+quarto" e dentro dos quartos), em que pé está a trilha dela: **"Trilha com voo aprovada"** (verde), **"… com a líder"**
+(azul), **"… não aprovada"** (laranja) ou **"… em montagem"** (cinza); o mesmo com "sem voo". **É só um aviso** (decisão
+do Vitor: "só sinaliza"): pedir o hotel continua livre, com a trilha aprovada ou não. Quem está fora da escala e a
+Masterclass não têm selo.
 
 **Hotel sem depender da escala (25/11/2026).** O hotel é pedido à SDC junto com o voo, até 3 meses antes, quando a escala
 ainda não existe. A lista de quem precisa de hotel é a união de três origens, sem repetir a pessoa, e a tela mostra de
@@ -1174,7 +1398,43 @@ Vazio: "Nenhum crédito de hotel registrado."
 
 ---
 
+### 10.6 Pedidos para revisar (fase 6, 01/12/2026)
+
+Aprovado pelo Vitor em 01/12/2026 (desenho na quinta fileira de `design/eventos-ui-ux-2026-11.figcraft`). Regras em
+docs/07 §4.14. Decisão: o sistema **só sinaliza**; nada é cancelado sozinho.
+
+- **Onde aparece:** no alto de Voos (todos os pedidos de voo marcados), de Hospedagem (os de hospedagem), no Resumo do
+  evento (os do evento) e no bloco da trilha com voo. Some quando não há nenhum.
+- **O bloco:** faixa laranja "N pedidos para revisar" — "Algo mudou depois do pedido. Nada foi cancelado sozinho. Decida
+  em cada um: alterar, cancelar ou manter." Uma linha por pedido: referência e pessoa (ou "Hospedagem"), o chip da
+  situação ("A comprar", "Comprado", "Reservada") e o valor pago, o código do evento (fora do Resumo) e a frase
+  "**Revisar · motivo.** detalhe explicação":
+  - Saiu da escala: "A pessoa não está mais na escala deste evento."
+  - Deixou de ir de avião: "O deslocamento da pessoa mudou e ela não vai mais de avião."
+  - A data do evento mudou: "Era de 04/01 a 06/01, agora é de 11/01 a 13/01." + "A agência ainda não comprou." ou "O
+    que foi comprado é para o período antigo."
+  - Evento cancelado: "A compra fica suspensa até o time decidir." ou "Cancelar aqui não cancela com a companhia aérea
+    nem com o hotel."
+- **Ações de cada linha:** o link "Abrir pedido para alterar ou cancelar ›" (abre o painel do pedido em Voos; na
+  hospedagem, "Abrir na Hospedagem ›") e o botão **"Manter como está"** (só quem gere a logística): confirmação "Manter
+  o pedido SDC-000009 como está?" — "A marca “Revisar” sai e o pedido segue como foi feito. Fica no histórico quem
+  decidiu manter e por quê.", com **"Por que fica como está" (obrigatório)**. No desenho os três botões ficavam na
+  linha; alterar e cancelar ficaram no painel do pedido, que já tinha os dois formulários.
+- **Para a agência** (§10.5): o cartão do pedido ganha o aviso do motivo, e no evento cancelado ela não registra compra.
+
 ### 10.5 Área da SDC (`/sdc`)
+
+**Sino da agência (fase 5, 01/12/2026).** Na barra de cima, o mesmo sino do time (§4.7), só com os avisos dos pedidos
+dela: voos e hospedagens liberados, pedido alterado ou cancelado pelo time e evento cancelado. "Ver todos os avisos" abre
+`/sdc/avisos`. Ela não vê nenhum aviso do time, e nada sai por e-mail.
+
+**Pedido em revisão pelo time (fase 6, 01/12/2026).** O cartão do pedido marcado "Revisar" (§10.6) ganha uma faixa
+laranja: "O time de eventos está revisando este pedido: a pessoa pode não viajar mais. Confirme com ele antes de
+comprar." (saiu da escala ou deixou de ir de avião); "A data do evento mudou. Era de 04/01 a 06/01, agora é de 11/01 a
+13/01. O time de eventos está revisando este pedido."; ou "Evento cancelado. Compra suspensa até o time de eventos
+decidir." Só neste último os botões de compra e de andamento somem e o servidor recusa o registro. Ela recebe só o
+motivo e o que mudou na data: nada da escala.
+
 
 **Objetivo:** a agência faz no sistema o que fazia na planilha: vê o que o time pediu e registra a compra e o valor. Ela só enxerga pedidos de voo e de hospedagem (docs/09 §15).
 
@@ -1189,6 +1449,7 @@ Vazio: "Nenhum crédito de hotel registrado."
 - Pedidos por mês e por evento ("16 a 18/12 · IPR_POA_12 · Imersão · Centro de Eventos — Porto Alegre (RS)"). Cada pedido: referência `SDC-…`, nome do passageiro, o que o time pediu por trecho ("Ida: VCP → POA em 14/12 (manhã)"), a observação do time e, depois da compra, companhia, voo, horários, reserva e valor.
 - **"Registrar compra"** (a comprar) ou **"Corrigir compra"** (aguardando aprovação): por trecho, **"Aeroporto de origem"** e **"Aeroporto de destino"** ("Opcional. Código de 3 letras."; é a SDC quem escolhe o aeroporto), Companhia (lista: Azul, LATAM, GOL ou "Outra", que abre "Nome da companhia"), Número do voo, Código da reserva (localizador), Partida e Chegada (sem link de cartão de embarque: só o time põe); "Valor total da compra (R$)", **"Forma de pagamento"** (sugere "Faturado SDC"), **"Data da compra"** (hoje por padrão; não futura nem antes do pedido do time) e "Observação para o time (opcional)". Na turnê de Masterclass o cartão mostra a linha "Turnê: Volta da última palestra: 14/03 · Hotel … — Macapá (AP)" (o título é a primeira palestra). As datas mostradas são "pedido em" (a do time) e "comprado em" (a informada).
 - Situação: "A comprar", "Aguardando aprovação do time", "Aprovado para pagamento em dd/mm" (só leitura), "Cancelado" (só leitura). Pedido alterado pelo time depois da compra: "O time alterou este pedido depois da compra. Confira o trecho e registre a compra de novo."
+- **Andamento e impedimento (fase 3, 30/11/2026, aprovado pelo Vitor no FigCraft).** Em todo pedido a comprar (voo e hospedagem), ao lado de "Registrar compra": **"Estou cuidando"** (um toque; o pedido ganha o chip "Você está cuidando" e o time vê "Em andamento na agência") e **"Tenho um impedimento"** (abre "Qual é o impedimento?", com o motivo obrigatório, de 3 a 500 caracteres, e o botão "Avisar o time"; o pedido ganha o chip vermelho "Com impedimento" e o motivo). Com impedimento, o botão vira **"Resolvi o impedimento"**. Registrar a compra, ou o time alterar ou cancelar o pedido, limpa o que foi informado.
 
 **Hospedagem (`/sdc/hospedagem`)** — cada pedido mostra o evento, check-in e check-out, quantos quartos e pessoas e a lista de quartos com os nomes de quem divide. **"Registrar reserva"** (ou "Corrigir reserva"): o hotel (Nome, Cidade, UF e, se quiser, rua, número e bairro), Número da reserva, Valor total, Forma de pagamento (padrão "Faturado SDC") e **Data da reserva** (hoje por padrão; não futura nem antes do pedido). Os textos são de uma linha e não aceitam links ("Não use links nem endereços de site neste campo."). Corrigir o nome do hotel corrige o mesmo cadastro, sem criar outro.
 
@@ -1450,6 +1711,10 @@ apartamentos da IAM.
 - **O aviso é por evento** (desde 24/11/2026): entra o evento que chegou ao prazo e ainda não tem nenhum pedido de voo; sai quando o primeiro pedido é registrado ou quando o time marca "não precisa de voo" (§10.1). Não depende de ninguém estar marcado como Avião na escala, porque o voo é pedido antes dela. Os eventos do polo de casa (Americana, código `AM`) nunca entram no aviso, porque a equipe é de lá; o pedido de voo continua liberado para eles.
 - O aviso é só na tela (Início e topo de Voos, §4 e §10.1), para a líder e para o time; não manda e-mail nem WhatsApp. Mudar o prazo vale dali em diante e fica no histórico (`registro_acao`, `CONFIGURACAO_ALTERADA`).
 - Toast: "Aviso de voos salvo: começa 120 dias antes do evento e o pedido conta como atrasado a partir de 60 dias." Erros no campo: "Use um número inteiro de dias, sem vírgula." / "Use de 7 a 365 dias."
+
+### 12.5.1 Avisos (`/configuracoes/avisos`)
+
+Liga e desliga cada tipo de aviso do sino (§4.7). O time vê a aba como "só leitura".
 
 ### 12.6 Acesso da SDC (`/configuracoes/acesso-da-sdc`)
 

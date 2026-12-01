@@ -26,6 +26,7 @@ export {
   definirPeriodoDoOcupante,
   type HospedagemCarregada,
   type HospedagemDoEventoCarregada,
+  type TrilhaDeQuemSeHospeda,
   porNoQuarto,
   registrarPedidoDeHospedagem,
   registrarRetornoDeHospedagem,
@@ -39,3 +40,14 @@ export {
 export { type CaronasCarregadas, carregarCaronas, criarCarona, definirCarona, removerCarona, tirarDaCarona } from "./caronas";
 export { type AvisoDeVoos, carregarAvisoDeVoos, salvarAvisoDeVoos } from "./aviso";
 export { resumoParaInicio } from "./resumo";
+export {
+  carregarVoosDeQuemVaiDeAviao,
+  informarAndamentoDoPedido,
+  informarAndamentoPelaSdc,
+  liberarVoosDaTrilha,
+  quemEstaSemDadosDeVoo,
+  removerVooPrevisto,
+  salvarVooPrevisto,
+  type VooDeQuemVaiDeAviao,
+} from "./voos-previstos";
+export { avisarAgenciaDaMudanca, carregarPedidosParaRevisar, manterPedidoComoEsta, marcarRevisaoDaPessoa, type PedidoParaRevisar } from "./revisao";

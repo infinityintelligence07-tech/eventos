@@ -10,6 +10,8 @@ export type ItemDoInicio = {
   quantidade: number;
   href: string;
   exemplos: { rotulo: string; detalhe?: string; href: string }[];
+  /** Só alimenta um número do topo do Painel de controle; não entra na fila nem no "Em dia". */
+  semCartao?: boolean;
   /** Linhas da fila "Precisa de ação" do Painel de controle. */
   fila?: LinhaDaFila[];
 };

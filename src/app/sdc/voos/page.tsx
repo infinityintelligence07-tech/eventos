@@ -23,10 +23,11 @@ import {
   type TrechoParaASdc,
 } from "@/modules/logistica";
 
-import { enderecoDaSdc, FiltroDaSdc, Linha, ondeE, SituacaoDoPedidoParaASdc, situacaoDoFiltroDaSdc, TituloDoEvento, TotaisDaSdc } from "../_componentes/comuns";
+import { AvisoDeRevisaoParaASdc, enderecoDaSdc, FiltroDaSdc, Linha, ondeE, SituacaoDoPedidoParaASdc, situacaoDoFiltroDaSdc, TituloDoEvento, TotaisDaSdc } from "../_componentes/comuns";
+import { AndamentoInformado, BotoesDoAndamento } from "../_componentes/andamento";
 import { BotaoRegistrarCompraDeVoo } from "../_componentes/formularios";
 import { exigirAtorSdc } from "../_servidor/ator-sdc";
-import { registrarCompraDeVooAcao } from "../acoes";
+import { informarAndamentoAcao, registrarCompraDeVooAcao } from "../acoes";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Voos" };
@@ -99,6 +100,9 @@ export default async function PaginaVoosDaSdc({ searchParams }: { searchParams: 
                           }
                           acoes={
                             voo.podeRegistrar && (
+                              <>
+                              {/* Enquanto não compra, a agência diz se está cuidando do pedido ou se travou. */}
+                              {voo.paraASdc === "A_COMPRAR" && <BotoesDoAndamento acao={informarAndamentoAcao} referencia={voo.referencia} quem={voo.passageiro} andamento={voo.andamento} />}
                               <BotaoRegistrarCompraDeVoo
                                 acao={registrarCompraDeVooAcao}
                                 referencia={voo.referencia}
@@ -123,12 +127,15 @@ export default async function PaginaVoosDaSdc({ searchParams }: { searchParams: 
                                   destinoIata: trecho.destinoIata ?? "",
                                 }))}
                               />
+                              </>
                             )
                           }
                         >
-                          <p className="mb-3">
+                          {voo.paraASdc !== "CANCELADO" && <AvisoDeRevisaoParaASdc motivo={voo.revisarMotivo} detalhe={voo.revisarDetalhe} comprado={voo.paraASdc !== "A_COMPRAR"} />}
+                          <div className="mb-3 flex flex-wrap items-start gap-2">
                             <SituacaoDoPedidoParaASdc situacao={voo.paraASdc} aprovadoEm={voo.aprovadoEm} />
-                          </p>
+                            {voo.paraASdc === "A_COMPRAR" && <AndamentoInformado andamento={voo.andamento} motivo={voo.andamentoMotivo} />}
+                          </div>
                           <dl className="grid grid-cols-[92px_1fr] gap-x-3 gap-y-1 text-[14px]">
                             {/* Masterclass em turnê: a ida é para a primeira palestra (o título acima) e a volta sai da última. */}
                             {voo.eventoDaVolta && (

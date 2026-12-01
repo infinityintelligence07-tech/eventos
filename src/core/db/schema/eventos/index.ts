@@ -1,4 +1,5 @@
 export * from "./acesso-sdc";
+export * from "./aviso";
 export * from "./cadastros";
 export * from "./comunicacao";
 export * from "./configuracao";
@@ -9,3 +10,4 @@ export * from "./logistica";
 export * from "./pessoa";
 export * from "./processo";
 export * from "./registro-acao";
+export * from "./trilha";

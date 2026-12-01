@@ -275,6 +275,23 @@ export async function semearCenarios(banco: Banco, pessoas: Pessoa[], aleatorio:
     await convocar(rascunho, { preencher: 0.4, statusDe: () => "SUGERIDA" });
   }
 
+  // Trilhas (0023): os cenários gravam o status direto no evento, sem passar pelo fluxo; as duas trilhas de cada um
+  // acompanham, como na carga da migration (aprovada, aguardando e devolvida; quem está em montagem não tem linha).
+  await db.query(
+    `INSERT INTO eventos.trilha_escala (evento_id, tipo, status, enviada_em, enviada_por, aprovada_em, aprovada_por)
+     SELECT e.id, t.tipo, CASE e.status_escala WHEN 'COMUNICADA' THEN 'APROVADA' ELSE e.status_escala END,
+            envio.criado_em, envio.usuario_id, e.aprovado_em, e.aprovado_por
+       FROM eventos.evento e
+      CROSS JOIN (VALUES ('COM_VOO'), ('SEM_VOO')) AS t(tipo)
+       LEFT JOIN LATERAL (
+              SELECT r.criado_em, r.usuario_id FROM eventos.registro_acao r
+               WHERE r.entidade = 'ESCALA_DO_EVENTO' AND r.entidade_id = e.id AND r.acao = 'ENVIADA_APROVACAO'
+               ORDER BY r.criado_em DESC LIMIT 1) envio ON true
+      WHERE e.id = ANY($1::uuid[])
+     ON CONFLICT DO NOTHING`,
+    [[aprovada, aguardando, devolvida].flatMap((evento) => (evento ? [evento.id] : []))],
+  );
+
   for (const [nome, evento] of Object.entries({ aprovada, aguardando, devolvida, rascunho })) {
     if (!evento) console.warn(`  aviso: sem evento futuro com vagas para o cenário "${nome}"`);
   }

@@ -1,4 +1,4 @@
-import { CalendarCheck, Check, ChevronRight, CircleAlert, CircleCheck, CircleDashed, Clock, type LucideIcon, MessageCircle, PartyPopper, Plane, Receipt, RefreshCw, TriangleAlert, Users } from "lucide-react";
+import { CalendarCheck, Check, ChevronRight, CircleAlert, CircleCheck, CircleDashed, Clock, FilePlus, type LucideIcon, MessageCircle, PartyPopper, Plane, Receipt, RefreshCw, Send, TriangleAlert, Undo2, Users } from "lucide-react";
 import Link from "next/link";
 
 import type { AreaDaFila, FilaDoInicio, GrupoDaFila, PendenciaDaFila, TomDaFila } from "@/fluxos/inicio";
@@ -19,12 +19,16 @@ const ICONE_DA_AREA: Record<AreaDaFila, LucideIcon> = {
   outras: CircleAlert,
 };
 
+/** Nas linhas de trilha, o ícone diz o que falta fazer: criar, enviar, corrigir ou aprovar. */
+const ICONE_DA_ETAPA: Record<NonNullable<PendenciaDaFila["trilha"]>["etapa"], LucideIcon> = { criar: FilePlus, enviar: Send, corrigir: Undo2, aprovar: CircleCheck };
+
 /** O que cada área acompanha (a explicação do cartão antigo): vira a dica dos nomes na faixa "Em dia". */
 const EXPLICACAO: Record<string, string> = {
   "comunicacao-falta-dado": "Copys que só podem ser enviadas quando o dado for preenchido.",
   "comunicacao-desatualizadas": "Copys em que os dados mudaram depois do envio.",
-  "escalas-situacao": "Escalas que a líder não aprovou e as que esperam por ela.",
-  "escalas-a-montar": "Eventos nos próximos 30 dias com a escala ainda não aprovada.",
+  "trilhas-a-enviar": "Trilhas liberadas que o time ainda precisa criar, enviar ou corrigir, cada uma com o seu prazo.",
+  "trilhas-a-aprovar": "Trilhas enviadas, esperando a decisão da líder.",
+  "pedidos-com-impedimento": "Pedidos em que a agência avisou que não consegue comprar como foi pedido.",
   "eventos-sem-codigo": "Eventos sem polo cadastrado ou com código repetido no IAM Control.",
   "custos-para-auditar": "Solicitações de custo esperando aprovação do time.",
   "custos-criticos": "Solicitações com alerta crítico de consumo ou distância.",
@@ -34,7 +38,7 @@ const EXPLICACAO: Record<string, string> = {
   "disponibilidade.enquetes-fechando": "Enquetes de disponibilidade que fecham em até 3 dias.",
 };
 
-const NOME_DO_GRUPO: Record<GrupoDaFila, string> = { hoje: "Hoje", semana: "Esta semana", depois: "Próximas semanas" };
+const NOME_DO_GRUPO: Record<GrupoDaFila, string> = { hoje: "Hoje e atrasadas", semana: "Esta semana", depois: "Próximas semanas" };
 
 const AZULEJO: Record<TomDaFila, string> = {
   perigo: "bg-[var(--ds-red-soft)] text-[var(--ds-red-deep)]",
@@ -52,7 +56,7 @@ function iconeDaEtiqueta(linha: PendenciaDaFila): LucideIcon {
 }
 
 function Linha({ linha, ultima }: { linha: PendenciaDaFila; ultima: boolean }) {
-  const IconeDaArea = ICONE_DA_AREA[linha.area];
+  const IconeDaArea = linha.trilha ? ICONE_DA_ETAPA[linha.trilha.etapa] : ICONE_DA_AREA[linha.area];
   const IconeDaEtiqueta = iconeDaEtiqueta(linha);
   const semPrazo = linha.vence === null && !linha.urgencia;
   return (
@@ -103,8 +107,8 @@ function FiltroPorArea({ rotulo, quantidade, href, ativo }: { rotulo: string; qu
 }
 
 /**
- * "Precisa de ação" (doc 08 §4): uma fila só, do mais urgente para o menos, no lugar dos cartões por assunto. O que
- * não tem pendência vai para a faixa "Em dia", no fim.
+ * "Precisa de ação" (doc 08 §4): uma fila só, do mais urgente para o menos, no lugar dos cartões por assunto. As escalas
+ * entram por trilha e etapa, cada linha no prazo daquela etapa. O que não tem pendência vai para a faixa "Em dia", no fim.
  */
 export function FilaDeAcao({ fila, area }: { fila: FilaDoInicio; area: AreaDaFila | null }) {
   const grupos = fila.grupos
@@ -124,7 +128,7 @@ export function FilaDeAcao({ fila, area }: { fila: FilaDoInicio; area: AreaDaFil
             <span className="sr-only">{fila.total === 1 ? " pendência" : " pendências"}</span>
           </span>
         </h2>
-        {fila.total > 0 && <p className="text-[12px] text-[var(--ds-label-2)]">Mais urgente primeiro</p>}
+        {fila.total > 0 && <p className="text-[12px] text-[var(--ds-label-2)]">Pelo prazo de cada etapa</p>}
       </div>
 
       {fila.areas.length > 1 && (

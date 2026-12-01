@@ -1,11 +1,11 @@
-import { ChevronRight, CircleCheck, Hourglass, type LucideIcon, MessageCircle, Plane, Users } from "lucide-react";
+import { ChevronRight, CircleCheck, Hourglass, type LucideIcon, MessageCircle, Plane, Send } from "lucide-react";
 import Link from "next/link";
 
 import type { NumeroDoInicio, TomDoNumero } from "@/fluxos/inicio";
 
 import { CARTAO, CARTAO_CLICAVEL, LINK_QUE_COBRE } from "../../_componentes/ui/classes";
 
-const ICONE: Record<NumeroDoInicio["chave"], LucideIcon> = { escalas: Users, aprovacao: Hourglass, copys: MessageCircle, voos: Plane };
+const ICONE: Record<NumeroDoInicio["chave"], LucideIcon> = { enviar: Send, aprovacao: Hourglass, copys: MessageCircle, agencia: Plane };
 
 /** Quadrado do ícone, ponto e texto do contexto, por tom. Zero ("sucesso") fica neutro: só o contexto é verde. */
 const VISUAL: Record<TomDoNumero, { azulejo: string; ponto: string; contexto: string }> = {

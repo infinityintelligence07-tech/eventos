@@ -28,6 +28,8 @@ import { usePathname } from "next/navigation";
 import { type ReactNode, useEffect, useState } from "react";
 
 import { sair } from "../_servidor/sessao";
+import { abrirAvisoAcao, marcarTodosComoLidosAcao } from "../avisos/acoes";
+import { SinoDeAvisos, type SinoNaTela } from "./avisos/sino";
 import { type ContadoresDoMenu, GRUPOS_DO_MENU, type ItemDoMenu, itemAtivoDoMenu, ROTAS_DO_MENU, rotasDoMenu } from "./menu";
 import { ProvedorDeToast } from "./ui/toast";
 
@@ -57,7 +59,13 @@ export type UsuarioDoPainel = {
 /** Calculado no servidor pelo layout (guarda de escrita e ator da requisição). */
 /** `motivoDaEscrita`: por que está somente leitura (texto da guarda, sem segredo), na dica do selo. */
 /** `contadores`: pendências por item do menu (as da fila do Painel de controle); sem o campo o menu aparece sem números. */
-export type AmbienteDoPainel = { escritaLiberada: boolean; motivoDaEscrita?: string; usuario: UsuarioDoPainel | null; contadores?: ContadoresDoMenu };
+export type AmbienteDoPainel = { escritaLiberada: boolean; motivoDaEscrita?: string; usuario: UsuarioDoPainel | null; contadores?: ContadoresDoMenu; sino?: SinoNaTela | null };
+
+/** O sino do time (docs/08 §4.7). Sem `sino` (a conta falhou ou a tela não tem usuário), não aparece. */
+function Sino({ ambiente, variante }: { ambiente: AmbienteDoPainel; variante: "menu" | "barra" }) {
+  if (!ambiente.sino) return null;
+  return <SinoDeAvisos sino={ambiente.sino} abrir={abrirAvisoAcao} marcarTodos={marcarTodosComoLidosAcao} todos="/avisos" variante={variante} />;
+}
 
 // `tela-baixa:` (globals.css): com a janela baixa o menu aperta os espaços para caber sem rolagem.
 const TITULO_DO_GRUPO = "mb-2 px-3 text-[12px] font-medium tracking-[0.012em] text-white/55 tela-baixa:mb-1";
@@ -78,9 +86,14 @@ function BarraLateral({ aberta, aoFechar, rotas, ambiente }: { aberta: boolean; 
           <Image src="/images/logo/logo-branco.svg" alt="IAM" width={74} height={30} className="h-7 w-auto" priority />
           <span className="text-[17px] font-semibold tracking-[-0.01em]">Eventos</span>
         </Link>
-        <button type="button" className="rounded-lg p-2 text-white/80 hover:bg-white/10 lg:hidden" onClick={aoFechar} aria-label="Fechar menu">
-          <X size={20} />
-        </button>
+        <div className="flex items-center gap-1">
+          <span className="hidden lg:block">
+            <Sino ambiente={ambiente} variante="menu" />
+          </span>
+          <button type="button" className="rounded-lg p-2 text-white/80 hover:bg-white/10 lg:hidden" onClick={aoFechar} aria-label="Fechar menu">
+            <X size={20} />
+          </button>
+        </div>
       </div>
       <nav className="mt-5 flex-1 overflow-y-auto pb-4 tela-baixa:mt-3 tela-baixa:pb-1" aria-label="Menu principal">
         {GRUPOS_DO_MENU.map((grupo) => {
@@ -263,6 +276,8 @@ export function Painel({ ambiente, children }: { ambiente: AmbienteDoPainel; chi
       >
         Pular para o conteúdo
       </a>
+      {/* O provedor envolve também o menu: o sino mostra toast ("3 avisos marcados como lidos"). */}
+      <ProvedorDeToast>
       <BarraLateral aberta={menuAberto} aoFechar={() => setMenuAberto(false)} rotas={ambiente.usuario ? rotasDoMenu(ambiente.usuario) : ROTAS_DO_MENU} ambiente={ambiente} />
       {menuAberto && (
         <div className="fixed inset-0 z-40 bg-[var(--ds-scrim)] lg:hidden" onClick={() => setMenuAberto(false)} aria-hidden="true" />
@@ -279,16 +294,16 @@ export function Painel({ ambiente, children }: { ambiente: AmbienteDoPainel; chi
             <Menu size={20} />
           </button>
           <span className="text-[15px] font-semibold tracking-[-0.01em]">Eventos</span>
-          <div className="ml-auto">
+          <div className="ml-auto flex items-center gap-2">
             <SeloDoAmbiente ambiente={ambiente} />
+            <Sino ambiente={ambiente} variante="barra" />
           </div>
         </header>
-        <ProvedorDeToast>
-          <main id="conteudo" tabIndex={-1} className="mx-auto max-w-[1536px] px-4 py-5 outline-none md:px-6 md:py-6">
-            {children}
-          </main>
-        </ProvedorDeToast>
+        <main id="conteudo" tabIndex={-1} className="mx-auto max-w-[1536px] px-4 py-5 outline-none md:px-6 md:py-6">
+          {children}
+        </main>
       </div>
+      </ProvedorDeToast>
     </div>
   );
 }

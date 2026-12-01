@@ -62,12 +62,15 @@ function ItemDaSugestao({
   escalaId,
   candidato,
   cargoDoEvento,
+  deAviao,
   adicionar,
   pendente,
 }: {
   eventoId: string;
   escalaId: string;
   candidato: CandidatoSugerido;
+  /** A pessoa entra já marcada como Avião, na trilha com voo. */
+  deAviao: boolean;
   /** Cargo do evento (Pai / mãe): qualquer staff serve, então a habilitação não aparece. */
   cargoDoEvento: boolean;
   adicionar: (form: FormData) => void;
@@ -85,6 +88,7 @@ function ItemDaSugestao({
       <input type="hidden" name="escalaId" value={escalaId} />
       <input type="hidden" name="pessoaId" value={candidato.pessoaId} />
       <input type="hidden" name="sugestaoScore" value={candidato.pontuacao} />
+      {deAviao && <input type="hidden" name="deAviao" value="sim" />}
     </>
   );
 
@@ -158,11 +162,14 @@ export function PainelDeSugestoes({
   sugestoes,
   periodoDoEvento,
   caminho,
+  deAviao = false,
 }: {
   eventoId: string;
   sugestoes: SugestoesDaVaga;
   periodoDoEvento: string;
   caminho: string;
+  /** Aberto pelo bloco da trilha com voo: quem for adicionado entra já marcado como Avião. */
+  deAviao?: boolean;
 }) {
   const router = useRouter();
   const [adicionando, setAdicionando] = useState<string | null>(null);
@@ -195,9 +202,14 @@ export function PainelDeSugestoes({
     <PainelLateral
       aberto
       aoFechar={fechar}
-      titulo="Adicionar pessoa"
+      titulo={deAviao ? "Adicionar quem vai de avião" : "Adicionar pessoa"}
       subtitulo={`${sugestoes.nomeDaFuncao} · ${periodoDoEvento} · ${abertas === 1 ? "1 vaga aberta" : `${abertas} vagas abertas`}`}
     >
+      {deAviao && (
+        <p className="mb-3 rounded-[10px] bg-[var(--ds-tint-soft)] px-3 py-2 text-[13px] text-[var(--ds-tint-text)]">
+          Quem você adicionar aqui entra na trilha com voo, já com o deslocamento Avião.
+        </p>
+      )}
       <p className="mb-3 text-[13px] text-[var(--ds-label-2)]">
         {sugestoes.cargoDoEvento
           ? `${sugestoes.nomeDaFuncao} é um cargo deste evento: qualquer pessoa do staff pode ocupar. Ordem: quem disse que pode, mais perto do evento e quem serviu há mais tempo.`
@@ -223,7 +235,7 @@ export function PainelDeSugestoes({
       ) : (
         <ul>
           {sugeridos.map((candidato) => (
-            <ItemDaSugestao
+            <ItemDaSugestao deAviao={deAviao}
               key={candidato.pessoaId}
               eventoId={eventoId}
               escalaId={sugestoes.escalaId}
@@ -240,7 +252,7 @@ export function PainelDeSugestoes({
           <summary className="cursor-pointer text-[14px] font-medium">Disseram que não podem ({naoPodem.length})</summary>
           <ul>
             {naoPodem.map((candidato) => (
-              <ItemDaSugestao
+              <ItemDaSugestao deAviao={deAviao}
               key={candidato.pessoaId}
               eventoId={eventoId}
               escalaId={sugestoes.escalaId}

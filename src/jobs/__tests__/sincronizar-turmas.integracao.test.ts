@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { TurmaRecebida } from "@/core/integrations/iam-control";
@@ -224,5 +225,51 @@ describe.skipIf(!TEST_DATABASE_URL)("sincronização de turmas no Postgres (GH +
     expect(denovo.codigosEmConflito).toEqual([]);
     expect((await evento(501)).codigo).toBeNull();
     expect((await evento(888)).codigo).toBe("CONF_AM_60");
+  });
+
+  it("data alterada, cancelamento e volta chamam a exceção na transação que grava o evento; se ela falha, nada é gravado", async () => {
+    const chamadas: { codigo: string | null; data: unknown; cancelou: boolean; voltou: boolean }[] = [];
+    const comExcecao = (agora: string, falhar = false) =>
+      sincronizarTurmas({
+        iamControl: { listarTurmas: async () => ({ a_partir_de: "2026-09-26", ate: null, total: turmas.length, turmas }) },
+        eventos: criarRepositorioSincronizacao(worker.db),
+        vagas: criarRepositorioVagas(worker.db, { origem: "SISTEMA" }),
+        agora: new Date(agora),
+        aoMudarOEvento: async (tx, eventoId, excecao) => {
+          if (falhar) throw new Error("a marca dos pedidos falhou");
+          // A transação já enxerga a data nova do evento.
+          const { rows } = await tx.execute<{ inicio: string }>(sql`select (inicio at time zone 'America/Sao_Paulo')::date::text as inicio from eventos.evento where id = ${eventoId}`);
+          chamadas.push({ codigo: excecao.codigo, data: excecao.data && { ...excecao.data, noBanco: rows[0]!.inicio }, cancelou: excecao.cancelou, voltou: excecao.voltou });
+        },
+      });
+    const dia = async () => ((await banco.sql(`select (inicio at time zone 'America/Sao_Paulo')::date::text as inicio, status from eventos.evento where iam_control_turma_id = 888`)) as { inicio: string; status: string }[])[0]!;
+
+    // Sem mudança de dia: nada é chamado.
+    turmas = [turmaDeExemplo({ id: 888, data_inicio: "2026-12-19", data_final: "2026-12-21" })];
+    expect((await comExcecao("2026-10-27T15:00:00Z")).excecoes).toEqual({ datasAlteradas: 0, cancelados: 0, reativados: 0 });
+    expect(chamadas).toEqual([]);
+
+    // A exceção falha: a turma entra em falhas e a data antiga continua gravada, para a próxima rodada tentar de novo.
+    turmas = [turmaDeExemplo({ id: 888, data_inicio: "2026-12-26", data_final: "2026-12-28" })];
+    const comFalha = await comExcecao("2026-10-27T15:30:00Z", true);
+    expect(comFalha.falhas).toEqual([{ iamControlTurmaId: 888, erro: "a marca dos pedidos falhou" }]);
+    expect(comFalha.excecoes.datasAlteradas).toBe(0);
+    expect(await dia()).toEqual({ inicio: "2026-12-19", status: "PLANEJADO" });
+
+    expect((await comExcecao("2026-10-27T16:00:00Z")).excecoes).toEqual({ datasAlteradas: 1, cancelados: 0, reativados: 0 });
+    expect(chamadas).toEqual([{ codigo: "CONF_AM_60", data: { de: { inicio: "2026-12-19", fim: "2026-12-21" }, para: { inicio: "2026-12-26", fim: "2026-12-28" }, noBanco: "2026-12-26" }, cancelou: false, voltou: false }]);
+    expect(await dia()).toEqual({ inicio: "2026-12-26", status: "PLANEJADO" });
+    // A rodada seguinte, igual, não repete a exceção.
+    expect((await comExcecao("2026-10-27T16:30:00Z")).excecoes.datasAlteradas).toBe(0);
+    expect(chamadas).toHaveLength(1);
+
+    turmas = [turmaDeExemplo({ id: 888, data_inicio: "2026-12-26", data_final: "2026-12-28", status_evento: "CANCELADA" })];
+    expect((await comExcecao("2026-10-27T17:00:00Z")).excecoes).toEqual({ datasAlteradas: 0, cancelados: 1, reativados: 0 });
+    turmas = [turmaDeExemplo({ id: 888, data_inicio: "2026-12-26", data_final: "2026-12-28" })];
+    expect((await comExcecao("2026-10-27T17:30:00Z")).excecoes).toEqual({ datasAlteradas: 0, cancelados: 0, reativados: 1 });
+    expect(chamadas.slice(1).map(({ cancelou, voltou, data }) => ({ cancelou, voltou, data }))).toEqual([
+      { cancelou: true, voltou: false, data: null },
+      { cancelou: false, voltou: true, data: null },
+    ]);
   });
 });

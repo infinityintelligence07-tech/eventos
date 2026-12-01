@@ -151,6 +151,55 @@ export const registrarPedidoDeVooSchema = z.object({
 });
 export type RegistrarPedidoDeVoo = z.output<typeof registrarPedidoDeVooSchema>;
 
+/**
+ * Voo previsto (docs/07 §4.11): o que quem monta preenche para quem vai de avião, antes de enviar a trilha com voo.
+ * Mesmas regras do pedido: cidades em texto e diferentes, volta nunca antes da ida. A volta é opcional (só ida).
+ */
+const preferenciaOpcional = z.preprocess((valor) => (valor === "" ? undefined : valor), z.enum(PREFERENCIAS).optional());
+
+export const salvarVooPrevistoSchema = z
+  .object({
+    eventoId: id,
+    pessoaId: id,
+    origemCidade: cidadeDoTrecho,
+    destinoCidade: cidadeDoTrecho,
+    dataIda: data,
+    dataVolta: z.preprocess((valor) => (valor === "" ? undefined : valor), data.optional()),
+    preferenciaIda: preferenciaOpcional,
+    preferenciaVolta: preferenciaOpcional,
+    observacao: textoOpcionalDaSdc(500),
+  })
+  .refine((voo) => !mesmaCidade(voo.origemCidade, voo.destinoCidade), { path: ["destinoCidade"], message: "A origem e o destino precisam ser cidades diferentes." })
+  .refine((voo) => !voo.dataVolta || voo.dataVolta >= voo.dataIda, { path: ["dataVolta"], message: "A volta não pode ser antes da ida." });
+export type SalvarVooPrevisto = z.output<typeof salvarVooPrevistoSchema>;
+
+export const removerVooPrevistoSchema = z.object({ eventoId: id, pessoaId: id });
+export type RemoverVooPrevisto = z.output<typeof removerVooPrevistoSchema>;
+
+/**
+ * Andamento do pedido na agência (docs/07 §4.11): "estou cuidando", "tenho um impedimento" (com o motivo) ou limpar.
+ * O motivo vai para a tela do time: uma linha, sem link, como os outros textos da agência.
+ */
+export const ANDAMENTOS = ["EM_ANDAMENTO", "IMPEDIDO"] as const;
+const motivoDoImpedimento = textoDaSdc(3, 500, "Escreva o motivo do impedimento (pelo menos 3 caracteres).");
+
+const andamentoDoPedido = z.discriminatedUnion("andamento", [
+  z.object({ andamento: z.literal("EM_ANDAMENTO") }),
+  z.object({ andamento: z.literal("IMPEDIDO"), motivo: motivoDoImpedimento }),
+  z.object({ andamento: z.literal("NENHUM") }),
+]);
+
+/** O time informa em nome da agência, pelo id do pedido. */
+export const informarAndamentoSchema = z.intersection(z.object({ pedidoId: id }), andamentoDoPedido);
+export type InformarAndamento = z.output<typeof informarAndamentoSchema>;
+
+/** "Manter como está": o time olhou o pedido marcado "Revisar" e decidiu não mexer. A justificativa fica no histórico. */
+export const manterPedidoSchema = z.object({
+  pedidoId: id,
+  justificativa: z.string({ error: "Escreva por que o pedido fica como está." }).trim().min(3, "Escreva por que o pedido fica como está.").max(500, "Use até 500 caracteres."),
+});
+export type ManterPedido = z.output<typeof manterPedidoSchema>;
+
 /** Marca ou desmarca "Também precisa de hotel" num pedido de voo que já existe. */
 export const definirHotelDoVooSchema = z.object({ pedidoId: id, precisaHotel: z.stringbool() });
 export type DefinirHotelDoVoo = z.output<typeof definirHotelDoVooSchema>;
@@ -477,3 +526,7 @@ export const removerCaronaSchema = z.object({ caronaId: id });
 export const definirCaronaSchema = z.object({ convocacaoId: id, caronaId: id });
 export type DefinirCarona = z.output<typeof definirCaronaSchema>;
 export const tirarDaCaronaSchema = z.object({ convocacaoId: id });
+
+/** A agência informa o andamento pela referência do pedido (ela não conhece os ids). */
+export const informarAndamentoPelaSdcSchema = z.intersection(z.object({ referencia: referenciaDoPedido }), andamentoDoPedido);
+export type InformarAndamentoPelaSdc = z.output<typeof informarAndamentoPelaSdcSchema>;

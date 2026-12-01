@@ -1,12 +1,14 @@
 import { type AtorSdcDaEscrita, bancoParaLeitura, RegraDeNegocioError } from "@/fluxos/_base";
-import { registrarRetornoDeHospedagemPelaSdc, registrarRetornoDeVooPelaSdc } from "@/fluxos/logistica";
+import { informarAndamentoPelaSdc, registrarRetornoDeHospedagemPelaSdc, registrarRetornoDeVooPelaSdc } from "@/fluxos/logistica";
 import {
   agruparPorMesEEvento,
+  compraSuspensa,
   criarRepositorioDaSdc,
   dataEmSaoPaulo,
   type EventoParaASdc,
   type GrupoDoMes,
   type HospedagemParaASdc,
+  type InformarAndamentoPelaSdc,
   noRecorte,
   type RecorteDaLogistica,
   type RegistrarCompraDeVooPelaSdc,
@@ -80,7 +82,8 @@ function montar<T extends VooParaASdc | HospedagemParaASdc>(todos: T[], filtro: 
   const pedidos = todos.filter((pedido) => noRecorte(recorte, pedido.evento));
   const comSituacao = pedidos.map((pedido) => {
     const situacao = paraASdc(situacaoDoPagamento(pedido));
-    return { ...pedido, paraASdc: situacao, podeRegistrar: situacao === "A_COMPRAR" || situacao === "AGUARDANDO_APROVACAO" };
+    // Evento cancelado: a compra fica suspensa para a agência até o time decidir o que fazer com o pedido (docs/07 §4.14).
+    return { ...pedido, paraASdc: situacao, podeRegistrar: (situacao === "A_COMPRAR" || situacao === "AGUARDANDO_APROVACAO") && !compraSuspensa(pedido.revisarMotivo) };
   });
   const filtrados = filtro.situacao ? comSituacao.filter((pedido) => pedido.paraASdc === filtro.situacao) : comSituacao;
   return {
@@ -122,5 +125,17 @@ export async function registrarReservaDeHospedagem({ referencia, hotel, ...reser
   const pedidoId = await criarRepositorioDaSdc(await bancoParaLeitura()).idDoPedido(referencia, "HOSPEDAGEM", { desde: desde(agora) });
   if (!pedidoId) throw new RegraDeNegocioError(PEDIDO_NAO_ENCONTRADO);
   await registrarRetornoDeHospedagemPelaSdc({ pedidoId, novoHotel: hotel, ...reserva }, sdc, agora);
+  return { referencia };
+}
+
+/**
+ * A agência diz como está com um pedido que ainda espera a compra: cuidando dele, com um impedimento (e o motivo) ou
+ * nada (limpa o que tinha dito). O time vê na lista de Voos e de Hospedagem; o motivo fica à vista até ela resolver.
+ */
+export async function informarAndamento({ referencia, ...andamento }: InformarAndamentoPelaSdc, sdc: AtorSdcDaEscrita, agora: Date): Promise<{ referencia: string }> {
+  const repositorio = criarRepositorioDaSdc(await bancoParaLeitura());
+  const pedidoId = (await repositorio.idDoPedido(referencia, "VOO", { desde: desde(agora) })) ?? (await repositorio.idDoPedido(referencia, "HOSPEDAGEM", { desde: desde(agora) }));
+  if (!pedidoId) throw new RegraDeNegocioError(PEDIDO_NAO_ENCONTRADO);
+  await informarAndamentoPelaSdc({ pedidoId, ...andamento }, sdc, agora);
   return { referencia };
 }

@@ -27,6 +27,8 @@ const MATRIZ: Record<Permissao, { time: boolean; lider: boolean }> = {
   "config.regras_custo": { time: false, lider: true },
   "config.acesso_do_time": { time: false, lider: true },
   "config.acesso_da_sdc": { time: false, lider: true },
+  "config.avisos": { time: false, lider: true },
+  "avisos.ler": { time: true, lider: true },
 };
 
 const comPerfis = (...perfis: PerfilDoEventos[]) => ({ perfis });

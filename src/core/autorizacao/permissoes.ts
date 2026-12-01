@@ -28,6 +28,9 @@ export const PERMISSOES = [
   "config.regras_custo",
   "config.acesso_do_time",
   "config.acesso_da_sdc",
+  "config.avisos",
+  // Abrir um aviso do sino e marcar como lido (docs/07 §4.13): todo o time.
+  "avisos.ler",
 ] as const;
 
 export type Permissao = (typeof PERMISSOES)[number];
@@ -42,6 +45,7 @@ const SO_DA_LIDER = new Set<Permissao>([
   "config.regras_custo",
   "config.acesso_do_time",
   "config.acesso_da_sdc",
+  "config.avisos",
 ]);
 
 /** A líder tem tudo o que o time tem, mais aprovar, reabrir e as configurações que mexem em dinheiro e copys. */

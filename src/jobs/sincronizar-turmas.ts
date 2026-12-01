@@ -1,6 +1,7 @@
+import type { Executor } from "@/core/db/database";
 import type { IamControlClient } from "@/core/integrations/iam-control";
 import { gerarVagasDoEvento, type RepositorioVagas, type ResultadoGerarVagas } from "@/modules/escala";
-import { chaveDoLocal, eventoDaTurma, type LocalDaTurma, type LocalSalvo, type MotivoTurmaIgnorada, type RepositorioSincronizacao } from "@/modules/eventos";
+import { chaveDoLocal, eventoDaTurma, type ExcecaoDoEvento, type LocalDaTurma, type LocalSalvo, type MotivoTurmaIgnorada, type RepositorioSincronizacao } from "@/modules/eventos";
 
 
 // Turmas do IAM Control -> locais e eventos -> vagas da escala (rascunho, sem pessoas).
@@ -13,6 +14,12 @@ export type DependenciasSincronizacao = {
   eventos: RepositorioSincronizacao;
   vagas: RepositorioVagas;
   agora: Date;
+  /**
+   * A data do evento mudou ou ele foi cancelado: registra, marca os pedidos para revisar e avisa (docs/07 §4.14). Roda
+   * na transação que grava o evento: se falhar, a turma entra em `falhas` e a próxima rodada tenta de novo. Sem esta
+   * dependência (testes da sincronização em si), a exceção só é contada no resumo.
+   */
+  aoMudarOEvento?: (tx: Executor, eventoId: string, excecao: ExcecaoDoEvento, agora: Date) => Promise<void>;
 };
 
 export type ResumoSincronizacao = {
@@ -29,6 +36,8 @@ export type ResumoSincronizacao = {
   locais: { criados: number; vinculados: number; atualizados: number };
   vagas: Record<ResultadoGerarVagas["situacao"], number>;
   avisosDeVagas: { eventoId: string; aviso: string }[];
+  /** Eventos que mudaram de data, foram cancelados ou voltaram a valer nesta rodada. */
+  excecoes: { datasAlteradas: number; cancelados: number; reativados: number };
   falhas: { iamControlTurmaId: number; erro: string }[];
 };
 
@@ -72,6 +81,7 @@ export async function sincronizarTurmas(
       REGRA_INVALIDA: 0,
     },
     avisosDeVagas: [],
+    excecoes: { datasAlteradas: 0, cancelados: 0, reativados: 0 },
     falhas: [],
   };
   const polosFaltando = new Set<string>();
@@ -113,7 +123,8 @@ export async function sincronizarTurmas(
     // Uma turma com problema não derruba as outras.
     try {
       const localId = convertida.evento.local ? (await localDaRodada(convertida.evento.local)).localId : null;
-      const salvo = await deps.eventos.salvarEventoDaTurma(convertida.evento, tipo.id, deps.agora, localId);
+      const aoMudar = deps.aoMudarOEvento;
+      const salvo = await deps.eventos.salvarEventoDaTurma(convertida.evento, tipo.id, deps.agora, localId, aoMudar && ((tx, eventoId, excecao) => aoMudar(tx, eventoId, excecao, deps.agora)));
       if (salvo.acao === "IGNORADO_EXCLUIDO") {
         resumo.ignoradosExcluidos += 1;
         continue;
@@ -123,6 +134,11 @@ export async function sincronizarTurmas(
         resumo.codigosEmConflito.push({ iamControlTurmaId: turma.id, codigo: salvo.codigoEmConflito });
       }
       if (salvo.poloNaoEncontrado && convertida.evento.poloSigla) polosFaltando.add(convertida.evento.poloSigla);
+      if (salvo.excecao) {
+        if (salvo.excecao.data) resumo.excecoes.datasAlteradas += 1;
+        if (salvo.excecao.cancelou) resumo.excecoes.cancelados += 1;
+        if (salvo.excecao.voltou) resumo.excecoes.reativados += 1;
+      }
 
       const vagas = await gerarVagasDoEvento(deps.vagas, salvo.eventoId);
       resumo.vagas[vagas.situacao] += 1;

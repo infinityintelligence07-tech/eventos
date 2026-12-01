@@ -8,6 +8,8 @@ import { alias } from "drizzle-orm/pg-core";
 import { acessoSdc, convocacao, escala, evento, hospedagem, local, pedidoSdc, pessoaEvento, quarto, quartoOcupante, tipoEvento, trechoVoo } from "@/core/db/schema/eventos";
 
 import type { PreferenciaDeHorario, Sentido, SituacaoDoPedido, TipoDoPedido } from "../domain/pedido";
+import type { AndamentoDoPedido } from "../domain/voo-previsto";
+import type { MotivoDeRevisao } from "../domain/revisao";
 import type { RepositorioPedidos } from "../service/pedidos";
 import { origensDoHotel } from "./hospedagem-repository";
 import { CONVOCACAO_ATIVA, convocacaoPrincipal, eventoTerminaDesde, fimDoEvento, inicioDoEvento, mesmaVersao, nomeDaPessoa, travarLinha } from "./comum";
@@ -79,6 +81,13 @@ export type PedidoDaSdc = {
   formaPagamento: string | null;
   observacaoTime: string | null;
   observacaoSdc: string | null;
+  /** O que a agência disse sobre o pedido enquanto ele espera a compra: cuidando dele ou travada, com o motivo. */
+  andamento: AndamentoDoPedido | null;
+  andamentoMotivo: string | null;
+  /** "Revisar" (docs/07 §4.14): algo mudou depois do pedido. Nulos = nada a revisar. */
+  revisarMotivo: MotivoDeRevisao | null;
+  revisarDetalhe: string | null;
+  revisarEm: Date | null;
   /** Dia em que o pedido foi feito à SDC e dia em que ela comprou (AAAA-MM-DD), informados por quem lança. */
   dataSolicitacao: string;
   dataCompra: string | null;
@@ -138,7 +147,8 @@ export function criarRepositorioPedidos(executor: Executor): RepositorioPedidos 
   staffAtivoComCidade(): Promise<{ pessoaId: string; nome: string; cidade: string | null; uf: string | null }[]>;
   temPedidoDeVooAtivo(eventoId: string): Promise<boolean>;
   /** `aAprovar`: só compras registradas, com valor, que o time ainda não aprovou para pagamento (de qualquer data). */
-  pedidos(filtro: { desde?: string; eventoId?: string; tipo?: TipoDoPedido; referencia?: string; situacoes?: SituacaoDoPedido[]; aAprovar?: boolean }): Promise<PedidoDaSdc[]>;
+  /** `paraRevisar`: só os que têm a marca "Revisar" (de qualquer data). */
+  pedidos(filtro: { desde?: string; eventoId?: string; tipo?: TipoDoPedido; referencia?: string; situacoes?: SituacaoDoPedido[]; aAprovar?: boolean; paraRevisar?: boolean }): Promise<PedidoDaSdc[]>;
 } {
   async function trechosDosPedidos(ids: string[]): Promise<Map<string, TrechoDoPedido[]>> {
     const porPedido = new Map<string, TrechoDoPedido[]>();
@@ -302,7 +312,7 @@ export function criarRepositorioPedidos(executor: Executor): RepositorioPedidos 
       return linhas;
     },
 
-    async pedidos({ desde, eventoId, tipo, referencia, situacoes, aAprovar }) {
+    async pedidos({ desde, eventoId, tipo, referencia, situacoes, aAprovar, paraRevisar }) {
       const aprovador = alias(usuario, "aprovador");
       // A última palestra da turnê de Masterclass (a volta sai de lá).
       const eventoDaVolta = alias(evento, "evento_volta");
@@ -316,6 +326,7 @@ export function criarRepositorioPedidos(executor: Executor): RepositorioPedidos 
         referencia ? eq(pedidoSdc.referencia, referencia) : undefined,
         situacoes ? inArray(pedidoSdc.situacao, situacoes) : undefined,
         aAprovar ? and(eq(pedidoSdc.situacao, "EMITIDO"), isNotNull(pedidoSdc.valorCentavos), isNull(pedidoSdc.aprovadoEm)) : undefined,
+        paraRevisar ? isNotNull(pedidoSdc.revisarMotivo) : undefined,
       ];
       const linhas = await executor
         .select({
@@ -335,6 +346,11 @@ export function criarRepositorioPedidos(executor: Executor): RepositorioPedidos 
           formaPagamento: pedidoSdc.formaPagamento,
           observacaoTime: pedidoSdc.observacaoTime,
           observacaoSdc: pedidoSdc.observacaoSdc,
+          andamento: pedidoSdc.andamento,
+          andamentoMotivo: pedidoSdc.andamentoMotivo,
+          revisarMotivo: pedidoSdc.revisarMotivo,
+          revisarDetalhe: pedidoSdc.revisarDetalhe,
+          revisarEm: pedidoSdc.revisarEm,
           dataSolicitacao: pedidoSdc.dataSolicitacao,
           dataCompra: pedidoSdc.dataCompra,
           solicitadoEm: pedidoSdc.solicitadoEm,
@@ -366,6 +382,9 @@ export function criarRepositorioPedidos(executor: Executor): RepositorioPedidos 
         // tipo e situacao têm CHECK no banco com esses valores.
         tipo: linha.tipo as TipoDoPedido,
         situacao: linha.situacao as SituacaoDoPedido,
+        andamento: linha.andamento as AndamentoDoPedido | null,
+        // revisar_motivo tem CHECK no banco com os valores de MotivoDeRevisao.
+        revisarMotivo: linha.revisarMotivo as MotivoDeRevisao | null,
         atualizadoEm: linha.atualizadoEm.toISOString(),
         trechos: trechos.get(linha.id) ?? [],
       }));
@@ -480,6 +499,7 @@ export function criarRepositorioPedidos(executor: Executor): RepositorioPedidos 
           valorCentavos: pedidoSdc.valorCentavos,
           aprovadoEm: pedidoSdc.aprovadoEm,
           atualizadoEm: pedidoSdc.atualizadoEm,
+          revisarMotivo: pedidoSdc.revisarMotivo,
         })
         .from(pedidoSdc)
         .where(eq(pedidoSdc.id, pedidoId))
@@ -495,6 +515,7 @@ export function criarRepositorioPedidos(executor: Executor): RepositorioPedidos 
         ...linha,
         tipo: linha.tipo as TipoDoPedido,
         situacao: linha.situacao as SituacaoDoPedido,
+        revisarMotivo: linha.revisarMotivo as MotivoDeRevisao | null,
         sentidos: trechos.map((trecho) => trecho.sentido),
         trechos,
       };
@@ -506,6 +527,12 @@ export function criarRepositorioPedidos(executor: Executor): RepositorioPedidos 
         .set({
           situacao: mudanca.para,
           atualizadoEm: mudanca.instante,
+          // O andamento da agência vale só para o pedido como estava: qualquer mudança (alterar, comprar, cancelar) limpa.
+          andamento: null,
+          andamentoEm: null,
+          andamentoMotivo: null,
+          // Alterar e cancelar resolvem o "Revisar"; registrar a compra, não (o time ainda precisa decidir).
+          ...(mudanca.limparRevisao ? { revisarMotivo: null, revisarDetalhe: null, revisarEm: null } : {}),
           ...(mudanca.observacaoTime !== undefined ? { observacaoTime: mudanca.observacaoTime } : {}),
           ...(mudanca.emissao
             ? {
@@ -534,6 +561,21 @@ export function criarRepositorioPedidos(executor: Executor): RepositorioPedidos 
         )
         .returning({ id: pedidoSdc.id });
       return alterados.length === 1;
+    },
+
+    async definirAndamento(pedidoId, { andamento, motivo, instante }) {
+      const alterados = await executor
+        .update(pedidoSdc)
+        .set({ andamento, andamentoEm: andamento ? instante : null, andamentoMotivo: andamento === "IMPEDIDO" ? motivo : null, atualizadoEm: instante })
+        .where(and(eq(pedidoSdc.id, pedidoId), inArray(pedidoSdc.situacao, ["PEDIDO", "ALTERADO"])))
+        .returning({ id: pedidoSdc.id });
+      return alterados.length === 1;
+    },
+
+    async andamentoDoPedido(pedidoId) {
+      const [linha] = await executor.select({ andamento: pedidoSdc.andamento, motivo: pedidoSdc.andamentoMotivo }).from(pedidoSdc).where(eq(pedidoSdc.id, pedidoId));
+      // andamento tem CHECK no banco com os valores de AndamentoDoPedido.
+      return linha ? { andamento: linha.andamento as AndamentoDoPedido | null, motivo: linha.motivo } : null;
     },
 
     async aprovarPagamento(pedidoId, visto, { usuarioId, instante, observacao }) {
@@ -615,6 +657,49 @@ export function criarRepositorioPedidos(executor: Executor): RepositorioPedidos 
         .where(eq(hospedagem.pedidoId, pedidoId))
         .returning({ id: hospedagem.id });
       return alteradas.length === 1;
+    },
+
+    async marcarParaRevisar({ eventoId, pessoaId, tipo }, { motivo, detalhe, instante }) {
+      const marcados = await executor
+        .update(pedidoSdc)
+        .set({ revisarMotivo: motivo, revisarDetalhe: detalhe, revisarEm: instante })
+        .where(
+          and(
+            // Na turnê de Masterclass o pedido vale para a primeira palestra e para a última.
+            or(eq(pedidoSdc.eventoId, eventoId), eq(pedidoSdc.eventoVoltaId, eventoId)),
+            ne(pedidoSdc.situacao, "CANCELADO"),
+            pessoaId ? eq(pedidoSdc.pessoaId, pessoaId) : undefined,
+            tipo ? eq(pedidoSdc.tipo, tipo) : undefined,
+            // Não troca a marca por outra igual (a sincronização roda de novo), mas troca por um motivo novo.
+            or(isNull(pedidoSdc.revisarMotivo), ne(pedidoSdc.revisarMotivo, motivo), sql`${pedidoSdc.revisarDetalhe} is distinct from ${detalhe}`),
+          ),
+        )
+        .returning({ id: pedidoSdc.id, referencia: pedidoSdc.referencia, tipo: pedidoSdc.tipo, situacao: pedidoSdc.situacao, pessoaId: pedidoSdc.pessoaId, eventoId: pedidoSdc.eventoId });
+      // tipo e situacao têm CHECK no banco com esses valores.
+      return marcados.map((linha) => ({ ...linha, tipo: linha.tipo as TipoDoPedido, situacao: linha.situacao as SituacaoDoPedido }));
+    },
+
+    async limparRevisao(filtro) {
+      const condicao = "pedidoId" in filtro ? eq(pedidoSdc.id, filtro.pedidoId) : and(or(eq(pedidoSdc.eventoId, filtro.eventoId), eq(pedidoSdc.eventoVoltaId, filtro.eventoId)), eq(pedidoSdc.revisarMotivo, filtro.motivo));
+      const limpos = await executor
+        .update(pedidoSdc)
+        // Só as três colunas da marca: é o que o worker pode gravar (0026), e tirar a marca não muda a versão do pedido.
+        .set({ revisarMotivo: null, revisarDetalhe: null, revisarEm: null })
+        .where(and(condicao, isNotNull(pedidoSdc.revisarMotivo)))
+        .returning({ id: pedidoSdc.id });
+      return limpos.length;
+    },
+
+    async registrarRevisao({ pedidoId, eventoId, acao, comentario, dados, usuarioId }) {
+      await registrarAcao(executor, {
+        ...(usuarioId ? { usuarioId } : { origem: "SISTEMA" as const }),
+        entidade: "PEDIDO_SDC",
+        entidadeId: pedidoId,
+        eventoId,
+        acao,
+        comentario,
+        dados,
+      });
     },
 
     async registrar({ pedidoId, eventoId, acao, statusDe, statusPara, comentario, emNomeDePessoaId, dados, ...autor }) {

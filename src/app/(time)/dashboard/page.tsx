@@ -20,6 +20,7 @@ import { type IndicadoresGerais, periodoAnterior, periodoDoMes, periodoSeguinte 
 
 import { AbasDaDashboard, BarraDeProporcao, enderecoCom, LinhaDeResumo, LinkDoCartao, NumeroDaDashboard, type Parametros, reais, texto, variacao } from "./_componentes/comum";
 import { CustosDoAno } from "./_componentes/custos-do-ano";
+import { ANCORA_DA_GESTAO, GestaoDosEventos } from "./_componentes/gestao";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Dashboard" };
@@ -218,8 +219,8 @@ function CustoPorEvento({ indicadores, parametros }: { indicadores: IndicadoresG
 export default async function PaginaDaDashboard({ searchParams }: { searchParams: Promise<Parametros> }) {
   await exigirAtor();
   const parametros = await searchParams;
-  const { indicadores, opcoes, filtros } = await carregarDashboardGeral(
-    { periodo: texto(parametros.periodo), ref: texto(parametros.ref), polo: texto(parametros.polo), tipo: texto(parametros.tipo) },
+  const { indicadores, gestao, opcoes, filtros } = await carregarDashboardGeral(
+    { periodo: texto(parametros.periodo), ref: texto(parametros.ref), polo: texto(parametros.polo), tipo: texto(parametros.tipo), ver: texto(parametros.ver) },
     new Date(),
   );
   const { periodo, escalas, voos, custos, comparacoes, eventos } = indicadores;
@@ -260,6 +261,13 @@ export default async function PaginaDaDashboard({ searchParams }: { searchParams
         <SeletorDeFiltro nome="polo" rotulo="Polo" todos="Todos" valor={filtros.polo} opcoes={opcoes.polos.map((polo) => ({ valor: polo.codigo, rotulo: polo.nome }))} />
         <SeletorDeFiltro nome="tipo" rotulo="Tipo" todos="Todos" valor={filtros.tipo} opcoes={opcoes.tipos.map((tipo) => ({ valor: tipo.sigla, rotulo: tipo.nome }))} />
       </BarraDeFiltros>
+
+      <GestaoDosEventos
+        gestao={gestao}
+        periodo={periodo}
+        abrir={(recorte) => enderecoCom(CAMINHO, parametros, { ver: gestao.ver === recorte ? null : recorte }, ANCORA_DA_GESTAO)}
+        limpar={enderecoCom(CAMINHO, parametros, { ver: null }, ANCORA_DA_GESTAO)}
+      />
 
       <div className="mb-4 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <NumeroDaDashboard

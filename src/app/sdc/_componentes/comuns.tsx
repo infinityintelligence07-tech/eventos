@@ -6,6 +6,7 @@ import { dataCurta, dinheiro, periodo } from "@/app/(time)/_componentes/ui/forma
 import { Chip } from "@/app/(time)/_componentes/ui/situacao";
 import type { SituacaoParaASdc } from "@/fluxos/sdc";
 import type { EventoParaASdc, TotaisDoPagamento } from "@/modules/logistica";
+import type { MotivoDeRevisao } from "@/modules/logistica";
 
 // Peças das duas telas da SDC (Voos e Hospedagem). Tudo em cartões empilhados: funciona no celular sem rolar de lado.
 
@@ -117,5 +118,26 @@ export function Linha({ rotulo, children }: { rotulo: string; children: ReactNod
       <dt className="text-[var(--ds-label-2)]">{rotulo}</dt>
       <dd className="min-w-0 break-words">{children}</dd>
     </>
+  );
+}
+
+/**
+ * "Revisar" visto pela agência (docs/08 §10.5): o time está decidindo o que fazer com o pedido. No evento cancelado a
+ * compra fica suspensa; nos outros casos é só um aviso, e ela continua podendo comprar.
+ */
+export function AvisoDeRevisaoParaASdc({ motivo, detalhe, comprado }: { motivo: MotivoDeRevisao | null; detalhe: string | null; comprado: boolean }) {
+  if (!motivo) return null;
+  const cancelado = motivo === "EVENTO_CANCELADO";
+  const texto = cancelado
+    ? comprado
+      ? "Evento cancelado. O time de eventos vai dizer o que fazer com esta compra."
+      : "Evento cancelado. Compra suspensa até o time de eventos decidir."
+    : motivo === "DATA_DO_EVENTO_MUDOU"
+      ? `A data do evento mudou. ${detalhe ?? ""} O time de eventos está revisando este pedido${comprado ? "." : ": confirme com ele antes de comprar."}`
+      : `O time de eventos está revisando este pedido: a pessoa pode não viajar mais.${comprado ? "" : " Confirme com ele antes de comprar."}`;
+  return (
+    <p className={`sem-caixa-alta mb-3 rounded-[var(--ds-radius-md)] px-3 py-2 text-[13px] font-medium ${cancelado ? "bg-[var(--ds-red-soft)] text-[var(--ds-red-deep)]" : "bg-[var(--ds-orange-soft)] text-[var(--ds-orange-deep)]"}`}>
+      {texto}
+    </p>
   );
 }

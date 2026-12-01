@@ -6,6 +6,7 @@ import { logger, withCorrelationId } from "@/core/logging";
 import { criarRepositorioVagas } from "@/modules/escala";
 import { criarRepositorioSincronizacao } from "@/modules/eventos";
 
+import { tratarExcecaoDoEvento } from "./excecoes-do-evento";
 import { type ResumoSincronizacao, sincronizarTurmas } from "./sincronizar-turmas";
 
 export const SINCRONIZAR_TURMAS_JOB = "sincronizar-turmas";
@@ -33,6 +34,7 @@ export async function executarSincronizacaoCom(filtros: { aPartirDe?: string; at
       eventos: criarRepositorioSincronizacao(worker.db),
       vagas: criarRepositorioVagas(worker.db, { origem: "SISTEMA" }),
       agora: new Date(),
+      aoMudarOEvento: tratarExcecaoDoEvento,
     },
     filtros,
   );

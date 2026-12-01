@@ -1,6 +1,6 @@
 import { and, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 
-import type { Db } from "@/core/db/database";
+import type { Db, Executor } from "@/core/db/database";
 import { registrarAcao } from "@/core/db/registro-acao";
 import { polo } from "@/core/db/schema/core";
 import { evento, local, tipoEvento } from "@/core/db/schema/eventos";
@@ -24,7 +24,23 @@ export type EventoSalvo = {
   /** Código que outro evento ativo já usa; este ficou sem código até o time resolver. */
   codigoEmConflito: string | null;
   poloNaoEncontrado: boolean;
+  /** O que mudou num evento que já existia e pede cuidado com o que foi combinado antes (docs/07 §4.14). */
+  excecao?: ExcecaoDoEvento | null;
 };
+
+/**
+ * `data`: o dia de começo ou de fim mudou (dias em São Paulo, AAAA-MM-DD). `cancelou`: passou a estar cancelado.
+ * `voltou`: deixou de estar cancelado.
+ */
+export type ExcecaoDoEvento = {
+  codigo: string | null;
+  nome: string;
+  data: { de: { inicio: string; fim: string }; para: { inicio: string; fim: string } } | null;
+  cancelou: boolean;
+  voltou: boolean;
+};
+
+const diaEmSaoPaulo = (instante: Date) => instante.toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
 
 /** O que a sincronização fez com um local do IAM Control nos cadastros do Eventos. */
 export type LocalSalvo = {
@@ -45,8 +61,14 @@ export type RepositorioSincronizacao = {
    */
   salvarLocalDoIamControl(dados: LocalDaTurma, agora: Date): Promise<LocalSalvo>;
   /** `localId`: o cadastro do local da turma (de `salvarLocalDoIamControl`), ou nulo quando a turma não tem cidade. */
-  salvarEventoDaTurma(dados: EventoDaTurma, tipoEventoId: string, agora: Date, localId: string | null): Promise<EventoSalvo>;
+  /**
+   * `aoMudar`: chamado na MESMA transação quando há exceção (a data mudou, cancelou ou voltou). Se ele falhar, a mudança
+   * do evento não é gravada e a próxima rodada tenta de novo: a exceção não se perde.
+   */
+  salvarEventoDaTurma(dados: EventoDaTurma, tipoEventoId: string, agora: Date, localId: string | null, aoMudar?: AoMudarOEvento): Promise<EventoSalvo>;
 };
+
+export type AoMudarOEvento = (tx: Executor, eventoId: string, excecao: ExcecaoDoEvento) => Promise<void>;
 
 export function criarRepositorioSincronizacao(db: Db): RepositorioSincronizacao {
   return {
@@ -148,7 +170,7 @@ export function criarRepositorioSincronizacao(db: Db): RepositorioSincronizacao 
       });
     },
 
-    salvarEventoDaTurma(dados, tipoEventoId, agora, localId) {
+    salvarEventoDaTurma(dados, tipoEventoId, agora, localId, aoMudar) {
       return db.transaction(async (tx) => {
         const [existente] = await tx
           .select({
@@ -259,11 +281,20 @@ export function criarRepositorioSincronizacao(db: Db): RepositorioSincronizacao 
                 : { alunosConfirmados: dados.alunosConfirmados, sincronizadoEm: agora },
             )
             .where(eq(evento.id, existente.id));
+          // O que a logística precisa saber: o dia mudou (mudar só a hora não conta) ou o evento foi cancelado.
+          const de = { inicio: diaEmSaoPaulo(existente.inicio), fim: diaEmSaoPaulo(existente.fim) };
+          const para = { inicio: diaEmSaoPaulo(campos.inicio), fim: diaEmSaoPaulo(campos.fim) };
+          const dataMudou = de.inicio !== para.inicio || de.fim !== para.fim;
+          const cancelou = existente.status !== "CANCELADO" && campos.status === "CANCELADO";
+          const voltou = existente.status === "CANCELADO" && campos.status !== "CANCELADO";
+          const excecao: ExcecaoDoEvento | null = dataMudou || cancelou || voltou ? { codigo, nome: campos.nome, data: dataMudou ? { de, para } : null, cancelou, voltou } : null;
+          if (excecao && aoMudar) await aoMudar(tx, existente.id, excecao);
           return {
             acao: mudou || confirmadosMudaram ? "ATUALIZADO" : "SEM_MUDANCA",
             eventoId: existente.id,
             codigoEmConflito,
             poloNaoEncontrado: !!dados.poloSigla && !poloId,
+            excecao,
           };
         }
 

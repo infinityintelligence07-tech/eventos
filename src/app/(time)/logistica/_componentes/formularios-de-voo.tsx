@@ -517,7 +517,7 @@ export function BotaoCancelarPedido({
   pedidoId,
   referencia,
   aoConcluirIrPara,
-  descricao = "Avise a SDC pelo canal de sempre. O voo some da copy da pessoa.",
+  descricao = "A agência é avisada no sino dela. O voo some da copy da pessoa.",
   tamanho = "normal",
 }: {
   acao: AcaoDoFormulario;

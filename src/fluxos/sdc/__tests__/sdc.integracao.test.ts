@@ -469,6 +469,12 @@ describe.skipIf(!TEST_DATABASE_URL)("a SDC no banco: lista de acesso, compra, ap
         // (rodada 6) dataSolicitacao e dataCompra entram no lugar de solicitadoEm e compradoEm: a mesma informação, agora
         // com o dia real, sem a hora do lançamento. formaPagamento passou a valer também no voo.
         ...["referencia", "situacao", "evento", "dataSolicitacao", "observacaoTime", "observacaoSdc", "valorCentavos", "dataCompra", "formaPagamento", "aprovadoEm", "paraASdc", "podeRegistrar"],
+        // (fase 3 das trilhas) andamento e andamentoMotivo: o que a própria agência informou sobre o pedido ("estou
+        // cuidando", "tenho um impedimento" e o motivo). É texto dela, não dado do time nem de pessoa.
+        ...["andamento", "andamentoMotivo"],
+        // (fase 6 das trilhas) revisarMotivo e revisarDetalhe: o time está revisando o pedido (a pessoa saiu da escala,
+        // a data do evento mudou ou o evento foi cancelado). O motivo é um código e o detalhe só traz datas do evento.
+        ...["revisarMotivo", "revisarDetalhe"],
         // evento (id = a chave de agrupamento "e1", não o id do banco)
         // (rodada 6) masterclass: se o evento é uma palestra, para a tela dela separar "Eventos" de "Masterclass" como a
         // planilha; é dado do evento, não de pessoa.

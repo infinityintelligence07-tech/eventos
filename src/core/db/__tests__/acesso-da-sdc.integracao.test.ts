@@ -21,7 +21,11 @@ describe.skipIf(!TEST_DATABASE_URL)("migration 0016 (acesso da SDC e aprovação
 
   const um = async (texto: string, params: unknown[] = []) => ((await banco.sql(texto, params)) as Record<string, unknown>[])[0]!;
   const subir = () => banco.sql(readFileSync(path.join(MIGRATIONS, `${ARQUIVO}.sql`), "utf8").replaceAll("--> statement-breakpoint", ""));
-  const descer = () => banco.sql(readFileSync(path.join(MIGRATIONS, `${ARQUIVO}.down.sql`), "utf8"));
+  // A 0025 (avisos) guarda quem da agência leu cada aviso: depende de acesso_sdc e precisa descer antes.
+  const descer = async () => {
+    await banco.sql(readFileSync(path.join(MIGRATIONS, "0025_avisos.down.sql"), "utf8"));
+    await banco.sql(readFileSync(path.join(MIGRATIONS, `${ARQUIVO}.down.sql`), "utf8"));
+  };
   const novidades = async () => ({
     tabela: (await um(`select to_regclass('eventos.acesso_sdc') is not null as existe`)).existe,
     colunas: (

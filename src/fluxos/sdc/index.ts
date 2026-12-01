@@ -1,3 +1,4 @@
+export { abrirAvisoDaSdc, carregarAvisosDaSdc, carregarSinoDaSdc, marcarAvisosDaSdcComoLidos } from "./avisos";
 export { type AcessoDaSdcNaTela, definirAcessoDaSdc, incluirAcessoDaSdc, listarAcessoDaSdc } from "./acesso";
 export {
   carregarHospedagensDaSdc,
@@ -5,6 +6,7 @@ export {
   type FiltroDaSdc,
   type HospedagemDaSdc,
   type HospedagensDaSdc,
+  informarAndamento,
   registrarCompraDeVoo,
   registrarReservaDeHospedagem,
   SITUACOES_DA_SDC,

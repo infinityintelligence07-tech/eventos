@@ -441,12 +441,14 @@ describe.skipIf(!TEST_DATABASE_URL)("fluxos da escala no banco", () => {
     expect(lista.contagem["a-montar"]).toBeGreaterThanOrEqual(1);
 
     const itens = await escalas.resumoParaInicio(agora);
-    // "Pessoas sem resposta" saiu do Início: quem está na escala já conta como confirmada.
-    expect(itens.map((item) => item.chave)).toEqual(["escalas-a-montar", "escalas-a-montar-masterclass", "escalas-aguardando-aprovacao", "escalas-situacao"]);
-    // Um cartão só para a aprovação: não aprovadas, aguardando e aprovadas; "aguardando" à parte só alimenta o número do topo.
-    expect(itens[2]).toMatchObject({ semCartao: true });
-    expect(itens[3]!.exemplos.map((exemplo) => exemplo.rotulo.replace(/ \(.*$/, ""))).toEqual(["Não aprovadas", "Aguardando aprovação", "Aprovadas"]);
-    expect(itens[0]!.exemplos[0]!.href).toBe(`/eventos/${eventoId}/escala`);
+    // As escalas entram no Início por trilha e etapa; Masterclass continua por semana e "liberam em breve" não é pendência.
+    expect(itens.map((item) => item.chave)).toEqual(["trilhas-a-enviar", "trilhas-a-aprovar", "escalas-a-montar-masterclass", "trilhas-liberam-em-breve"]);
+    expect(itens[3]).toMatchObject({ semCartao: true, quantidade: 0 });
+    // A escala foi reaberta: a trilha sem voo do evento voltou para quem monta, com o prazo dela.
+    const semVoo = itens[0]!.fila!.find((linha) => linha.eventoId === eventoId && linha.trilha?.tipo === "SEM_VOO")!;
+    expect(semVoo).toMatchObject({ href: `/eventos/${eventoId}/escala`, trilha: { tipo: "SEM_VOO", etapa: "enviar" }, acao: "Continuar escala" });
+    expect(semVoo.titulo).toBe("CONF_TESTE · trilha sem voo · enviar");
+    expect(itens[1]!.fila!.some((linha) => linha.eventoId === eventoId)).toBe(false);
   });
 
   it("cartão Escalas a montar: só quem começa em 30 dias e não foi aprovado, com início, término, local e vagas", async () => {

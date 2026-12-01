@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 
 import { situacaoDaEscrita } from "@/fluxos/_base";
+import { carregarConclusaoDoEvento, carregarExcecoesDoEvento } from "@/fluxos/escalas";
 import { carregarResumoDoEvento } from "@/fluxos/eventos";
 import type { Etapa, SituacaoDaEtapa } from "@/modules/escala";
 
@@ -13,9 +14,11 @@ import { Cartao } from "../../_componentes/ui/cartao";
 import { EstadoVazio, SomenteLeitura } from "../../_componentes/ui/estados";
 import { dataEHora, periodo } from "../../_componentes/ui/formatos";
 import { CabecaDaTabela, CelulaDaTabela, ColunaDaTabela, LinhaDaTabela, Tabela } from "../../_componentes/ui/tabela";
+import { EscalaELogistica } from "./_componentes/escala-e-logistica";
+import { ExcecoesNoResumo } from "./_componentes/excecoes-do-evento";
 import { PublicoEFila } from "./_componentes/resumo-publico-e-fila";
 import { salvarDadosDoEvento } from "./acoes";
-import { exigirAtor } from "@/app/(time)/_servidor/usuario-atual";
+import { exigirAtor, permissoesDoAtor } from "@/app/(time)/_servidor/usuario-atual";
 
 export const dynamic = "force-dynamic";
 
@@ -87,13 +90,21 @@ function Dado({ rotulo, children }: { rotulo: string; children: ReactNode }) {
 export default async function PaginaResumoDoEvento({ params }: { params: Promise<{ eventoId: string }> }) {
   await exigirAtor();
   const { eventoId } = await params;
-  const [resumo, escrita] = await Promise.all([carregarResumoDoEvento(eventoId), situacaoDaEscrita()]);
+  const [resumo, escrita, conclusao, excecoes, permissoes] = await Promise.all([
+    carregarResumoDoEvento(eventoId),
+    situacaoDaEscrita(),
+    carregarConclusaoDoEvento(eventoId),
+    carregarExcecoesDoEvento(eventoId, new Date()),
+    permissoesDoAtor("logistica.gerir"),
+  ]);
   if (!resumo) notFound();
   const { evento, vagas, andamento, proximoPasso } = resumo;
   const editavel = escrita.liberada && evento.status !== "CANCELADO";
 
   return (
     <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
+      {/* Exceções primeiro: a data mudou e os pedidos para revisar pedem decisão antes do resto (docs/08 §5). */}
+      <ExcecoesNoResumo excecoes={excecoes} podeManter={escrita.liberada && permissoes["logistica.gerir"]} className="lg:col-span-3" />
       <Cartao
         id="andamento"
         titulo="Andamento"
@@ -130,6 +141,8 @@ export default async function PaginaResumoDoEvento({ params }: { params: Promise
           })}
         </ol>
       </Cartao>
+
+      {conclusao && evento.status !== "CANCELADO" && <EscalaELogistica eventoId={evento.id} conclusao={conclusao} masterclass={evento.tipoSigla === "MC"} className="lg:col-span-3" />}
 
       {vagas.sugestoesMudadas.length > 0 && (
         <Aviso

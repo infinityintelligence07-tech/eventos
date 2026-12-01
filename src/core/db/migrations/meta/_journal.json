@@ -162,6 +162,34 @@
       "when": 1795716667793,
       "tag": "0022_copy-de-reprovacao-de-custo",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1796066960744,
+      "tag": "0023_trilhas-da-escala",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1796071755734,
+      "tag": "0024_voo-previsto-e-andamento",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1796095926650,
+      "tag": "0025_avisos",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1796096864096,
+      "tag": "0026_revisar-pedidos",
+      "breakpoints": true
     }
   ]
 }

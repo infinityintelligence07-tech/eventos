@@ -18,7 +18,7 @@ import { semear, USUARIOS_LOCAIS } from "./semear";
 const TABELAS_RESUMO = [
   "core.polo", "core.usuario", "core.pessoa", "core.vinculo",
   "eventos.tipo_evento", "eventos.funcao", "eventos.regra_custo", "eventos.modelo_copy",
-  "eventos.local", "eventos.evento", "eventos.escala",
+  "eventos.local", "eventos.evento", "eventos.escala", "eventos.trilha_escala",
   "eventos.pessoa_evento", "eventos.pessoa_funcao", "eventos.pessoa_veiculo",
   "eventos.enquete", "eventos.enquete_evento", "eventos.disponibilidade", "eventos.convocacao",
   "eventos.carona", "eventos.mensagem", "eventos.solicitacao_custo", "eventos.deslocamento", "eventos.custo_item",

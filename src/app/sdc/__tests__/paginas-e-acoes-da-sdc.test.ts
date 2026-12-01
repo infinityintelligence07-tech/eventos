@@ -26,8 +26,8 @@ function primeirasInstrucoes(texto: string): { nome: string; primeiraInstrucao: 
 }
 
 describe("área da SDC: portas próprias em tudo", () => {
-  it("as páginas são só Voos e Hospedagem (mais a raiz, que leva a Voos)", () => {
-    expect(PAGINAS).toEqual(["hospedagem/page.tsx", "layout.tsx", "page.tsx", "voos/page.tsx"]);
+  it("as páginas são só Voos, Hospedagem e os avisos dela (mais a raiz, que leva a Voos)", () => {
+    expect(PAGINAS).toEqual(["avisos/page.tsx", "hospedagem/page.tsx", "layout.tsx", "page.tsx", "voos/page.tsx"]);
     expect(globSync("**/route.ts", { cwd: RAIZ })).toEqual([]);
   });
 
@@ -39,14 +39,15 @@ describe("área da SDC: portas próprias em tudo", () => {
     }
   });
 
-  it("as actions da SDC são só as duas de registrar compra, e todas passam por executarAcaoDaSdc", () => {
+  it("as actions da SDC são só as de registrar compra e a de informar o andamento, e todas passam por executarAcaoDaSdc", () => {
     const comUseServer = FONTES.filter((arquivo) => /^["']use server["']/m.test(ler(arquivo)));
     expect(comUseServer).toEqual(["acoes.ts"]);
     const partes = ler("acoes.ts")
       .split(/^(?=export )/m)
       .slice(1);
     const actions = Object.fromEntries(partes.map((parte) => [/^export (?:async )?(?:function|const) (\w+)/.exec(parte)?.[1] ?? parte.slice(0, 40), /^\s*return executarAcaoDaSdc\(form, \w+Schema, async/m.test(parte)]));
-    expect(actions).toEqual({ registrarCompraDeVooAcao: true, registrarReservaAcao: true });
+    // Do sino, a agência só abre e marca como lidos os avisos dela.
+    expect(actions).toEqual({ registrarCompraDeVooAcao: true, registrarReservaAcao: true, informarAndamentoAcao: true, abrirAvisoDaSdcAcao: true, marcarTodosComoLidosDaSdcAcao: true });
   });
 
   it("nada na área da SDC usa as portas do time, as leituras do time nem o banco direto", () => {
