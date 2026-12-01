@@ -48,6 +48,12 @@ function registrarResumo(resumo: ResumoSincronizacao): void {
     { componente: "sincronizar-turmas", ...contagens, ignoradas: ignoradas.length, conflitos: codigosEmConflito.length },
     "turmas sincronizadas",
   );
+  if (resumo.eventosDeControle.comTrabalho.length) {
+    logger.warn(
+      { componente: "sincronizar-turmas", turmas: resumo.eventosDeControle.comTrabalho },
+      "turma de controle com evento que o time já usou: o evento ficou",
+    );
+  }
   if (codigosEmConflito.length) {
     logger.warn({ componente: "sincronizar-turmas", codigosEmConflito }, "código de evento já usado por outro evento");
   }

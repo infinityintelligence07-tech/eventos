@@ -155,6 +155,17 @@ describe("evento a partir da turma", () => {
     expect(em2999).toMatchObject({ ok: false, motivo: "TURMA_DE_CONTROLE" });
   });
 
+  it("turma de mentoria (começa numa data normal e termina em 31/12/2999) não é evento", () => {
+    const liberty = { id: 12, nome: "Liberty", sigla: "", tipo_evento: false, tipo_palestra: false };
+    const mentoria = eventoDaTurma(turmaDeExemplo({ id: 193, edicao: "", data_inicio: "2026-01-01", data_final: "2999-12-31", treinamento: liberty }), "2026-12-01");
+    expect(mentoria).toMatchObject({ ok: false, iamControlTurmaId: 193, motivo: "TURMA_DE_CONTROLE", treinamento: "Liberty" });
+    // O encontro da mesma mentoria, com data de verdade, continua virando evento.
+    const encontro = eventoDaTurma(turmaDeExemplo({ id: 2524, edicao: "", data_inicio: "2027-03-02", data_final: "2027-03-03", treinamento: liberty }), "2026-12-01");
+    expect(encontro).toMatchObject({ ok: true, evento: { tipoSigla: "LIB", dataInicio: "2027-03-02", dataFim: "2027-03-03" } });
+    // Evento longo de verdade (uma semana) não é confundido com turma de controle.
+    expect(eventoDaTurma(turmaDeExemplo({ data_inicio: "2026-12-12", data_final: "2026-12-19" }), "2026-12-01")).toMatchObject({ ok: true });
+  });
+
   it("treinamento que não é evento é ignorado com o motivo", () => {
     const resultado = eventoDaTurma(
       turmaDeExemplo({ treinamento: { id: 1, nome: "Mentoria", sigla: null, tipo_evento: false, tipo_palestra: false } }),

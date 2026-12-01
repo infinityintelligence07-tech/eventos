@@ -36,6 +36,11 @@ export type ResumoSincronizacao = {
   locais: { criados: number; vinculados: number; atualizados: number };
   vagas: Record<ResultadoGerarVagas["situacao"], number>;
   avisosDeVagas: { eventoId: string; aviso: string }[];
+  /**
+   * Turmas de controle (sem turma, jurídico, mentoria sem fim...) que já tinham virado evento: `removidos` saíram das
+   * telas; `comTrabalho` ficaram, porque o time já tinha feito algo neles.
+   */
+  eventosDeControle: { removidos: number; comTrabalho: number[] };
   /** Eventos que mudaram de data, foram cancelados ou voltaram a valer nesta rodada. */
   excecoes: { datasAlteradas: number; cancelados: number; reativados: number };
   falhas: { iamControlTurmaId: number; erro: string }[];
@@ -81,6 +86,7 @@ export async function sincronizarTurmas(
       REGRA_INVALIDA: 0,
     },
     avisosDeVagas: [],
+    eventosDeControle: { removidos: 0, comTrabalho: [] },
     excecoes: { datasAlteradas: 0, cancelados: 0, reativados: 0 },
     falhas: [],
   };
@@ -153,6 +159,15 @@ export async function sincronizarTurmas(
     } catch (cause: unknown) {
       resumo.falhas.push({ iamControlTurmaId: turma.id, erro: mensagemDeErro(cause) });
     }
+  }
+
+  // Turma de controle que já tinha virado evento: o evento vazio sai. Uma falha aqui não derruba a rodada.
+  const deControle = resumo.ignoradas.filter((ignorada) => ignorada.motivo === "TURMA_DE_CONTROLE").map((ignorada) => ignorada.iamControlTurmaId);
+  try {
+    const { removidos, comTrabalho } = await deps.eventos.removerEventosDeTurmasDeControle(deControle, deps.agora);
+    resumo.eventosDeControle = { removidos: removidos.length, comTrabalho };
+  } catch (cause: unknown) {
+    resumo.falhas.push({ iamControlTurmaId: 0, erro: `eventos de turmas de controle: ${mensagemDeErro(cause)}` });
   }
 
   resumo.polosNaoEncontrados = [...polosFaltando].sort();

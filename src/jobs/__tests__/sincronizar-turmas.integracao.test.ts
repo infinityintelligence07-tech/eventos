@@ -272,4 +272,47 @@ describe.skipIf(!TEST_DATABASE_URL)("sincronização de turmas no Postgres (GH +
       { cancelou: false, voltou: true, data: null },
     ]);
   });
+
+  it("turma de mentoria que já tinha virado evento: o evento vazio sai das telas; o que o time já usou fica", async () => {
+    // Duas turmas com data normal viram evento, como a mentoria do Liberty virou antes desta regra.
+    const liberty = { id: 12, nome: "Liberty", sigla: "", tipo_evento: false, tipo_palestra: false };
+    turmas = [
+      turmaDeExemplo({ id: 193, edicao: "", data_inicio: "2026-11-01", data_final: "2026-11-30", treinamento: liberty }),
+      turmaDeExemplo({ id: 194, edicao: "", data_inicio: "2026-11-01", data_final: "2026-11-30", treinamento: liberty }),
+    ];
+    expect(await sincronizar("2026-10-28T15:00:00Z")).toMatchObject({ criados: 2 });
+    // Na 194 o time já pôs alguém na escala.
+    const usado = await evento(194);
+    const [linha] = (await banco.sql(
+      `insert into eventos.escala (evento_id, data, hora_inicio, hora_fim, quantidade_vagas, status) values ($1, '2026-11-01', '08:00', '18:00', 1, 'ABERTA') returning id`,
+      [usado.id],
+    )) as { id: string }[];
+    const [pessoa] = (await banco.sql(`insert into core.pessoa (nome_completo) values ('Pessoa da Mentoria') returning id`)) as { id: string }[];
+    await banco.sql(`insert into eventos.pessoa_evento (pessoa_id) values ($1)`, [pessoa!.id]);
+    await banco.sql(`insert into eventos.convocacao (escala_id, pessoa_id, status) values ($1, $2, 'ACEITA')`, [linha!.id, pessoa!.id]);
+
+    // No IAM Control as duas passam a terminar em 31/12/2999: são a turma de mentoria, sem fim.
+    turmas = turmas.map((turma) => ({ ...turma, data_inicio: "2026-01-01", data_final: "2999-12-31" }));
+    const resumo = await sincronizar("2026-10-28T15:30:00Z");
+    expect(resumo.ignoradas).toEqual([
+      { iamControlTurmaId: 193, motivo: "TURMA_DE_CONTROLE", treinamento: "Liberty" },
+      { iamControlTurmaId: 194, motivo: "TURMA_DE_CONTROLE", treinamento: "Liberty" },
+    ]);
+    expect(resumo.eventosDeControle).toEqual({ removidos: 1, comTrabalho: [194] });
+    expect(resumo.falhas).toEqual([]);
+
+    const removido = await evento(193);
+    expect(removido.deleted_at).not.toBeNull();
+    expect(removido.codigo).toBeNull();
+    // A data que estava gravada não é trocada pela de 2999: o evento só sai das telas.
+    expect(String(removido.inicio)).toContain("2026");
+    expect((await evento(194)).deleted_at).toBeNull();
+    expect(await banco.sql(`select origem, acao, dados->>'motivo' as motivo, (dados->>'iamControlTurmaId')::int as turma from eventos.registro_acao where entidade = 'EVENTO' and entidade_id = $1`, [removido.id])).toEqual([
+      { origem: "SISTEMA", acao: "EVENTO_REMOVIDO", motivo: "TURMA_DE_CONTROLE", turma: 193 },
+    ]);
+
+    // A rodada seguinte não remove de novo nem registra de novo.
+    expect((await sincronizar("2026-10-28T16:00:00Z")).eventosDeControle).toEqual({ removidos: 0, comTrabalho: [194] });
+    expect(await banco.sql(`select 1 from eventos.registro_acao where acao = 'EVENTO_REMOVIDO'`)).toHaveLength(1);
+  });
 });
