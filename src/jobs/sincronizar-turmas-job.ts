@@ -8,6 +8,7 @@ import { criarRepositorioSincronizacao } from "@/modules/eventos";
 
 import { tratarExcecaoDoEvento } from "./excecoes-do-evento";
 import { type ResumoSincronizacao, sincronizarTurmas } from "./sincronizar-turmas";
+import { garantirFila } from "./fila";
 
 export const SINCRONIZAR_TURMAS_JOB = "sincronizar-turmas";
 /** A cada 30 minutos, das 6h às 23h (horário de Brasília). */
@@ -72,7 +73,7 @@ async function handle(job: Job<object>): Promise<void> {
 }
 
 export async function registrarSincronizacaoDeTurmas(boss: PgBoss): Promise<void> {
-  await boss.createQueue(SINCRONIZAR_TURMAS_JOB, OPCOES);
+  await garantirFila(boss, SINCRONIZAR_TURMAS_JOB, OPCOES);
   await boss.schedule(SINCRONIZAR_TURMAS_JOB, SINCRONIZAR_TURMAS_CRON, null, { tz: "America/Sao_Paulo" });
   await boss.work<object>(SINCRONIZAR_TURMAS_JOB, { batchSize: 1 }, async (jobs) => {
     for (const job of jobs) await handle(job);

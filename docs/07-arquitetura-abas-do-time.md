@@ -788,6 +788,16 @@ como está e aparece no resumo (`eventosDeControle.comTrabalho`) e no log, para 
 **Limite conhecido:** evento removido assim não volta sozinho se a turma ganhar uma data de verdade depois (a
 sincronização não recria evento com `deleted_at`, §6.1). Para trazer de volta, limpa-se o `deleted_at` do evento.
 
+### 4.16 Filas do worker: as opções valem também para a fila que já existe (01/12/2026, sem migration)
+
+Os três jobs (`sincronizar-turmas`, `sincronizar-colaboradores`, `avisos-do-dia`) registram a fila por `garantirFila`
+(`jobs/fila.ts`): cria a fila e, em seguida, aplica as opções com `updateQueue`. Só `createQueue` não basta, porque ele
+não altera uma fila que já existe. Foi assim que a fila da sincronização de turmas ficou em produção com o limite de
+10 minutos com que foi criada em 09/11, mesmo depois de o código pedir 25: como a rodada leva uns 17 minutos, toda
+tentativa era marcada como falha aos 10 ("handler execution exceeded 600s"), o job tentava 3 vezes por hora e a
+tentativa seguinte começava com a anterior ainda rodando. Os eventos eram gravados mesmo assim; o que ficava errado era
+o job sempre falho e as rodadas encavaladas. A política da fila (`exclusive`) não muda depois de criada.
+
 ---
 
 ## 5. Mudanças de banco (migration 0004, só no banco local)
