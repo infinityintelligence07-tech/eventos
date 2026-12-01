@@ -73,12 +73,15 @@ export type MotivoTurmaIgnorada = "TIPO_NAO_RECONHECIDO" | "SEM_DATA" | "TURMA_D
 
 // O IAM Control guarda alunos fora de turma (cancelados, inadimplentes, no jurídico...) em turmas
 // com essas edições e data 31/12/2999. Não são eventos.
+// A turma de mentoria (Liberty) também não é: começa numa data normal e "termina" em 31/12/2999, porque cada
+// mentorado tem o próprio período. Os encontros da mentoria são outras turmas, com data de verdade. Por isso a data
+// final também conta: sem isso a mentoria virava um evento de séculos, em todas as semanas do calendário (01/12/2026).
 const EDICOES_DE_CONTROLE = new Set(["CANCELADA", "SEM_TURMA", "INADIMPLENTE", "JURIDICO"]);
 const ANO_DE_CONTROLE = "2900";
 
-function turmaDeControle(edicao: string | null, dataInicio: string): boolean {
+function turmaDeControle(edicao: string | null, dataInicio: string, dataFinal: string): boolean {
   const edicaoNormalizada = normalizar(edicao).replace(/ /g, "_").toUpperCase();
-  return EDICOES_DE_CONTROLE.has(edicaoNormalizada) || dataInicio.slice(0, 4) >= ANO_DE_CONTROLE;
+  return EDICOES_DE_CONTROLE.has(edicaoNormalizada) || dataInicio.slice(0, 4) >= ANO_DE_CONTROLE || dataFinal.slice(0, 4) >= ANO_DE_CONTROLE;
 }
 
 export type TurmaConvertida =
@@ -220,7 +223,7 @@ export function eventoDaTurma(
   if (!DATA.test(dataInicio) || !DATA.test(dataFinal)) {
     return { ok: false, iamControlTurmaId: turma.id, motivo: "SEM_DATA", treinamento: turma.treinamento.nome };
   }
-  if (turmaDeControle(turma.edicao, dataInicio)) {
+  if (turmaDeControle(turma.edicao, dataInicio, dataFinal)) {
     return { ok: false, iamControlTurmaId: turma.id, motivo: "TURMA_DE_CONTROLE", treinamento: turma.treinamento.nome };
   }
 

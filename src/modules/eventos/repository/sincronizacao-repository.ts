@@ -66,9 +66,19 @@ export type RepositorioSincronizacao = {
    * do evento não é gravada e a próxima rodada tenta de novo: a exceção não se perde.
    */
   salvarEventoDaTurma(dados: EventoDaTurma, tipoEventoId: string, agora: Date, localId: string | null, aoMudar?: AoMudarOEvento): Promise<EventoSalvo>;
+  /**
+   * Turmas de controle (domain/turma.ts) não são eventos. Se alguma já tinha virado evento (a regra era mais frouxa,
+   * ou a turma mudou no IAM Control), ele sai das telas (`deleted_at`), com registro no histórico. Só sai o evento em
+   * que ninguém trabalhou: sem escala começada, sem pessoa escalada, sem pedido à agência, sem voo previsto e sem
+   * hospedagem. Os outros ficam como estão e voltam em `comTrabalho`, para o time decidir.
+   */
+  removerEventosDeTurmasDeControle(turmaIds: readonly number[], agora: Date): Promise<EventosDeControleRemovidos>;
 };
 
 export type AoMudarOEvento = (tx: Executor, eventoId: string, excecao: ExcecaoDoEvento) => Promise<void>;
+
+/** `removidos`: eventos que saíram. `comTrabalho`: turmas cujo evento ficou, porque o time já fez algo nele. */
+export type EventosDeControleRemovidos = { removidos: { eventoId: string; iamControlTurmaId: number }[]; comTrabalho: number[] };
 
 export function criarRepositorioSincronizacao(db: Db): RepositorioSincronizacao {
   return {
@@ -310,6 +320,44 @@ export function criarRepositorioSincronizacao(db: Db): RepositorioSincronizacao 
           })
           .returning({ id: evento.id });
         return { acao: "CRIADO", eventoId: criado!.id, codigoEmConflito, poloNaoEncontrado: !!dados.poloSigla && !poloId };
+      });
+    },
+
+    removerEventosDeTurmasDeControle(turmaIds, agora) {
+      if (turmaIds.length === 0) return Promise.resolve({ removidos: [], comTrabalho: [] });
+      return db.transaction(async (tx) => {
+        const candidatos = await tx
+          .select({ id: evento.id, iamControlTurmaId: evento.iamControlTurmaId, nome: evento.nome, inicio: evento.inicio, fim: evento.fim, statusEscala: evento.statusEscala })
+          .from(evento)
+          .where(and(inArray(evento.iamControlTurmaId, [...turmaIds]), isNull(evento.deletedAt)))
+          .for("update");
+        const resultado: EventosDeControleRemovidos = { removidos: [], comTrabalho: [] };
+        for (const candidato of candidatos) {
+          const turmaId = candidato.iamControlTurmaId!;
+          const usado = await tx.execute<{ usado: boolean }>(sql`
+            select (
+              exists (select 1 from eventos.convocacao c join eventos.escala s on s.id = c.escala_id where s.evento_id = ${candidato.id})
+              or exists (select 1 from eventos.pedido_sdc p where p.evento_id = ${candidato.id} or p.evento_volta_id = ${candidato.id})
+              or exists (select 1 from eventos.voo_previsto v where v.evento_id = ${candidato.id})
+              or exists (select 1 from eventos.hospedagem h where h.evento_id = ${candidato.id})
+            ) as usado`);
+          if (candidato.statusEscala !== "SEM_ESCALA" || usado.rows[0]?.usado) {
+            resultado.comTrabalho.push(turmaId);
+            continue;
+          }
+          // O código fica livre: evento removido não disputa código com um evento de verdade.
+          await tx.update(evento).set({ deletedAt: agora, codigo: null, atualizadoEm: agora }).where(eq(evento.id, candidato.id));
+          await registrarAcao(tx, {
+            origem: "SISTEMA",
+            entidade: "EVENTO",
+            entidadeId: candidato.id,
+            eventoId: candidato.id,
+            acao: "EVENTO_REMOVIDO",
+            dados: { motivo: "TURMA_DE_CONTROLE", iamControlTurmaId: turmaId, nome: candidato.nome, inicio: candidato.inicio.toISOString(), fim: candidato.fim.toISOString(), origem: "sincronização com o IAM Control" },
+          });
+          resultado.removidos.push({ eventoId: candidato.id, iamControlTurmaId: turmaId });
+        }
+        return resultado;
       });
     },
   };

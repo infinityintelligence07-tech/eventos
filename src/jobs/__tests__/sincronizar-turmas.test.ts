@@ -17,6 +17,10 @@ function dependencias(turmas = [turmaDeExemplo()]) {
   const locaisDosEventos: (string | null)[] = [];
   const eventos: RepositorioSincronizacao = {
     tiposAtivos: async () => tipos,
+    removerEventosDeTurmasDeControle: vi.fn(async (turmaIds: readonly number[]) => ({
+      removidos: turmaIds.filter((id) => id === 700).map((id) => ({ eventoId: `evento-${id}`, iamControlTurmaId: id })),
+      comTrabalho: turmaIds.filter((id) => id === 701),
+    })),
     salvarLocalDoIamControl: vi.fn(async (dados: LocalDaTurma) => {
       locais.push(dados);
       if (dados.nome === "Local Com Defeito") throw new Error("falhou no local");
@@ -118,5 +122,36 @@ describe("sincronizar turmas", () => {
 
   it("hoje é a data de São Paulo, não a de UTC", () => {
     expect(hojeEmSaoPaulo(new Date("2026-10-27T02:30:00Z"))).toBe("2026-10-26");
+  });
+
+  it("turma de controle não vira evento; a que já tinha virado é mandada para remoção, e só ela", async () => {
+    const turmas = [
+      turmaDeExemplo({ id: 501 }),
+      // A turma de mentoria: começa numa data normal e termina em 31/12/2999.
+      turmaDeExemplo({ id: 700, edicao: "", data_inicio: "2026-01-01", data_final: "2999-12-31" }),
+      turmaDeExemplo({ id: 701, edicao: "SEM_TURMA", data_inicio: "2999-12-31", data_final: "2999-12-31" }),
+      turmaDeExemplo({ id: 702, treinamento: { id: 1, nome: "Mentoria", sigla: null, tipo_evento: false, tipo_palestra: false } }),
+    ];
+    const { deps, salvos } = dependencias(turmas);
+    const resumo = await sincronizarTurmas(deps);
+
+    expect(salvos.map((evento) => evento.iamControlTurmaId)).toEqual([501]);
+    expect(resumo.ignoradas.map((ignorada) => [ignorada.iamControlTurmaId, ignorada.motivo])).toEqual([
+      [700, "TURMA_DE_CONTROLE"],
+      [701, "TURMA_DE_CONTROLE"],
+      [702, "TIPO_NAO_RECONHECIDO"],
+    ]);
+    // Só as de controle vão para a remoção: tipo não reconhecido não mexe em evento nenhum.
+    expect(deps.eventos.removerEventosDeTurmasDeControle).toHaveBeenCalledWith([700, 701], deps.agora);
+    expect(resumo.eventosDeControle).toEqual({ removidos: 1, comTrabalho: [701] });
+  });
+
+  it("falha ao remover evento de turma de controle não derruba a rodada", async () => {
+    const { deps } = dependencias([turmaDeExemplo({ id: 501 }), turmaDeExemplo({ id: 700, data_final: "2999-12-31" })]);
+    vi.mocked(deps.eventos.removerEventosDeTurmasDeControle).mockRejectedValueOnce(new Error("sem permissão"));
+    const resumo = await sincronizarTurmas(deps);
+    expect(resumo.criados).toBe(1);
+    expect(resumo.falhas).toEqual([{ iamControlTurmaId: 0, erro: "eventos de turmas de controle: sem permissão" }]);
+    expect(resumo.eventosDeControle).toEqual({ removidos: 0, comTrabalho: [] });
   });
 });

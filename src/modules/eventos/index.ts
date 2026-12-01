@@ -47,6 +47,7 @@ export {
   criarRepositorioSincronizacao,
   type AoMudarOEvento,
   type EventoSalvo,
+  type EventosDeControleRemovidos,
   type ExcecaoDoEvento,
   type LocalSalvo,
   type RepositorioSincronizacao,

@@ -766,6 +766,28 @@ quando a data do evento muda, **a aprovação continua valendo**.
   revisar_detalhe, revisar_em)`), com a política `app_eventos_worker_revisar`. Não muda situação, valor nem versão do
   pedido, e continua sem apagar.
 
+### 4.15 Turma de controle e turma de mentoria não são eventos (01/12/2026, sem migration)
+
+A sincronização ignora, com o motivo `TURMA_DE_CONTROLE` (`modules/eventos/domain/turma.ts`), a turma do IAM Control que
+não é evento:
+
+- edição `CANCELADA`, `SEM_TURMA`, `INADIMPLENTE` ou `JURIDICO` (onde ficam os alunos fora de turma);
+- **início ou fim** em 2900 ou depois. O fim entrou em 01/12/2026: a turma de **mentoria** do Liberty (turma 193) começa
+  numa data normal e "termina" em 31/12/2999, porque cada mentorado tem o próprio período. Só com o início na regra, ela
+  virou um evento "em andamento" até 2999 e ocupou todas as semanas do Calendário. A API do IAM Control não diz se a
+  turma é de mentoria (manda `tipo_evento` e `tipo_palestra`), e a mentoria e os encontros dela usam o mesmo
+  treinamento. Os encontros são outras turmas, com data de verdade, e continuam virando evento.
+
+**Evento que já existia.** No fim de cada rodada, `removerEventosDeTurmasDeControle` olha as turmas de controle da
+rodada: a que já tinha virado evento sai das telas (`deleted_at`, código liberado), com o registro `EVENTO_REMOVIDO`
+(origem SISTEMA, com o motivo, a turma e as datas que estavam gravadas). Só sai o evento em que ninguém trabalhou: sem
+escala começada, sem pessoa escalada, sem pedido à agência, sem voo previsto e sem hospedagem. O que o time já usou fica
+como está e aparece no resumo (`eventosDeControle.comTrabalho`) e no log, para alguém decidir. Uma falha aqui entra em
+`falhas` e não derruba a rodada.
+
+**Limite conhecido:** evento removido assim não volta sozinho se a turma ganhar uma data de verdade depois (a
+sincronização não recria evento com `deleted_at`, §6.1). Para trazer de volta, limpa-se o `deleted_at` do evento.
+
 ---
 
 ## 5. Mudanças de banco (migration 0004, só no banco local)
