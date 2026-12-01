@@ -50,4 +50,10 @@ describe.skipIf(!TEST_DATABASE_URL)("fila do worker: as opções valem também p
     await garantirFila(boss, "antiga", { policy: "exclusive", expireInSeconds: 1500, retryLimit: 3, retryDelay: 300 });
     expect(await fila("antiga")).toMatchObject({ expire_seconds: 1500 });
   });
+
+  it("se a atualização falhar, a fila continua valendo e o worker não cai", async () => {
+    const falho = { createQueue: boss.createQueue.bind(boss), updateQueue: async () => Promise.reject(new Error("sem permissão")) };
+    await expect(garantirFila(falho, "antiga", { policy: "exclusive", expireInSeconds: 900 })).resolves.toBeUndefined();
+    expect(await fila("antiga")).toMatchObject({ expire_seconds: 1500 });
+  });
 });

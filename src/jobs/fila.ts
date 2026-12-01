@@ -1,5 +1,7 @@
 import type { PgBoss, Queue } from "pg-boss";
 
+import { logger } from "@/core/logging";
+
 /**
  * Cria a fila ou, se ela já existe, aplica as opções de agora. `createQueue` sozinho não altera uma fila que já existe:
  * a fila da sincronização de turmas foi criada com limite de 10 minutos e continuou assim em produção depois que o
@@ -11,5 +13,10 @@ export async function garantirFila(boss: Pick<PgBoss, "createQueue" | "updateQue
   const ajustaveis: Record<string, unknown> = { ...opcoes };
   // O que o pg-boss só aceita na criação.
   for (const fixa of ["policy", "partition", "deadLetter"]) delete ajustaveis[fixa];
-  await boss.updateQueue(nome, ajustaveis);
+  try {
+    await boss.updateQueue(nome, ajustaveis);
+  } catch (cause: unknown) {
+    // A fila existe e funciona com as opções antigas: não vale derrubar o worker por isso.
+    logger.warn({ componente: "worker", fila: nome, erro: cause instanceof Error ? cause.message : String(cause) }, "não foi possível atualizar as opções da fila");
+  }
 }
