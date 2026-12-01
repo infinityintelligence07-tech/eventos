@@ -4,6 +4,7 @@ import type { Executor } from "@/core/db/database";
 import { polo } from "@/core/db/schema/core";
 import { funcao, tipoEvento } from "@/core/db/schema/eventos";
 
+import type { PedidoDaAgencia } from "../domain/agencia";
 import type { EventoDosIndicadores, PedidoDosIndicadores, StatusDaEscala } from "../domain/geral";
 import type { StaffDosIndicadores } from "../domain/staff";
 
@@ -23,6 +24,11 @@ export type ConsultaIndicadores = {
   eventos(filtro: FiltroDeEventos): Promise<EventoDosIndicadores[]>;
   /** Pedidos à agência (voo e hospedagem) dos eventos do filtro. */
   pedidos(filtro: FiltroDeEventos): Promise<PedidoDosIndicadores[]>;
+  /**
+   * Pedidos de voo e de hospedagem (fora os cancelados) dos eventos que terminam de `desde` em diante. Evento cancelado
+   * ou apagado fica de fora; a turnê de Masterclass vale até a última palestra.
+   */
+  pedidosDaAgencia(filtro: { desde: string; poloCodigo?: string | null; tipoSigla?: string | null }): Promise<PedidoDaAgencia[]>;
   /** Pessoas diferentes na escala dos eventos do filtro. */
   pessoasEscaladas(filtro: FiltroDeEventos): Promise<number>;
   /** Staff ativo com os apontamentos do período. `de` nulo = desde o começo; `ate` é exclusivo. */
@@ -112,6 +118,71 @@ export function criarConsultaIndicadores(executor: Executor): ConsultaIndicadore
         situacao: linha.situacao as PedidoDosIndicadores["situacao"],
         valorCentavos: linha.valor_centavos,
         dataSolicitacao: linha.data_solicitacao,
+      }));
+    },
+
+    async pedidosDaAgencia({ desde, poloCodigo, tipoSigla }) {
+      const resultado = await executor.execute<{
+        id: string;
+        referencia: string;
+        tipo: string;
+        situacao: string;
+        andamento: string | null;
+        andamento_motivo: string | null;
+        data_solicitacao: string;
+        pessoa_id: string | null;
+        pessoa_nome: string | null;
+        hospedes: string[];
+        tem_ida: boolean;
+        tem_volta: boolean;
+        rota: string | null;
+        evento_id: string;
+        codigo: string | null;
+        nome: string;
+        data_inicio: string;
+        data_fim: string;
+      }>(sql`
+        select ps.id, ps.referencia, ps.tipo, ps.situacao, ps.andamento, ps.andamento_motivo,
+               to_char(ps.data_solicitacao, 'YYYY-MM-DD') as data_solicitacao,
+               ps.pessoa_id, coalesce(nullif(trim(pe.nome_social), ''), pe.nome_completo) as pessoa_nome,
+               coalesce((select array_agg(distinct o.pessoa_id::text)
+                           from eventos.hospedagem h
+                           join eventos.quarto q on q.hospedagem_id = h.id
+                           join eventos.quarto_ocupante o on o.quarto_id = q.id
+                          where h.pedido_id = ps.id), '{}') as hospedes,
+               exists (select 1 from eventos.trecho_voo tv where tv.pedido_id = ps.id and tv.sentido = 'IDA') as tem_ida,
+               exists (select 1 from eventos.trecho_voo tv where tv.pedido_id = ps.id and tv.sentido = 'VOLTA') as tem_volta,
+               (select coalesce(tv.origem_cidade, tv.origem_iata, '—') || ' → ' || coalesce(tv.destino_cidade, tv.destino_iata, '—')
+                  from eventos.trecho_voo tv where tv.pedido_id = ps.id order by (tv.sentido = 'IDA') desc limit 1) as rota,
+               e.id as evento_id, e.codigo, e.nome,
+               to_char(e.inicio at time zone 'America/Sao_Paulo', 'YYYY-MM-DD') as data_inicio,
+               to_char(e.fim at time zone 'America/Sao_Paulo', 'YYYY-MM-DD') as data_fim
+          from eventos.pedido_sdc ps
+          join eventos.evento e on e.id = ps.evento_id
+          left join eventos.evento volta on volta.id = ps.evento_volta_id
+          left join core.polo p on p.id = e.polo_id
+          left join eventos.tipo_evento t on t.id = e.tipo_evento_id
+          left join core.pessoa pe on pe.id = ps.pessoa_id
+         where e.deleted_at is null and e.status <> 'CANCELADO' and ps.situacao <> 'CANCELADO'
+           and (coalesce(volta.fim, e.fim) at time zone 'America/Sao_Paulo')::date >= ${desde}::date
+           and (${poloCodigo ?? null}::text is null or p.codigo = ${poloCodigo ?? null})
+           and (${tipoSigla ?? null}::text is null or t.sigla = ${tipoSigla ?? null})
+         order by ps.data_solicitacao, ps.referencia`);
+      return resultado.rows.map((linha) => ({
+        id: linha.id,
+        referencia: linha.referencia,
+        // tipo, situacao e andamento têm CHECK no banco; o cancelado ficou de fora na consulta.
+        tipo: linha.tipo as PedidoDaAgencia["tipo"],
+        situacao: linha.situacao as PedidoDaAgencia["situacao"],
+        andamento: linha.andamento as PedidoDaAgencia["andamento"],
+        andamentoMotivo: linha.andamento_motivo,
+        dataSolicitacao: linha.data_solicitacao,
+        pessoaId: linha.pessoa_id,
+        pessoaNome: linha.pessoa_nome,
+        hospedes: linha.hospedes,
+        trajeto: linha.tem_ida && linha.tem_volta ? "IDA_E_VOLTA" : linha.tem_ida ? "IDA" : linha.tem_volta ? "VOLTA" : null,
+        rota: linha.rota,
+        evento: { id: linha.evento_id, codigo: linha.codigo, nome: linha.nome, dataInicio: linha.data_inicio, dataFim: linha.data_fim },
       }));
     },
 

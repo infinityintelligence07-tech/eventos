@@ -5,6 +5,7 @@ import type { Executor } from "@/core/db/database";
 import { configuracao, convocacao, escala, evento, local, tipoEvento, trilhaEscala } from "@/core/db/schema/eventos";
 
 import type { StatusConvocacao } from "../domain/convite";
+import type { EtapaRegistrada, EventoDoQuadro, TrilhaGravadaNoQuadro } from "../domain/quadro";
 import { CHAVES_DE_PRAZO, type PrazosDasTrilhas, prazosConfigurados, type StatusDaTrilha, type TipoDaTrilha, TIPOS_DE_TRILHA, trilhaDoDeslocamento } from "../domain/trilha";
 
 // Trilhas da escala no banco (docs/07 §4.9). Recebe o executor da transação do fluxo; quem escreve já travou o evento.
@@ -110,6 +111,53 @@ export type EventoDasTrilhas = {
   /** AAAA-MM-DD no fuso de São Paulo. */
   dataFim: string;
 };
+
+/** Recorte do quadro e do histórico das trilhas. `de`: o evento termina deste dia em diante. */
+export type FiltroDoQuadro = { de: string; poloCodigo?: string | null; tipoSigla?: string | null };
+
+/** `de` e `ate` (exclusivo) são dias em São Paulo: o dia em que a etapa foi feita. */
+export type FiltroDasEtapas = { de: string; ate: string; poloCodigo?: string | null; tipoSigla?: string | null };
+
+type LinhaDoQuadro = {
+  id: string;
+  codigo: string | null;
+  nome: string;
+  data_inicio: string;
+  data_fim: string;
+  cidade: string | null;
+  polo_codigo: string | null;
+  tipo_sigla: string | null;
+  sem_voo: boolean;
+  sem_hospedagem: boolean;
+  vagas: number;
+  preenchidas: number;
+  de_aviao: number;
+  de_outro_jeito: number;
+  sem_classificacao: number;
+  voos_faltando: number;
+  voos_emitidos: number;
+  hotel_precisam: number;
+  hotel_com_reserva: number;
+  pedidos_abertos: number;
+  cv_status: string | null;
+  cv_enviada_em: string | null;
+  cv_enviada_por: string | null;
+  cv_devolvida_em: string | null;
+  cv_motivo: string | null;
+  sv_status: string | null;
+  sv_enviada_em: string | null;
+  sv_enviada_por: string | null;
+  sv_devolvida_em: string | null;
+  sv_motivo: string | null;
+};
+
+const trilhaDaLinha = (status: string | null, enviadaEm: string | null, enviadaPor: string | null, devolvidaEm: string | null, motivo: string | null): TrilhaGravadaNoQuadro => ({
+  // status tem CHECK no banco; sem linha, a trilha está em montagem.
+  status: (status ?? "EM_MONTAGEM") as StatusDaTrilha,
+  enviadaEm,
+  enviadaPor,
+  devolucao: devolvidaEm ? { em: devolvidaEm, motivo } : null,
+});
 
 /** Pessoas da escala do evento por trilha, pela convocação principal. `semClassificacao`: sem deslocamento informado. */
 export type PessoasPorTrilha = Record<TipoDaTrilha, number> & { semClassificacao: number };
@@ -274,6 +322,171 @@ export function criarRepositorioTrilhas(executor: Executor) {
         semVoo: linha.sem_voo,
         poloCodigo: linha.polo_codigo,
         trilhas: { COM_VOO: (linha.com_voo ?? "EM_MONTAGEM") as StatusDaTrilha, SEM_VOO: (linha.sem_voo_status ?? "EM_MONTAGEM") as StatusDaTrilha },
+      }));
+    },
+
+    /**
+     * O quadro das trilhas (docs/07 §4.12): os eventos que ainda não terminaram (fora Masterclass, cancelados e
+     * concluídos), com as duas trilhas, as pessoas de cada uma e o que a logística já tem. Uma consulta só, para o
+     * Painel de controle e o Dashboard lerem os mesmos números.
+     */
+    async quadro({ de, poloCodigo, tipoSigla }: FiltroDoQuadro): Promise<EventoDoQuadro[]> {
+      const dia = (coluna: SQL) => sql`to_char(${coluna} at time zone 'America/Sao_Paulo', 'YYYY-MM-DD')`;
+      const devolucao = (trilha: SQL) => sql`
+          left join lateral (
+            select r.criado_em, r.comentario from eventos.registro_acao r
+             where r.entidade = 'TRILHA_ESCALA' and r.entidade_id = ${trilha}.id and r.acao = 'DEVOLVIDA'
+             order by r.criado_em desc limit 1
+          ) d${trilha} on ${trilha}.status = 'DEVOLVIDA'`;
+      const cv = sql.raw("cv");
+      const sv = sql.raw("sv");
+      const resultado = await executor.execute<LinhaDoQuadro>(sql`
+        select ev.id, ev.codigo, ev.nome, ${dia(sql`ev.inicio`)} as data_inicio, ${dia(sql`ev.fim`)} as data_fim,
+               case when lo.cidade is null then null else lo.cidade || ' (' || lo.uf || ')' end as cidade,
+               po.codigo as polo_codigo, te.sigla as tipo_sigla, ev.sem_voo, ev.sem_hospedagem,
+               coalesce((select sum(es.quantidade_vagas) from eventos.escala es where es.evento_id = ev.id and es.deleted_at is null), 0)::int as vagas,
+               (select count(*) from eventos.convocacao c join eventos.escala es on es.id = c.escala_id and es.deleted_at is null
+                 where es.evento_id = ev.id and c.status in ('SUGERIDA', 'CONVIDADA', 'ACEITA'))::int as preenchidas,
+               pe.de_aviao, pe.de_outro_jeito, pe.sem_classificacao, pe.voos_faltando, pe.voos_emitidos,
+               ho.precisam as hotel_precisam, ho.com_reserva as hotel_com_reserva,
+               (select count(*) from eventos.pedido_sdc p where p.evento_id = ev.id and p.situacao in ('PEDIDO', 'ALTERADO'))::int as pedidos_abertos,
+               cv.status as cv_status, ${dia(sql`cv.enviada_em`)} as cv_enviada_em, ${nomeDoUsuario(sql`cv.enviada_por`)} as cv_enviada_por,
+               ${dia(sql`dcv.criado_em`)} as cv_devolvida_em, dcv.comentario as cv_motivo,
+               sv.status as sv_status, ${dia(sql`sv.enviada_em`)} as sv_enviada_em, ${nomeDoUsuario(sql`sv.enviada_por`)} as sv_enviada_por,
+               ${dia(sql`dsv.criado_em`)} as sv_devolvida_em, dsv.comentario as sv_motivo
+          from eventos.evento ev
+          left join eventos.tipo_evento te on te.id = ev.tipo_evento_id
+          left join core.polo po on po.id = ev.polo_id
+          left join eventos.local lo on lo.id = ev.local_id
+          left join eventos.trilha_escala cv on cv.evento_id = ev.id and cv.tipo = 'COM_VOO'
+          left join eventos.trilha_escala sv on sv.evento_id = ev.id and sv.tipo = 'SEM_VOO'
+          ${devolucao(cv)}
+          ${devolucao(sv)}
+          -- Cada pessoa uma vez, pela convocação principal (é ela que carrega o deslocamento).
+          left join lateral (
+            select count(*) filter (where x.deslocamento = 'VOO')::int as de_aviao,
+                   count(*) filter (where x.deslocamento is not null and x.deslocamento <> 'VOO')::int as de_outro_jeito,
+                   count(*) filter (where x.deslocamento is null)::int as sem_classificacao,
+                   count(*) filter (where x.deslocamento = 'VOO' and x.pedidos = 0 and not x.previsto)::int as voos_faltando,
+                   count(*) filter (where x.deslocamento = 'VOO' and x.pedidos > 0 and x.pedidos = x.emitidos)::int as voos_emitidos
+              from (
+                select distinct on (c.pessoa_id) c.pessoa_id, c.deslocamento,
+                       (select count(*) from eventos.pedido_sdc p
+                         where p.evento_id = ev.id and p.pessoa_id = c.pessoa_id and p.tipo = 'VOO' and p.situacao <> 'CANCELADO') as pedidos,
+                       (select count(*) from eventos.pedido_sdc p
+                         where p.evento_id = ev.id and p.pessoa_id = c.pessoa_id and p.tipo = 'VOO' and p.situacao = 'EMITIDO') as emitidos,
+                       exists (select 1 from eventos.voo_previsto v where v.evento_id = ev.id and v.pessoa_id = c.pessoa_id) as previsto
+                  from eventos.convocacao c
+                  join eventos.escala es on es.id = c.escala_id and es.deleted_at is null
+                 where es.evento_id = ev.id and c.principal and c.status in ('SUGERIDA', 'CONVIDADA', 'ACEITA')
+                 order by c.pessoa_id
+              ) x
+          ) pe on true
+          -- Quem precisa de hotel (marcado na escala, no pedido de voo ou acrescentado na Hospedagem) e quem já tem reserva.
+          left join lateral (
+            select count(*)::int as precisam,
+                   count(*) filter (where exists (
+                     select 1 from eventos.quarto_ocupante o
+                       join eventos.quarto q on q.id = o.quarto_id
+                       join eventos.hospedagem h on h.id = q.hospedagem_id
+                       join eventos.pedido_sdc p on p.id = h.pedido_id
+                      where o.evento_id = ev.id and o.pessoa_id = pr.pessoa_id and p.situacao = 'EMITIDO'))::int as com_reserva
+              from (
+                select c.pessoa_id from eventos.convocacao c join eventos.escala es on es.id = c.escala_id and es.deleted_at is null
+                 where es.evento_id = ev.id and c.principal and c.precisa_hotel and c.status in ('SUGERIDA', 'CONVIDADA', 'ACEITA')
+                union
+                select v.pessoa_id from eventos.pedido_sdc v where v.evento_id = ev.id and v.tipo = 'VOO' and v.situacao <> 'CANCELADO' and v.precisa_hotel
+                union
+                select hp.pessoa_id from eventos.hospedagem_pessoa hp where hp.evento_id = ev.id
+              ) pr
+          ) ho on true
+         where ev.deleted_at is null and ev.status not in ('CANCELADO', 'CONCLUIDO')
+           and te.sigla is distinct from 'MC'
+           and (ev.fim at time zone 'America/Sao_Paulo')::date >= ${de}::date
+           and (${poloCodigo ?? null}::text is null or po.codigo = ${poloCodigo ?? null})
+           and (${tipoSigla ?? null}::text is null or te.sigla = ${tipoSigla ?? null})
+         order by ev.inicio, ev.codigo, ev.id`);
+      return resultado.rows.map((linha) => ({
+        id: linha.id,
+        codigo: linha.codigo,
+        nome: linha.nome,
+        dataInicio: linha.data_inicio,
+        dataFim: linha.data_fim,
+        cidade: linha.cidade,
+        poloCodigo: linha.polo_codigo,
+        tipoSigla: linha.tipo_sigla,
+        semVoo: linha.sem_voo,
+        semHospedagem: linha.sem_hospedagem,
+        vagas: linha.vagas,
+        preenchidas: linha.preenchidas,
+        pessoas: { COM_VOO: linha.de_aviao, SEM_VOO: linha.de_outro_jeito, semClassificacao: linha.sem_classificacao },
+        voosFaltando: linha.voos_faltando,
+        voosEmitidos: linha.voos_emitidos,
+        hotel: { precisam: linha.hotel_precisam, comReserva: linha.hotel_com_reserva },
+        pedidosAbertos: linha.pedidos_abertos,
+        trilhas: {
+          COM_VOO: trilhaDaLinha(linha.cv_status, linha.cv_enviada_em, linha.cv_enviada_por, linha.cv_devolvida_em, linha.cv_motivo),
+          SEM_VOO: trilhaDaLinha(linha.sv_status, linha.sv_enviada_em, linha.sv_enviada_por, linha.sv_devolvida_em, linha.sv_motivo),
+        },
+      }));
+    },
+
+    /**
+     * O histórico das trilhas: cada envio, aprovação e devolução feita no período, com o prazo que valia no dia.
+     * Evento cancelado ou apagado fica de fora.
+     */
+    async etapasFeitas({ de, ate, poloCodigo, tipoSigla }: FiltroDasEtapas): Promise<EtapaRegistrada[]> {
+      const resultado = await executor.execute<{
+        trilha_id: string;
+        tipo: string;
+        status_atual: string;
+        acao: string;
+        dia: string;
+        prazo: string | null;
+        no_prazo: boolean | null;
+        dias_de_atraso: number | null;
+        por: string | null;
+        motivo: string | null;
+        evento_id: string;
+        codigo: string | null;
+        nome: string;
+        data_inicio: string;
+        data_fim: string;
+        cidade: string | null;
+      }>(sql`
+        select t.id as trilha_id, t.tipo, t.status as status_atual, r.acao,
+               to_char(r.criado_em at time zone 'America/Sao_Paulo', 'YYYY-MM-DD') as dia,
+               r.dados->>'prazo' as prazo, (r.dados->>'noPrazo')::boolean as no_prazo, (r.dados->>'diasDeAtraso')::int as dias_de_atraso,
+               ${nomeDoUsuario(sql`r.usuario_id`)} as por, r.comentario as motivo,
+               ev.id as evento_id, ev.codigo, ev.nome,
+               to_char(ev.inicio at time zone 'America/Sao_Paulo', 'YYYY-MM-DD') as data_inicio,
+               to_char(ev.fim at time zone 'America/Sao_Paulo', 'YYYY-MM-DD') as data_fim,
+               case when lo.cidade is null then null else lo.cidade || ' (' || lo.uf || ')' end as cidade
+          from eventos.registro_acao r
+          join eventos.trilha_escala t on t.id = r.entidade_id
+          join eventos.evento ev on ev.id = t.evento_id and ev.deleted_at is null and ev.status <> 'CANCELADO'
+          left join eventos.tipo_evento te on te.id = ev.tipo_evento_id
+          left join core.polo po on po.id = ev.polo_id
+          left join eventos.local lo on lo.id = ev.local_id
+         where r.entidade = 'TRILHA_ESCALA' and r.acao in ('ENVIADA_APROVACAO', 'APROVADA', 'DEVOLVIDA')
+           and (r.criado_em at time zone 'America/Sao_Paulo')::date >= ${de}::date
+           and (r.criado_em at time zone 'America/Sao_Paulo')::date < ${ate}::date
+           and (${poloCodigo ?? null}::text is null or po.codigo = ${poloCodigo ?? null})
+           and (${tipoSigla ?? null}::text is null or te.sigla = ${tipoSigla ?? null})
+         order by r.criado_em, t.id`);
+      return resultado.rows.map((linha) => ({
+        trilhaId: linha.trilha_id,
+        // tipo, status e acao vêm de CHECK no banco e do filtro da consulta.
+        tipo: linha.tipo as TipoDaTrilha,
+        acao: linha.acao as EtapaRegistrada["acao"],
+        dia: linha.dia,
+        prazo: linha.prazo,
+        noPrazo: linha.no_prazo,
+        diasDeAtraso: linha.dias_de_atraso,
+        statusAtual: linha.status_atual as StatusDaTrilha,
+        por: linha.por,
+        motivo: linha.acao === "DEVOLVIDA" ? linha.motivo : null,
+        evento: { id: linha.evento_id, codigo: linha.codigo, nome: linha.nome, dataInicio: linha.data_inicio, dataFim: linha.data_fim, cidade: linha.cidade },
       }));
     },
 

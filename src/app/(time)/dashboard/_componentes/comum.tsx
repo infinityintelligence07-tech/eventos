@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 
 import { AbasDaPagina, CARTAO } from "@/app/(time)/_componentes/ui";
 
-/** As duas visões da Dashboard (doc 08 §4.1 e §4.2). */
+/** As visões da Dashboard: a geral, a do staff e uma por perfil (doc 08 §4.1 a §4.6). Todas aparecem para todo o time. */
 export function AbasDaDashboard() {
   return (
     <AbasDaPagina
@@ -12,9 +12,18 @@ export function AbasDaDashboard() {
       abas={[
         { href: "/dashboard", rotulo: "Geral", exata: true },
         { href: "/dashboard/staff", rotulo: "Staff" },
+        { href: "/dashboard/operacional", rotulo: "Operacional" },
+        { href: "/dashboard/tatico", rotulo: "Tático" },
+        { href: "/dashboard/agencia", rotulo: "Agência" },
       ]}
     />
   );
+}
+
+/** "segunda-feira, 30/11/2026" (fuso do time), para o subtítulo das abas de "agora". */
+export function diaPorExtenso(dia: string): string {
+  const semana = new Intl.DateTimeFormat("pt-BR", { timeZone: "UTC", weekday: "long" }).format(new Date(`${dia}T12:00:00Z`));
+  return `${semana}, ${dia.slice(8, 10)}/${dia.slice(5, 7)}/${dia.slice(0, 4)}`;
 }
 
 export type Parametros = Record<string, string | string[] | undefined>;

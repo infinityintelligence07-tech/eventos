@@ -1,3 +1,13 @@
+export {
+  type IndicadoresDaAgencia,
+  montarIndicadoresDaAgencia,
+  type PedidoDaAgencia,
+  type PedidoEmAberto,
+  pedidoPendente,
+  pedidosEmAberto,
+  type RecorteDaAgencia,
+  RECORTES_DA_AGENCIA,
+} from "./domain/agencia";
 export { dataEmSaoPaulo, diasEntre, somarDias } from "./domain/datas";
 export {
   type Comparacao,

@@ -25,4 +25,11 @@ export type LinhaDaFila = {
   vagas?: { preenchidas: number; total: number };
   /** Evento da linha, para o Início não repetir o mesmo evento em duas áreas. */
   eventoId?: string;
+  /** Linha de uma etapa de trilha (docs/07 §4.12): qual trilha e o que falta fazer nela. Escolhe o ícone. */
+  trilha?: { tipo: "COM_VOO" | "SEM_VOO"; etapa: "criar" | "enviar" | "corrigir" | "aprovar" };
+  /**
+   * Cor da linha quando o prazo tem regra própria. Sem ele vale o calculado de `vence`. Nas trilhas o prazo vale até
+   * o fim do dia: "vence hoje" é atenção, não atraso.
+   */
+  tom?: "perigo" | "atencao" | "neutro";
 };

@@ -96,6 +96,8 @@ export async function resumoParaInicio(agora: Date): Promise<ItemDoInicio[]> {
   );
 
   return [
+    // Só o número do topo "Com a agência": pedidos de voo e de hospedagem que ela ainda não confirmou.
+    { chave: "pedidos-com-a-agencia", titulo: "Com a agência", quantidade: esperandoAAgencia.length, href: "/dashboard/agencia", exemplos: [], semCartao: true },
     {
       chave: "pedidos-com-impedimento",
       titulo: "Pedidos com impedimento na agência",

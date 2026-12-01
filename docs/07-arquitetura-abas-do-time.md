@@ -660,6 +660,37 @@ agência; no hotel a aprovação **só sinaliza** (pedir a hospedagem continua l
   Painel de controle (item `pedidos-com-impedimento` de `resumoParaInicio`) e o selo da trilha na Hospedagem
   (`carregarHospedagem().trilhaDe`, só aviso).
 
+### 4.12 Quadro das trilhas: Painel de controle e Dashboard por prazo (30/11/2026, sem migration)
+
+A fase 4 das trilhas (docs/08 §4 e §4.3 a §4.6). Não cria estado nem tabela: é leitura sobre o que as fases 1 a 3
+já gravam. Uma leitura só alimenta o Painel de controle e o Dashboard, para os dois mostrarem os mesmos números.
+
+- **Quadro** (`criarRepositorioTrilhas().quadro`, `montarQuadro`, `carregarQuadroDasTrilhas` em `fluxos/escalas`):
+  os eventos que ainda não terminaram, fora Masterclass, cancelados e concluídos, com as duas trilhas, as pessoas de
+  cada uma (quem não tem deslocamento informado conta na sem voo), os voos que faltam preencher, os emitidos, o hotel
+  e os pedidos abertos. Cada trilha que se aplica sai com o estado (§4.9) e o prazo da etapa que falta. Evento sem
+  código entra (o Início é que tira as linhas dele).
+- **Operacional** (`numerosDoOperacional`, `trilhasDoOperacional`): os estados não se sobrepõem (para criar, em
+  preenchimento, não aprovada, aguardando liberação) e o prazo de envio é outro recorte das mesmas trilhas.
+- **Tático** (`numerosDoTatico`, `trilhasDoTatico`): aguardando aprovação pelo prazo da líder e, à parte, **em risco**
+  (`emRisco`): trilha editável, que conta para a aprovação do evento, ainda não enviada, com o prazo da líder em
+  atenção ou vencido.
+- **Gestão** (`gestaoDosEventos`, `eventoConcluido`): eventos distintos com escala pendente, com escala atrasada, com
+  logística pendente e concluídos. `eventoConcluido` repete, sobre a linha do quadro, a regra de
+  `carregarConclusaoDoEvento` (§4.11); mudar uma pede mudar a outra.
+- **Histórico** (`criarRepositorioTrilhas().etapasFeitas`, `cumprimentoDosPrazos`): vem de `registro_acao` com
+  entidade `TRILHA_ESCALA` (ações `ENVIADA_APROVACAO`, `APROVADA`, `DEVOLVIDA`), que desde a §4.10 guarda em `dados` a
+  etapa, o prazo que valia e se foi cumprido. O período é o dia em que a etapa foi feita (`criado_em`, São Paulo), não
+  a data do evento. Cada trilha conta uma vez por ação no período (a primeira). Registro sem prazo conta no total, mas
+  não no percentual; sem nada para medir, `percentualNoPrazo` devolve nulo ("sem dados").
+- **Agência** (`criarConsultaIndicadores().pedidosDaAgencia`, `montarIndicadoresDaAgencia`, em `modules/indicadores`):
+  pedidos não cancelados dos eventos que ainda vão acontecer. Sem prazo da agência definido, mede só o tempo em aberto.
+- **Painel de controle** (`fluxos/escalas/inicio.ts`): os itens `trilhas-a-enviar` e `trilhas-a-aprovar` trazem uma
+  `LinhaDaFila` por trilha, com `trilha: { tipo, etapa }` e `tom` (a cor pela regra dos prazos: o dia do prazo é
+  atenção, não atraso). `trilhas-liberam-em-breve` não é pendência (quantidade 0, só `agenda`). A logística entrega
+  `pedidos-com-a-agencia` (só o número do topo). `montarInicio` tira da fila as trilhas de evento sem código e a linha
+  "sem pedido de voo" de quem já tem a trilha com voo pendente.
+
 ---
 
 ## 5. Mudanças de banco (migration 0004, só no banco local)
@@ -1118,7 +1149,7 @@ Nada disso exige mudança de banco no Eventos: o cliente e a sincronização já
 | | |
 |---|---|
 | Rota | `inicio/page.tsx`; `src/app/page.tsx` passa a redirecionar para `/inicio` |
-| Lê | escalas a montar (30 dias), aguardando aprovação, devolvidas, eventos sem código ("Confronto sem fila" saiu do Início em 24/11/2026), copys bloqueadas e desatualizadas, voos na janela D-90 sem pedido, custos para auditar (com críticos) |
+| Lê | trilhas a enviar e a aprovar, pelo prazo de cada etapa (§4.12; até a fase 4 eram escalas a montar em 30 dias, aguardando aprovação e devolvidas), Masterclasses a montar (30 dias), eventos sem código ("Confronto sem fila" saiu do Início em 24/11/2026), copys bloqueadas e desatualizadas, voos na janela D-90 sem pedido, custos para auditar (com críticos) |
 | Escreve | nada |
 | Fluxo | `carregarInicio(agora)` combina os `resumoParaInicio(agora)` de cada fluxo (contrato em §7.1) |
 
@@ -1180,7 +1211,8 @@ type ItemDoInicio = { chave: string; titulo: string; quantidade: number; href: s
 
 | Fluxo | Itens |
 |---|---|
-| `escalas` (B) | escalas a montar (30 dias), aguardando aprovação, devolvidas ("sem resposta há mais de 2 dias" saiu na 0013: quem está na escala já conta como confirmado) |
+| `escalas` (B) | desde a fase 4 das trilhas (§4.12): `trilhas-a-enviar` e `trilhas-a-aprovar` (uma linha por trilha e etapa, no prazo dela), `escalas-a-montar-masterclass` (30 dias, por semana) e `trilhas-liberam-em-breve` (só agenda). Antes: escalas a montar (30 dias), aguardando aprovação e devolvidas, por evento |
+| `logistica` (D), desde a fase 4 | `pedidos-com-a-agencia`: quantos pedidos a agência ainda não confirmou (só o número do topo) |
 | `eventos` (B) | eventos sem código (reaproveita `pendenciasDosEventos`). "Confronto sem fila" saiu do Início em 24/11/2026; a falta da fila aparece só na escala do evento |
 | `comunicacao` (C) | copys com falta de dado, copys desatualizadas |
 | `logistica` (D) | eventos no prazo do aviso (padrão D-90, configurável) ainda sem nenhum pedido de voo, fora os marcados como "não precisa de voo" e as Masterclasses: por evento, dias que faltam; pedidos alterados sem novo retorno da SDC |

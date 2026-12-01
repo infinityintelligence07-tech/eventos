@@ -75,7 +75,38 @@ export {
   TIPOS_DE_TRILHA,
   trilhaAplicavel,
 } from "./domain/trilha";
-export { criarRepositorioTrilhas, type DetalheDaTrilha, type PessoasDaFuncao, type RepositorioTrilhas } from "./repository/trilha-repository";
+export { criarRepositorioTrilhas, type DetalheDaTrilha, type FiltroDasEtapas, type FiltroDoQuadro, type PessoasDaFuncao, type RepositorioTrilhas } from "./repository/trilha-repository";
+export {
+  type CumprimentoDosPrazos,
+  cumprimentoDosPrazos,
+  emRisco,
+  type EtapaRegistrada,
+  etapasDoPeriodo,
+  eventoConcluido,
+  type EventoDoQuadro,
+  faltaAprovar,
+  faltaEnviar,
+  type GestaoDosEventos,
+  gestaoDosEventos,
+  liberamEmBreve,
+  type MedidaDePrazo,
+  montarQuadro,
+  type NumerosDoOperacional,
+  numerosDoOperacional,
+  type NumerosDoTatico,
+  numerosDoTatico,
+  percentualNoPrazo,
+  type RecorteDaGestao,
+  type RecorteDoOperacional,
+  type RecorteDoTatico,
+  RECORTES_DA_GESTAO,
+  RECORTES_DO_OPERACIONAL,
+  RECORTES_DO_TATICO,
+  rotuloDoPrazo,
+  type TrilhaDoQuadro,
+  trilhasDoOperacional,
+  trilhasDoTatico,
+} from "./domain/quadro";
 export { type Candidato, type Disponibilidade, type NivelNaFuncao, nivelParaSugestao, ordenarSugestoes, pontuacaoDaSugestao, type Sugestoes } from "./domain/sugestao";
 export { type Coordenada, distanciaKm } from "./domain/distancia";
 export { type LinhaDaMontagem, type LinhaResumida, type ResumoDaMontagem, resumoDaMontagem } from "./domain/montagem";

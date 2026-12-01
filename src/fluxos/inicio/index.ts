@@ -6,6 +6,7 @@ export {
   type FilaDoInicio,
   type GrupoDaFila,
   type Inicio,
+  type ItemDaAgenda,
   type ItemDoInicio,
   type MasterclassesDoInicio,
   montarInicio,

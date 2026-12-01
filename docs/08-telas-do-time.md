@@ -104,7 +104,7 @@ assim não couber, a lista de itens rola com uma barra fina.
 | Menu | Rota | Telas internas |
 |---|---|---|
 | Painel de controle (a antiga "Início", depois "Dashboard"; a rota não mudou) | `/inicio` | — |
-| Dashboard (indicadores; §4.1 e §4.2) | `/dashboard` (visão Geral) | `/dashboard/staff` (visão Staff) |
+| Dashboard (indicadores; §4.1 a §4.6) | `/dashboard` (visão Geral) | `/dashboard/staff` (Staff), `/dashboard/operacional`, `/dashboard/tatico`, `/dashboard/agencia` |
 | Calendário | `/calendario` (pronta) | — |
 | Escalas | `/escalas` | `/escalas/aprovacao` (fila da líder) |
 | Comunicação | `/comunicacao` | — |
@@ -507,6 +507,11 @@ linha por pedido, sempre em "Hoje": "SDC-000012 · voo com impedimento na agênc
 motivo entre aspas, etiqueta "Resolver agora" e a ação "Abrir pedido". Sai da fila quando a agência resolve, quando o
 time altera ou cancela o pedido, ou quando a compra é registrada.
 
+**Por prazo das trilhas (fase 4, 30/11/2026).** Aprovado pelo Vitor em 30/11/2026. As escalas deixam de entrar por
+evento (uma linha que vencia no começo do evento) e passam a entrar **por trilha e etapa**, cada linha vencendo no prazo
+daquela etapa (docs/07 §4.9 e §4.12): criar, enviar, corrigir e reenviar (quem monta) e aprovar (a líder). Os números do
+topo mudaram junto e entrou o cartão "Liberam em breve". As tabelas abaixo já descrevem a tela nova.
+
 1. **Cabeçalho:** a data por extenso acima do título ("Segunda-feira, 30 de novembro"), título "Painel de controle" e, no
    subtítulo, a conta das pendências ("12 pendências abertas · 6 para hoje"). À direita, a última sincronização com um
    ponto verde (laranja se atrasada ou se nunca rodou) e o botão secundário "Atualizar" (`RefreshCw`).
@@ -515,21 +520,22 @@ time altera ou cancela o pedido, ou quando a compra é registrada.
 
 | Número | Conta | Contexto | Leva para |
 |---|---|---|---|
-| Escalas a montar | eventos (sem Masterclass) nos próximos 30 dias sem escala aprovada, fora os sem código | "Próxima: ASM_AM_237, em 4 dias" | `/escalas?situacao=a-montar` |
-| Aguardando aprovação | escalas na fila da líder | "Esperando a líder" | `/escalas/aprovacao` |
+| Trilhas a enviar | trilhas liberadas que falta criar, enviar ou corrigir (sem Masterclass e sem evento sem código) | "2 atrasadas · 2 em atenção" (vermelho com atrasada, laranja só com atenção) ou "Todas no prazo" | `/dashboard/operacional` |
+| Aguardando aprovação | trilhas na fila da líder | o mesmo, pelo prazo da líder | `/escalas/aprovacao` |
 | Copys para reenviar | desatualizadas + com falta de dado | "1 desatualizada · 0 com falta de dado" | `/comunicacao` |
-| Voos a pedir | eventos sem pedido de voo dentro do aviso | "1 atrasado · 1 no prazo" (vermelho se houver atrasado) | `/logistica/voos` |
+| Com a agência | pedidos de voo e de hospedagem que a agência ainda não confirmou | "2 com impedimento" (laranja) ou "Nenhum com impedimento"; zero: "Nenhum pedido aberto" | `/dashboard/agencia` |
 
 3. **Precisa de ação** (`h2`, à esquerda, com o total em pílula): **uma fila só**, do mais urgente para o menos, em três
-   grupos: **Hoje**, **Esta semana** (até 6 dias) e **Próximas semanas** (o resto e o que não tem prazo, no fim).
-   Cada linha tem o ícone da área, título, detalhe, barra de vagas (só nas escalas), etiqueta do prazo e a ação. A linha
-   inteira é o link. Acima da fila, filtro por área (`?area=escalas`), só com as áreas que têm pendência.
+   grupos: **Hoje e atrasadas**, **Esta semana** (até 6 dias) e **Próximas semanas** (o resto e o que não tem prazo,
+   no fim). Cada linha tem o ícone (da área; nas trilhas, o da etapa: criar, enviar, corrigir, aprovar), título,
+   detalhe, etiqueta do prazo e a ação. A linha inteira é o link. Acima da fila, filtro por área (`?area=escalas`), só com as áreas que têm pendência.
 
 | Linha | Uma por | Vence em | Etiqueta | Ação |
 |---|---|---|---|---|
-| `ASM_AM_237` (escala a montar) | evento | início do evento (já começou: crítico, "Evento em andamento") | "Em 4 dias" | Montar escala / Continuar escala |
-| `… · escala não aprovada` | evento | resolver agora | "Não aprovada" | Rever escala |
-| `… · aguardando aprovação` | evento | resolver agora | "Aprovar" | Abrir aprovação |
+| `ASM_BC_245 · trilha com voo · criar` | trilha liberada sem ninguém | prazo de envio da trilha | "Em 3 dias", "Vence amanhã", "Vence hoje", "Atrasada há 3 dias" | Montar escala |
+| `IPR_POA_36 · trilha com voo · enviar` | trilha com gente, ainda não enviada | prazo de envio | idem | Continuar escala |
+| `IPR_VIX_38 · trilha sem voo · corrigir e reenviar` | trilha não aprovada (o detalhe é o motivo, entre aspas) | prazo de envio (não recomeça) | idem | Rever escala |
+| `IPR_VIX_33 · trilha com voo · aprovar` | trilha com a líder | prazo de aprovação | idem | Abrir aprovação |
 | `4 enquetes de disponibilidade fecham hoje` | dia de fechamento (as do mesmo dia juntas) | dia em que fecham | "Fecha às 23:59" | Ver respostas |
 | `ASM_POA_242 sem pedido de voo` | evento | dia em que o pedido passa a contar como atrasado (D-60 no aviso padrão) | "Em 14 dias" ou "Atrasado" | Pedir voo |
 | `Copy desatualizada · [Staff 03]` / `3 copys desatualizadas · MG_AM_14` | evento e situação | resolver agora | "Reenviar" / "Falta dado" | Abrir copy |
@@ -540,15 +546,24 @@ time altera ou cancela o pedido, ou quando a compra é registrada.
 
    - **Cores:** vermelho para o crítico e o que vence hoje; laranja para o "resolver agora" e o que vence na semana; azul
      para o resto; cinza para o que não tem prazo. A cor reforça: a etiqueta sempre diz o prazo em texto.
-   - **Evento sem código** aparece uma vez só, como pendência de cadastro: sai das escalas a montar (e da conta delas) e
-     da agenda da semana. Na linha dele entra "· escala a montar" quando for o caso.
+   - **Nas trilhas a cor segue a regra dos prazos** (docs/07 §4.9): vermelho só depois do prazo, laranja faltando até os
+     dias de atenção (2 no padrão) e no próprio dia ("Vence hoje" ainda não é atraso), cinza no prazo. O detalhe diz o
+     que falta: "2 pessoas de avião · falta o voo de 1 · era até 27/11", "4 de 23 vagas · até 30/11".
+   - **Evento sem código** aparece uma vez só, como pendência de cadastro: as trilhas dele saem da fila (e da conta) e
+     ele sai da agenda da semana. Na linha dele entra "· escala a montar" quando for o caso.
+   - **Trilha com voo pendente e "sem pedido de voo" são a mesma pendência:** o evento que tem a trilha com voo na
+     fila não ganha a linha "sem pedido de voo". Fica a da trilha, com o prazo dela. Masterclass (não tem trilha) e
+     evento só com a trilha sem voo pendente continuam com a linha do voo.
    - **Masterclass não entra na fila** (são dezenas): vai para o cartão de resumo (item 5).
    - **Em dia:** faixa verde no fim da fila com o nome de cada área sem pendência (a explicação antiga do cartão fica na
      dica). Não aparece com o filtro por área ligado.
    - Origem que falha vira uma faixa de erro no topo da fila; o resto continua.
    - Cada fluxo monta as próprias linhas no campo `fila` do `resumoParaInicio` (`LinhaDaFila`, em `fluxos/_base`); o
      agrupamento, a ordem e as cores ficam em `montarInicio` (`fluxos/inicio`).
-4. **Próximos 7 dias** (`h2`, coluna da direita): os 7 dias a partir de hoje com uma faixa por evento, e cada evento com
+4. **Liberam em breve** (coluna da direita, no topo): até quatro trilhas que ainda não têm prazo correndo, pela data
+   em que liberam ("10/12 · IPR_AM_35 · Sem voo · em 10 dias"). Não são pendência: ficam fora da fila, dos números e do
+   "tudo em dia". "Ver todas" abre `/dashboard/operacional?ver=liberacao`. Sem nenhuma, o cartão não aparece.
+   Depois dele vêm os **Próximos 7 dias** (`h2`, coluna da direita): os 7 dias a partir de hoje com uma faixa por evento, e cada evento com
    data, código (link), chip da situação da escala, período, cidade e barra de vagas. Masterclasses numa linha só
    ("15 Masterclasses nesta semana").
 5. **Masterclasses · 30 dias:** total de escalas a concluir e quantas caem nesta semana, na seguinte e depois.
@@ -627,6 +642,84 @@ polo). Polo e função filtram números, destaques e tabela; a busca filtra só 
 **Layout:** quatro números no topo; quatro blocos de destaque com os cinco primeiros de cada lista (o "Ver todos"
 leva à tabela já na ordem do bloco); a tabela "Todos os staffs", em blocos por polo (ou todos juntos), com as colunas
 de número ordenáveis pelo título e 50 linhas por vez; e o aviso da próxima etapa (sugestão de staff na escala).
+
+## 4.3 Dashboard · Operacional (fase 4, 30/11/2026)
+
+**Objetivo:** o que o time monta e envia, por prazo. Aprovado pelo Vitor em 30/11/2026 (desenho na terceira fileira de
+`design/eventos-ui-ux-2026-11.figcraft`). As três abas por perfil aparecem para todo o time, como Geral e Staff.
+
+**Rota:** `/dashboard/operacional`. **Filtros (na URL):** `polo`, `tipo`, `trilha` (`com` ou `sem`) e `ver` (o número
+clicado). Não há filtro por responsável: o evento não tem responsável operacional nem tático no cadastro.
+
+**A unidade é a trilha**, não o evento, e só entram as que se aplicam, dos eventos que ainda não terminaram (sem
+Masterclass, cancelados e concluídos). As contas ficam em `modules/escala/domain/quadro.ts` (docs/07 §4.12).
+
+- **Agora** (sem período): "Para criar" (liberada, sem ninguém), "Em preenchimento" (com gente, não enviada), "Não
+  aprovadas" (a líder pediu correção) e "Aguardando liberação" (ainda sem prazo correndo, com a data da próxima).
+  Cada trilha conta em um cartão só.
+- **Pelo prazo de envio:** as mesmas trilhas a enviar em outro recorte (no prazo, em atenção, atrasadas), numa faixa
+  com barra proporcional. Não soma com os cartões de cima.
+- **No mês de hoje**, pela data em que a etapa foi feita (não pela data do evento): "Enviadas para aprovação" (com
+  "N no prazo · N com atraso"), "Envio no prazo" (percentual, "7 de 8" e a comparação com o mês anterior) e "Voltaram
+  para correção" ("N já reenviadas · N ainda com o time"). Cada trilha conta uma vez, pelo primeiro envio do mês; o
+  reenvio depois da correção não conta de novo. Sem nada para medir, o percentual é "sem dados", nunca 0% nem 100%.
+- **Lista:** clicar em qualquer número troca a lista de baixo pelos registros que formam aquele número (clicar de novo
+  desfaz; o número escolhido vira um filtro com "x" no título da lista). Sem número, a lista traz todas as trilhas a
+  enviar, a mais apertada primeiro. Colunas das trilhas: evento (período e cidade), trilha, situação (com o motivo
+  quando não aprovada), "Enviar até", prazo ("Atrasada há 3 dias", "Vence amanhã", "Em 3 dias"), pessoas ("2 de
+  avião" ou "11 de 23 vagas") e a ação (Montar, Continuar ou Rever escala). Nas listas do mês: quando, por quem, o
+  prazo que valia e o resultado ("no prazo", "com 4 dias de atraso").
+
+## 4.4 Dashboard · Tático (fase 4, 30/11/2026)
+
+**Objetivo:** o que a líder aprova. **Rota:** `/dashboard/tatico`, com os mesmos filtros da §4.3.
+
+- **Agora:** "Aguardando aprovação" (com há quantos dias a mais antiga foi enviada), "Vencem em até N dias" (N = dias
+  de atenção das Configurações), "Aprovação atrasada" e "Em risco: ainda não enviadas".
+- **Em risco** é um indicador à parte: trilha que ainda não foi enviada mas cujo prazo **da líder** já está em atenção
+  ou vencido. Não dá para aprovar; aparece para a líder cobrar. Trilha com voo vazia não entra (é pendência de quem
+  monta).
+- **No mês**, pela data da decisão: "Aprovadas", "Aprovação no prazo" e "Não aprovadas" (com o motivo na lista).
+- **Listas:** sem número escolhido aparecem as duas, "Aguardando aprovação" (o prazo mais apertado primeiro; colunas
+  enviada em/por, "Aprovar até", prazo, pessoas e "Abrir aprovação") e "Em risco" (situação, "Aprovar até", prazo da
+  líder e "Ver escala").
+
+## 4.5 Dashboard · Agência (fase 4, 30/11/2026)
+
+**Objetivo:** os pedidos de voo e de hospedagem com a agência. É uma tela **do time**: a agência continua só com a
+área dela (§10.5) e não vê estes números. **Rota:** `/dashboard/agencia`; filtros `polo`, `tipo` e `ver`.
+
+- Faixa fixa no topo: "O prazo da agência ainda não foi definido. Por enquanto a tela mostra há quanto tempo cada
+  pedido está aberto, sem marcar atraso." Quando o prazo existir, entram os avisos de atenção e de atraso.
+- **Agora** (eventos que ainda vão acontecer, sem cancelados): "Voos pendentes" (e quantos já emitidos),
+  "Hospedagens pendentes" (e quantas reservadas), "Em andamento" e "Com impedimento". Pendente = pedido, ou alterado
+  depois da emissão, esperando a agência.
+- "Pessoas com pedido pendente" (quem tem voo e hotel conta uma vez; na hospedagem contam os hóspedes dos quartos do
+  pedido) e "Tempo em aberto" (média em dias e o mais antigo), contado da data da solicitação.
+- **Lista**, o mais antigo primeiro: pedido (voo ida e volta, só ida, hospedagem), pessoa e rota (com o motivo do
+  impedimento), evento, "Pedido em", "Aberto há" (com barra proporcional ao mais antigo), o que a agência disse
+  (Aguardando, Em andamento, Com impedimento) e "Abrir pedido". Contas em `modules/indicadores/domain/agencia.ts`.
+
+## 4.6 Dashboard · Geral: bloco "Escalas e logística dos eventos" (fase 4, 30/11/2026)
+
+No topo da aba Geral, antes dos números do período. Conta **eventos distintos** entre os que ainda vão acontecer (sem
+cancelados e sem Masterclass), com os filtros de polo e tipo da aba; o período da aba **não** entra nesses quatro:
+
+| Cartão | Evento entra quando |
+|---|---|
+| Com escala pendente | alguma trilha que se aplica já liberou e ainda não foi aprovada |
+| Com escala atrasada | alguma trilha tem o envio ou a aprovação fora do prazo |
+| Com logística pendente | tem pedido de voo ou de hospedagem esperando a agência |
+| Concluídos ("de N") | trilhas aprovadas, voos emitidos e hotel reservado (docs/07 §4.11) |
+
+O mesmo evento pode aparecer em mais de um cartão; os cartões não se somam (o texto diz isso na tela). Clicar num
+cartão abre, logo abaixo do bloco, os eventos daquele número, com as trilhas (estado e prazo) e a logística.
+
+Embaixo, **cumprimento dos prazos no período da aba** (mês ou ano), pela data em que a etapa foi feita: "Envio no
+prazo", "Aprovação no prazo" (percentual, "N de M" e barra) e "Etapas feitas com atraso" (envios e aprovações, que
+continuam no histórico depois de resolvidos). Sem etapa no período: "sem dados". O resto da aba continua como na §4.1.
+
+---
 
 ## 5. Evento (detalhe) — porta de entrada para montar a escala
 

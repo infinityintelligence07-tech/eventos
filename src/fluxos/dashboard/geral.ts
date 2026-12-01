@@ -3,12 +3,16 @@ import { criarRepositorioComunicacao } from "@/modules/comunicacao";
 import { criarConsultaIndicadores, dataEmSaoPaulo, type IndicadoresGerais, intervaloParaLer, lerPeriodo, montarIndicadoresGerais, type OpcoesDosIndicadores, periodoAnterior } from "@/modules/indicadores";
 import { CHAVE_DIAS_DO_AVISO_DE_VOOS, diasDoAtraso, diasDoAvisoConfigurado } from "@/modules/logistica";
 
-// Dashboard · Geral (docs/08 §4.1): escalas feitas, voos pedidos e custos por evento, por mês e no ano.
+import { carregarGestaoDosEventos, type GestaoDaDashboard } from "./prazos";
 
-export type FiltrosDaDashboardGeral = { periodo?: string | null; ref?: string | null; polo?: string | null; tipo?: string | null };
+// Dashboard · Geral (docs/08 §4.1): escalas feitas, voos pedidos e custos por evento, por mês e no ano. No topo, o
+// bloco de gestão das escalas e da logística (docs/08 §4.6).
+
+export type FiltrosDaDashboardGeral = { periodo?: string | null; ref?: string | null; polo?: string | null; tipo?: string | null; ver?: string | null };
 
 export type DashboardGeral = {
   indicadores: IndicadoresGerais;
+  gestao: GestaoDaDashboard;
   filtros: { polo: string | null; tipo: string | null };
   opcoes: Pick<OpcoesDosIndicadores, "polos" | "tipos">;
   hoje: string;
@@ -26,13 +30,14 @@ export async function carregarDashboardGeral(pedido: FiltrosDaDashboardGeral, ag
   const recorte = { poloCodigo: polo, tipoSigla: tipo };
   const intervalo = { ...intervaloParaLer(periodo), ...recorte };
   const anterior = periodoAnterior(periodo);
-  const [eventos, pedidos, pessoas, pessoasNoAnterior, diasDoAviso] = await Promise.all([
+  const [eventos, pedidos, pessoas, pessoasNoAnterior, diasDoAviso, gestao] = await Promise.all([
     consulta.eventos(intervalo),
     consulta.pedidos(intervalo),
     consulta.pessoasEscaladas({ de: periodo.de, ate: periodo.ate, ...recorte }),
     consulta.pessoasEscaladas({ de: anterior.de, ate: anterior.ate, ...recorte }),
     // O mesmo prazo do aviso de voos (Configurações): pedido feito com menos antecedência já nasce atrasado.
     criarRepositorioComunicacao(db).configuracao(CHAVE_DIAS_DO_AVISO_DE_VOOS),
+    carregarGestaoDosEventos({ polo, tipo, ver: pedido.ver }, periodo, agora),
   ]);
 
   return {
@@ -45,6 +50,7 @@ export async function carregarDashboardGeral(pedido: FiltrosDaDashboardGeral, ag
       prazoDeVooDias: diasDoAtraso(diasDoAvisoConfigurado(diasDoAviso)),
       hoje,
     }),
+    gestao,
     filtros: { polo, tipo },
     opcoes: { polos: opcoes.polos, tipos: opcoes.tipos },
     hoje,

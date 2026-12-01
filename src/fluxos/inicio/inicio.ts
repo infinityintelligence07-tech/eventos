@@ -19,7 +19,8 @@ import {
 
 // Início (docs/07 §6.9 e §7.3): junta os resumoParaInicio(agora) de cada aba. Cada fluxo declara o próprio
 // ItemDoInicio; aqui vale a compatibilidade estrutural com o tipo central abaixo.
-// Painel de controle (doc 08 §4): as linhas `fila` de cada item viram uma fila única, agrupada por prazo.
+// Painel de controle (doc 08 §4): as linhas `fila` de cada item viram uma fila única, agrupada por prazo. As escalas
+// entram por trilha e etapa, cada linha vencendo no prazo daquela etapa (docs/07 §4.12).
 
 export type ItemDoInicio = {
   chave: string;
@@ -40,7 +41,11 @@ export type ItemDoInicio = {
   fila?: LinhaDaFila[];
   /** Dia (AAAA-MM-DD) de cada pendência que não vira linha da fila (Masterclasses por semana). */
   datas?: string[];
+  /** O que vem pela frente e ainda não é pendência (trilhas que liberam em breve). */
+  agenda?: ItemDaAgenda[];
 };
+
+export type ItemDaAgenda = { dia: string; rotulo: string; detalhe: string; href: string };
 
 export type OrigemDoInicio = "escalas" | "eventos" | "comunicacao" | "logistica" | "custos" | "disponibilidade";
 
@@ -49,7 +54,7 @@ export type ResumoDaOrigem = { origem: OrigemDoInicio; nome: string } & ({ ok: t
 export type TomDoNumero = "sucesso" | "neutro" | "atencao" | "perigo";
 
 export type NumeroDoInicio = {
-  chave: "escalas" | "aprovacao" | "copys" | "voos";
+  chave: "enviar" | "aprovacao" | "copys" | "agencia";
   rotulo: string;
   href: string;
   /** `null` = a origem falhou. */
@@ -63,7 +68,7 @@ export type AreaDaFila = "escalas" | "disponibilidade" | "voos" | "copys" | "cus
 export type GrupoDaFila = "hoje" | "semana" | "depois";
 export type TomDaFila = "perigo" | "atencao" | "neutro";
 
-export type PendenciaDaFila = Omit<LinhaDaFila, "etiqueta" | "quantidade"> & {
+export type PendenciaDaFila = Omit<LinhaDaFila, "etiqueta" | "quantidade" | "tom"> & {
   area: AreaDaFila;
   grupo: GrupoDaFila;
   tom: TomDaFila;
@@ -95,6 +100,8 @@ export type Inicio = {
   fila: FilaDoInicio;
   /** Escalas de Masterclass a concluir nos próximos 30 dias, por semana; `null` se as Escalas não carregaram. */
   masterclasses: MasterclassesDoInicio | null;
+  /** Trilhas que ainda não têm prazo correndo, pela data em que liberam; `null` se as Escalas não carregaram. */
+  liberamEmBreve: ItemDaAgenda[] | null;
   tudoEmDia: boolean;
   /** Masterclasses à parte: muitas no mesmo dia, a agenda mostra só "N Masterclasses nesta semana". */
   proximos7Dias: { eventos: EventoDaSemana[]; masterclasses: EventoDaSemana[] } | null;
@@ -114,8 +121,8 @@ const FONTES: { origem: OrigemDoInicio; nome: string; carregar: (agora: Date) =>
 
 /** Área de cada item (filtro da fila e contador do menu). Chave nova de outra frente cai em "Outras". */
 const AREA_DA_CHAVE: Record<string, AreaDaFila> = {
-  "escalas-a-montar": "escalas",
-  "escalas-situacao": "escalas",
+  "trilhas-a-enviar": "escalas",
+  "trilhas-a-aprovar": "escalas",
   "disponibilidade.enquetes-fechando": "disponibilidade",
   "voos-a-pedir": "voos",
   "compras-a-aprovar": "voos",
@@ -140,15 +147,18 @@ const AREAS: { area: AreaDaFila; rotulo: string }[] = [
 
 /** Nome na faixa "Em dia" quando o título do item não se explica sozinho fora do cartão antigo. */
 const TITULO_EM_DIA: Record<string, string> = {
-  "escalas-situacao": "Aprovação de escalas",
-  "escalas-a-montar": "Escalas de eventos",
+  "trilhas-a-enviar": "Envio das trilhas",
+  "trilhas-a-aprovar": "Aprovação das trilhas",
   "disponibilidade.enquetes-fechando": "Enquetes de disponibilidade",
   "voos-a-pedir": "Pedidos de voo",
 };
 
 const CHAVE_SEM_CODIGO = "eventos-sem-codigo";
-const CHAVE_ESCALAS_A_MONTAR = "escalas-a-montar";
+const CHAVE_A_ENVIAR = "trilhas-a-enviar";
+const CHAVE_A_APROVAR = "trilhas-a-aprovar";
+const CHAVE_VOOS_A_PEDIR = "voos-a-pedir";
 const CHAVE_MASTERCLASSES = "escalas-a-montar-masterclass";
+const CHAVE_LIBERAM_EM_BREVE = "trilhas-liberam-em-breve";
 
 const DIAS_DA_SEMANA = 7;
 const SINCRONIZACAO_ATRASADA_MS = 2 * 60 * 60 * 1000;
@@ -185,6 +195,7 @@ function grupoDaLinha(linha: LinhaDaFila, hoje: string): GrupoDaFila {
 }
 
 function tomDaLinha(linha: LinhaDaFila, grupo: GrupoDaFila, hoje: string): TomDaFila {
+  if (linha.tom) return linha.tom;
   if (linha.urgencia === "critica") return "perigo";
   if (linha.urgencia === "agora") return "atencao";
   if (linha.vence !== null && linha.vence <= hoje) return "perigo";
@@ -253,29 +264,40 @@ function masterclassesPorSemana(item: ItemDoInicio, hoje: string): Masterclasses
  * Junta os resumos no Painel de controle: números do topo, fila "Precisa de ação" e Masterclasses por semana. Pura: separada
  * para testar a ordem, o agrupamento por prazo e o tratamento de falha.
  */
-export function montarInicio(resumos: ResumoDaOrigem[], hoje: string): Pick<Inicio, "numeros" | "fila" | "masterclasses" | "tudoEmDia"> {
+export function montarInicio(resumos: ResumoDaOrigem[], hoje: string): Pick<Inicio, "numeros" | "fila" | "masterclasses" | "liberamEmBreve" | "tudoEmDia"> {
   const itens = resumos.flatMap((resumo) => (resumo.ok ? resumo.itens : []));
   const porChave = new Map(itens.map((item) => [item.chave, item]));
   const falhas = resumos.filter((resumo) => !resumo.ok).map(({ origem, nome }) => ({ origem, nome }));
 
-  // Evento sem código aparece uma vez só, como pendência de cadastro: sai das escalas a montar (e da conta delas).
+  // O mesmo evento não aparece duas vezes pelo mesmo motivo:
+  //  - sem código, ele é pendência de cadastro: as trilhas dele saem da fila (e a linha do cadastro avisa da escala);
+  //  - com a trilha com voo pendente, "sem pedido de voo" é a mesma pendência: fica só a linha da trilha, com o prazo dela.
   const semCodigo = new Set((porChave.get(CHAVE_SEM_CODIGO)?.fila ?? []).flatMap((linha) => (linha.eventoId ? [linha.eventoId] : [])));
+  const comTrilhaComVoo = new Set(
+    [CHAVE_A_ENVIAR, CHAVE_A_APROVAR].flatMap((chave) => (porChave.get(chave)?.fila ?? []).flatMap((linha) => (linha.trilha?.tipo === "COM_VOO" && linha.eventoId && !semCodigo.has(linha.eventoId) ? [linha.eventoId] : []))),
+  );
   const escalaAMontarDe = new Set<string>();
+  const retiradas = new Map<string, number>();
   const linhasDoItem = (item: ItemDoInicio): LinhaDaFila[] => {
     if (item.semCartao) return [];
     if (item.fila === undefined) return item.quantidade > 0 ? [linhaGenerica(item)] : [];
-    if (item.chave !== CHAVE_ESCALAS_A_MONTAR) return item.fila;
-    return item.fila.filter((linha) => {
-      const duplicada = linha.eventoId !== undefined && semCodigo.has(linha.eventoId);
-      if (duplicada) escalaAMontarDe.add(linha.eventoId!);
-      return !duplicada;
-    });
+    const repetida = (linha: LinhaDaFila): boolean => {
+      if (linha.eventoId === undefined) return false;
+      if (item.chave === CHAVE_A_ENVIAR || item.chave === CHAVE_A_APROVAR) {
+        if (!semCodigo.has(linha.eventoId)) return false;
+        escalaAMontarDe.add(linha.eventoId);
+        return true;
+      }
+      return item.chave === CHAVE_VOOS_A_PEDIR && comTrilhaComVoo.has(linha.eventoId);
+    };
+    const ficam = item.fila.filter((linha) => !repetida(linha));
+    retiradas.set(item.chave, item.fila.length - ficam.length);
+    return ficam;
   };
   const linhasPorChave = new Map(itens.map((item) => [item.chave, linhasDoItem(item)]));
   const quantidadeDe = (chave: string): number | null => {
     const item = porChave.get(chave);
-    if (!item) return null;
-    return chave === CHAVE_ESCALAS_A_MONTAR ? item.quantidade - escalaAMontarDe.size : item.quantidade;
+    return item ? Math.max(0, item.quantidade - (retiradas.get(chave) ?? 0)) : null;
   };
 
   const pendencias = itens.flatMap((item) =>
@@ -306,38 +328,49 @@ export function montarInicio(resumos: ResumoDaOrigem[], hoje: string): Pick<Inic
     falhas,
   };
 
-  const escalas = (linhasPorChave.get(CHAVE_ESCALAS_A_MONTAR) ?? []).map((linha) => pendencias.find((pendencia) => pendencia.chave === linha.chave)!).sort(compararLinhas);
-  const aMontar = quantidadeDe(CHAVE_ESCALAS_A_MONTAR);
-  const aguardando = quantidadeDe("escalas-aguardando-aprovacao");
+  const pendenciasDe = (chave: string) => pendencias.filter((linha) => (linhasPorChave.get(chave) ?? []).some((daChave) => daChave.chave === linha.chave));
+  /** "2 atrasadas · 2 em atenção", pelo prazo de cada trilha. */
+  const peloPrazo = (linhas: PendenciaDaFila[]): { contexto: string; tom: TomDoNumero } => {
+    const atrasadas = linhas.filter((linha) => linha.tom === "perigo").length;
+    const emAtencao = linhas.filter((linha) => linha.tom === "atencao").length;
+    if (atrasadas === 0 && emAtencao === 0) return { contexto: linhas.length === 1 ? "No prazo" : "Todas no prazo", tom: "neutro" };
+    const partes = [atrasadas > 0 ? plural(atrasadas, "atrasada", "atrasadas") : null, emAtencao > 0 ? `${emAtencao} em atenção` : null].filter(Boolean);
+    return { contexto: partes.join(" · "), tom: atrasadas > 0 ? "perigo" : "atencao" };
+  };
+  const aEnviar = quantidadeDe(CHAVE_A_ENVIAR);
+  const aAprovar = quantidadeDe(CHAVE_A_APROVAR);
   const faltaDado = quantidadeDe("comunicacao-falta-dado");
   const desatualizadas = quantidadeDe("comunicacao-desatualizadas");
   const copys = faltaDado === null || desatualizadas === null ? null : faltaDado + desatualizadas;
-  const voos = quantidadeDe("voos-a-pedir");
-  const voosAtrasados = (linhasPorChave.get("voos-a-pedir") ?? []).filter((linha) => linha.urgencia === "critica").length;
-  const numero = (chave: NumeroDoInicio["chave"], rotulo: string, href: string, valor: number | null, pendente: { contexto: string; tom: TomDoNumero }): NumeroDoInicio => {
+  const comAAgencia = quantidadeDe("pedidos-com-a-agencia");
+  const comImpedimento = quantidadeDe("pedidos-com-impedimento") ?? 0;
+  const numero = (chave: NumeroDoInicio["chave"], rotulo: string, href: string, valor: number | null, pendente: { contexto: string; tom: TomDoNumero }, emDia = "Em dia"): NumeroDoInicio => {
     if (valor === null) return { chave, rotulo, href, valor, contexto: null, tom: "neutro" };
-    return valor === 0 ? { chave, rotulo, href, valor, contexto: "Em dia", tom: "sucesso" } : { chave, rotulo, href, valor, ...pendente };
+    return valor === 0 ? { chave, rotulo, href, valor, contexto: emDia, tom: "sucesso" } : { chave, rotulo, href, valor, ...pendente };
   };
 
   const masterclasses = porChave.get(CHAVE_MASTERCLASSES);
   return {
     numeros: [
-      numero("escalas", "Escalas a montar", "/escalas?situacao=a-montar", aMontar, {
-        contexto: escalas[0] ? `Próxima: ${escalas[0].titulo}, ${escalas[0].etiqueta.toLowerCase()}` : "Abra a lista de escalas",
-        tom: escalas.some((linha) => linha.grupo === "hoje") ? "perigo" : "atencao",
-      }),
-      numero("aprovacao", "Aguardando aprovação", "/escalas/aprovacao", aguardando, { contexto: "Esperando a líder", tom: "atencao" }),
+      numero("enviar", "Trilhas a enviar", "/dashboard/operacional", aEnviar, peloPrazo(pendenciasDe(CHAVE_A_ENVIAR))),
+      numero("aprovacao", "Aguardando aprovação", "/escalas/aprovacao", aAprovar, peloPrazo(pendenciasDe(CHAVE_A_APROVAR))),
       numero("copys", "Copys para reenviar", "/comunicacao", copys, {
         contexto: `${plural(desatualizadas ?? 0, "desatualizada", "desatualizadas")} · ${faltaDado ?? 0} com falta de dado`,
         tom: "atencao",
       }),
-      numero("voos", "Voos a pedir", "/logistica/voos", voos, {
-        contexto: `${plural(voosAtrasados, "atrasado", "atrasados")} · ${(voos ?? 0) - voosAtrasados} no prazo`,
-        tom: voosAtrasados > 0 ? "perigo" : "atencao",
-      }),
+      // Quem age é a agência: o número só pede atenção quando ela avisou que travou.
+      numero(
+        "agencia",
+        "Com a agência",
+        "/dashboard/agencia",
+        comAAgencia,
+        comImpedimento > 0 ? { contexto: `${comImpedimento} com impedimento`, tom: "atencao" } : { contexto: "Nenhum com impedimento", tom: "neutro" },
+        "Nenhum pedido aberto",
+      ),
     ],
     fila,
     masterclasses: masterclasses ? masterclassesPorSemana(masterclasses, hoje) : null,
+    liberamEmBreve: porChave.get(CHAVE_LIBERAM_EM_BREVE)?.agenda ?? null,
     tudoEmDia: falhas.length === 0 && itens.every((item) => item.quantidade === 0),
   };
 }
