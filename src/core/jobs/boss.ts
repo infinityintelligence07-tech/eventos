@@ -1,6 +1,7 @@
 import { PgBoss } from "pg-boss";
 
 import { config } from "@/core/config";
+import { VAGAS } from "@/core/db/vagas";
 
 export function createJobQueue(): PgBoss {
   return new PgBoss({
@@ -11,8 +12,8 @@ export function createJobQueue(): PgBoss {
     migrate: true,
     supervise: true,
     application_name: "eventos-worker",
-    // Pooler do Supabase derruba conexões ociosas; pool pequeno + timeout.
-    max: 3,
+    // Pooler do Supabase derruba conexões ociosas e tem poucas vagas (core/db/vagas.ts): pool pequeno + timeout.
+    max: VAGAS.fila,
     connectionTimeoutMillis: 15_000,
   });
 }

@@ -798,6 +798,31 @@ tentativa era marcada como falha aos 10 ("handler execution exceeded 600s"), o j
 tentativa seguinte começava com a anterior ainda rodando. Os eventos eram gravados mesmo assim; o que ficava errado era
 o job sempre falho e as rodadas encavaladas. A política da fila (`exclusive`) não muda depois de criada.
 
+### 4.17 Vagas de conexão: cada pool tem limite (01/12/2026, sem migration)
+
+Em produção o site, o worker e o passo de migrations do deploy entram pelo pooler do Supabase em **modo sessão**, que
+tem 15 vagas no total (painel do projeto: Database › Connection pooling) e **recusa** a conexão seguinte, em vez de
+enfileirar. Sem limite nos pools, o site podia abrir 23 conexões (o padrão do `pg` é 10 por pool) e o worker 6. Em
+01/12/2026 as vagas esgotaram: páginas respondiam "Não foi possível carregar", o worker não conectava (nem para anotar a
+versão, e por isso o deploy era dado como falho) e o deploy seguinte parava em "Aplicar migrations pendentes".
+
+`core/db/vagas.ts` é o orçamento, e todo pool de produção é criado com o limite dele:
+
+| Pool | Quem usa | Limite |
+|---|---|---|
+| `eventos-web-leitura` | leituras das telas | 4 |
+| `eventos-web-escrita` | ações do time | 2 |
+| `eventos-web` | saúde, versão do worker e a sincronização de colaboradores (no worker) | 2 |
+| `eventos-worker` | jobs com o papel do worker | 2 |
+| `eventos-worker` (pg-boss) | a fila | 2 |
+
+Pior caso: site 8 + worker 6 = 14, com uma vaga para as migrations. O que passa do limite de um pool espera na fila do
+próprio pool, em vez de falhar. No banco local não há pooler e o pool do ambiente fica com 10. O teste
+`core/db/__tests__/vagas.test.ts` trava a soma e a lista de quem abre pool. **Limite conhecido:** na troca de versão o
+processo antigo e o novo ficam no ar juntos por instantes, e as conexões paradas do antigo só fecham quando ele sai; com
+o site em uso nessa hora ainda pode faltar vaga. Aumentar o pool no Supabase dá essa folga, e aí os números de
+`vagas.ts` podem subir junto.
+
 ---
 
 ## 5. Mudanças de banco (migration 0004, só no banco local)
