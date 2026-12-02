@@ -23,6 +23,8 @@ import {
 import { dataEmSaoPaulo, somarDias } from "@/modules/eventos";
 import { criarRepositorioVoosPrevistos, eventoDeCasa, situacaoDoVooDaPessoa } from "@/modules/logistica";
 
+import { ehUuid } from "./comum";
+
 // Trilhas da escala (docs/07 §4.9 e §4.10): o estado de cada uma no dia, os marcos e a etapa que falta, com o prazo.
 // Só leitura. Alimenta a Montar escala (os cartões de prazo e os blocos da equipe) e a Aprovação por trilha.
 
@@ -69,15 +71,22 @@ export type TrilhasDoEvento = {
 };
 
 export async function carregarTrilhasDoEvento(eventoId: string, agora: Date): Promise<TrilhasDoEvento | null> {
+  // As telas chamam em paralelo com a leitura que confere o evento: endereço torto volta "não encontrado", não erro.
+  if (!ehUuid(eventoId)) return null;
   const repositorio = criarRepositorioTrilhas(await bancoParaLeitura());
-  const evento = await repositorio.evento(eventoId);
+  // Tudo junto, numa espera só: esta leitura está no caminho de todas as telas do evento (o passo a passo do topo
+  // depende dela). Masterclass não usa as duas últimas; custa uma consulta a mais lá, e nenhuma espera.
+  const [evento, prazos, gravadas, pessoas] = await Promise.all([
+    repositorio.evento(eventoId),
+    repositorio.prazos(),
+    repositorio.detalhes(eventoId),
+    repositorio.pessoasPorTrilha(eventoId),
+  ]);
   if (!evento) return null;
-  const prazos = await repositorio.prazos();
   const hoje = dataEmSaoPaulo(agora);
   const doEvento = { cidade: evento.cidade, dataInicio: evento.dataInicio, dataFim: evento.dataFim };
   if (evento.masterclass) return { eventoId, hoje, trilhas: [], semClassificacao: 0, semVoo: evento.semVoo, evento: doEvento, prazos };
 
-  const [gravadas, pessoas] = await Promise.all([repositorio.detalhes(eventoId), repositorio.pessoasPorTrilha(eventoId)]);
   const encerrado = eventoEncerrado(evento.status);
   const trilhas = TIPOS_DE_TRILHA.map((tipo): TrilhaDoEvento => {
     const gravada = gravadas.find((trilha) => trilha.tipo === tipo);

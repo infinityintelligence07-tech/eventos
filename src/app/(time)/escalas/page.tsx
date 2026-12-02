@@ -13,6 +13,7 @@ import { CARTAO_CLICAVEL, LINK_QUE_COBRE } from "../_componentes/ui/classes";
 import { EstadoVazio } from "../_componentes/ui/estados";
 import { dataCurta, nomeCurtoDoEvento as nomeCurto, periodo, quantidadeDe } from "../_componentes/ui/formatos";
 import { ChipDaEscala } from "../_componentes/ui/situacao";
+import { hrefDaEscalaDoEvento } from "../eventos/[eventoId]/_etapas/rotas";
 import { AlternarVisao } from "./_componentes/alternar-visao";
 import { EtapaAtualNaLista, MiniTrilha } from "./_componentes/mini-trilha";
 import { COOKIE_DA_VISAO, visaoEscolhida } from "./_componentes/visao";
@@ -35,13 +36,19 @@ function acaoDaLinha(statusEscala: string, status: string): string {
 
 const ROTULO_DO_DADO = "text-[12px] text-[var(--ds-label-2)]";
 
+// Evento com trilha: o link já vai para a etapa. O endereço sem `?etapa=` só redireciona, e o clique custaria duas
+// idas ao servidor. Masterclass não tem trilha e abre a escala inteira.
+function hrefDaEscala(evento: EventoNaLista): string {
+  return evento.trilha ? hrefDaEscalaDoEvento(evento.id, evento.trilha.abertas) : `/eventos/${evento.id}/escala`;
+}
+
 /** Um evento na visão em blocos: nome, código, situação, início, término, local (se houver) e vagas. */
 function BlocoDoEvento({ evento }: { evento: EventoNaLista }) {
   return (
     <li className={`min-w-0 rounded-[var(--ds-radius-md)] border border-[var(--ds-separator)] p-3 hover:bg-[var(--ds-surface-1)] ${CARTAO_CLICAVEL}`}>
       <div className="flex flex-wrap items-start justify-between gap-2">
         <p className="min-w-0">
-          <Link href={`/eventos/${evento.id}/escala`} className={`font-medium text-[var(--ds-tint-text)] hover:underline ${LINK_QUE_COBRE}`}>
+          <Link href={hrefDaEscala(evento)} className={`font-medium text-[var(--ds-tint-text)] hover:underline ${LINK_QUE_COBRE}`}>
             {nomeCurto(evento)}
           </Link>
           <span className="block text-[12px] text-[var(--ds-label-2)] [font-family:var(--ds-font-mono)]">{evento.codigo ?? "sem código"}</span>
@@ -221,7 +228,7 @@ export default async function PaginaEscalas({ searchParams }: Parametros) {
           </CabecaDaTabela>
           <tbody>
             {lista.eventos.map((evento) => {
-              const href = `/eventos/${evento.id}/escala`;
+              const href = hrefDaEscala(evento);
               const percentual = evento.vagas > 0 ? Math.round((evento.preenchidas / evento.vagas) * 100) : 0;
               return (
                 <LinhaDaTabela key={evento.id}>

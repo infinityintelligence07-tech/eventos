@@ -16,7 +16,7 @@ import { dataCurta, dataEHora, periodo } from "../../../_componentes/ui/formatos
 import { SecaoDeCaronas } from "../../../logistica/_componentes/secao-de-caronas";
 import { etapasNaTela } from "../_etapas/carregar";
 import { BarraDaEtapa, CabecalhoDaEtapa, ConferenciaDaEtapa, etapaDa, EtapaTravada } from "../_etapas/etapa";
-import { etapaDaUrl, hrefDaEtapa, telaDaEtapa } from "../_etapas/rotas";
+import { etapaDaUrl, hrefDaEscalaDoEvento, hrefDaEtapa } from "../_etapas/rotas";
 import { AdicionarFuncao } from "./_componentes/adicionar-funcao";
 import { BarraDaEscala, type SituacaoDaBarra } from "./_componentes/barra-da-escala";
 import { EquipeDaFuncao } from "./_componentes/equipe-da-funcao";
@@ -102,29 +102,44 @@ export default async function PaginaEscalaDoEvento({ params, searchParams }: Par
   await exigirAtor();
   const [{ eventoId }, { vaga, aviao, montar, etapa: etapaPedida }] = await Promise.all([params, searchParams]);
   const agora = new Date();
-  const [montagem, escrita, permissoes] = await Promise.all([
-    carregarMontagem(eventoId),
+  // Evento: a escala anda por trilha (com voo e sem voo). Masterclass não tem trilha: continua com a escala inteira.
+  const asTrilhas = carregarTrilhasDoEvento(eventoId, agora);
+  // A trilha em etapas (docs/08 §5.1): esta tela serve Vagas, Escala e Aprovação (das duas frentes). Sem etapa na
+  // URL, vai para a etapa em que o evento está. Masterclass não tem trilha e mostra tudo, como antes.
+  const etapaPedidaNaUrl = etapaDaUrl("escala", etapaPedida);
+  if (!etapaPedidaNaUrl) {
+    // É por aqui que chegam os links de Escalas, do Painel e do Dashboard, e a tela seria montada duas vezes (uma só
+    // para redirecionar). A decisão sai antes de qualquer outra leitura: a trilha é a mesma que o layout já lê.
+    const aTrilha = (await asTrilhas)?.trilhas.length ? await etapasNaTela(eventoId) : null;
+    if (aTrilha) {
+      const destino = new URLSearchParams(Object.entries({ vaga, aviao, montar }).filter((par): par is [string, string] => typeof par[1] === "string"));
+      const base = hrefDaEscalaDoEvento(eventoId, [aTrilha.atual, ...aTrilha.emParalelo]);
+      redirect(destino.size > 0 ? `${base}&${destino.toString()}` : base);
+    }
+  }
+  // Daqui em diante cada leitura começa assim que tem o que precisa, sem esperar as outras (o servidor fica longe do
+  // banco: leitura em fila é tempo de espera somado). Só as caronas esperam a montagem conferir o evento, e os voos,
+  // os pedidos para revisar e as etapas dependem de o evento ter trilha.
+  const aMontagem = carregarMontagem(eventoId);
+  const temTrilha = asTrilhas.then((carregadas) => (carregadas?.trilhas.length ?? 0) > 0);
+  const [montagem, escrita, permissoes, doEvento, caronas, voos, revisar, etapas] = await Promise.all([
+    aMontagem,
     situacaoDaEscrita(),
     permissoesDoAtor("escala.aprovar", "escala.reabrir"),
+    asTrilhas,
+    // As caronas do evento são montadas aqui, logo abaixo da equipe (é na escala que se marca quem vai de carona).
+    aMontagem.then((carregada) => (carregada ? carregarCaronas(carregada.evento.id, agora) : null)),
+    temTrilha.then((sim) => (sim ? carregarVoosDeQuemVaiDeAviao(eventoId) : ([] as VooDeQuemVaiDeAviao[]))),
+    temTrilha.then((sim) => (sim ? carregarPedidosParaRevisar({ eventoId }) : ([] as PedidoParaRevisar[]))),
+    temTrilha.then((sim) => (sim ? etapasNaTela(eventoId) : null)),
   ]);
-  if (!montagem) notFound();
-  // Evento: a escala anda por trilha (com voo e sem voo). Masterclass não tem trilha: continua com a escala inteira.
-  const doEvento = await carregarTrilhasDoEvento(eventoId, agora);
+  if (!montagem || !caronas) notFound();
   const trilhas = doEvento?.trilhas ?? [];
   const porTrilha = trilhas.length > 0;
   const trilhaDe = (tipo: TrilhaDoEvento["tipo"]) => trilhas.find((trilha) => trilha.tipo === tipo);
 
   const { evento, resumo } = montagem;
-  // A trilha em etapas (docs/08 §5.1): esta tela serve Vagas, Escala e Aprovação (das duas frentes). Sem etapa na
-  // URL, vai para a etapa em que o evento está. Masterclass não tem trilha e mostra tudo, como antes.
-  const etapas = porTrilha ? await etapasNaTela(evento.id) : null;
-  const etapa = etapas ? etapaDaUrl("escala", etapaPedida) : null;
-  if (etapas && !etapa) {
-    const destaTela = [etapas.atual, ...etapas.emParalelo].find((chave) => chave !== null && telaDaEtapa(chave) === "escala");
-    const destino = new URLSearchParams(Object.entries({ vaga, aviao, montar }).filter((par): par is [string, string] => typeof par[1] === "string"));
-    const base = hrefDaEtapa(evento.id, destaTela ?? "ESCALA");
-    redirect(destino.size > 0 ? `${base}&${destino.toString()}` : base);
-  }
+  const etapa = etapas ? etapaPedidaNaUrl : null;
   const daEtapa = etapas && etapa ? etapaDa(etapas, etapa) : null;
   const travada = daEtapa?.estado === "TRAVADA";
   const mostraVagas = !etapa || etapa === "VAGAS";
@@ -135,13 +150,7 @@ export default async function PaginaEscalaDoEvento({ params, searchParams }: Par
   const editavel = escreve && (porTrilha ? trilhas.some((trilha) => trilha.editavel) : montagem.editavel);
   const deAviao = aviao === "sim";
   const podeAdicionar = porTrilha ? Boolean(trilhaDe(deAviao ? "COM_VOO" : "SEM_VOO")?.editavel) : true;
-  // As caronas do evento são montadas aqui, logo abaixo da equipe (é na escala que se marca quem vai de carona).
-  const [sugestoes, caronas, voos, revisar] = await Promise.all([
-    editavel && podeAdicionar && vaga ? sugerirPessoas(evento.id, vaga, agora) : null,
-    carregarCaronas(evento.id, agora),
-    porTrilha ? carregarVoosDeQuemVaiDeAviao(evento.id) : ([] as VooDeQuemVaiDeAviao[]),
-    porTrilha ? carregarPedidosParaRevisar({ eventoId: evento.id }) : ([] as PedidoParaRevisar[]),
-  ]);
+  const sugestoes = editavel && podeAdicionar && vaga ? await sugerirPessoas(evento.id, vaga, agora) : null;
   // No bloco com voo entram só os voos de quem saiu da escala ou deixou de ir de avião (data e cancelamento ficam no Resumo).
   const paraRevisar = revisar.filter((pedido) => pedido.tipo === "VOO" && (pedido.motivo === "SAIU_DA_ESCALA" || pedido.motivo === "DEIXOU_DE_VOAR"));
   const varios = montagem.dias.length > 1;

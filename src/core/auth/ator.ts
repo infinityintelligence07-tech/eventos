@@ -107,27 +107,38 @@ export function decidirAcesso(
 }
 
 // core.perfil e core.usuario_perfil são do GH e ainda não estão em schema/core.ts: leitura com SQL direto.
-type LinhaDoUsuario = { id: string; email: string | null; nome_usuario: string | null; ativo: boolean; apagado: boolean };
+type LinhaDoCadastro = {
+  id: string;
+  email: string | null;
+  nome_usuario: string | null;
+  ativo: boolean;
+  apagado: boolean;
+  pessoa: { id: string; nome: string } | null;
+  atribuicoes: { codigo: string; escopo: string }[];
+};
 
-async function cadastroDoUsuario(executor: Executor, usuario: LinhaDoUsuario | undefined): Promise<CadastroDoUsuario | null> {
-  if (!usuario) return null;
-  const [pessoas, atribuicoes] = await Promise.all([
-    executor.execute<{ id: string; nome: string }>(sql`
-      select p.id, coalesce(nullif(trim(p.nome_social), ''), p.nome_completo) as nome
-        from core.pessoa p
-       where p.usuario_id = ${usuario.id} and p.deleted_at is null
-       order by p.ativo desc
-       limit 1`),
-    executor.execute<{ codigo: string; escopo: string }>(sql`
-      select pf.codigo, up.escopo
-        from core.usuario_perfil up
-        join core.perfil pf on pf.id = up.perfil_id
-       where up.usuario_id = ${usuario.id}`),
-  ]);
+// Usuário, pessoa e perfis numa consulta só. Isto roda em toda requisição (layout, página, pré-carregamento e ação),
+// e o servidor do app fica longe do banco: eram duas idas e voltas em fila (usuário, depois pessoa + perfis) e cada
+// uma custa mais que a consulta em si. As subconsultas só rodam para a linha que sobra do `limit 1`.
+const CADASTRO_DO_USUARIO = sql`
+  select u.id, u.email, u.nome_usuario, u.ativo, u.deleted_at is not null as apagado,
+         (select jsonb_build_object('id', p.id, 'nome', coalesce(nullif(trim(p.nome_social), ''), p.nome_completo))
+            from core.pessoa p
+           where p.usuario_id = u.id and p.deleted_at is null
+           order by p.ativo desc
+           limit 1) as pessoa,
+         coalesce((select jsonb_agg(jsonb_build_object('codigo', pf.codigo, 'escopo', up.escopo))
+                     from core.usuario_perfil up
+                     join core.perfil pf on pf.id = up.perfil_id
+                    where up.usuario_id = u.id), '[]'::jsonb) as atribuicoes
+    from core.usuario u`;
+
+function cadastroDaLinha(linha: LinhaDoCadastro | undefined): CadastroDoUsuario | null {
+  if (!linha) return null;
   return {
-    usuario: { id: usuario.id, email: usuario.email, nomeUsuario: usuario.nome_usuario, ativo: usuario.ativo, apagado: usuario.apagado },
-    pessoa: pessoas.rows[0] ?? null,
-    atribuicoes: atribuicoes.rows,
+    usuario: { id: linha.id, email: linha.email, nomeUsuario: linha.nome_usuario, ativo: linha.ativo, apagado: linha.apagado },
+    pessoa: linha.pessoa,
+    atribuicoes: linha.atribuicoes,
   };
 }
 
@@ -137,31 +148,29 @@ function registrarIgnorados(usuarioId: string | undefined, ignorados: PerfilIgno
   }
 }
 
-const COLUNAS_DO_USUARIO = sql`id, email, nome_usuario, ativo, deleted_at is not null as apagado`;
+function resolver(linha: LinhaDoCadastro | undefined, origem: OrigemDoAtor): ResolucaoDoAtor {
+  const { resolucao, ignorados } = decidirAcesso(cadastroDaLinha(linha), origem);
+  registrarIgnorados(linha?.id, ignorados);
+  return resolucao;
+}
 
 /** Login real: e-mail (já confirmado pelo provedor) comparado em minúsculas com core.usuario.email. */
 export async function resolverAtorPorEmail(email: string, executor: Executor): Promise<ResolucaoDoAtor> {
   const normalizado = email.trim().toLowerCase();
   if (!normalizado) return { situacao: "SEM_CADASTRO" };
   // Mais de um usuário com o mesmo e-mail: prefere o ativo e não apagado.
-  const usuarios = await executor.execute<LinhaDoUsuario>(sql`
-    select ${COLUNAS_DO_USUARIO} from core.usuario
-     where lower(email) = ${normalizado}
-     order by ativo desc, (deleted_at is null) desc
+  const usuarios = await executor.execute<LinhaDoCadastro>(sql`
+    ${CADASTRO_DO_USUARIO}
+     where lower(u.email) = ${normalizado}
+     order by u.ativo desc, (u.deleted_at is null) desc
      limit 1`);
-  const usuario = usuarios.rows[0];
-  const { resolucao, ignorados } = decidirAcesso(await cadastroDoUsuario(executor, usuario), "SESSAO");
-  registrarIgnorados(usuario?.id, ignorados);
-  return resolucao;
+  return resolver(usuarios.rows[0], "SESSAO");
 }
 
 /** Modo local ("Entrar como"): o id vem do cookie eventos_ator_local; mesmas regras do login real. */
 export async function resolverAtorPorId(usuarioId: string, executor: Executor): Promise<ResolucaoDoAtor> {
-  const usuarios = await executor.execute<LinhaDoUsuario>(sql`select ${COLUNAS_DO_USUARIO} from core.usuario where id = ${usuarioId}`);
-  const usuario = usuarios.rows[0];
-  const { resolucao, ignorados } = decidirAcesso(await cadastroDoUsuario(executor, usuario), "LOCAL");
-  registrarIgnorados(usuario?.id, ignorados);
-  return resolucao;
+  const usuarios = await executor.execute<LinhaDoCadastro>(sql`${CADASTRO_DO_USUARIO} where u.id = ${usuarioId}`);
+  return resolver(usuarios.rows[0], "LOCAL");
 }
 
 export type UsuarioLocal = { usuarioId: string; nome: string; email: string; perfis: PerfilDoEventos[] };

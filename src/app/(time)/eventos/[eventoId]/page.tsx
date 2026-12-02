@@ -93,18 +93,18 @@ function Dado({ rotulo, children }: { rotulo: string; children: ReactNode }) {
 export default async function PaginaResumoDoEvento({ params }: { params: Promise<{ eventoId: string }> }) {
   await exigirAtor();
   const { eventoId } = await params;
-  const [resumo, escrita, conclusao, excecoes, permissoes] = await Promise.all([
+  // Evento: o passo a passo do topo já é o andamento (docs/08 §5.1). Aqui fica só onde o evento está e o atalho.
+  const [resumo, escrita, conclusao, excecoes, permissoes, etapas] = await Promise.all([
     carregarResumoDoEvento(eventoId),
     situacaoDaEscrita(),
     carregarConclusaoDoEvento(eventoId),
     carregarExcecoesDoEvento(eventoId, new Date()),
     permissoesDoAtor("logistica.gerir"),
+    etapasNaTela(eventoId),
   ]);
   if (!resumo) notFound();
   const { evento, vagas, andamento, proximoPasso } = resumo;
   const editavel = escrita.liberada && evento.status !== "CANCELADO";
-  // Evento: o passo a passo do topo já é o andamento (docs/08 §5.1). Aqui fica só onde o evento está e o atalho.
-  const etapas = await etapasNaTela(evento.id);
   const atual = etapas?.atual ? etapaDa(etapas, etapas.atual) : null;
 
   return (

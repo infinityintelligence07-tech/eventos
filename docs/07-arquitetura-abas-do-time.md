@@ -823,6 +823,53 @@ processo antigo e o novo ficam no ar juntos por instantes, e as conexões parada
 o site em uso nessa hora ainda pode faltar vaga. Aumentar o pool no Supabase dá essa folga, e aí os números de
 `vagas.ts` podem subir junto.
 
+**Conexões aquecidas (02/12/2026).** O pool fecha a conexão que fica 5 minutos parada, e reabrir custa ~700 ms (o
+servidor do app fica longe do banco): era o que pesava no primeiro clique depois de uma pausa. `core/db/aquecimento.ts`
+manda um `select 1` a cada 4 minutos em 2 conexões do pool de leitura (`AQUECIMENTO` em `vagas.ts`), que por isso não
+fecham. Elas contam dentro das 4 de leitura: o pior caso não muda. Duas regras protegem as vagas: nada é aberto antes
+do primeiro uso de verdade (processo que acabou de subir no deploy não ocupa vaga sozinho) e, depois de 2 horas sem
+ninguém usar o site, o aquecimento para e o pool esvazia. Só o pool de leitura é aquecido; escrita, ambiente e worker
+seguem como antes.
+
+**Consulta única por renderização (02/12/2026).** Uma tela é montada por vários fluxos (layout, página, trilha,
+caronas, voos), e cada um relê o que precisa: na Escala do evento, 12 das 31 consultas de um clique eram repetição
+exata de outra. `core/db/consulta-unica.ts` fica na frente do pool de leitura (`bancoParaLeitura()`): mesmo texto,
+mesmos parâmetros e mesmo formato de linha = uma ida ao banco, inclusive para quem pede com a primeira ainda a
+caminho; cada leitora recebe a própria cópia das linhas. A memória é da renderização (o `cache()` do React em
+`leitura.ts`): nada passa de uma requisição para outra, e numa server action, num job ou num teste não há memória e
+tudo vai direto ao banco. `bancoParaEscrita()` desliga a memória da renderização em curso antes de entregar o banco de
+escrita. Transação (`connect`) passa direto. Falha não fica guardada.
+
+**Leituras em paralelo, não em fila.** Como cada ida ao banco custa ~115 ms a partir do servidor, leitura que não
+depende de outra não espera por ela: `Promise.all`, ou encadeada só no que precisa (`aTrilha.then(...)`). Vale para as
+telas do evento (Resumo, Escala, Comunicação, Logística), para `carregarTrilhasDoEvento`, `carregarConclusaoDoEvento`,
+`carregarEtapasDoEvento` e para as copys (`gerarCopysDaEquipe`). Para poderem ser chamadas junto com a leitura que
+confere o evento, `carregarTrilhasDoEvento` e `carregarConclusaoDoEvento` devolvem nulo para id que não é uuid. Na
+Escala e na Logística do evento, o endereço sem `?etapa=` só redireciona para a etapa do evento: essa decisão sai
+antes das outras leituras da tela (antes a tela era montada inteira duas vezes). O teto agora é o pool de 4 conexões:
+com mais de 4 leituras ao mesmo tempo, as outras esperam vaga.
+
+**Cadastros lembrados por 30 segundos (02/12/2026).** Polos, tipos de evento, funções, modelos de copy, regras de
+custo e a configuração mudam raramente e eram relidos a cada clique (2 ou 3 das 5 a 7 consultas de um clique no
+Calendário, em Escalas ou em Pessoas). `core/db/cadastros-lembrados.ts` guarda a resposta por 30 s entre uma
+requisição e outra, só para a consulta que lê **uma** tabela da lista `CADASTROS_LEMBRADOS.tabelas`, com esquema, sem
+junção, subconsulta, CTE nem função que muda com o tempo (`ehLeituraDeCadastro`); todo o resto vai ao banco como
+sempre. Só vale dentro de uma renderização: server action e job leem direto. O que pode ficar velho: (1) gravação
+pelo site: `bancoParaEscrita()` apaga a memória e nada é guardado nos 10 s seguintes, então a tela redesenhada depois
+da ação já lê do banco; (2) gravação por fora do processo do site (worker, sincronização, SQL na mão, outra réplica
+do site se um dia houver): as telas veem em até 30 s. A memória é uma só por processo, no `globalThis`: o Next
+empacota telas e server actions em camadas separadas, cada uma com a própria cópia do módulo, e com uma variável
+comum a action apagaria uma cópia e a tela leria a outra. Nos testes (`NODE_ENV=test`) fica desligado. Tabela nova de
+cadastro entra na lista só se ninguém a grava fora de `bancoParaEscrita()` ou se 30 s de atraso não fazem diferença.
+
+**Lista de Escalas: uma espera só e link direto para a etapa (02/12/2026).** `listarEscalas` lê os eventos aguardando
+aprovação junto com as outras leituras da lista (antes vinha depois, numa segunda espera). Cada evento da lista leva
+`trilha.abertas` (a etapa atual e as que andam em paralelo), e o link da linha já aponta para a etapa da tela de
+Escala (`hrefDaEscalaDoEvento`, em `eventos/[eventoId]/_etapas/rotas.ts`): o clique monta a tela uma vez, sem passar
+pelo redirecionamento de `/escala` sem `?etapa=`. A página da Escala usa a mesma função para redirecionar, então o
+destino do link e o do redirecionamento não divergem. Os links do Painel, do Dashboard e da Aprovação ainda passam
+pelo redirecionamento. Busca e filtros seguem no servidor, pela URL (doc 08 §3.7).
+
 ### 4.18 Trilha em etapas do evento (02/12/2026, sem migration)
 
 Decisões do Vitor (01 e 02/12/2026). O evento anda uma etapa de cada vez e a etapa só abre quando a anterior está
