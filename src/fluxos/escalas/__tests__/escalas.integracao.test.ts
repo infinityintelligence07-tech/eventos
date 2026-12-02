@@ -451,30 +451,6 @@ describe.skipIf(!TEST_DATABASE_URL)("fluxos da escala no banco", () => {
     expect(itens[1]!.fila!.some((linha) => linha.eventoId === eventoId)).toBe(false);
   });
 
-  it("cartão Escalas a montar: só quem começa em 30 dias e não foi aprovado, com início, término, local e vagas", async () => {
-    const longe = await novoEvento("Conf longe", "2026-12-20T03:00:00Z", "2026-12-22T02:59:59Z");
-    const { eventos: aMontar, masterclasses } = await escalas.escalasAMontar(agora);
-    expect(masterclasses.every((evento) => evento.tipoSigla === "MC")).toBe(true);
-    expect(aMontar.map((evento) => evento.id)).toContain(eventoId);
-    expect(aMontar.map((evento) => evento.id)).not.toContain(longe);
-    const doTeste = aMontar.find((evento) => evento.id === eventoId)!;
-    expect(doTeste).toMatchObject({
-      codigo: "CONF_TESTE",
-      dataInicio: "2026-11-12",
-      dataFim: "2026-11-14",
-      statusEscala: "RASCUNHO",
-      local: { nome: "Centro de Eventos", cidade: "Porto Alegre", uf: "RS" },
-    });
-    expect(doTeste.vagas).toBeGreaterThan(0);
-    expect(doTeste.preenchidas).toBeGreaterThanOrEqual(1);
-    expect(doTeste.preenchidas).toBeLessThanOrEqual(doTeste.vagas);
-
-    // Aprovada sai do cartão.
-    await banco.sql(`update eventos.evento set status_escala = 'APROVADA', aprovado_em = now() where id = $1`, [eventoId]);
-    expect((await escalas.escalasAMontar(agora)).eventos.map((evento) => evento.id)).not.toContain(eventoId);
-    await banco.sql(`update eventos.evento set status_escala = 'RASCUNHO', aprovado_em = null where id = $1`, [eventoId]);
-  });
-
   it("Masterclass não passa por aprovação: quem monta conclui e a escala já fica aprovada", async () => {
     const tipoMasterclass = (await um(`select id from eventos.tipo_evento where sigla = 'MC'`)).id as string;
     const masterclassId = (await um(

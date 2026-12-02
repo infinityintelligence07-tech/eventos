@@ -876,16 +876,16 @@ stateDiagram-v2
 
 **Objetivo:** ver em que pé está a escala de cada evento e abrir a que precisa de trabalho.
 
-**Rota:** `/escalas` (filtros na URL: `situacao`, `polo`, `tipo`, `periodo`).
+**Rota:** `/escalas` (filtros na URL: `situacao`, `polo`, `tipo`, `periodo`, `busca`, `masterclass`; a visão, blocos ou lista, fica em cookie e não na URL).
 
 **Layout:**
 1. Cabeçalho: "Escalas" / subtítulo "Monte e acompanhe a escala de cada evento." Ação secundária à direita: "Fila de aprovação" com contador (pílula) → `/escalas/aprovacao`.
-   Abaixo, "Precisa de ação" com dois cartões lado a lado (um embaixo do outro em tela estreita), cada um com contador: **"Escalas a montar · Eventos"** (eventos, sem Masterclass, que começam nos próximos 30 dias com a escala ainda não aprovada) e **"Escalas a montar · Masterclass"** (as Masterclasses no mesmo prazo, com a escala ainda não concluída). Cada bloco de evento é clicável por inteiro e abre a escala dele.
-   Os eventos ficam em grade (`sm:grid-cols-2 xl:grid-cols-3`); cada um mostra nome curto (link para a escala), código, chip da situação, **Início**, **Término**, local (quando houver) e vagas preenchidas.
-   Sem evento: "Nenhuma escala a montar nos próximos 30 dias." "Confronto sem fila" e "Eventos sem código" não aparecem mais aqui. "Eventos sem código" continua no Início ("Pendências da sincronização"); "Confronto sem fila" saiu também do Início (24/11/2026): a falta da fila aparece só na escala do próprio evento (faixa "Falta o número de pessoas na fila", §6.2).
-2. Barra de filtros: atalhos de situação **"A montar (N) | Aguardando aprovação (N) | Não aprovadas (N) | Aprovadas | Comunicadas | Todas"**; seletores Polo, Tipo e Período ("Próximos 30 dias" padrão, "Próximos 60 dias", "Próximos 90 dias", "Mês…"); busca por código ou nome.
-   "A montar" = sem escala + em andamento. Masterclasses entram, mas podem ser escondidas com o chip "Esconder Masterclasses".
-3. Tabela (ordem: data mais próxima primeiro):
+2. Barra de filtros, logo abaixo do cabeçalho (02/12/2026, pedido do Vitor: antes ficava depois dos cartões "Precisa de ação"): busca por código ou nome; seletores Polo, Tipo e Período ("Próximos 30 dias" padrão, "Próximos 60 dias", "Próximos 90 dias"). Na linha de baixo, atalhos de situação **"A montar (N) | Aguardando aprovação (N) | Não aprovadas (N) | Aprovadas (N) | Comunicadas (N) | Todas (N)"**, os atalhos **"Sem Masterclasses | Mostrar Masterclasses"** e, à direita, a troca de visão.
+   "A montar" = sem escala + em andamento. Masterclasses ficam escondidas por padrão.
+   **Troca de visão: "Blocos | Lista"** (`AlternarVisao`): dois botões com ícone e texto num grupo (`role="group"`, `aria-pressed` no ativo, 40 px de altura). As duas visões mostram **os mesmos eventos**, com os mesmos filtros; só muda a forma. Abre em blocos; a escolha fica no cookie de preferência `escalas_visao` (um ano, só em `/escalas`), lido no servidor, para a tela já abrir na última visão usada sem piscar.
+   A seção fixa "Precisa de ação" (cartões "Escalas a montar · Eventos" e "· Masterclass", com regra própria de 30 dias) saiu da tela: o que falta montar é o atalho "A montar (N)", em qualquer das duas visões. Escala não aprovada fica no atalho "Não aprovadas".
+3. Visão em **blocos**: um grupo "Eventos" e, com "Mostrar Masterclasses", um grupo "Masterclass", cada um com contador (grupo sem evento não aparece; os dois lado a lado em tela larga, um embaixo do outro em tela estreita). Cada bloco é clicável por inteiro e abre a escala do evento: nome curto (link), código, chip da situação, **Início**, **Término**, local (quando houver) e vagas preenchidas. Grade `sm:grid-cols-2` (`xl:grid-cols-3` quando há um grupo só). Ordem: data mais próxima primeiro.
+4. Visão em **lista**: tabela (ordem: data mais próxima primeiro):
 
 | Coluna | Conteúdo |
 |---|---|

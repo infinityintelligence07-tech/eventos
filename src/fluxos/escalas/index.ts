@@ -19,7 +19,6 @@ export {
   tirarDaVaga,
 } from "./edicao";
 export { resumoParaInicio } from "./inicio";
-export { type EscalaAMontar, escalasAMontar } from "./pendencias";
 export {
   carregarFilaDeAprovacao,
   type EscalaNaFila,
