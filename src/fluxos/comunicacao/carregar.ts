@@ -37,10 +37,9 @@ export type ComunicacaoDoEvento = {
 /** Copys de um evento para a tela de Comunicação do evento. Nulo = evento não encontrado. */
 export async function carregarComunicacaoDoEvento(eventoId: string, tipo: TipoDaEscala, agora: Date): Promise<ComunicacaoDoEvento | null> {
   const repo = criarRepositorioComunicacao(await bancoParaLeitura());
-  const [evento] = await repo.eventos({ eventoId });
+  const [[evento], modelos, escrita] = await Promise.all([repo.eventos({ eventoId }), repo.modelos(), situacaoDaEscrita()]);
   if (!evento) return null;
 
-  const modelos = await repo.modelos();
   const modelo = modeloEmUso(modelos, tipo);
   const comunicavel = escalaComunicavel(evento);
   const pessoas =
@@ -51,7 +50,7 @@ export async function carregarComunicacaoDoEvento(eventoId: string, tipo: TipoDa
   return {
     evento: { id: evento.id, codigo: evento.codigo, nome: evento.nome, statusEscala: evento.statusEscala as StatusEscala },
     escalaComunicavel: comunicavel,
-    escritaLiberada: (await situacaoDaEscrita()).liberada,
+    escritaLiberada: escrita.liberada,
     tipo,
     modelo: modelo && { id: modelo.id, nome: modelo.nome },
     tiposDisponiveis: TIPOS_DA_ESCALA.filter((outro) => modeloEmUso(modelos, outro) !== null),
@@ -87,8 +86,8 @@ type CopysPorEvento = { eventos: EventoDaComunicacao[]; copys: CopyNaTela[]; sem
 /** Copys de escalação dos eventos com escala aprovada ou comunicada que ainda não terminaram. */
 async function copysDeEscalacao(agora: Date): Promise<CopysPorEvento> {
   const repo = criarRepositorioComunicacao(await bancoParaLeitura());
-  const eventos = await repo.eventos({ statusEscala: ESCALAS_COMUNICAVEIS, fimDesde: agora });
-  const modelo = modeloEmUso(await repo.modelos(), "ESCALACAO");
+  const [eventos, modelos] = await Promise.all([repo.eventos({ statusEscala: ESCALAS_COMUNICAVEIS, fimDesde: agora }), repo.modelos()]);
+  const modelo = modeloEmUso(modelos, "ESCALACAO");
   if (!modelo) return { eventos, copys: [], semModelo: true };
   const copys = (await gerarCopysDaEquipe(repo, { eventos, modelo, instante: agora })).map(copyNaTela);
   return { eventos, copys, semModelo: false };

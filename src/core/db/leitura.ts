@@ -1,8 +1,12 @@
+import type { Pool } from "pg";
+import { cache } from "react";
+
 import { modoLocal } from "@/core/ambiente";
 import { lerConfig } from "@/core/config/leitura";
 
 import { type Aquecimento, manterAquecido } from "./aquecimento";
-import { criarDb, type Db } from "./database";
+import { desligarMemoDeConsultas, novoMemoDeConsultas, PoolComConsultaUnica } from "./consulta-unica";
+import { criarDb, type Db, dbSobre } from "./database";
 import { AQUECIMENTO, VAGAS } from "./vagas";
 
 // Banco das leituras das telas (docs/09 §6 e M4). Em core/db para os repositórios do módulo (o Calendário, que a
@@ -16,6 +20,25 @@ export async function bancoDoAmbiente(): Promise<Db> {
   return db;
 }
 
+// A memória de consultas da renderização em curso (consulta-unica.ts). O cache() do React só lembra dentro de uma
+// renderização de Server Components: numa server action, num job ou num teste, cada chamada devolve uma memória nova
+// e vazia, ou seja, nada é reaproveitado.
+const memoDaRenderizacao = cache(novoMemoDeConsultas);
+
+/** As leituras passam pela fachada: consulta idêntica na mesma renderização vai uma vez só ao banco. */
+function leituraSobre(pool: Pool): Db {
+  return dbSobre(new PoolComConsultaUnica(pool, memoDaRenderizacao) as unknown as Pool);
+}
+
+/**
+ * Chamado por quem vai escrever (fluxos/_base): se a escrita acontecer no meio de uma renderização, o que ela leu
+ * antes deixa de valer e o resto é lido do banco. Numa server action não há memória e isto não faz nada.
+ */
+export function esquecerLeiturasDaRenderizacao(): void {
+  desligarMemoDeConsultas(memoDaRenderizacao());
+}
+
+let doAmbiente: Db | undefined;
 let somenteLeitura: { db: Db; aquecimento: Aquecimento } | undefined;
 
 /**
@@ -24,11 +47,15 @@ let somenteLeitura: { db: Db; aquecimento: Aquecimento } | undefined;
  * aqui (o ator é lido deste banco), e é isso que mantém o aquecimento ligado.
  */
 export async function bancoParaLeitura(): Promise<Db> {
-  if (modoLocal()) return bancoDoAmbiente();
+  if (modoLocal()) {
+    // Modo local: o mesmo pool do ambiente (leitura e escrita juntas), com a mesma fachada da produção na frente.
+    doAmbiente ??= leituraSobre((await import("./client")).pool);
+    return doAmbiente;
+  }
   if (!somenteLeitura) {
-    const { db, pool } = criarDb(lerConfig().DATABASE_URL, "eventos-web-leitura", { somenteLeitura: true, max: VAGAS.leitura });
+    const { pool } = criarDb(lerConfig().DATABASE_URL, "eventos-web-leitura", { somenteLeitura: true, max: VAGAS.leitura });
     const aquecimento = manterAquecido(pool, { conexoes: AQUECIMENTO.leitura, intervaloMs: AQUECIMENTO.intervaloMs, janelaDeUsoMs: AQUECIMENTO.janelaDeUsoMs });
-    somenteLeitura = { db, aquecimento };
+    somenteLeitura = { db: leituraSobre(pool), aquecimento };
   }
   somenteLeitura.aquecimento.usado();
   return somenteLeitura.db;

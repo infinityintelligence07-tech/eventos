@@ -43,10 +43,10 @@ export default async function PaginaComunicacaoDoEvento({ params, searchParams }
   await exigirAtor();
   const [{ eventoId }, busca] = await Promise.all([params, searchParams]);
   const tipo = lerTipo(busca.modelo);
-  const dados = await carregarComunicacaoDoEvento(eventoId, tipo, new Date());
+  // A trilha em etapas (docs/08 §5.1) vai junto com as copys, e não depois. Masterclass não tem trilha: a tela fica
+  // como antes.
+  const [dados, etapas] = await Promise.all([carregarComunicacaoDoEvento(eventoId, tipo, new Date()), etapasNaTela(eventoId)]);
   if (!dados) notFound();
-  // A trilha em etapas (docs/08 §5.1). Masterclass não tem trilha: a tela fica como antes.
-  const etapas = await etapasNaTela(eventoId);
 
   if (!dados.escalaComunicavel) {
     if (etapas) {

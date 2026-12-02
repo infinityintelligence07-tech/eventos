@@ -831,6 +831,24 @@ do primeiro uso de verdade (processo que acabou de subir no deploy não ocupa va
 ninguém usar o site, o aquecimento para e o pool esvazia. Só o pool de leitura é aquecido; escrita, ambiente e worker
 seguem como antes.
 
+**Consulta única por renderização (02/12/2026).** Uma tela é montada por vários fluxos (layout, página, trilha,
+caronas, voos), e cada um relê o que precisa: na Escala do evento, 12 das 31 consultas de um clique eram repetição
+exata de outra. `core/db/consulta-unica.ts` fica na frente do pool de leitura (`bancoParaLeitura()`): mesmo texto,
+mesmos parâmetros e mesmo formato de linha = uma ida ao banco, inclusive para quem pede com a primeira ainda a
+caminho; cada leitora recebe a própria cópia das linhas. A memória é da renderização (o `cache()` do React em
+`leitura.ts`): nada passa de uma requisição para outra, e numa server action, num job ou num teste não há memória e
+tudo vai direto ao banco. `bancoParaEscrita()` desliga a memória da renderização em curso antes de entregar o banco de
+escrita. Transação (`connect`) passa direto. Falha não fica guardada.
+
+**Leituras em paralelo, não em fila.** Como cada ida ao banco custa ~115 ms a partir do servidor, leitura que não
+depende de outra não espera por ela: `Promise.all`, ou encadeada só no que precisa (`aTrilha.then(...)`). Vale para as
+telas do evento (Resumo, Escala, Comunicação, Logística), para `carregarTrilhasDoEvento`, `carregarConclusaoDoEvento`,
+`carregarEtapasDoEvento` e para as copys (`gerarCopysDaEquipe`). Para poderem ser chamadas junto com a leitura que
+confere o evento, `carregarTrilhasDoEvento` e `carregarConclusaoDoEvento` devolvem nulo para id que não é uuid. Na
+Escala e na Logística do evento, o endereço sem `?etapa=` só redireciona para a etapa do evento: essa decisão sai
+antes das outras leituras da tela (antes a tela era montada inteira duas vezes). O teto agora é o pool de 4 conexões:
+com mais de 4 leituras ao mesmo tempo, as outras esperam vaga.
+
 ### 4.18 Trilha em etapas do evento (02/12/2026, sem migration)
 
 Decisões do Vitor (01 e 02/12/2026). O evento anda uma etapa de cada vez e a etapa só abre quando a anterior está

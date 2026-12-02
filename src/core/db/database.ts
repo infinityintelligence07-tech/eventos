@@ -22,6 +22,11 @@ export type OpcoesDoBanco = {
 /** Tempo sem uso depois do qual o pool fecha a conexão. O aquecimento (aquecimento.ts) bate antes disso. */
 export const CONEXAO_PARADA_MS = 5 * 60 * 1000;
 
+/** Drizzle sobre um pool que já existe (a fachada de leitura, consulta-unica.ts). Não abre conexão nova. */
+export function dbSobre(pool: Pick<Pool, "query" | "connect">): Db {
+  return drizzle({ client: pool as Pool, schema });
+}
+
 /** Conexão Drizzle. Separada de client.ts para os testes abrirem a deles sem ler o ambiente. */
 export function criarDb(connectionString: string, applicationName = "eventos-web", opcoes: OpcoesDoBanco = {}): { db: Db; pool: Pool } {
   const pool = new Pool({

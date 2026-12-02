@@ -25,12 +25,17 @@ function frente(trilha: TrilhaDoEvento, hoje: string): FrenteDaEscala {
 
 /** Nulo = evento não encontrado, ou Masterclass (não tem trilha: a escala é concluída por quem monta). */
 export async function carregarEtapasDoEvento(eventoId: string, agora: Date): Promise<EtapasCarregadas | null> {
-  const [resumo, trilhas, conclusao] = await Promise.all([carregarResumoDoEvento(eventoId), carregarTrilhasDoEvento(eventoId, agora), carregarConclusaoDoEvento(eventoId)]);
+  const asTrilhas = carregarTrilhasDoEvento(eventoId, agora);
+  // Quem está sem dados de voo só depende da trilha com voo: começa assim que ela chega, sem esperar o resto.
+  const osSemDadosDeVoo = asTrilhas.then(async (carregadas) => {
+    const deAviao = carregadas?.trilhas.find((trilha) => trilha.tipo === "COM_VOO");
+    return deAviao?.aplicavel && deAviao.pessoas > 0 ? (await quemEstaSemDadosDeVoo(await bancoParaLeitura(), eventoId)).length : 0;
+  });
+  const [resumo, trilhas, conclusao, semDadosDeVoo] = await Promise.all([carregarResumoDoEvento(eventoId), asTrilhas, carregarConclusaoDoEvento(eventoId), osSemDadosDeVoo]);
   if (!resumo || !trilhas || !conclusao || trilhas.trilhas.length === 0) return null;
   const comVoo = trilhas.trilhas.find((trilha) => trilha.tipo === "COM_VOO");
   const semVoo = trilhas.trilhas.find((trilha) => trilha.tipo === "SEM_VOO");
   if (!semVoo) return null;
-  const semDadosDeVoo = comVoo?.aplicavel && comVoo.pessoas > 0 ? (await quemEstaSemDadosDeVoo(await bancoParaLeitura(), eventoId)).length : 0;
   const envio = resumo.vagas.envio;
 
   return {

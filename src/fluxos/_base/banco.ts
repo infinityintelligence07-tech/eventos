@@ -12,7 +12,7 @@ import {
 } from "@/core/ambiente";
 import type { QuemEscreve } from "@/core/autorizacao";
 import { criarDb, type Db, type Executor } from "@/core/db/database";
-import { bancoDoAmbiente, bancoParaLeitura } from "@/core/db/leitura";
+import { bancoDoAmbiente, bancoParaLeitura, esquecerLeiturasDaRenderizacao } from "@/core/db/leitura";
 import { contandoRegistros } from "@/core/db/registro-acao";
 import { VAGAS } from "@/core/db/vagas";
 
@@ -156,6 +156,8 @@ export async function lerEmTransacao<T>(trabalho: (tx: Executor) => Promise<T>):
 
 /** O único caminho para escrever: as quatro travas; lança EscritaDesligadaError se alguma estiver fechada. */
 export function bancoParaEscrita(ator: QuemEscreve): Promise<Db> {
+  // Quem escreve no meio de uma renderização não pode reler o que a renderização já tinha lembrado.
+  esquecerLeiturasDaRenderizacao();
   return guarda.bancoParaEscrita(ator);
 }
 
