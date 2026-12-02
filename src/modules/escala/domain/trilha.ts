@@ -283,8 +283,12 @@ export function trilhaEditavel(status: StatusDaTrilha): boolean {
   return status === "EM_MONTAGEM" || status === "DEVOLVIDA";
 }
 
-export function nomeDaTrilha(tipo: TipoDaTrilha): "com voo" | "sem voo" {
-  return tipo === "COM_VOO" ? "com voo" : "sem voo";
+/**
+ * Como o time chama cada frente: a de quem vai de avião é a "escala de avião"; a outra é só a "escala". "Trilha", na
+ * tela, é o caminho de etapas do evento (`etapas.ts`); aqui no código o nome antigo continua.
+ */
+export function nomeDaTrilha(tipo: TipoDaTrilha): "escala de avião" | "escala" {
+  return tipo === "COM_VOO" ? "escala de avião" : "escala";
 }
 
 /** Trilha de quem está na escala: sem deslocamento informado, a pessoa fica na sem voo até alguém dizer que vai de avião. */
@@ -293,15 +297,15 @@ export function trilhaDaPessoa(deslocamento: string | null): TipoDaTrilha {
 }
 
 export function motivoDaTravaDaTrilha(tipo: TipoDaTrilha, status: StatusDaTrilha): string {
-  const trilha = nomeDaTrilha(tipo);
+  const nome = nomeDaTrilha(tipo);
   switch (status) {
     case "AGUARDANDO_APROVACAO":
-      return `A trilha ${trilha} está com a líder para aprovação. Espere a decisão dela para mudar.`;
+      return `A ${nome} está com a líder para aprovação. Espere a decisão dela para mudar.`;
     case "APROVADA":
-      return `A trilha ${trilha} já foi aprovada. Reabra a trilha ${trilha} para mudar.`;
+      return `A ${nome} já foi aprovada. Reabra a ${nome} para mudar.`;
     case "EM_MONTAGEM":
     case "DEVOLVIDA":
-      return `A trilha ${trilha} não pode ser alterada agora.`;
+      return `A ${nome} não pode ser alterada agora.`;
     default: {
       const desconhecido: never = status;
       throw new Error(`status de trilha desconhecido: ${String(desconhecido)}`);

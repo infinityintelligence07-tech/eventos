@@ -51,7 +51,7 @@ export default async function PaginaDeAvisos({ searchParams }: { searchParams: P
             avisos={avisosParaATela(pagina.avisos, new Date())}
             abrir={abrirAvisoAcao}
             comAcao
-            vazio={pagina.filtros.soNaoLidos || pagina.filtros.grupo ? "Nenhum aviso com esse filtro." : "Nenhum aviso por enquanto. Eles aparecem aqui quando uma trilha libera, um prazo se aproxima ou algo muda."}
+            vazio={pagina.filtros.soNaoLidos || pagina.filtros.grupo ? "Nenhum aviso com esse filtro." : "Nenhum aviso por enquanto. Eles aparecem aqui quando uma escala libera, um prazo se aproxima ou algo muda."}
           />
         </section>
 

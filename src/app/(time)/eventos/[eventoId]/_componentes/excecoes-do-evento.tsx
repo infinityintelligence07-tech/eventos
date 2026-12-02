@@ -34,12 +34,12 @@ export function ExcecoesNoResumo({ excecoes, podeManter, className = "" }: { exc
             <div className="relative overflow-x-auto">
               <table className="w-full min-w-[640px] border-collapse text-[14px]">
                 <caption className="px-5 pt-3 pb-1 text-left">
-                  <span className={TITULO_DE_CARTAO}>Prazos das trilhas</span>{" "}
+                  <span className={TITULO_DE_CARTAO}>Prazos das escalas</span>{" "}
                   <span className="text-[12.5px] font-normal text-[var(--ds-label-2)]">Contados do novo começo do evento. O que já foi feito não é recalculado.</span>
                 </caption>
                 <thead>
                   <tr className="text-left text-[12px] font-medium text-[var(--ds-label-2)]">
-                    <th scope="col" className="px-5 py-2 font-medium">Trilha</th>
+                    <th scope="col" className="px-5 py-2 font-medium">Escala</th>
                     <th scope="col" className="px-3 py-2 font-medium">Etapa</th>
                     <th scope="col" className="px-3 py-2 font-medium">O prazo era</th>
                     <th scope="col" className="px-3 py-2 font-medium">Prazo novo</th>

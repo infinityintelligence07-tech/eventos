@@ -191,7 +191,7 @@ describe.skipIf(!TEST_DATABASE_URL)("trilhas da escala no banco", () => {
     await banco.sql(`delete from eventos.configuracao where chave like 'prazo_%'`);
   });
 
-  it("trilha com voo não se aplica: evento marcado sem voo ou do polo de casa, sem ninguém de avião", async () => {
+  it("escala de avião não se aplica: evento marcado sem voo ou do polo de casa, sem ninguém de avião", async () => {
     const poloDeCasa = (await um(`insert into core.polo (codigo, nome) values ('AM', 'Americana') returning id`)).id as string;
     const emCasa = await novoEvento("Imersao em casa", { poloId: poloDeCasa });
     expect(await resumo("2027-02-01", emCasa)).toEqual([

@@ -1,5 +1,16 @@
 import { bancoParaLeitura } from "@/fluxos/_base";
-import { criarConsultaDaEscala, type EventoDaLista, pontosDeAtencao, type PontoDeAtencao, type StatusEscala } from "@/modules/escala";
+import {
+  type ChaveDaEtapa,
+  criarConsultaDaEscala,
+  criarRepositorioTrilhas,
+  type EtapaDoEvento,
+  etapasDoEventoDoQuadro,
+  type EventoDaLista,
+  pontosDeAtencao,
+  type PontoDeAtencao,
+  type StatusEscala,
+} from "@/modules/escala";
+import { eventoDeCasa } from "@/modules/logistica";
 import { dataEmSaoPaulo, type SituacaoNoCalendario, situacaoNoCalendario, somarDias, type StatusEvento } from "@/modules/eventos";
 
 // Escalas (lista entre eventos) e a fila de aprovação da líder (docs/08 §6.1 e §6.3).
@@ -10,7 +21,19 @@ export const PERIODOS_DA_LISTA = [30, 60, 90] as const;
 
 export type FiltrosDaLista = { situacao?: string; polo?: string; tipo?: string; periodo?: string; busca?: string; masterclass?: string };
 
-export type EventoNaLista = EventoDaLista & { situacao: SituacaoNoCalendario };
+/** A trilha em etapas do evento, resumida para a lista (docs/08 §6.1). Nulo: Masterclass, cancelado ou concluído. */
+export type TrilhaNaLista = {
+  comAviao: boolean;
+  feitas: number;
+  total: number;
+  concluido: boolean;
+  atual: Pick<EtapaDoEvento, "chave" | "nome" | "numero" | "legenda" | "destaque" | "prazo"> | null;
+  /** Os nomes das outras etapas abertas ao mesmo tempo. */
+  emParalelo: string[];
+  passos: Pick<EtapaDoEvento, "chave" | "nome" | "frente" | "estado" | "destaque">[];
+};
+
+export type EventoNaLista = EventoDaLista & { situacao: SituacaoNoCalendario; trilha: TrilhaNaLista | null };
 
 export type ListaDeEscalas = {
   eventos: EventoNaLista[];
@@ -54,10 +77,32 @@ const normalizar = (texto: string) =>
     .toLowerCase();
 
 export async function listarEscalas(pedido: FiltrosDaLista, agora: Date): Promise<ListaDeEscalas> {
-  const consulta = criarConsultaDaEscala(await bancoParaLeitura());
+  const db = await bancoParaLeitura();
+  const consulta = criarConsultaDaEscala(db);
+  const trilhas = criarRepositorioTrilhas(db);
   const hoje = dataEmSaoPaulo(agora);
   const periodo = PERIODOS_DA_LISTA.find((dias) => String(dias) === pedido.periodo) ?? 30;
-  const [linhas, opcoes] = await Promise.all([consulta.eventosDaLista({ de: hoje, ate: somarDias(hoje, periodo) }), consulta.opcoesDeFiltro()]);
+  const [linhas, opcoes, quadro, prazos] = await Promise.all([consulta.eventosDaLista({ de: hoje, ate: somarDias(hoje, periodo) }), consulta.opcoesDeFiltro(), trilhas.quadro({ de: hoje }), trilhas.prazos()]);
+  // A trilha em etapas de cada evento, calculada do quadro (uma consulta para todos).
+  const trilhaDe = new Map(
+    quadro.map((evento): [string, TrilhaNaLista] => {
+      const etapas = etapasDoEventoDoQuadro(evento, { hoje, prazos, deCasa: eventoDeCasa });
+      const nome = (chave: ChaveDaEtapa) => etapas.etapas.find((etapa) => etapa.chave === chave)!;
+      const atual = etapas.atual ? nome(etapas.atual) : null;
+      return [
+        evento.id,
+        {
+          comAviao: etapas.comAviao,
+          feitas: etapas.feitas,
+          total: etapas.etapas.length,
+          concluido: etapas.concluido,
+          atual: atual && { chave: atual.chave, nome: atual.nome, numero: atual.numero, legenda: atual.legenda, destaque: atual.destaque, prazo: atual.prazo },
+          emParalelo: etapas.emParalelo.map((chave) => nome(chave).nome),
+          passos: etapas.etapas.map(({ chave, nome: rotulo, frente, estado, destaque }) => ({ chave, nome: rotulo, frente, estado, destaque })),
+        },
+      ];
+    }),
+  );
 
   const polo = opcoes.polos.some((opcao) => opcao.codigo === pedido.polo) ? pedido.polo! : null;
   const tipo = opcoes.tipos.some((opcao) => opcao.sigla === pedido.tipo) ? pedido.tipo! : null;
@@ -67,7 +112,7 @@ export async function listarEscalas(pedido: FiltrosDaLista, agora: Date): Promis
   const esconderMasterclasses = pedido.masterclass !== "mostrar";
 
   const filtrados = linhas
-    .map((linha): EventoNaLista => ({ ...linha, situacao: situacaoNoCalendario({ status: linha.status as StatusEvento, statusEscala: linha.statusEscala }) }))
+    .map((linha): EventoNaLista => ({ ...linha, situacao: situacaoNoCalendario({ status: linha.status as StatusEvento, statusEscala: linha.statusEscala }), trilha: trilhaDe.get(linha.id) ?? null }))
     .filter(
       (linha) =>
         (!polo || linha.poloCodigo === polo) &&

@@ -292,7 +292,7 @@ export function EquipeDaFuncao({
                 </td>
                 <td className="px-4 py-3 text-right">
                   {editavel && (
-                    <BotaoLink href={`${caminho}?vaga=${escalaId}`} scroll={false} variante="primario" tamanho="pequeno" icone={<UserPlus size={16} aria-hidden />}>
+                    <BotaoLink href={`${caminho}${caminho.includes("?") ? "&" : "?"}vaga=${escalaId}`} scroll={false} variante="primario" tamanho="pequeno" icone={<UserPlus size={16} aria-hidden />}>
                       Adicionar pessoa
                     </BotaoLink>
                   )}

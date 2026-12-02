@@ -1,3 +1,4 @@
+import { type EtapasDoEvento, etapasDoEvento, type FrenteDaEscala } from "./etapas";
 import {
   type EstadoDaTrilha,
   type MarcosDaTrilha,
@@ -43,6 +44,10 @@ export type EventoDoQuadro = {
   semVoo: boolean;
   semHospedagem: boolean;
   vagas: number;
+  /** Funções com o número de vagas ainda sem confirmar. */
+  vagasSemConfirmar: number;
+  /** Todo mundo da escala já recebeu a copy de escalação. */
+  comunicada: boolean;
   preenchidas: number;
   pessoas: Record<TipoDaTrilha, number> & { semClassificacao: number };
   /** Gente de avião sem voo previsto nem pedido. */
@@ -123,6 +128,41 @@ export function montarQuadro(eventos: readonly EventoDoQuadro[], { hoje, prazos 
       ];
     }),
   );
+}
+
+/**
+ * A trilha em etapas de um evento do quadro (docs/07 §4.18), para as listas: a mesma conta da tela do evento, com o que
+ * o quadro traz de todos os eventos de uma vez. Uma diferença: aqui a etapa Vagas olha só o número confirmado; função
+ * esperando dado para calcular (fila, público) aparece na tela do evento.
+ */
+export function etapasDoEventoDoQuadro(evento: EventoDoQuadro, { hoje, prazos = PRAZOS_PADRAO, deCasa }: ContextoDoQuadro): EtapasDoEvento {
+  const frente = (tipo: TipoDaTrilha): FrenteDaEscala & { aplicavel: boolean } => {
+    const gravada = evento.trilhas[tipo];
+    const pessoas = tipo === "SEM_VOO" ? evento.pessoas.SEM_VOO + evento.pessoas.semClassificacao : evento.pessoas.COM_VOO;
+    const aplicavel = trilhaAplicavel(tipo, { semVoo: evento.semVoo, deCasa: deCasa(evento.poloCodigo), pessoasDeAviao: evento.pessoas.COM_VOO });
+    const situacao = situacaoDaTrilha({ tipo, status: gravada.status, aplicavel, pessoas, dataInicio: evento.dataInicio, hoje, prazos });
+    return {
+      aplicavel,
+      status: gravada.status,
+      pessoas,
+      liberacao: situacao.marcos.liberacao,
+      liberada: hoje >= situacao.marcos.liberacao,
+      pendencia: situacao.pendencia,
+      enviadaNoDia: trilhaEditavel(gravada.status) ? null : gravada.enviadaEm,
+      aprovadaNoDia: null,
+    };
+  };
+  const aviao = frente("COM_VOO");
+  const local = frente("SEM_VOO");
+  const faltam = evento.vagas === 0 ? ["Adicione ao menos uma função com vagas."] : evento.vagasSemConfirmar > 0 ? [`${evento.vagasSemConfirmar === 1 ? "1 função" : `${evento.vagasSemConfirmar} funções`} sem número confirmado.`] : [];
+  return etapasDoEvento({
+    vagas: { total: evento.vagas, faltam },
+    aviao: aviao.aplicavel ? { ...aviao, semDadosDeVoo: evento.voosFaltando } : null,
+    local: { ...local, vagasAbertas: Math.max(0, evento.vagas - evento.preenchidas), semDeslocamento: evento.pessoas.semClassificacao },
+    voos: { deAviao: evento.pessoas.COM_VOO, emitidos: evento.voosEmitidos },
+    comunicada: evento.comunicada,
+    hotel: { ...evento.hotel, naoSeAplica: evento.hotel.precisam === 0 || evento.semHospedagem },
+  });
 }
 
 /** O prazo em palavras: "Atrasada há 3 dias", "Vence hoje", "Vence amanhã", "Vence em 2 dias", "Em 8 dias". */
@@ -245,8 +285,9 @@ export const RECORTES_DA_GESTAO = ["escala-pendente", "escala-atrasada", "logist
 export type RecorteDaGestao = (typeof RECORTES_DA_GESTAO)[number];
 
 /**
- * Evento com escala e logística concluídas (§6.7): as trilhas que contam aprovadas, todo mundo de avião com o voo
- * emitido e, se alguém precisa de hotel, a reserva registrada pela agência.
+ * Evento concluído: todas as etapas da trilha dele com o check (docs/07 §4.18). Vagas confirmadas, as frentes que
+ * contam aprovadas, todo mundo de avião com o voo emitido, a escala comunicada e, se alguém precisa de hotel, a
+ * reserva registrada pela agência. Não depende do dia: é o mesmo "concluído" de `etapasDoEventoDoQuadro`.
  */
 export function eventoConcluido(evento: EventoDoQuadro): boolean {
   const aprovadas = TIPOS_DE_TRILHA.every((tipo) => {
@@ -256,7 +297,7 @@ export function eventoConcluido(evento: EventoDoQuadro): boolean {
   });
   const voos = evento.voosEmitidos >= evento.pessoas.COM_VOO;
   const hotel = evento.semHospedagem || evento.hotel.precisam === 0 || evento.hotel.comReserva >= evento.hotel.precisam;
-  return aprovadas && voos && hotel;
+  return evento.vagas > 0 && evento.vagasSemConfirmar === 0 && aprovadas && voos && evento.comunicada && hotel;
 }
 
 export type GestaoDosEventos = {

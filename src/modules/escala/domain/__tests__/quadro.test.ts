@@ -14,6 +14,7 @@ import {
   rotuloDoPrazo,
   trilhasDoOperacional,
   trilhasDoTatico,
+  etapasDoEventoDoQuadro,
 } from "../quadro";
 import type { StatusDaTrilha } from "../trilha";
 
@@ -37,6 +38,8 @@ function evento(id: string, dataInicio: string, extra: Partial<Omit<EventoDoQuad
     semVoo: false,
     semHospedagem: false,
     vagas: 20,
+    vagasSemConfirmar: 0,
+    comunicada: false,
     preenchidas: 0,
     voosFaltando: 0,
     voosEmitidos: 0,
@@ -61,8 +64,9 @@ const EVENTOS: EventoDoQuadro[] = [
     pessoas: { COM_VOO: 2, SEM_VOO: 4 },
     trilhas: { COM_VOO: trilha("AGUARDANDO_APROVACAO", { enviadaEm: "2026-11-27", enviadaPor: "Time A" }), SEM_VOO: trilha("DEVOLVIDA", { devolucao: { em: "2026-11-29", motivo: "Faltam dois líderes." } }) },
   }),
-  // Tudo aprovado, voos emitidos e hotel reservado.
+  // Tudo aprovado, voos emitidos, escala comunicada e hotel reservado.
   evento("PRONTO", "2026-12-10", {
+    comunicada: true,
     pessoas: { COM_VOO: 2, SEM_VOO: 6 },
     voosEmitidos: 2,
     hotel: { precisam: 2, comReserva: 2 },
@@ -119,7 +123,7 @@ describe("quadro das trilhas", () => {
     expect(quadro.find((item) => item.chave === "FORA:COM_VOO")!.prazoDaLider).toBeNull();
   });
 
-  it("gestão: eventos distintos em cada indicador; concluído pede trilhas, voos e hotel", () => {
+  it("gestão: eventos distintos em cada indicador; concluído pede todas as etapas da trilha do evento", () => {
     const gestao = gestaoDosEventos(EVENTOS, quadro);
     expect(gestao.eventos).toBe(6);
     expect(gestao.porRecorte).toEqual({
@@ -130,6 +134,13 @@ describe("quadro das trilhas", () => {
     });
     const pronto = EVENTOS.find((item) => item.id === "PRONTO")!;
     expect(eventoConcluido({ ...pronto, voosEmitidos: 1 })).toBe(false);
+    // Aprovado e com a logística pronta, mas sem a Comunicação: ainda falta uma etapa.
+    expect(eventoConcluido({ ...pronto, comunicada: false })).toBe(false);
+    expect(eventoConcluido({ ...pronto, vagasSemConfirmar: 1 })).toBe(false);
+    // É a mesma conta da trilha que aparece na lista e na tela do evento.
+    for (const item of [pronto, { ...pronto, comunicada: false }, { ...pronto, vagasSemConfirmar: 1 }, { ...pronto, voosEmitidos: 1 }, ...EVENTOS]) {
+      expect(etapasDoEventoDoQuadro(item, { hoje: HOJE, deCasa }).concluido).toBe(eventoConcluido(item));
+    }
     expect(eventoConcluido({ ...pronto, hotel: { precisam: 2, comReserva: 1 } })).toBe(false);
     expect(eventoConcluido({ ...pronto, hotel: { precisam: 2, comReserva: 0 }, semHospedagem: true })).toBe(true);
     // Ninguém de avião: a trilha com voo em montagem não segura o evento.
@@ -191,3 +202,54 @@ describe("cumprimento dos prazos", () => {
     expect(percentualNoPrazo({ total: 3, noPrazo: 0, comAtraso: 3 })).toBe(0);
   });
 });
+
+describe("trilha em etapas a partir do quadro (para as listas)", () => {
+  const contexto = { hoje: "2026-12-01", deCasa: (polo: string | null) => polo === "AM" };
+  const nomes = (item: EventoDoQuadro) => etapasDoEventoDoQuadro(item, contexto).etapas.map((etapa) => `${etapa.nome}: ${etapa.estado}`);
+
+  it("polo de casa: fila única; fora dele, as duas frentes", () => {
+    expect(nomes(evento("casa", "2027-01-08", { poloCodigo: "AM" }))).toEqual(["Vagas: FEITA", "Escala: ABERTA", "Aprovação: TRAVADA", "Comunicação: TRAVADA", "Logística: TRAVADA"]);
+    expect(nomes(evento("fora", "2027-03-08"))).toEqual([
+      "Vagas: FEITA",
+      "Escala de avião: ABERTA",
+      "Aprovação do avião: TRAVADA",
+      "Voos: TRAVADA",
+      "Escala: ABERTA",
+      "Aprovação: TRAVADA",
+      "Comunicação: TRAVADA",
+      "Logística: TRAVADA",
+    ]);
+  });
+
+  it("vaga sem número confirmado deixa a etapa Vagas aberta e trava as escalas", () => {
+    const etapas = etapasDoEventoDoQuadro(evento("sem", "2027-01-08", { poloCodigo: "AM", vagasSemConfirmar: 2 }), contexto);
+    expect(etapas).toMatchObject({ atual: "VAGAS", feitas: 0 });
+    expect(etapas.etapas[0]!.itens[0]).toMatchObject({ ok: false, detalhe: "2 funções sem número confirmado." });
+    expect(etapas.etapas[1]).toMatchObject({ estado: "TRAVADA", legenda: "Abre depois de Vagas" });
+  });
+
+  it("frente do avião aprovada com voo aberto e a local em andamento: a atual é a Escala, com Voos em paralelo", () => {
+    const etapas = etapasDoEventoDoQuadro(
+      evento("voa", "2027-01-08", {
+        pessoas: { COM_VOO: 4, SEM_VOO: 10 },
+        voosEmitidos: 3,
+        trilhas: { COM_VOO: { status: "APROVADA", enviadaEm: "2026-10-01", enviadaPor: "Juliana", devolucao: null } },
+      }),
+      contexto,
+    );
+    expect(etapas).toMatchObject({ atual: "ESCALA", emParalelo: ["VOOS"], feitas: 3, comAviao: true });
+    expect(etapas.etapas.find((etapa) => etapa.chave === "VOOS")).toMatchObject({ estado: "ABERTA", legenda: "3 de 4 emitidos" });
+    // Tudo aprovado, emitido e comunicado: sem hotel a pedir, o evento fica concluído.
+    const tudo = etapasDoEventoDoQuadro(
+      evento("fim", "2027-01-08", {
+        pessoas: { COM_VOO: 4, SEM_VOO: 10 },
+        voosEmitidos: 4,
+        comunicada: true,
+        trilhas: { COM_VOO: { status: "APROVADA", enviadaEm: "2026-10-01", enviadaPor: "Juliana", devolucao: null }, SEM_VOO: { status: "APROVADA", enviadaEm: "2026-11-29", enviadaPor: "Juliana", devolucao: null } },
+      }),
+      contexto,
+    );
+    expect(tudo).toMatchObject({ concluido: true, feitas: 8, atual: null });
+  });
+});
+

@@ -13,6 +13,7 @@ import { CARTAO_CLICAVEL, LINK_QUE_COBRE } from "../_componentes/ui/classes";
 import { EstadoVazio } from "../_componentes/ui/estados";
 import { dataCurta, nomeCurtoDoEvento as nomeCurto, periodo, quantidadeDe } from "../_componentes/ui/formatos";
 import { ChipDaEscala } from "../_componentes/ui/situacao";
+import { EtapaAtualNaLista, MiniTrilha } from "./_componentes/mini-trilha";
 import { CabecaDaTabela, CelulaDaTabela, ColunaDaTabela, LinhaDaTabela, Tabela } from "../_componentes/ui/tabela";
 import { exigirAtor } from "@/app/(time)/_servidor/usuario-atual";
 
@@ -204,6 +205,8 @@ export default async function PaginaEscalas({ searchParams }: Parametros) {
             <ColunaDaTabela>Evento</ColunaDaTabela>
             <ColunaDaTabela>Datas</ColunaDaTabela>
             <ColunaDaTabela>Polo</ColunaDaTabela>
+            <ColunaDaTabela>Trilha</ColunaDaTabela>
+            <ColunaDaTabela>Etapa atual</ColunaDaTabela>
             <ColunaDaTabela>Vagas</ColunaDaTabela>
             <ColunaDaTabela>Situação</ColunaDaTabela>
             <ColunaDaTabela numero>
@@ -224,6 +227,8 @@ export default async function PaginaEscalas({ searchParams }: Parametros) {
                   </CelulaDaTabela>
                   <CelulaDaTabela className="whitespace-nowrap">{periodo(evento.dataInicio, evento.dataFim)}</CelulaDaTabela>
                   <CelulaDaTabela>{evento.poloCodigo ?? "—"}</CelulaDaTabela>
+                  <CelulaDaTabela>{evento.trilha ? <MiniTrilha trilha={evento.trilha} /> : <span className="text-[var(--ds-label-3)]">—</span>}</CelulaDaTabela>
+                  <CelulaDaTabela className="min-w-[150px]">{evento.trilha ? <EtapaAtualNaLista trilha={evento.trilha} /> : <span className="text-[var(--ds-label-3)]">—</span>}</CelulaDaTabela>
                   <CelulaDaTabela className="min-w-[120px]">
                     <span aria-hidden className="mb-1 block h-1.5 rounded-full bg-[var(--ds-fill-3)]">
                       <span className="block h-1.5 rounded-full bg-[var(--ds-brand)]" style={{ width: `${percentual}%` }} />

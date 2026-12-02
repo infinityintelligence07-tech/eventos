@@ -99,10 +99,10 @@ describe.skipIf(!TEST_DATABASE_URL)("liberação para a agência: voo previsto, 
     ]);
   });
 
-  it("a trilha com voo só é enviada com o voo de todo mundo preenchido", async () => {
+  it("a escala de avião só é enviada com o voo de todo mundo preenchido", async () => {
     const envio = escalas.enviarTrilha({ eventoId, tipo: "COM_VOO", statusEsperado: "EM_MONTAGEM" }, em("2027-01-04"));
     await expect(envio).rejects.toBeInstanceOf(RegraDeNegocioError);
-    await expect(envio).rejects.toThrow(/Preencha o voo de Tito Voa antes de enviar a trilha com voo/);
+    await expect(envio).rejects.toThrow(/Preencha o voo de Tito Voa antes de enviar a escala de avião/);
     // Recusado, nada mudou: a trilha continua em montagem.
     expect(await banco.sql(`select 1 from eventos.trilha_escala where evento_id = $1`, [eventoId])).toEqual([]);
 
@@ -114,8 +114,8 @@ describe.skipIf(!TEST_DATABASE_URL)("liberação para a agência: voo previsto, 
   });
 
   it("com a trilha na mão da líder o voo previsto fica travado, e a agência ainda não vê nada dele", async () => {
-    await expect(prever("Vera Voa", "2027-01-05", { dataIda: "2027-04-07" })).rejects.toThrow(/trilha com voo está com a líder/);
-    await expect(removerVooPrevisto({ eventoId, pessoaId: pessoas["Tito Voa"]! }, em("2027-01-05").ator, em("2027-01-05").agora)).rejects.toThrow(/trilha com voo está com a líder/);
+    await expect(prever("Vera Voa", "2027-01-05", { dataIda: "2027-04-07" })).rejects.toThrow(/escala de avião está com a líder/);
+    await expect(removerVooPrevisto({ eventoId, pessoaId: pessoas["Tito Voa"]! }, em("2027-01-05").ator, em("2027-01-05").agora)).rejects.toThrow(/escala de avião está com a líder/);
     const naAgencia = await carregarVoosDaSdc({}, new Date("2027-01-05T15:00:00Z"));
     expect(naAgencia.total).toBe(1);
   });
@@ -139,7 +139,7 @@ describe.skipIf(!TEST_DATABASE_URL)("liberação para a agência: voo previsto, 
     expect(hospedagem.trilhaDe).toEqual({ [pessoas["Vera Voa"]!]: { tipo: "COM_VOO", status: "AGUARDANDO_APROVACAO" } });
   });
 
-  it("aprovar a trilha com voo: o voo previsto vira pedido para a agência, sem duplicar quem já tinha", async () => {
+  it("aprovar a escala de avião: o voo previsto vira pedido para a agência, sem duplicar quem já tinha", async () => {
     const aprovada = await escalas.aprovarTrilha({ eventoId, tipo: "COM_VOO" }, em("2027-01-07", lider));
     expect(aprovada.voos.pedidos).toHaveLength(2);
     expect(aprovada.voos.semDados).toBe(0);

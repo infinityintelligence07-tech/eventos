@@ -78,14 +78,14 @@ describe("prazos configurados", () => {
 });
 
 describe("trilha da pessoa e trilhas do evento", () => {
-  it("avião vai para a trilha com voo; sem deslocamento informado fica sem classificação", () => {
+  it("avião vai para a escala de avião; sem deslocamento informado fica sem classificação", () => {
     expect(trilhaDoDeslocamento("VOO")).toBe("COM_VOO");
     expect(trilhaDoDeslocamento("CARONA")).toBe("SEM_VOO");
     expect(trilhaDoDeslocamento("CARRO_PROPRIO")).toBe("SEM_VOO");
     expect(trilhaDoDeslocamento(null)).toBeNull();
   });
 
-  it("a trilha com voo não existe em evento sem voo nem no polo de casa, a não ser que alguém vá de avião", () => {
+  it("a escala de avião não existe em evento sem voo nem no polo de casa, a não ser que alguém vá de avião", () => {
     const evento = { semVoo: false, deCasa: false, pessoasDeAviao: 0 };
     expect(trilhaAplicavel("COM_VOO", evento)).toBe(true);
     expect(trilhaAplicavel("COM_VOO", { ...evento, semVoo: true })).toBe(false);
@@ -136,7 +136,7 @@ describe("situação da trilha no dia (evento em 10/04/2027)", () => {
     expect(em("2026-12-30", { tipo: "SEM_VOO" })).toMatchObject({ estado: "AGUARDANDO_LIBERACAO", pendencia: null });
   });
 
-  it("em D-100 só a trilha com voo é liberada; em D-40 a sem voo também", () => {
+  it("em D-100 só a escala de avião é liberada; em D-40 a sem voo também", () => {
     expect(em("2026-12-31")).toMatchObject({
       estado: "PENDENTE_DE_CRIACAO",
       pendencia: { etapa: "ENVIO", responsavel: "OPERACIONAL", prazo: "2027-01-05", dias: 5, situacao: "NO_PRAZO" },

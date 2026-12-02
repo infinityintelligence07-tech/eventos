@@ -37,7 +37,7 @@ describe("Início", () => {
 
     expect(inicio.fila.falhas).toEqual([{ origem: "comunicacao", nome: "Comunicação" }]);
     expect(inicio.numeros.map((numero) => [numero.rotulo, numero.valor])).toEqual([
-      ["Trilhas a enviar", 3],
+      ["Escalas a enviar", 3],
       ["Aguardando aprovação", 1],
       ["Copys para reenviar", null],
       ["Com a agência", null],
@@ -112,11 +112,11 @@ describe("Início", () => {
 
     expect(linhas.map((pendencia) => pendencia.chave)).toEqual(["asm-sem-voo", "sem-codigo-liberty"]);
     expect(linhas[1]!.detalhe).toBe("Sem código no IAM Control · escala a montar");
-    expect(numeros[0]).toMatchObject({ rotulo: "Trilhas a enviar", valor: 1, contexto: "No prazo", tom: "neutro" });
+    expect(numeros[0]).toMatchObject({ rotulo: "Escalas a enviar", valor: 1, contexto: "No prazo", tom: "neutro" });
     expect(fila.total).toBe(2);
   });
 
-  it("trilha com voo pendente e 'sem pedido de voo' são a mesma pendência: fica só a linha da trilha, com o prazo dela", () => {
+  it("escala de avião pendente e 'sem pedido de voo' são a mesma pendência: fica só a linha da trilha, com o prazo dela", () => {
     const { fila } = montarInicio(
       [
         resumo("escalas", [
@@ -203,7 +203,7 @@ describe("Início", () => {
       ],
       HOJE,
     );
-    expect(fila.emDia.map((area) => area.titulo)).toEqual(["Custos para auditar", "Custos com alerta crítico", "Aprovação das trilhas"]);
+    expect(fila.emDia.map((area) => area.titulo)).toEqual(["Custos para auditar", "Custos com alerta crítico", "Aprovação das escalas"]);
     expect(fila.grupos).toEqual([
       { grupo: "depois", linhas: [expect.objectContaining({ chave: "chave-nova", titulo: "Coisa nova", detalhe: "A, B", quantidade: 2, area: "outras", etiqueta: "Sem prazo", tom: "neutro" })] },
     ]);

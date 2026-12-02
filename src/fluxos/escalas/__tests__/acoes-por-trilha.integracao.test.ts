@@ -96,7 +96,7 @@ describe.skipIf(!TEST_DATABASE_URL)("enviar, aprovar, não aprovar e reabrir por
     ]);
   });
 
-  it("enviar só a trilha com voo: a sem voo continua em montagem e a escala do evento fica com a líder", async () => {
+  it("enviar só a escala de avião: a sem voo continua em montagem e a escala do evento fica com a líder", async () => {
     await expect(escalas.enviarTrilha({ eventoId, tipo: "COM_VOO", statusEsperado: "DEVOLVIDA" }, em("2027-01-04"))).rejects.toBeInstanceOf(ConflitoDeVersaoError);
     await expect(escalas.enviarTrilha({ eventoId, tipo: "COM_VOO", statusEsperado: "EM_MONTAGEM" }, em("2027-01-04"))).resolves.toMatchObject({ pessoas: 1, semClassificacao: 0 });
     expect(await trilhas()).toEqual({ COM_VOO: "AGUARDANDO_APROVACAO" });
@@ -143,8 +143,8 @@ describe.skipIf(!TEST_DATABASE_URL)("enviar, aprovar, não aprovar e reabrir por
     expect(equipe.sairam).toEqual([]);
   });
 
-  it("com a trilha com voo na mão da líder: quem é dela fica travado; a sem voo e as vagas continuam editáveis", async () => {
-    const comALider = /trilha com voo está com a líder/;
+  it("com a escala de avião na mão da líder: quem é dela fica travado; a sem voo e as vagas continuam editáveis", async () => {
+    const comALider = /escala de avião está com a líder/;
     await expect(escalas.tirarDaVaga({ eventoId, convocacaoId: convocacoes["Vera Voa"]! }, em("2027-01-05"))).rejects.toThrow(comALider);
     await expect(escalas.atualizarConvocacao({ eventoId, convocacaoId: convocacoes["Vera Voa"]!, mudanca: { campo: "hotel", precisaHotel: true } }, em("2027-01-05"))).rejects.toThrow(comALider);
     await expect(escalas.porNaVaga({ eventoId, escalaId, pessoaId: await novaPessoa("Outra De Aviao"), deAviao: true }, em("2027-01-05"))).rejects.toThrow(comALider);
@@ -158,8 +158,8 @@ describe.skipIf(!TEST_DATABASE_URL)("enviar, aprovar, não aprovar e reabrir por
     expect((await doEvento()).status_escala).toBe("AGUARDANDO_APROVACAO");
   });
 
-  it("aprovar a trilha com voo: ela fica aprovada, mas a escala do evento só fica aprovada com a sem voo também", async () => {
-    await expect(escalas.aprovarTrilha({ eventoId, tipo: "SEM_VOO" }, em("2027-01-07", lider))).rejects.toThrow(/trilha sem voo não está aguardando aprovação/);
+  it("aprovar a escala de avião: ela fica aprovada, mas a escala do evento só fica aprovada com a sem voo também", async () => {
+    await expect(escalas.aprovarTrilha({ eventoId, tipo: "SEM_VOO" }, em("2027-01-07", lider))).rejects.toThrow(/escala não está aguardando aprovação/);
     await escalas.aprovarTrilha({ eventoId, tipo: "COM_VOO" }, em("2027-01-07", lider));
     expect(await trilhas()).toEqual({ COM_VOO: "APROVADA" });
     expect(await doEvento()).toMatchObject({ status_escala: "RASCUNHO", aprovado_por: null, aprovado_em: null });
@@ -167,7 +167,7 @@ describe.skipIf(!TEST_DATABASE_URL)("enviar, aprovar, não aprovar e reabrir por
   });
 
   it("trilha aprovada: tirar alguém ou trocar de trilha pede reabrir; hotel e montagem continuam livres", async () => {
-    const reabra = /Reabra a trilha com voo/;
+    const reabra = /Reabra a escala de avião/;
     await expect(escalas.tirarDaVaga({ eventoId, convocacaoId: convocacoes["Vera Voa"]! }, em("2027-01-08"))).rejects.toThrow(reabra);
     await expect(escalas.atualizarConvocacao({ eventoId, convocacaoId: convocacoes["Vera Voa"]!, mudanca: { campo: "deslocamento", deslocamento: "ONIBUS" } }, em("2027-01-08"))).rejects.toThrow(reabra);
     await expect(escalas.atualizarConvocacao({ eventoId, convocacaoId: convocacoes["Caio Carona"]!, mudanca: { campo: "deslocamento", deslocamento: "VOO" } }, em("2027-01-08"))).rejects.toThrow(reabra);
@@ -228,12 +228,12 @@ describe.skipIf(!TEST_DATABASE_URL)("enviar, aprovar, não aprovar e reabrir por
     expect(await trilhas()).toEqual({ COM_VOO: "EM_MONTAGEM", SEM_VOO: "APROVADA" });
     expect(await doEvento()).toMatchObject({ status_escala: "RASCUNHO", aprovado_por: null, aprovado_em: null });
     expect(await ultimoDaEscala()).toMatchObject({ acao: "REABERTA", status_de: "APROVADA", status_para: "RASCUNHO", comentario: "Trocar a Vera", trilhas: ["COM_VOO"] });
-    await expect(escalas.reabrirTrilha({ eventoId, tipo: "COM_VOO", motivo: "Trocar de novo" }, em("2027-03-08", lider))).rejects.toThrow(/Só dá para reabrir a trilha com voo depois de aprovada/);
+    await expect(escalas.reabrirTrilha({ eventoId, tipo: "COM_VOO", motivo: "Trocar de novo" }, em("2027-03-08", lider))).rejects.toThrow(/Só dá para reabrir a escala de avião depois de aprovada/);
     // A sem voo continua aprovada e travada.
-    await expect(escalas.tirarDaVaga({ eventoId, convocacaoId: convocacoes["Caio Carona"]! }, em("2027-03-08"))).rejects.toThrow(/Reabra a trilha sem voo/);
+    await expect(escalas.tirarDaVaga({ eventoId, convocacaoId: convocacoes["Caio Carona"]! }, em("2027-03-08"))).rejects.toThrow(/Reabra a escala/);
   });
 
-  it("sem ninguém de avião a trilha com voo deixa de contar: a escala volta a ficar aprovada, pela aprovação da sem voo", async () => {
+  it("sem ninguém de avião a escala de avião deixa de contar: a escala volta a ficar aprovada, pela aprovação da sem voo", async () => {
     await escalas.tirarDaVaga({ eventoId, convocacaoId: convocacoes["Vera Voa"]! }, em("2027-03-09"));
     const evento = await doEvento();
     expect(evento).toMatchObject({ status_escala: "APROVADA", aprovado_por: lider });
@@ -244,7 +244,7 @@ describe.skipIf(!TEST_DATABASE_URL)("enviar, aprovar, não aprovar e reabrir por
     expect((await escalas.carregarAprovacaoPorTrilha(new Date("2027-03-09T15:00:00Z"))).naoEnviadas).toEqual([]);
   });
 
-  it("entrar alguém de avião com a escala aprovada: a trilha com voo volta a contar e a escala sai de aprovada", async () => {
+  it("entrar alguém de avião com a escala aprovada: a escala de avião volta a contar e a escala sai de aprovada", async () => {
     await escalar("Outra De Aviao", { deAviao: true, data: "2027-03-10" });
     expect(await doEvento()).toMatchObject({ status_escala: "RASCUNHO", aprovado_em: null });
     expect(await ultimoDaEscala()).toMatchObject({ acao: "STATUS_RECALCULADO", status_de: "APROVADA", status_para: "RASCUNHO" });

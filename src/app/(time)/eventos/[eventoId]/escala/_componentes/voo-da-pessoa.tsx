@@ -98,7 +98,7 @@ function PainelDoVoo({
         )}
         <CaixaDeMarcar rotulo="Só a ida (sem voo de volta)" checked={soIda} onChange={(evento) => setSoIda(evento.target.checked)} />
         <CampoDeTextoLongo nome="observacao" rotulo="Observação para a agência (opcional)" maxLength={500} defaultValue={inicial.observacao ?? ""} erros={erros("observacao")} />
-        <p className="text-[12.5px] text-[var(--ds-label-2)]">A agência só recebe este voo depois que a líder aprovar a trilha com voo. Até lá dá para corrigir à vontade.</p>
+        <p className="text-[12.5px] text-[var(--ds-label-2)]">A agência só recebe este voo depois que a líder aprovar a escala de avião. Até lá dá para corrigir à vontade.</p>
       </form>
     </PainelLateral>
   );

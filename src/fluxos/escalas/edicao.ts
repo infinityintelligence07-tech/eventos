@@ -190,7 +190,7 @@ export function enviarTrilha(entrada: Trilha & { statusEsperado: "EM_MONTAGEM" |
     const resultado = await escala.enviarTrilha(montagem(tx), { ...entrada, usuarioId: ator.usuarioId, instante: agora });
     if (entrada.tipo === "COM_VOO") {
       const semVoo = await quemEstaSemDadosDeVoo(tx, entrada.eventoId);
-      if (semVoo.length > 0) throw new RegraDeNegocioError(`Preencha o voo de ${listar(semVoo)} antes de enviar a trilha com voo.`);
+      if (semVoo.length > 0) throw new RegraDeNegocioError(`Preencha o voo de ${listar(semVoo)} antes de enviar a escala de avião.`);
     }
     await avisarDasTrilhas(tx, { eventoId: entrada.eventoId, tipos: [entrada.tipo], acao: "ENVIADA", usuarioId: ator.usuarioId, agora });
     return resultado;

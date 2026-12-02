@@ -43,7 +43,7 @@ function Numero({ rotulo, valor, explicacao, tom, icone }: { rotulo: string; val
 }
 
 function pessoasDaTrilha(trilha: TrilhaParaAprovar): string {
-  if (trilha.pessoas === 0) return "Ninguém nesta trilha.";
+  if (trilha.pessoas === 0) return "Ninguém nesta escala.";
   const quantas = trilha.tipo === "COM_VOO" ? `${trilha.pessoas} de avião` : trilha.pessoas === 1 ? "1 pessoa" : `${trilha.pessoas} pessoas`;
   const funcoes = trilha.porFuncao.map(({ funcao, pessoas }) => `${pessoas} em ${funcao}`).join(", ");
   const classificar = trilha.semClassificacao > 0 ? ` · ${trilha.semClassificacao} sem deslocamento definido` : "";
@@ -68,7 +68,7 @@ function VaiParaAAgencia({ agencia, hotel }: { agencia: ParaAAgencia; hotel: num
         <Send size={15} aria-hidden /> Ao aprovar, vai para a agência
       </h4>
       {voos.length === 0 ? (
-        <p className="mt-2 text-[13px] text-[var(--ds-label-2)]">Nenhum pedido novo: todo mundo desta trilha já tem pedido de voo.</p>
+        <p className="mt-2 text-[13px] text-[var(--ds-label-2)]">Nenhum pedido novo: todo mundo desta escala já tem pedido de voo.</p>
       ) : (
         <ul className="mt-2 grid text-[13.5px]">
           {voos.map((voo) => (
@@ -104,7 +104,7 @@ function VaiParaAAgencia({ agencia, hotel }: { agencia: ParaAAgencia; hotel: num
         <p className="mt-2 flex items-start gap-2 text-[13px] text-[var(--ds-label-2)]">
           <BedDouble size={14} aria-hidden className="mt-0.5 shrink-0" />
           <span>
-            Hotel: {hotel === 1 ? "1 pessoa desta trilha precisa" : `${hotel} pessoas desta trilha precisam`} de hotel. O pedido de hospedagem continua sendo feito em Hospedagem.
+            Hotel: {hotel === 1 ? "1 pessoa desta escala precisa" : `${hotel} pessoas desta escala precisam`} de hotel. O pedido de hospedagem continua sendo feito em Hospedagem.
           </span>
         </p>
       )}
@@ -148,7 +148,7 @@ function CartaoDaTrilha({ trilha, podeAgir }: { trilha: TrilhaParaAprovar; podeA
           <p className="mt-3 flex items-start gap-2 text-[13px] text-[var(--ds-label-2)]">
             <BedDouble size={14} aria-hidden className="mt-0.5 shrink-0" />
             <span>
-              Hotel: {trilha.hotel === 1 ? "1 pessoa desta trilha precisa" : `${trilha.hotel} pessoas desta trilha precisam`} de hotel. O pedido de hospedagem continua sendo feito em Hospedagem.
+              Hotel: {trilha.hotel === 1 ? "1 pessoa desta escala precisa" : `${trilha.hotel} pessoas desta escala precisam`} de hotel. O pedido de hospedagem continua sendo feito em Hospedagem.
             </span>
           </p>
         )
@@ -216,12 +216,12 @@ export default async function PaginaAprovacao() {
       <CabecalhoDaPagina
         migalha={<Migalha itens={[{ rotulo: "Escalas", href: "/escalas" }, { rotulo: "Aprovação de escalas" }]} />}
         titulo="Aprovação de escalas"
-        subtitulo="Cada trilha chega separada: quem vai de avião e os demais. Aprovar só registra; nada é enviado às pessoas."
+        subtitulo="A escala de avião e a escala chegam separadas: quem vai de avião e os demais. Aprovar só registra; nada é enviado às pessoas."
       />
       {!escrita.liberada ? <FaixaSomenteLeitura /> : !podeAprovar && <FaixaSemPermissao permissao="escala.aprovar" />}
 
       <div className="mb-6 grid grid-cols-1 gap-4 md:grid-cols-3">
-        <Numero rotulo="Aguardando aprovação" valor={numeros.aguardando} explicacao={numeros.aguardando === 1 ? "trilha enviada" : "trilhas enviadas"} tom="informacao" icone={<Hourglass size={20} aria-hidden />} />
+        <Numero rotulo="Aguardando aprovação" valor={numeros.aguardando} explicacao={numeros.aguardando === 1 ? "escala enviada" : "escalas enviadas"} tom="informacao" icone={<Hourglass size={20} aria-hidden />} />
         <Numero rotulo="Atrasadas" valor={numeros.atrasadas} explicacao="passaram do prazo de aprovação" tom="perigo" icone={<CircleAlert size={20} aria-hidden />} />
         <Numero rotulo="Vencem em até 2 dias" valor={numeros.vencendo} explicacao="para aprovar hoje ou amanhã" tom="atencao" icone={<Clock size={20} aria-hidden />} />
       </div>
@@ -237,7 +237,7 @@ export default async function PaginaAprovacao() {
           <Cartao espacamento="nenhum">
             <EstadoVazio
               icone={<CircleCheck size={32} aria-hidden />}
-              titulo="Nenhuma trilha esperando aprovação."
+              titulo="Nenhuma escala esperando aprovação."
               nivel="h3"
               acao={
                 <BotaoLink href="/escalas" variante="texto">
@@ -245,7 +245,7 @@ export default async function PaginaAprovacao() {
                 </BotaoLink>
               }
             >
-              Quando alguém enviar uma trilha, ela aparece aqui.
+              Quando alguém enviar uma escala, ela aparece aqui.
             </EstadoVazio>
           </Cartao>
         ) : (
@@ -263,7 +263,7 @@ export default async function PaginaAprovacao() {
             <h2 id="nao-enviadas" className={TITULO_DE_SECAO}>
               Ainda não enviadas
             </h2>
-            <p className="text-[13px] text-[var(--ds-label-2)]">Trilhas liberadas que não chegaram a você, com o prazo de envio vencendo ou vencido.</p>
+            <p className="text-[13px] text-[var(--ds-label-2)]">Escalas liberadas que não chegaram a você, com o prazo de envio vencendo ou vencido.</p>
           </div>
           <ul className={CARTAO}>
             {fila.naoEnviadas.map((trilha) => (

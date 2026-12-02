@@ -81,16 +81,16 @@ export const AUDIENCIA_DO_TIPO: Record<TipoDeAviso, Audiencia> = {
 };
 
 const TEXTOS: Record<TipoDeAviso, { nome: string; quando: string }> = {
-  TRILHA_LIBERADA: { nome: "Trilha liberada", quando: "No dia em que a trilha libera." },
+  TRILHA_LIBERADA: { nome: "Escala liberada", quando: "No dia em que a escala (ou a escala de avião) libera." },
   PRAZO_DE_ENVIO: { nome: "Prazo de envio", quando: "Antes do prazo (dias de atenção), no dia e no dia seguinte, quando vence." },
-  TRILHA_ENVIADA: { nome: "Trilha enviada para aprovação", quando: "Na hora do envio." },
+  TRILHA_ENVIADA: { nome: "Escala enviada para aprovação", quando: "Na hora do envio." },
   PRAZO_DE_APROVACAO: { nome: "Prazo de aprovação", quando: "Antes do prazo (dias de atenção), no dia e no dia seguinte, quando vence." },
-  TRILHA_NAO_APROVADA: { nome: "Trilha não aprovada", quando: "Na hora, com o motivo e o prazo de envio, que não muda." },
-  TRILHA_APROVADA: { nome: "Trilha aprovada", quando: "Na hora, com quantos voos foram para a agência." },
+  TRILHA_NAO_APROVADA: { nome: "Escala não aprovada", quando: "Na hora, com o motivo e o prazo de envio, que não muda." },
+  TRILHA_APROVADA: { nome: "Escala aprovada", quando: "Na hora, com quantos voos foram para a agência." },
   PEDIDOS_LIBERADOS: { nome: "Voos e hospedagens liberados para compra", quando: "Na hora da aprovação ou do pedido." },
   IMPEDIMENTO: { nome: "Impedimento na agência", quando: "Na hora em que a agência informa, com o motivo." },
-  EVENTO_CONCLUIDO: { nome: "Evento concluído", quando: "Quando as trilhas, os voos e o hotel ficam prontos." },
-  TRILHA_REABERTA: { nome: "Trilha reaberta", quando: "Na hora, com o motivo." },
+  EVENTO_CONCLUIDO: { nome: "Evento concluído", quando: "Quando todas as etapas da trilha do evento ficam com o check." },
+  TRILHA_REABERTA: { nome: "Escala reaberta", quando: "Na hora, com o motivo." },
   PEDIDO_PARA_REVISAR: { nome: "Pedido para revisar", quando: "Quando algo muda depois do pedido (saída da escala, data ou cancelamento)." },
   DATA_DO_EVENTO_MUDOU: { nome: "Data do evento alterada", quando: "Quando a data muda no IAM Control." },
   EVENTO_CANCELADO: { nome: "Evento cancelado", quando: "Quando o evento é cancelado e ainda há pedido com a agência." },
@@ -119,7 +119,7 @@ type Trilha = "COM_VOO" | "SEM_VOO";
 
 const dataCurta = (dia: string) => `${dia.slice(8, 10)}/${dia.slice(5, 7)}`;
 const identificacao = (evento: Evento) => evento.codigo ?? evento.nome;
-const trilha = (tipo: Trilha) => (tipo === "COM_VOO" ? "trilha com voo" : "trilha sem voo");
+const trilha = (tipo: Trilha) => (tipo === "COM_VOO" ? "escala de avião" : "escala");
 const plural = (quantidade: number, um: string, varios: string) => `${quantidade} ${quantidade === 1 ? um : varios}`;
 const escala = (eventoId: string) => `/eventos/${eventoId}/escala`;
 /** O motivo vai entre aspas; longo demais, é cortado (o inteiro continua no histórico e na tela). */
@@ -177,7 +177,7 @@ export function avisoDePedidosLiberados(entrada: { evento: Evento & { dataInicio
     audiencia: "AGENCIA",
     eventoId: entrada.evento.id,
     titulo: `${liberados} para ${voo ? "compra" : "reserva"} · ${identificacao(entrada.evento)}`,
-    detalhe: `${entrada.motivo === "TRILHA_APROVADA" ? "A trilha com voo foi aprovada." : "O time de eventos pediu."} ${periodo}`,
+    detalhe: `${entrada.motivo === "TRILHA_APROVADA" ? "A escala de avião foi aprovada." : "O time de eventos pediu."} ${periodo}`,
     href: voo ? "/sdc/voos" : "/sdc/hospedagem",
     chave: `liberados:${entrada.evento.id}:${entrada.oQue}:${quando(entrada.instante)}`,
   };
@@ -357,7 +357,7 @@ export function avisosDoDia(trilhas: readonly TrilhaParaAviso[], { hoje, diasDeA
         audiencia: "TIME",
         eventoId: item.evento.id,
         titulo: `Liberada · ${identificacao(item.evento)} · ${trilha(item.tipo)}`,
-        detalhe: `A trilha liberou em ${dataCurta(item.marcos.liberacao)}. Envie até ${dataCurta(item.marcos.envio)}.`,
+        detalhe: `Liberou em ${dataCurta(item.marcos.liberacao)}. Envie até ${dataCurta(item.marcos.envio)}.`,
         href: escala(item.evento.id),
         chave: `liberada:${item.evento.id}:${item.tipo}:${item.marcos.liberacao}`,
       });
@@ -374,7 +374,7 @@ export function avisoDeEventoConcluido(evento: Evento): NovoAviso {
     audiencia: "TIME_E_LIDER",
     eventoId: evento.id,
     titulo: `Evento concluído · ${identificacao(evento)}`,
-    detalhe: "Trilhas aprovadas, voos emitidos e hotel reservado.",
+    detalhe: "Todas as etapas da trilha do evento estão com o check.",
     href: `/eventos/${evento.id}`,
     chave: `concluido:${evento.id}`,
   };

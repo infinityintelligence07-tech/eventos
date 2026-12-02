@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 
 import { situacaoDaEscrita } from "@/fluxos/_base";
 import { permissoesDoAtor } from "@/app/(time)/_servidor/usuario-atual";
@@ -14,6 +14,9 @@ import { TITULO_DE_SECAO } from "../../../_componentes/ui/classes";
 import { EstadoVazio } from "../../../_componentes/ui/estados";
 import { dataCurta, dataEHora, periodo } from "../../../_componentes/ui/formatos";
 import { SecaoDeCaronas } from "../../../logistica/_componentes/secao-de-caronas";
+import { etapasNaTela } from "../_etapas/carregar";
+import { BarraDaEtapa, CabecalhoDaEtapa, ConferenciaDaEtapa, etapaDa, EtapaTravada } from "../_etapas/etapa";
+import { etapaDaUrl, hrefDaEtapa, telaDaEtapa } from "../_etapas/rotas";
 import { AdicionarFuncao } from "./_componentes/adicionar-funcao";
 import { BarraDaEscala, type SituacaoDaBarra } from "./_componentes/barra-da-escala";
 import { EquipeDaFuncao } from "./_componentes/equipe-da-funcao";
@@ -26,7 +29,7 @@ import { exigirAtor } from "@/app/(time)/_servidor/usuario-atual";
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Escala" };
 
-type Parametros = { params: Promise<{ eventoId: string }>; searchParams: Promise<{ vaga?: string; aviao?: string; montar?: string }> };
+type Parametros = { params: Promise<{ eventoId: string }>; searchParams: Promise<{ vaga?: string; aviao?: string; montar?: string; etapa?: string }> };
 
 const ROTULO_DO_HISTORICO: Record<string, string> = {
   ENVIADA_APROVACAO: "Enviada para aprovação",
@@ -46,7 +49,7 @@ function envioDaTrilha(montagem: MontagemDaEscala, trilha: TrilhaDoEvento, semCl
   if (trilha.status !== "EM_MONTAGEM" && trilha.status !== "DEVOLVIDA") return null;
   const { envio, vagasAbertas } = montagem.resumo;
   const motivos = envio.pode ? [] : [...envio.motivos];
-  if (trilha.pessoas === 0) motivos.push(trilha.tipo === "COM_VOO" ? "Adicione quem vai de avião antes de enviar esta trilha." : "Adicione as pessoas desta trilha antes de enviar.");
+  if (trilha.pessoas === 0) motivos.push(trilha.tipo === "COM_VOO" ? "Adicione quem vai de avião antes de enviar esta escala." : "Adicione as pessoas desta escala antes de enviar.");
   // O voo de todo mundo precisa estar preenchido: é o que a líder aprova e o que vai para a agência.
   if (trilha.tipo === "COM_VOO" && semVoo.length > 0) motivos.push(`Preencha o voo de ${semVoo.length <= 3 ? semVoo.join(", ") : `${semVoo.slice(0, 3).join(", ")} e mais ${semVoo.length - 3}`}.`);
   // As vagas são da escala inteira e quem as completa é a trilha sem voo: o aviso de vaga aberta fica com ela.
@@ -97,7 +100,7 @@ function resumoDaBarra(montagem: MontagemDaEscala): string {
 
 export default async function PaginaEscalaDoEvento({ params, searchParams }: Parametros) {
   await exigirAtor();
-  const [{ eventoId }, { vaga, aviao, montar }] = await Promise.all([params, searchParams]);
+  const [{ eventoId }, { vaga, aviao, montar, etapa: etapaPedida }] = await Promise.all([params, searchParams]);
   const agora = new Date();
   const [montagem, escrita, permissoes] = await Promise.all([
     carregarMontagem(eventoId),
@@ -112,7 +115,21 @@ export default async function PaginaEscalaDoEvento({ params, searchParams }: Par
   const trilhaDe = (tipo: TrilhaDoEvento["tipo"]) => trilhas.find((trilha) => trilha.tipo === tipo);
 
   const { evento, resumo } = montagem;
-  const caminho = `/eventos/${evento.id}/escala`;
+  // A trilha em etapas (docs/08 §5.1): esta tela serve Vagas, Escala e Aprovação (das duas frentes). Sem etapa na
+  // URL, vai para a etapa em que o evento está. Masterclass não tem trilha e mostra tudo, como antes.
+  const etapas = porTrilha ? await etapasNaTela(evento.id) : null;
+  const etapa = etapas ? etapaDaUrl("escala", etapaPedida) : null;
+  if (etapas && !etapa) {
+    const destaTela = [etapas.atual, ...etapas.emParalelo].find((chave) => chave !== null && telaDaEtapa(chave) === "escala");
+    const destino = new URLSearchParams(Object.entries({ vaga, aviao, montar }).filter((par): par is [string, string] => typeof par[1] === "string"));
+    const base = hrefDaEtapa(evento.id, destaTela ?? "ESCALA");
+    redirect(destino.size > 0 ? `${base}&${destino.toString()}` : base);
+  }
+  const daEtapa = etapas && etapa ? etapaDa(etapas, etapa) : null;
+  const travada = daEtapa?.estado === "TRAVADA";
+  const mostraVagas = !etapa || etapa === "VAGAS";
+  const frentesNaTela: TrilhaDoEvento["tipo"][] = !etapa ? ["COM_VOO", "SEM_VOO"] : etapa === "VAGAS" || travada ? [] : etapa === "ESCALA_AVIAO" || etapa === "APROVACAO_AVIAO" ? ["COM_VOO"] : ["SEM_VOO"];
+  const caminho = etapa ? hrefDaEtapa(evento.id, etapa) : `/eventos/${evento.id}/escala`;
   const escreve = escrita.liberada;
   // As vagas mudam enquanto alguma trilha está em montagem; cada pessoa segue a trava da trilha dela.
   const editavel = escreve && (porTrilha ? trilhas.some((trilha) => trilha.editavel) : montagem.editavel);
@@ -138,9 +155,16 @@ export default async function PaginaEscalaDoEvento({ params, searchParams }: Par
   return (
     <>
       {!escreve && <FaixaSomenteLeitura />}
+      {etapas && etapa && (
+        <>
+          <CabecalhoDaEtapa etapas={etapas} chave={etapa} />
+          <EtapaTravada etapas={etapas} chave={etapa} eventoId={evento.id} />
+          <ConferenciaDaEtapa etapas={etapas} chave={etapa} />
+        </>
+      )}
       <div className="mb-5 grid gap-3">
         {evento.status === "CONCLUIDO" && <Aviso tom="neutro">Evento concluído: a escala fica só para consulta.</Aviso>}
-        {porTrilha && semClassificacao > 0 && trilhaDe("SEM_VOO")?.editavel && (
+        {porTrilha && frentesNaTela.includes("SEM_VOO") && semClassificacao > 0 && trilhaDe("SEM_VOO")?.editavel && (
           <Aviso
             tom="atencao"
             acao={
@@ -149,8 +173,8 @@ export default async function PaginaEscalaDoEvento({ params, searchParams }: Par
               </Link>
             }
           >
-            {semClassificacao === 1 ? "1 pessoa está sem deslocamento definido." : `${semClassificacao} pessoas estão sem deslocamento definido.`} Diga se vai de avião para saber em qual trilha
-            entra; enquanto isso, conta na trilha sem voo.
+            {semClassificacao === 1 ? "1 pessoa está sem deslocamento definido." : `${semClassificacao} pessoas estão sem deslocamento definido.`} Diga se vai de avião para saber se entra na escala de avião;
+            enquanto isso, conta na escala.
           </Aviso>
         )}
         {!porTrilha && montagem.ultimaDevolucao && (
@@ -170,7 +194,7 @@ export default async function PaginaEscalaDoEvento({ params, searchParams }: Par
             Esta escala está com a líder para aprovação. Ela fica travada até a líder decidir.
           </Aviso>
         )}
-        {(evento.statusEscala === "APROVADA" || evento.statusEscala === "COMUNICADA") && evento.aprovadoEm && (
+        {!etapa && (evento.statusEscala === "APROVADA" || evento.statusEscala === "COMUNICADA") && evento.aprovadoEm && (
           <Aviso
             tom="informacao"
             acao={
@@ -181,16 +205,16 @@ export default async function PaginaEscalaDoEvento({ params, searchParams }: Par
               ) : undefined
             }
           >
-            {evento.tipoSigla === "MC" ? "Escala concluída" : porTrilha ? "As trilhas estão aprovadas: a escala ficou aprovada" : "Escala aprovada"} em {dataEHora(evento.aprovadoEm)}
+            {evento.tipoSigla === "MC" ? "Escala concluída" : porTrilha ? "Tudo aprovado: a escala do evento ficou aprovada" : "Escala aprovada"} em {dataEHora(evento.aprovadoEm)}
             {evento.aprovadoPor ? ` por ${evento.aprovadoPor}` : ""}.{" "}
             {evento.tipoSigla === "MC"
               ? "Para trocar pessoas ou vagas, reabra a escala e conclua de novo."
               : porTrilha
-                ? "Para trocar pessoas ou vagas, a líder reabre a trilha de quem muda."
+                ? "Para trocar pessoas ou vagas, a líder reabre a parte de quem muda (a escala de avião ou a escala)."
                 : "Para trocar pessoas ou vagas, reabra a escala e envie para aprovação de novo."}
           </Aviso>
         )}
-        {resumo.pendencias.some((pendencia) => pendencia.motivo === "FALTA_FILA") && (
+        {mostraVagas && resumo.pendencias.some((pendencia) => pendencia.motivo === "FALTA_FILA") && (
           <Aviso
             tom="atencao"
             acao={
@@ -202,7 +226,7 @@ export default async function PaginaEscalaDoEvento({ params, searchParams }: Par
             Falta o número de pessoas na fila. Sem ele, as vagas de pai e mãe não são sugeridas.
           </Aviso>
         )}
-        {resumo.pendencias.some((pendencia) => pendencia.motivo === "FALTA_PUBLICO") && (
+        {mostraVagas && resumo.pendencias.some((pendencia) => pendencia.motivo === "FALTA_PUBLICO") && (
           <Aviso
             tom="atencao"
             acao={
@@ -214,7 +238,7 @@ export default async function PaginaEscalaDoEvento({ params, searchParams }: Par
             Falta a expectativa de público. Sem ela, as vagas de líderes não são sugeridas.
           </Aviso>
         )}
-        {resumo.sugestoesMudadas.length > 0 && montagem.editavel && (
+        {mostraVagas && resumo.sugestoesMudadas.length > 0 && montagem.editavel && (
           <Aviso tom="atencao">
             A sugestão de vagas mudou:{" "}
             {resumo.sugestoesMudadas.map((item) => `${item.nomeDaFuncao} agora é ${item.sugerido} (confirmado ${item.confirmado})`).join("; ")}. Ajuste e
@@ -228,18 +252,19 @@ export default async function PaginaEscalaDoEvento({ params, searchParams }: Par
         )}
       </div>
 
-      {porTrilha && doEvento && (
+      {porTrilha && doEvento && !etapa && (
         <section aria-labelledby="prazos-desta-escala" className="mb-6">
           <div className="mb-2 flex flex-wrap items-baseline gap-x-3 gap-y-1">
             <h2 id="prazos-desta-escala" className={TITULO_DE_SECAO}>
               Prazos desta escala
             </h2>
-            <p className="text-[13px] text-[var(--ds-label-2)]">Cada trilha é enviada e aprovada separadamente.</p>
+            <p className="text-[13px] text-[var(--ds-label-2)]">A escala de avião e a escala são enviadas e aprovadas separadamente.</p>
           </div>
           <PrazosDasTrilhas trilhas={trilhas} hoje={doEvento.hoje} semClassificacao={semClassificacao} semVoo={doEvento.semVoo} />
         </section>
       )}
 
+      {mostraVagas && (
       <section aria-labelledby="vagas-por-funcao" className="mb-6">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           <h2 id="vagas-por-funcao" className={TITULO_DE_SECAO}>
@@ -286,8 +311,9 @@ export default async function PaginaEscalaDoEvento({ params, searchParams }: Par
           )}
         </Cartao>
       </section>
+      )}
 
-      {montagem.linhas.length > 0 && (
+      {montagem.linhas.length > 0 && (!etapa || frentesNaTela.length > 0) && (
         <section aria-labelledby="equipe" className="mb-6">
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
             <h2 id="equipe" className={TITULO_DE_SECAO}>
@@ -300,7 +326,7 @@ export default async function PaginaEscalaDoEvento({ params, searchParams }: Par
           </div>
           {porTrilha && doEvento && (
             <div className="grid grid-cols-1 gap-4">
-              {trilhas.map((trilha) => (
+              {trilhas.filter((trilha) => frentesNaTela.includes(trilha.tipo)).map((trilha) => (
                 <EquipeDaTrilha
                   key={trilha.tipo}
                   eventoId={evento.id}
@@ -352,7 +378,7 @@ export default async function PaginaEscalaDoEvento({ params, searchParams }: Par
         </section>
       )}
 
-      {montagem.linhas.length > 0 && <SecaoDeCaronas dados={caronas} escrita={escreve} />}
+      {montagem.linhas.length > 0 && (!etapa || frentesNaTela.includes("SEM_VOO")) && <SecaoDeCaronas dados={caronas} escrita={escreve} />}
 
       {montagem.aguardandoAprovacao && montagem.pontosDeAtencao.length > 0 && (
         <Cartao id="atencao" titulo="Pontos de atenção para a aprovação" className="mb-6">
@@ -382,6 +408,8 @@ export default async function PaginaEscalaDoEvento({ params, searchParams }: Par
       {!porTrilha && (
         <BarraDaEscala eventoId={evento.id} codigo={codigo} resumo={resumoDaBarra(montagem)} situacao={situacaoDaBarra(montagem, escreve, { aprovar: permissoes["escala.aprovar"], reabrir: permissoes["escala.reabrir"] })} />
       )}
+
+      {etapas && etapa && <BarraDaEtapa etapas={etapas} chave={etapa} eventoId={evento.id} />}
 
       {sugestoes && (
         <PainelDeSugestoes eventoId={evento.id} sugestoes={sugestoes} periodoDoEvento={periodo(evento.dataInicio, evento.dataFim)} caminho={caminho} deAviao={porTrilha && deAviao} />

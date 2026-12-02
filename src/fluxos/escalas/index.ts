@@ -27,6 +27,7 @@ export {
   type FiltrosDaLista,
   type ListaDeEscalas,
   listarEscalas,
+  type TrilhaNaLista,
   PERIODOS_DA_LISTA,
   type SituacaoDaLista,
   SITUACOES_DA_LISTA,
@@ -66,3 +67,4 @@ export {
 export { carregarConclusaoDoEvento, type ConclusaoDoEvento } from "./conclusao";
 export { carregarPrazosDasTrilhas, carregarQuadroDasTrilhas, type QuadroDasTrilhas } from "./quadro";
 export { carregarExcecoesDoEvento, type ExcecoesDoEvento, type PrazoAntesEDepois } from "./excecoes";
+export { carregarEtapasDoEvento, type EtapasCarregadas } from "./etapas";

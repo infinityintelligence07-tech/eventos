@@ -34,15 +34,15 @@ const MENSAGEM_TRANSICAO: Record<AcaoDaEscala, string> = {
 };
 
 function mensagemDaTrilha(acao: AcaoDaTrilha, tipo: TipoDaTrilha): string {
-  const trilha = nomeDaTrilha(tipo);
+  const nome = nomeDaTrilha(tipo);
   switch (acao) {
     case "ENVIAR":
-      return `A trilha ${trilha} só vai para aprovação quando está em montagem ou não aprovada.`;
+      return `A ${nome} só vai para aprovação quando está em montagem ou não aprovada.`;
     case "APROVAR":
     case "DEVOLVER":
-      return `A trilha ${trilha} não está aguardando aprovação.`;
+      return `A ${nome} não está aguardando aprovação.`;
     case "REABRIR":
-      return `Só dá para reabrir a trilha ${trilha} depois de aprovada.`;
+      return `Só dá para reabrir a ${nome} depois de aprovada.`;
     default: {
       const desconhecida: never = acao;
       throw new Error(`ação de trilha desconhecida: ${String(desconhecida)}`);
@@ -284,7 +284,7 @@ async function travarEventoComTrilhas(repo: RepositorioMontagem, eventoId: strin
 
 async function exigirStatusDaTrilha(repo: RepositorioMontagem, eventoId: string, tipo: TipoDaTrilha, esperado: StatusDaTrilha): Promise<void> {
   const atual = (await repo.trilhasDoEvento(eventoId)).find((trilha) => trilha.tipo === tipo);
-  if (atual?.status !== esperado) throw new EscalaMudouError("a trilha mudou desde que a tela abriu");
+  if (atual?.status !== esperado) throw new EscalaMudouError("a escala mudou desde que a tela abriu");
 }
 
 /**
@@ -303,8 +303,8 @@ export async function enviarTrilha(
   if (naTrilha === 0) {
     throw new EnvioBloqueadoError([
       tipo === "COM_VOO"
-        ? "Ninguém da escala está marcado como Avião. Adicione quem vai de avião antes de enviar a trilha com voo."
-        : "Ninguém nesta trilha ainda. Adicione as pessoas antes de enviar a trilha sem voo.",
+        ? "Ninguém da escala está marcado como Avião. Adicione quem vai de avião antes de enviar a escala de avião."
+        : "Ninguém nesta escala ainda. Adicione as pessoas antes de enviar.",
     ]);
   }
   await agirNasTrilhas(

@@ -26,8 +26,8 @@ const ICONE_DA_ETAPA: Record<NonNullable<PendenciaDaFila["trilha"]>["etapa"], Lu
 const EXPLICACAO: Record<string, string> = {
   "comunicacao-falta-dado": "Copys que só podem ser enviadas quando o dado for preenchido.",
   "comunicacao-desatualizadas": "Copys em que os dados mudaram depois do envio.",
-  "trilhas-a-enviar": "Trilhas liberadas que o time ainda precisa criar, enviar ou corrigir, cada uma com o seu prazo.",
-  "trilhas-a-aprovar": "Trilhas enviadas, esperando a decisão da líder.",
+  "trilhas-a-enviar": "Escalas liberadas que o time ainda precisa criar, enviar ou corrigir, cada uma com o seu prazo.",
+  "trilhas-a-aprovar": "Escalas enviadas, esperando a decisão da líder.",
   "pedidos-com-impedimento": "Pedidos em que a agência avisou que não consegue comprar como foi pedido.",
   "eventos-sem-codigo": "Eventos sem polo cadastrado ou com código repetido no IAM Control.",
   "custos-para-auditar": "Solicitações de custo esperando aprovação do time.",
