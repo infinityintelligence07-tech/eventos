@@ -1,9 +1,9 @@
 import { Hourglass } from "lucide-react";
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import Link from "next/link";
 
-import { type EscalaAMontar, escalasAMontar, listarEscalas, PERIODOS_DA_LISTA } from "@/fluxos/escalas";
-import { DIAS_PARA_MONTAR_ESCALA } from "@/modules/eventos";
+import { type EventoNaLista, listarEscalas, PERIODOS_DA_LISTA } from "@/fluxos/escalas";
 
 import { AtalhosDeFiltro, BarraDeFiltros, BuscaDeFiltro, SeletorDeFiltro } from "../_componentes/ui/barra-de-filtros";
 import { BotaoLink } from "../_componentes/ui/botao-link";
@@ -13,7 +13,9 @@ import { CARTAO_CLICAVEL, LINK_QUE_COBRE } from "../_componentes/ui/classes";
 import { EstadoVazio } from "../_componentes/ui/estados";
 import { dataCurta, nomeCurtoDoEvento as nomeCurto, periodo, quantidadeDe } from "../_componentes/ui/formatos";
 import { ChipDaEscala } from "../_componentes/ui/situacao";
+import { AlternarVisao } from "./_componentes/alternar-visao";
 import { EtapaAtualNaLista, MiniTrilha } from "./_componentes/mini-trilha";
+import { COOKIE_DA_VISAO, visaoEscolhida } from "./_componentes/visao";
 import { CabecaDaTabela, CelulaDaTabela, ColunaDaTabela, LinhaDaTabela, Tabela } from "../_componentes/ui/tabela";
 import { exigirAtor } from "@/app/(time)/_servidor/usuario-atual";
 
@@ -33,8 +35,8 @@ function acaoDaLinha(statusEscala: string, status: string): string {
 
 const ROTULO_DO_DADO = "text-[12px] text-[var(--ds-label-2)]";
 
-/** Um evento do cartão "Escalas a montar": nome, código, início, término, local (se houver) e vagas. */
-function EventoAMontar({ evento }: { evento: EscalaAMontar }) {
+/** Um evento na visão em blocos: nome, código, situação, início, término, local (se houver) e vagas. */
+function BlocoDoEvento({ evento }: { evento: EventoNaLista }) {
   return (
     <li className={`min-w-0 rounded-[var(--ds-radius-md)] border border-[var(--ds-separator)] p-3 hover:bg-[var(--ds-surface-1)] ${CARTAO_CLICAVEL}`}>
       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -44,7 +46,7 @@ function EventoAMontar({ evento }: { evento: EscalaAMontar }) {
           </Link>
           <span className="block text-[12px] text-[var(--ds-label-2)] [font-family:var(--ds-font-mono)]">{evento.codigo ?? "sem código"}</span>
         </p>
-        <ChipDaEscala situacao={evento.statusEscala} />
+        <ChipDaEscala situacao={evento.situacao} />
       </div>
       <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-[13px]">
         <div>
@@ -72,41 +74,57 @@ function EventoAMontar({ evento }: { evento: EscalaAMontar }) {
   );
 }
 
-/** Aviso "Escalas a montar": o contador e um bloco por evento. */
-function CartaoAMontar({ id, titulo, explicacao, vazio, itens }: { id: string; titulo: string; explicacao: string; vazio: string; itens: EscalaAMontar[] }) {
+/** Um grupo da visão em blocos (Eventos ou Masterclass): o contador e um bloco por evento. */
+function GrupoDeBlocos({ id, titulo, um, varios, itens, largo }: { id: string; titulo: string; um: string; varios: string; itens: EventoNaLista[]; largo: boolean }) {
   return (
     <Cartao
       id={id}
       titulo={titulo}
-      explicacao={explicacao}
       acoes={
-        <span
-          className={`rounded-full px-2 py-0.5 text-[12px] font-semibold tabular-nums ${
-            itens.length > 0 ? "bg-[var(--ds-orange-soft)] text-[var(--ds-orange-deep)]" : "bg-[var(--ds-green-soft)] text-[var(--ds-green-deep)]"
-          }`}
-        >
+        <span className="rounded-full bg-[var(--ds-fill-4)] px-2 py-0.5 text-[12px] font-semibold tabular-nums text-[var(--ds-label-2)]">
           {itens.length}
-          <span className="sr-only">{itens.length === 1 ? " escala a montar" : " escalas a montar"}</span>
+          <span className="sr-only"> {itens.length === 1 ? um : varios}</span>
         </span>
       }
     >
-      {itens.length === 0 ? (
-        <p className="text-[13px] text-[var(--ds-label-2)]">{vazio}</p>
-      ) : (
-        <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          {itens.map((evento) => (
-            <EventoAMontar key={evento.id} evento={evento} />
-          ))}
-        </ul>
-      )}
+      <ul className={`grid grid-cols-1 gap-3 sm:grid-cols-2 ${largo ? "xl:grid-cols-3" : ""}`}>
+        {itens.map((evento) => (
+          <BlocoDoEvento key={evento.id} evento={evento} />
+        ))}
+      </ul>
     </Cartao>
+  );
+}
+
+/**
+ * Os mesmos eventos da lista, em blocos. Eventos e Masterclass ficam em grupos separados (a Masterclass não passa por
+ * aprovação e são muitas); grupo sem evento não aparece.
+ */
+function EventosEmBlocos({ eventos }: { eventos: EventoNaLista[] }) {
+  const grupos = [
+    { id: "blocos-eventos", titulo: "Eventos", um: "evento", varios: "eventos", itens: eventos.filter((evento) => evento.tipoSigla !== "MC") },
+    { id: "blocos-masterclasses", titulo: "Masterclass", um: "Masterclass", varios: "Masterclasses", itens: eventos.filter((evento) => evento.tipoSigla === "MC") },
+  ].filter((grupo) => grupo.itens.length > 0);
+  const sozinho = grupos.length === 1;
+  return (
+    <section aria-labelledby="eventos-em-blocos">
+      <h2 id="eventos-em-blocos" className="sr-only">
+        Escalas dos eventos do período, a data mais próxima primeiro
+      </h2>
+      <div className={`grid grid-cols-1 gap-3 ${sozinho ? "" : "xl:grid-cols-2"}`}>
+        {grupos.map((grupo) => (
+          <GrupoDeBlocos key={grupo.id} {...grupo} largo={sozinho} />
+        ))}
+      </div>
+    </section>
   );
 }
 
 export default async function PaginaEscalas({ searchParams }: Parametros) {
   await exigirAtor();
   const agora = new Date();
-  const [lista, aMontar] = await Promise.all([listarEscalas(await searchParams, agora), escalasAMontar(agora)]);
+  const [lista, preferencias] = await Promise.all([listarEscalas(await searchParams, agora), cookies()]);
+  const visao = visaoEscolhida(preferencias.get(COOKIE_DA_VISAO)?.value);
   const { contagem, filtros } = lista;
   const algumFiltro = Boolean(filtros.situacao || filtros.polo || filtros.tipo || filtros.busca || !filtros.esconderMasterclasses);
 
@@ -123,41 +141,27 @@ export default async function PaginaEscalas({ searchParams }: Parametros) {
         }
       />
 
-      <section className="mb-5" aria-labelledby="precisa-de-acao">
-        <h2 id="precisa-de-acao" className="mb-3 text-[17px] font-semibold tracking-[-0.01em]">
-          Precisa de ação
-        </h2>
-        {/* Eventos e Masterclass em avisos separados: a Masterclass não passa por aprovação e são muitas. */}
-        <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
-          <CartaoAMontar
-            id="escalas-a-montar"
-            titulo="Escalas a montar · Eventos"
-            explicacao={`Eventos nos próximos ${DIAS_PARA_MONTAR_ESCALA} dias com a escala ainda não aprovada.`}
-            vazio={`Nenhuma escala de evento a montar nos próximos ${DIAS_PARA_MONTAR_ESCALA} dias.`}
-            itens={aMontar.eventos}
-          />
-          <CartaoAMontar
-            id="masterclasses-a-montar"
-            titulo="Escalas a montar · Masterclass"
-            explicacao={`Masterclasses nos próximos ${DIAS_PARA_MONTAR_ESCALA} dias com a escala ainda não concluída.`}
-            vazio={`Nenhuma escala de Masterclass a montar nos próximos ${DIAS_PARA_MONTAR_ESCALA} dias.`}
-            itens={aMontar.masterclasses}
-          />
+      {/* Filtros no topo: valem para as duas visões (blocos e lista), que mostram os mesmos eventos. */}
+      {/* A troca de visão fica fixa à direita; quando falta espaço, quem quebra de linha são os filtros. */}
+      <div className="flex flex-col gap-x-3 sm:flex-row sm:items-start">
+        <div className="min-w-0 flex-1">
+          <BarraDeFiltros nomes={FILTROS} resultado={lista.eventos.length === 1 ? "1 evento encontrado" : `${lista.eventos.length} eventos encontrados`}>
+            <BuscaDeFiltro rotulo="Buscar por código ou nome" placeholder="Buscar por código ou nome" />
+            <SeletorDeFiltro nome="polo" rotulo="Polo" todos="Todos" valor={filtros.polo} opcoes={lista.opcoes.polos.map((polo) => ({ valor: polo.codigo, rotulo: polo.nome }))} />
+            <SeletorDeFiltro nome="tipo" rotulo="Tipo" todos="Todos" valor={filtros.tipo} opcoes={lista.opcoes.tipos.map((tipo) => ({ valor: tipo.sigla, rotulo: tipo.nome }))} />
+            <SeletorDeFiltro
+              nome="periodo"
+              rotulo="Período"
+              todos="Próximos 30 dias"
+              valor={filtros.periodo === 30 ? null : String(filtros.periodo)}
+              opcoes={PERIODOS_DA_LISTA.filter((dias) => dias !== 30).map((dias) => ({ valor: String(dias), rotulo: `Próximos ${dias} dias` }))}
+            />
+          </BarraDeFiltros>
         </div>
-      </section>
-
-      <BarraDeFiltros nomes={FILTROS} resultado={lista.eventos.length === 1 ? "1 evento encontrado" : `${lista.eventos.length} eventos encontrados`}>
-        <BuscaDeFiltro rotulo="Buscar por código ou nome" placeholder="Buscar por código ou nome" />
-        <SeletorDeFiltro nome="polo" rotulo="Polo" todos="Todos" valor={filtros.polo} opcoes={lista.opcoes.polos.map((polo) => ({ valor: polo.codigo, rotulo: polo.nome }))} />
-        <SeletorDeFiltro nome="tipo" rotulo="Tipo" todos="Todos" valor={filtros.tipo} opcoes={lista.opcoes.tipos.map((tipo) => ({ valor: tipo.sigla, rotulo: tipo.nome }))} />
-        <SeletorDeFiltro
-          nome="periodo"
-          rotulo="Período"
-          todos="Próximos 30 dias"
-          valor={filtros.periodo === 30 ? null : String(filtros.periodo)}
-          opcoes={PERIODOS_DA_LISTA.filter((dias) => dias !== 30).map((dias) => ({ valor: String(dias), rotulo: `Próximos ${dias} dias` }))}
-        />
-      </BarraDeFiltros>
+        <div className="mb-4 shrink-0">
+          <AlternarVisao visao={visao} />
+        </div>
+      </div>
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <AtalhosDeFiltro
           nome="situacao"
@@ -199,6 +203,8 @@ export default async function PaginaEscalas({ searchParams }: Parametros) {
             />
           )}
         </Cartao>
+      ) : visao === "blocos" ? (
+        <EventosEmBlocos eventos={lista.eventos} />
       ) : (
         <Tabela legenda="Escalas dos eventos do período, a data mais próxima primeiro">
           <CabecaDaTabela>
