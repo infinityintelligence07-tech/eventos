@@ -849,6 +849,19 @@ Escala e na Logística do evento, o endereço sem `?etapa=` só redireciona para
 antes das outras leituras da tela (antes a tela era montada inteira duas vezes). O teto agora é o pool de 4 conexões:
 com mais de 4 leituras ao mesmo tempo, as outras esperam vaga.
 
+**Cadastros lembrados por 30 segundos (02/12/2026).** Polos, tipos de evento, funções, modelos de copy, regras de
+custo e a configuração mudam raramente e eram relidos a cada clique (2 ou 3 das 5 a 7 consultas de um clique no
+Calendário, em Escalas ou em Pessoas). `core/db/cadastros-lembrados.ts` guarda a resposta por 30 s entre uma
+requisição e outra, só para a consulta que lê **uma** tabela da lista `CADASTROS_LEMBRADOS.tabelas`, com esquema, sem
+junção, subconsulta, CTE nem função que muda com o tempo (`ehLeituraDeCadastro`); todo o resto vai ao banco como
+sempre. Só vale dentro de uma renderização: server action e job leem direto. O que pode ficar velho: (1) gravação
+pelo site: `bancoParaEscrita()` apaga a memória e nada é guardado nos 10 s seguintes, então a tela redesenhada depois
+da ação já lê do banco; (2) gravação por fora do processo do site (worker, sincronização, SQL na mão, outra réplica
+do site se um dia houver): as telas veem em até 30 s. A memória é uma só por processo, no `globalThis`: o Next
+empacota telas e server actions em camadas separadas, cada uma com a própria cópia do módulo, e com uma variável
+comum a action apagaria uma cópia e a tela leria a outra. Nos testes (`NODE_ENV=test`) fica desligado. Tabela nova de
+cadastro entra na lista só se ninguém a grava fora de `bancoParaEscrita()` ou se 30 s de atraso não fazem diferença.
+
 ### 4.18 Trilha em etapas do evento (02/12/2026, sem migration)
 
 Decisões do Vitor (01 e 02/12/2026). O evento anda uma etapa de cada vez e a etapa só abre quando a anterior está

@@ -5,6 +5,7 @@ import { modoLocal } from "@/core/ambiente";
 import { lerConfig } from "@/core/config/leitura";
 
 import { type Aquecimento, manterAquecido } from "./aquecimento";
+import { CADASTROS_LEMBRADOS, type CadastrosLembrados, lembrarCadastros } from "./cadastros-lembrados";
 import { desligarMemoDeConsultas, novoMemoDeConsultas, PoolComConsultaUnica } from "./consulta-unica";
 import { criarDb, type Db, dbSobre } from "./database";
 import { AQUECIMENTO, VAGAS } from "./vagas";
@@ -25,16 +26,31 @@ export async function bancoDoAmbiente(): Promise<Db> {
 // e vazia, ou seja, nada é reaproveitado.
 const memoDaRenderizacao = cache(novoMemoDeConsultas);
 
-/** As leituras passam pela fachada: consulta idêntica na mesma renderização vai uma vez só ao banco. */
+// Cadastros lembrados entre requisições (cadastros-lembrados.ts). Um só por processo, guardado no globalThis: o Next
+// empacota as telas e as server actions em camadas separadas, e cada camada carrega a própria cópia deste módulo.
+// Com uma variável comum do módulo, a action que grava apagaria a memória da cópia dela e a tela continuaria lendo
+// a outra (visto no teste local: o valor antigo ficava na tela por 30 s).
+const CHAVE_DOS_CADASTROS = Symbol.for("eventos.core.db.cadastros-lembrados");
+const doProcesso = globalThis as { [CHAVE_DOS_CADASTROS]?: CadastrosLembrados };
+const cadastros = (doProcesso[CHAVE_DOS_CADASTROS] ??= lembrarCadastros(CADASTROS_LEMBRADOS));
+
+/**
+ * As leituras passam pela fachada: consulta idêntica na mesma renderização vai uma vez só ao banco, e a leitura
+ * simples de um cadastro vale por alguns segundos entre requisições.
+ */
 function leituraSobre(pool: Pool): Db {
-  return dbSobre(new PoolComConsultaUnica(pool, memoDaRenderizacao) as unknown as Pool);
+  // Nos testes os cadastros não são lembrados: cada teste monta o próprio banco e leria o cadastro do anterior.
+  const lembrados = lerConfig().NODE_ENV === "test" ? null : cadastros;
+  return dbSobre(new PoolComConsultaUnica(pool, memoDaRenderizacao, lembrados) as unknown as Pool);
 }
 
 /**
- * Chamado por quem vai escrever (fluxos/_base): se a escrita acontecer no meio de uma renderização, o que ela leu
- * antes deixa de valer e o resto é lido do banco. Numa server action não há memória e isto não faz nada.
+ * Chamado por quem vai escrever (fluxos/_base). Os cadastros lembrados são apagados (o que for gravado aparece na
+ * leitura seguinte). E, se a escrita acontecer no meio de uma renderização, o que ela leu antes deixa de valer e o
+ * resto é lido do banco; numa server action não há memória de renderização e essa parte não faz nada.
  */
-export function esquecerLeiturasDaRenderizacao(): void {
+export function esquecerLeituras(): void {
+  cadastros.esquecer();
   desligarMemoDeConsultas(memoDaRenderizacao());
 }
 

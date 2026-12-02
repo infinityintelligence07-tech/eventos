@@ -1,5 +1,7 @@
 import type { Pool, PoolClient, QueryResult } from "pg";
 
+import { type CadastrosLembrados, ehLeituraDeCadastro } from "./cadastros-lembrados";
+
 // Consulta idêntica na mesma renderização vai uma vez só ao banco.
 //
 // Uma tela é montada por vários fluxos (layout, página, trilha, caronas, voos...), e cada um relê o que precisa: o
@@ -51,6 +53,8 @@ export class PoolComConsultaUnica {
   constructor(
     private readonly pool: Pool,
     private readonly memoAtual: () => MemoDeConsultas | null,
+    /** Opcional: cadastros lembrados entre requisições (cadastros-lembrados.ts). Só valem dentro de uma renderização. */
+    private readonly cadastros: CadastrosLembrados | null = null,
   ) {}
 
   connect(): Promise<PoolClient> {
@@ -65,7 +69,8 @@ export class PoolComConsultaUnica {
 
     let pedida = memo.consultas.get(chave);
     if (!pedida) {
-      const nova = direto();
+      const texto = typeof consulta === "string" ? consulta : consulta.text;
+      const nova = this.cadastros && ehLeituraDeCadastro(texto) ? this.cadastros.ler(chave, direto) : direto();
       pedida = nova;
       memo.consultas.set(chave, nova);
       // Falha não fica guardada: a próxima leitura tenta de novo.
