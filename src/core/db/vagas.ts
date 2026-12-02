@@ -25,5 +25,18 @@ export const VAGAS = {
   fila: 2,
 } as const;
 
+/**
+ * Conexões de leitura que ficam abertas enquanto o site está em uso (aquecimento.ts), para o clique depois de uma
+ * pausa não pagar a reabertura. Contam dentro de VAGAS.leitura: o pior caso do orçamento não muda. O que muda é o
+ * piso: com alguém usando o site (ou até AQUECIMENTO.janelaDeUsoMs depois), estas vagas ficam ocupadas.
+ */
+export const AQUECIMENTO = {
+  leitura: 2,
+  /** Menor que CONEXAO_PARADA_MS (database.ts), senão a conexão fecha antes da batida. */
+  intervaloMs: 4 * 60 * 1000,
+  /** Cobre o almoço; à noite e no fim de semana o pool esvazia e as vagas voltam. */
+  janelaDeUsoMs: 2 * 60 * 60 * 1000,
+} as const;
+
 /** No banco local não há pooler, e leitura e escrita dividem o pool do ambiente. */
 export const VAGAS_NO_BANCO_LOCAL = 10;

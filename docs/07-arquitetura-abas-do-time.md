@@ -823,6 +823,14 @@ processo antigo e o novo ficam no ar juntos por instantes, e as conexões parada
 o site em uso nessa hora ainda pode faltar vaga. Aumentar o pool no Supabase dá essa folga, e aí os números de
 `vagas.ts` podem subir junto.
 
+**Conexões aquecidas (02/12/2026).** O pool fecha a conexão que fica 5 minutos parada, e reabrir custa ~700 ms (o
+servidor do app fica longe do banco): era o que pesava no primeiro clique depois de uma pausa. `core/db/aquecimento.ts`
+manda um `select 1` a cada 4 minutos em 2 conexões do pool de leitura (`AQUECIMENTO` em `vagas.ts`), que por isso não
+fecham. Elas contam dentro das 4 de leitura: o pior caso não muda. Duas regras protegem as vagas: nada é aberto antes
+do primeiro uso de verdade (processo que acabou de subir no deploy não ocupa vaga sozinho) e, depois de 2 horas sem
+ninguém usar o site, o aquecimento para e o pool esvazia. Só o pool de leitura é aquecido; escrita, ambiente e worker
+seguem como antes.
+
 ### 4.18 Trilha em etapas do evento (02/12/2026, sem migration)
 
 Decisões do Vitor (01 e 02/12/2026). O evento anda uma etapa de cada vez e a etapa só abre quando a anterior está
