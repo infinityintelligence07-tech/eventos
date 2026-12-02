@@ -13,7 +13,7 @@ export const metadata: Metadata = { title: "Dashboard do tático" };
 
 const CAMINHO = "/dashboard/tatico";
 
-const trilhas = (quantidade: number) => (quantidade === 1 ? "trilha" : "trilhas");
+const trilhas = (quantidade: number) => (quantidade === 1 ? "escala" : "escalas");
 
 function haQuantosDias(dia: string, hoje: string): string {
   const dias = Math.round((Date.parse(`${hoje}T00:00:00Z`) - Date.parse(`${dia}T00:00:00Z`)) / 86_400_000);
@@ -22,11 +22,11 @@ function haQuantosDias(dia: string, hoje: string): string {
 }
 
 const LISTA: Record<Exclude<VisaoDoTatico, "em-risco">, { titulo: string; explicacao: string; vazio: string }> = {
-  aguardando: { titulo: "Aguardando aprovação", explicacao: "O prazo mais apertado primeiro.", vazio: "Nenhuma trilha esperando aprovação." },
+  aguardando: { titulo: "Aguardando aprovação", explicacao: "O prazo mais apertado primeiro.", vazio: "Nenhuma escala esperando aprovação." },
   vencendo: { titulo: "Aprovação vencendo", explicacao: "O prazo da líder está acabando.", vazio: "Nenhuma aprovação vencendo." },
   atrasadas: { titulo: "Aprovação atrasada", explicacao: "O prazo da líder já passou.", vazio: "Nenhuma aprovação atrasada." },
-  aprovadas: { titulo: "Aprovadas no mês", explicacao: "Pela data da decisão. As com atraso primeiro.", vazio: "Nenhuma trilha aprovada neste mês." },
-  "nao-aprovadas": { titulo: "Não aprovadas no mês", explicacao: "Pela data da decisão, com o motivo.", vazio: "Nenhuma trilha deixou de ser aprovada neste mês." },
+  aprovadas: { titulo: "Aprovadas no mês", explicacao: "Pela data da decisão. As com atraso primeiro.", vazio: "Nenhuma escala aprovada neste mês." },
+  "nao-aprovadas": { titulo: "Não aprovadas no mês", explicacao: "Pela data da decisão, com o motivo.", vazio: "Nenhuma escala deixou de ser aprovada neste mês." },
 };
 
 export default async function PaginaDaDashboardTatica({ searchParams }: { searchParams: Promise<Parametros> }) {
@@ -44,7 +44,7 @@ export default async function PaginaDaDashboardTatica({ searchParams }: { search
 
   return (
     <>
-      <CabecalhoDaPagina titulo="Dashboard" subtitulo={`Trilhas que a líder aprova · hoje, ${diaPorExtenso(dashboard.hoje)}`} />
+      <CabecalhoDaPagina titulo="Dashboard" subtitulo={`Escalas que a líder aprova · hoje, ${diaPorExtenso(dashboard.hoje)}`} />
       <AbasDaDashboard />
 
       <BarraDeFiltros nomes={["polo", "tipo", "trilha"]} resultado={`${numeros.aguardando} ${trilhas(numeros.aguardando)} aguardando aprovação`}>
@@ -52,17 +52,17 @@ export default async function PaginaDaDashboardTatica({ searchParams }: { search
         <SeletorDeFiltro nome="tipo" rotulo="Tipo" todos="Todos os tipos" valor={filtros.tipo} opcoes={opcoes.tipos.map((tipo) => ({ valor: tipo.sigla, rotulo: tipo.nome }))} />
         <SeletorDeFiltro
           nome="trilha"
-          rotulo="Trilha"
-          todos="Com e sem voo"
+          rotulo="Escala"
+          todos="De avião e as demais"
           valor={filtros.trilha === "COM_VOO" ? "com" : filtros.trilha === "SEM_VOO" ? "sem" : null}
           opcoes={[
-            { valor: "com", rotulo: "Com voo" },
-            { valor: "sem", rotulo: "Sem voo" },
+            { valor: "com", rotulo: "Escala de avião" },
+            { valor: "sem", rotulo: "Escala" },
           ]}
         />
       </BarraDeFiltros>
 
-      <RotuloDeBloco titulo="AGORA">Trilhas enviadas, esperando a decisão da líder.</RotuloDeBloco>
+      <RotuloDeBloco titulo="AGORA">Escalas enviadas, esperando a decisão da líder.</RotuloDeBloco>
       <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <NumeroQueAbreALista
           icone={Hourglass}
@@ -89,7 +89,7 @@ export default async function PaginaDaDashboardTatica({ searchParams }: { search
           rotulo="Em risco: ainda não enviadas"
           valor={String(numeros.emRisco)}
           unidade={trilhas(numeros.emRisco)}
-          contexto="Prazo da líder acabando, sem a trilha"
+          contexto="Prazo da líder acabando, sem a escala"
           tom="atencao"
           href={abrir("em-risco")}
           escolhido={ver === "em-risco"}
@@ -132,11 +132,11 @@ export default async function PaginaDaDashboardTatica({ searchParams }: { search
             explicacao="Não dá para aprovar ainda: o time não enviou e o prazo da líder está acabando."
             escolha={ver === "em-risco" ? { rotulo: "Em risco", limpar } : null}
           />
-          <TabelaDeTrilhas trilhas={dashboard.emRisco} modo="risco" vazio="Nenhuma trilha em risco." />
+          <TabelaDeTrilhas trilhas={dashboard.emRisco} modo="risco" vazio="Nenhuma escala em risco." />
         </div>
       )}
       <p className="mt-3 text-[12.5px] text-[var(--ds-label-2)]">
-        Hoje é {formatar.dataCurta(dashboard.hoje)}. Clicar em qualquer número troca a lista; sem número escolhido aparecem as trilhas que aguardam aprovação e, à parte, as em risco.
+        Hoje é {formatar.dataCurta(dashboard.hoje)}. Clicar em qualquer número troca a lista; sem número escolhido aparecem as escalas que aguardam aprovação e, à parte, as em risco.
       </p>
     </>
   );

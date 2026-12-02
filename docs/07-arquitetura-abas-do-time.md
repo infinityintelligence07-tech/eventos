@@ -823,6 +823,53 @@ processo antigo e o novo ficam no ar juntos por instantes, e as conexões parada
 o site em uso nessa hora ainda pode faltar vaga. Aumentar o pool no Supabase dá essa folga, e aí os números de
 `vagas.ts` podem subir junto.
 
+### 4.18 Trilha em etapas do evento (02/12/2026, sem migration)
+
+Decisões do Vitor (01 e 02/12/2026). O evento anda uma etapa de cada vez e a etapa só abre quando a anterior está
+concluída. Evento do polo de casa: **Vagas → Escala → Aprovação → Comunicação → Logística**. Com gente de avião: depois
+de Vagas, a frente do avião (**Escala de avião → Aprovação do avião → Voos**) anda em paralelo com a local (**Escala →
+Aprovação**); depois das duas vêm **Comunicação** e **Logística**. Masterclass não tem trilha.
+
+- **Nada é gravado.** `modules/escala/domain/etapas.ts` (`etapasDoEvento`) calcula a trilha do que o sistema já guarda,
+  e `fluxos/escalas/etapas.ts` (`carregarEtapasDoEvento`) junta os dados. No código, "etapas" é esta trilha; "trilha"
+  (`trilha.ts`, tabela `trilha_escala`) continua sendo a frente com voo ou sem voo da escala.
+- **De onde vem o check de cada etapa:**
+
+  | Etapa | Concluída quando | Como |
+  |---|---|---|
+  | Vagas | todas as funções com número confirmado (a mesma conferência do envio) | sozinha |
+  | Escala de avião / Escala | a frente foi enviada para a líder | clique de enviar |
+  | Aprovação do avião / Aprovação | a frente foi aprovada | clique da líder |
+  | Voos | todo mundo de avião com o voo emitido | sozinha |
+  | Comunicação | todo mundo recebeu a copy de escalação (`status_escala = COMUNICADA`) | sozinha |
+  | Logística | quem precisa de hotel tem reserva registrada, ou ninguém precisa | sozinha |
+
+- **Travada** é a etapa que ainda não foi feita e espera outra. O que foi enviado ou aprovado continua com o check mesmo
+  que uma etapa anterior reabra (alguém mudou o número de vagas depois). Nas etapas de check automático, o check só vale
+  com as anteriores concluídas (sem isso, um evento em que ninguém precisa de hotel nasceria com a Logística feita).
+- **Um voo travado na agência não segura a frente local.** A Comunicação abre com as duas aprovações, com os voos ainda
+  abertos; o evento só fica concluído com todas as etapas, Voos inclusive. A "etapa atual" é a aberta que depende do
+  time (a frente que já liberou e, entre elas, o prazo mais apertado); as outras abertas são as "em paralelo".
+- **Vaga aberta e pessoa sem deslocamento não impedem concluir a Escala**, como antes: aparecem na conferência, com ok.
+- **Trava nova no servidor:** `porNaVaga` recusa enquanto as vagas não estão confirmadas ("A etapa Escala abre quando as
+  vagas estiverem confirmadas. …"). Tirar gente e mudar deslocamento continuam livres. As outras travas já existiam:
+  aprovar só o que foi enviado, comunicar só com tudo aprovado.
+- **Continua livre de propósito:** pedido de voo e hotel fora da etapa (a compra antecipada). A data de liberação de
+  cada frente continua sendo só informação: dá para montar antes.
+- **Lista de Escalas:** `etapasDoEventoDoQuadro(evento, contexto)` (`quadro.ts`) monta a mesma trilha com o que o
+  quadro traz de todos os eventos numa consulta só (o quadro ganhou `vagasSemConfirmar` e `comunicada`). Uma diferença,
+  de propósito: na lista a etapa Vagas olha só o número confirmado; função esperando dado para calcular (fila, público)
+  aparece na tela do evento. `listarEscalas` devolve `trilha` por evento (nulo na Masterclass).
+- **Vocabulário na tela (o código não mudou de nome):** "trilha" passou a ser o caminho de etapas do evento. As duas
+  frentes que o código chama de trilha `COM_VOO` e `SEM_VOO` aparecem como **"escala de avião"** e **"escala"**
+  (`nomeDaTrilha`), em blocos, toasts, erros, avisos, Painel de controle e Dashboard. Os tipos de aviso (`TRILHA_*`), a
+  tabela `trilha_escala` e o parâmetro `?trilha=` do Dashboard continuam com o nome antigo. "Evento marcado como sem voo"
+  continua: é o evento em que ninguém voa, não o nome de uma frente.
+- **Evento concluído:** `eventoConcluido` (Dashboard · Geral e o aviso "Evento concluído") é a trilha inteira com o
+  check: vagas confirmadas, frentes aprovadas, voos emitidos, **escala comunicada** e hotel reservado. Antes não pedia
+  a Comunicação. Um teste garante que dá o mesmo resultado que `etapasDoEventoDoQuadro(...).concluido`. A Masterclass
+  não entra no quadro; o cartão "Escala e logística" dela segue pela regra antiga (`carregarConclusaoDoEvento`).
+
 ---
 
 ## 5. Mudanças de banco (migration 0004, só no banco local)

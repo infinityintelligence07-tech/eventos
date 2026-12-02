@@ -90,7 +90,7 @@ describe.skipIf(!TEST_DATABASE_URL)("exceções: reabrir, pedidos para revisar, 
     const trilha = (await escalas.carregarTrilhasDoEvento(eventoId, em("2027-01-06").agora))!.trilhas.find((item) => item.tipo === "COM_VOO")!;
     expect(trilha).toMatchObject({ estado: "EM_PREENCHIMENTO", reabertura: { motivo: "O Tito não vai mais.", por: "Patricia" } });
     expect(await avisosDe(doTime(colega), "TRILHA_REABERTA")).toEqual([
-      expect.objectContaining({ titulo: "Reaberta · IMERSAO_EXCECOES · trilha com voo", detalhe: "“O Tito não vai mais.” Reaberta por Patricia. O prazo de envio continua 05/01.", href: `/eventos/${eventoId}/escala` }),
+      expect.objectContaining({ titulo: "Reaberta · IMERSAO_EXCECOES · escala de avião", detalhe: "“O Tito não vai mais.” Reaberta por Patricia. O prazo de envio continua 05/01.", href: `/eventos/${eventoId}/escala` }),
     ]);
     // Reabrir não mexe nos pedidos que já estão com a agência.
     expect(await carregarPedidosParaRevisar({ eventoId })).toEqual([]);

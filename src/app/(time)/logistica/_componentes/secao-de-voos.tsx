@@ -60,7 +60,7 @@ import { AndamentoNaAgencia, ChipDoVoo, enderecoCom, paraCampoDeDataEHora, paraC
 // compra e o time registra o retorno. O pedido não depende da escala: "Novo pedido" vale para qualquer evento futuro e
 // qualquer pessoa ativa do staff.
 
-export type ParametrosDeVoos = { evento?: string; situacao?: string; ref?: string; modo?: string; novo?: string; pessoa?: string; registrado?: string; hotel?: string; /** "masterclass" = recorte de Masterclass; ausente = eventos. */ recorte?: string };
+export type ParametrosDeVoos = { evento?: string; situacao?: string; ref?: string; modo?: string; novo?: string; pessoa?: string; registrado?: string; hotel?: string; /** "masterclass" = recorte de Masterclass; ausente = eventos. */ recorte?: string; /** Na tela do evento: a etapa da trilha em que a seção está aberta, para os links não saírem dela. */ etapa?: string };
 
 function textoDoVoo(trecho: TrechoDoPedido): string | null {
   if (!trecho.companhia || !trecho.numeroVoo) return null;

@@ -805,6 +805,43 @@ Grade `lg:grid-cols-3 gap-3`:
 > - Evento cancelado: a faixa vermelha do cabeçalho passa a dizer "Os pedidos que estavam com a agência ficam marcados
 >   para revisar no Resumo: nada é cancelado sozinho."
 
+### 5.1 Trilha em etapas (02/12/2026, aprovado pelo Vitor no FigCraft)
+
+Desenho na sexta fileira de `design/eventos-ui-ux-2026-11.figcraft`. Regras em docs/07 §4.18. Vale para eventos;
+Masterclass continua com as abas.
+
+- **O passo a passo fica no lugar das abas**, no alto de todas as telas do evento: uma bolinha por etapa, com o check
+  nas concluídas, o número na que está aberta (laranja quando depende da agência ou de corrigir algo) e o cadeado nas
+  que ainda não abriram. Embaixo de cada uma, o nome e uma linha: "Concluída em 05/01", "Em andamento", "Com a líder",
+  "3 de 4 emitidos", "Libera em 19/01", "Abre depois de Escala". Com gente de avião, as duas frentes aparecem lado a
+  lado (Avião em cima, Local embaixo) e se juntam antes de Comunicação.
+- **Resumo do evento** e **Custos** viram dois botões no canto do cabeçalho. No Resumo, o cartão "Andamento" e o
+  "Escala e logística" dão lugar a "Trilha do evento": quantas etapas concluídas, a etapa atual, o que anda em
+  paralelo e o botão "Ir para a etapa …".
+- **Cada etapa é uma tela**, nas rotas de sempre com `?etapa=`: Vagas, Escala de avião, Aprovação do avião, Escala e
+  Aprovação em `/escala`; Voos e Logística em `/logistica`; Comunicação em `/comunicacao`. Abrir a rota sem etapa leva
+  para a etapa em que o evento está. A tela mostra só o que é da etapa (as vagas; a equipe daquela frente; os voos; o
+  hotel).
+- **No alto da etapa:** "Etapa 2 de 5", o nome, o prazo ("Prazo: 03/12 · amanhã") ou "Concluída" / "Ainda não abriu", e
+  uma frase do que se faz ali. Depois, o cartão **"Para concluir esta etapa"** com os itens conferidos e a contagem
+  ("2 de 3").
+- **Etapa que ainda não abriu:** cadeado, "Esta etapa abre depois de Escala" (ou "com as duas aprovações"), a lista do
+  que falta antes com "Ir para …". Em Voos e Logística, a nota de que dá para adiantar o pedido de voo e o hotel.
+- **No fim da etapa:** "Etapa anterior: …" e "Próxima etapa: …"; se a próxima ainda não abriu, a frase com o cadeado.
+- **Lista de Escalas (§6.1):** duas colunas novas antes de Vagas. **Trilha**: as etapas em bolinhas (feita = cheia com
+  check, aberta = contorno com ponto, travada = contorno apagado; laranja se em atenção, vermelha se atrasada), com
+  "N de M concluídas" embaixo; evento com avião mostra as duas frentes em duas linhas, como na tela do evento.
+  **Etapa atual**: o nome da etapa e o prazo ("até 03/12 · amanhã", "era até 01/12 · atrasado há 1 dia", "libera em
+  12/12") e, se houver, "Voos em paralelo"; "Concluído" em verde quando tudo tem check. Masterclass e evento cancelado
+  mostram "—".
+- **Nomes na tela:** "trilha" é só o caminho de etapas do evento. Onde antes se lia "trilha com voo" e "trilha sem voo"
+  (ou "Com voo" / "Sem voo") agora se lê **"escala de avião"** e **"escala"**: títulos dos blocos, botões ("Aprovar
+  escala de avião", "Reabrir escala"), confirmações, toasts ("Escala de avião enviada para aprovação."), fila da líder,
+  avisos ("Para aprovar · IPR_POA_36 · escala de avião"), Painel de controle ("IPR_POA_36 · escala de avião · enviar",
+  "Escalas a enviar") e Dashboard (filtro "Escala": "De avião e as demais" / "Escala de avião" / "Escala"). As seções
+  mais antigas deste documento ainda usam os nomes de antes; vale o que está aqui.
+- **Evento concluído** (Dashboard · Geral e aviso): todas as etapas da trilha com o check, inclusive a Comunicação.
+
 ### Estados
 
 - **Carregando:** esqueleto do cabeçalho + cartões.

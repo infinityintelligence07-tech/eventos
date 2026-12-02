@@ -49,7 +49,7 @@ function linhaDeEnvio(trilha: TrilhaDoQuadro): LinhaDaFila {
   }[etapa];
   return {
     chave: `trilha-a-enviar-${trilha.chave}`,
-    titulo: `${identificacao(trilha.evento)} · trilha ${nomeDaTrilha(trilha.tipo)} · ${etapa === "corrigir" ? "corrigir e reenviar" : etapa}`,
+    titulo: `${identificacao(trilha.evento)} · ${nomeDaTrilha(trilha.tipo)} · ${etapa === "corrigir" ? "corrigir e reenviar" : etapa}`,
     detalhe,
     href: escala(trilha.evento.id),
     acao: { criar: "Montar escala", enviar: "Continuar escala", corrigir: "Rever escala" }[etapa],
@@ -63,7 +63,7 @@ function linhaDeAprovacao(trilha: TrilhaDoQuadro): LinhaDaFila {
   const desde = trilha.enviadaEm ? `Com a líder desde ${dataCurta(trilha.enviadaEm)}` : "Com a líder";
   return {
     chave: `trilha-a-aprovar-${trilha.chave}`,
-    titulo: `${identificacao(trilha.evento)} · trilha ${nomeDaTrilha(trilha.tipo)} · aprovar`,
+    titulo: `${identificacao(trilha.evento)} · ${nomeDaTrilha(trilha.tipo)} · aprovar`,
     detalhe: `${desde} · ${trilha.tipo === "COM_VOO" ? deAviao(trilha) : vagasDe(trilha)} · ${ate(trilha)}`,
     href: "/escalas/aprovacao",
     acao: "Abrir aprovação",
@@ -89,7 +89,7 @@ export async function resumoParaInicio(agora: Date): Promise<ItemDoInicio[]> {
   return [
     {
       chave: "trilhas-a-enviar",
-      titulo: "Trilhas a enviar",
+      titulo: "Escalas a enviar",
       quantidade: aEnviar.length,
       href: "/dashboard/operacional",
       exemplos: exemplos(aEnviar),
@@ -97,7 +97,7 @@ export async function resumoParaInicio(agora: Date): Promise<ItemDoInicio[]> {
     },
     {
       chave: "trilhas-a-aprovar",
-      titulo: "Trilhas aguardando aprovação",
+      titulo: "Escalas aguardando aprovação",
       quantidade: aAprovar.length,
       href: "/escalas/aprovacao",
       exemplos: exemplos(aAprovar),
@@ -130,7 +130,7 @@ export async function resumoParaInicio(agora: Date): Promise<ItemDoInicio[]> {
         return {
           dia: trilha.marcos.liberacao,
           rotulo: identificacao(trilha.evento),
-          detalhe: `${trilha.tipo === "COM_VOO" ? "Com voo" : "Sem voo"} · ${dias === 1 ? "amanhã" : `em ${dias} dias`}`,
+          detalhe: `${trilha.tipo === "COM_VOO" ? "Escala de avião" : "Escala"} · ${dias === 1 ? "amanhã" : `em ${dias} dias`}`,
           href: escala(trilha.evento.id),
         };
       }),

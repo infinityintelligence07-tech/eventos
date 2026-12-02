@@ -78,7 +78,7 @@ describe.skipIf(!TEST_DATABASE_URL)("Painel de controle e Dashboard por prazo da
     await banco?.encerrar();
   });
 
-  it("antes de enviar: a trilha com voo está com quem monta, no prazo, e a sem voo ainda não liberou", async () => {
+  it("antes de enviar: a escala de avião está com quem monta, no prazo, e a sem voo ainda não liberou", async () => {
     const operacional = await carregarDashboardOperacional({}, no("2027-01-02"));
     expect(operacional.numeros).toEqual({ paraCriar: 0, emPreenchimento: 1, naoAprovadas: 0, aguardandoLiberacao: 1, noPrazo: 1, emAtencao: 0, atrasadas: 0, aEnviar: 1, proximaLiberacao: "2027-03-01" });
     expect(operacional.trilhas).toHaveLength(1);
@@ -99,7 +99,7 @@ describe.skipIf(!TEST_DATABASE_URL)("Painel de controle e Dashboard por prazo da
     const itens = await escalas.resumoParaInicio(no("2027-01-02"));
     expect(itens[0]).toMatchObject({ chave: "trilhas-a-enviar", quantidade: 1 });
     expect(itens[0]!.fila![0]).toMatchObject({
-      titulo: "IMERSAO_PRAZOS · trilha com voo · enviar",
+      titulo: "IMERSAO_PRAZOS · escala de avião · enviar",
       detalhe: "2 pessoas de avião · falta o voo de 2 · até 05/01",
       vence: "2027-01-05",
       etiqueta: "Em 3 dias",
@@ -107,7 +107,7 @@ describe.skipIf(!TEST_DATABASE_URL)("Painel de controle e Dashboard por prazo da
       acao: "Continuar escala",
       trilha: { tipo: "COM_VOO", etapa: "enviar" },
     });
-    expect(itens[3]!.agenda).toEqual([{ dia: "2027-03-01", rotulo: "IMERSAO_PRAZOS", detalhe: "Sem voo · em 58 dias", href: `/eventos/${eventoId}/escala` }]);
+    expect(itens[3]!.agenda).toEqual([{ dia: "2027-03-01", rotulo: "IMERSAO_PRAZOS", detalhe: "Escala · em 58 dias", href: `/eventos/${eventoId}/escala` }]);
   });
 
   it("enviada com atraso: sai do operacional e entra no tático, com o prazo da líder", async () => {
@@ -122,7 +122,7 @@ describe.skipIf(!TEST_DATABASE_URL)("Painel de controle e Dashboard por prazo da
     expect(tatico.numeros).toEqual({ aguardando: 1, vencendo: 1, atrasadas: 0, emRisco: 0, maisAntiga: "2027-01-07" });
     expect(tatico.aguardando[0]).toMatchObject({ tipo: "COM_VOO", enviadaEm: "2027-01-07", enviadaPor: "Quem monta", pendencia: { etapa: "APROVACAO", prazo: "2027-01-10", dias: 1, situacao: "ATENCAO" } });
     expect((await escalas.resumoParaInicio(no("2027-01-09")))[1]!.fila![0]).toMatchObject({
-      titulo: "IMERSAO_PRAZOS · trilha com voo · aprovar",
+      titulo: "IMERSAO_PRAZOS · escala de avião · aprovar",
       detalhe: "Com a líder desde 07/01 · 2 pessoas de avião · até 10/01",
       etiqueta: "Vence amanhã",
       tom: "atencao",
@@ -136,7 +136,7 @@ describe.skipIf(!TEST_DATABASE_URL)("Painel de controle e Dashboard por prazo da
     const operacional = await carregarDashboardOperacional({ ver: "nao-aprovadas" }, no("2027-01-09"));
     expect(operacional.numeros).toMatchObject({ naoAprovadas: 1, atrasadas: 1, aEnviar: 1 });
     expect(operacional.trilhas[0]).toMatchObject({ estado: "DEVOLVIDA", devolucao: { em: diaDeVerdade, motivo: "Faltam dois líderes." }, pendencia: { dias: -4, situacao: "ATRASADO" } });
-    expect((await escalas.resumoParaInicio(no("2027-01-09")))[0]!.fila![0]).toMatchObject({ titulo: "IMERSAO_PRAZOS · trilha com voo · corrigir e reenviar", detalhe: "Não aprovada: “Faltam dois líderes.”", acao: "Rever escala" });
+    expect((await escalas.resumoParaInicio(no("2027-01-09")))[0]!.fila![0]).toMatchObject({ titulo: "IMERSAO_PRAZOS · escala de avião · corrigir e reenviar", detalhe: "Não aprovada: “Faltam dois líderes.”", acao: "Rever escala" });
 
     const tatico = await carregarDashboardTatico({}, no("2027-01-09"));
     expect(tatico.numeros).toMatchObject({ aguardando: 0, emRisco: 1 });

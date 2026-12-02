@@ -207,7 +207,7 @@ export function PainelDeSugestoes({
     >
       {deAviao && (
         <p className="mb-3 rounded-[10px] bg-[var(--ds-tint-soft)] px-3 py-2 text-[13px] text-[var(--ds-tint-text)]">
-          Quem você adicionar aqui entra na trilha com voo, já com o deslocamento Avião.
+          Quem você adicionar aqui entra na escala de avião, já com o deslocamento Avião.
         </p>
       )}
       <p className="mb-3 text-[13px] text-[var(--ds-label-2)]">

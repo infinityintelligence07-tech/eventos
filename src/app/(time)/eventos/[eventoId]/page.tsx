@@ -18,6 +18,9 @@ import { EscalaELogistica } from "./_componentes/escala-e-logistica";
 import { ExcecoesNoResumo } from "./_componentes/excecoes-do-evento";
 import { PublicoEFila } from "./_componentes/resumo-publico-e-fila";
 import { salvarDadosDoEvento } from "./acoes";
+import { etapasNaTela } from "./_etapas/carregar";
+import { etapaDa } from "./_etapas/etapa";
+import { hrefDaEtapa as hrefDaEtapaDaTrilha } from "./_etapas/rotas";
 import { exigirAtor, permissoesDoAtor } from "@/app/(time)/_servidor/usuario-atual";
 
 export const dynamic = "force-dynamic";
@@ -100,11 +103,46 @@ export default async function PaginaResumoDoEvento({ params }: { params: Promise
   if (!resumo) notFound();
   const { evento, vagas, andamento, proximoPasso } = resumo;
   const editavel = escrita.liberada && evento.status !== "CANCELADO";
+  // Evento: o passo a passo do topo já é o andamento (docs/08 §5.1). Aqui fica só onde o evento está e o atalho.
+  const etapas = await etapasNaTela(evento.id);
+  const atual = etapas?.atual ? etapaDa(etapas, etapas.atual) : null;
 
   return (
     <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
       {/* Exceções primeiro: a data mudou e os pedidos para revisar pedem decisão antes do resto (docs/08 §5). */}
       <ExcecoesNoResumo excecoes={excecoes} podeManter={escrita.liberada && permissoes["logistica.gerir"]} className="lg:col-span-3" />
+      {etapas && (
+        <Cartao
+          id="andamento"
+          titulo="Trilha do evento"
+          className="lg:col-span-3"
+          acoes={
+            atual ? (
+              <BotaoLink variante="primario" href={hrefDaEtapaDaTrilha(evento.id, atual.chave)}>
+                Ir para a etapa {atual.nome}
+              </BotaoLink>
+            ) : undefined
+          }
+        >
+          <p className="text-[14px]">
+            {etapas.concluido ? (
+              <>Todas as {etapas.etapas.length} etapas estão concluídas.</>
+            ) : (
+              <>
+                {etapas.feitas} de {etapas.etapas.length} etapas concluídas.{" "}
+                {atual && (
+                  <>
+                    Etapa atual: <span className="sem-caixa-alta font-semibold">{atual.nome}</span> ({atual.legenda.toLowerCase()})
+                    {etapas.emParalelo.length > 0 && <>, com {etapas.emParalelo.map((chave) => etapaDa(etapas, chave)?.nome).join(" e ")} em paralelo</>}.
+                  </>
+                )}
+              </>
+            )}
+          </p>
+          <p className="mt-1 text-[12.5px] text-[var(--ds-label-2)]">Cada etapa só abre quando a anterior está concluída. O passo a passo fica no alto de todas as telas do evento.</p>
+        </Cartao>
+      )}
+      {!etapas && (
       <Cartao
         id="andamento"
         titulo="Andamento"
@@ -141,8 +179,9 @@ export default async function PaginaResumoDoEvento({ params }: { params: Promise
           })}
         </ol>
       </Cartao>
+      )}
 
-      {conclusao && evento.status !== "CANCELADO" && <EscalaELogistica eventoId={evento.id} conclusao={conclusao} masterclass={evento.tipoSigla === "MC"} className="lg:col-span-3" />}
+      {!etapas && conclusao && evento.status !== "CANCELADO" && <EscalaELogistica eventoId={evento.id} conclusao={conclusao} masterclass={evento.tipoSigla === "MC"} className="lg:col-span-3" />}
 
       {vagas.sugestoesMudadas.length > 0 && (
         <Aviso

@@ -9,7 +9,7 @@ import { Chip } from "../../../_componentes/ui/situacao";
 // "Escala e logística" no Resumo do evento (docs/08 §5, docs/07 §4.11): o evento fica concluído com as trilhas
 // aprovadas, os voos emitidos e o hotel reservado. Cada linha diz o que falta e leva para onde se resolve.
 
-const NOME_DA_TRILHA = { COM_VOO: "com voo", SEM_VOO: "sem voo" } as const;
+const NOME_DA_TRILHA = { COM_VOO: "escala de avião", SEM_VOO: "escala" } as const;
 
 function Marcador({ feito }: { feito: boolean }) {
   return feito ? (
@@ -22,9 +22,9 @@ function Marcador({ feito }: { feito: boolean }) {
 }
 
 function textoDaEscala({ escala }: ConclusaoDoEvento, masterclass: boolean): string {
-  if (escala.aprovada) return masterclass ? "Escala concluída." : "As trilhas estão aprovadas.";
+  if (escala.aprovada) return masterclass ? "Escala concluída." : "Escala aprovada por inteiro.";
   if (masterclass) return "Falta concluir a escala.";
-  return `Falta aprovar a trilha ${escala.faltam.map((tipo) => NOME_DA_TRILHA[tipo]).join(" e a trilha ")}.`;
+  return `Falta aprovar a ${escala.faltam.map((tipo) => NOME_DA_TRILHA[tipo]).join(" e a ")}.`;
 }
 
 function textoDosVoos({ voos }: ConclusaoDoEvento): string {
@@ -51,7 +51,7 @@ export function EscalaELogistica({ eventoId, conclusao, masterclass, className =
     <Cartao
       id="escala-e-logistica"
       titulo="Escala e logística"
-      explicacao="O evento fica concluído com as trilhas aprovadas, os voos emitidos e o hotel reservado."
+      explicacao="O evento fica concluído com a escala pronta, os voos emitidos e o hotel reservado."
       className={className}
       acoes={
         conclusao.concluido ? (

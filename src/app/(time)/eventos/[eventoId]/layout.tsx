@@ -1,14 +1,17 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { type ReactNode, cache } from "react";
+import { type ReactNode, cache, Suspense } from "react";
 
 import { carregarCabecalhoDoEvento } from "@/fluxos/eventos";
 
 import { type AbaDaPagina, AbasDaPagina, MigalhaDaSecao } from "../../_componentes/ui/abas-da-pagina";
 import { Aviso } from "../../_componentes/ui/aviso";
+import { BotaoLink } from "../../_componentes/ui/botao-link";
 import { CabecalhoDaPagina } from "../../_componentes/ui/cabecalho";
 import { nomeCurtoDoEvento as nomeCurto, periodo } from "../../_componentes/ui/formatos";
 import { ChipDaEscala } from "../../_componentes/ui/situacao";
+import { etapasNaTela } from "./_etapas/carregar";
+import { PassoAPasso } from "./_etapas/passo-a-passo";
 import { exigirAtor } from "@/app/(time)/_servidor/usuario-atual";
 
 type Parametros = { params: Promise<{ eventoId: string }> };
@@ -40,6 +43,8 @@ export default async function LayoutDoEvento({ params, children }: Parametros & 
   const { eventoId } = await params;
   const evento = await cabecalhoDoEvento(eventoId);
   if (!evento) notFound();
+  // Evento: o passo a passo das etapas no lugar das abas (docs/08 §5.1). Masterclass não tem trilha: continua com abas.
+  const etapas = await etapasNaTela(evento.id);
 
   const abas = abasDoEvento(evento.id);
   const informacoes = [
@@ -61,6 +66,18 @@ export default async function LayoutDoEvento({ params, children }: Parametros & 
           </>
         }
         subtitulo={informacoes.join(" · ")}
+        acoes={
+          etapas ? (
+            <>
+              <BotaoLink href={`/eventos/${evento.id}`} tamanho="pequeno">
+                Resumo do evento
+              </BotaoLink>
+              <BotaoLink href={`/eventos/${evento.id}/custos`} tamanho="pequeno">
+                Custos
+              </BotaoLink>
+            </>
+          ) : undefined
+        }
       />
       {evento.status === "CANCELADO" && (
         <Aviso tom="perigo" className="mb-5">
@@ -72,7 +89,17 @@ export default async function LayoutDoEvento({ params, children }: Parametros & 
           Este evento está sem código: falta a edição ou o polo no IAM Control. Corrija lá; o código aparece na próxima sincronização.
         </Aviso>
       )}
-      <AbasDaPagina rotulo="Seções do evento" abas={abas} />
+      {etapas ? (
+        <Suspense fallback={null}>
+          <PassoAPasso
+            eventoId={evento.id}
+            comAviao={etapas.comAviao}
+            etapas={etapas.etapas.map(({ chave, nome, numero, estado, legenda, destaque, frente }) => ({ chave, nome, numero, estado, legenda, destaque, frente }))}
+          />
+        </Suspense>
+      ) : (
+        <AbasDaPagina rotulo="Seções do evento" abas={abas} />
+      )}
       {children}
     </>
   );

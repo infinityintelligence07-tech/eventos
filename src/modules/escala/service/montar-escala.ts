@@ -2,6 +2,7 @@ import { convocacaoAtiva, EscalaMudouError, type StatusEscala } from "../domain/
 import { transicaoDaConvocacao } from "../domain/convocacao";
 import { ConflitoDeAgendaError, EscalaTravadaError, NaoEncontradoError, TransicaoInvalidaError, VagasEsgotadasError } from "../domain/erros";
 import type { Deslocamento, MudancaDaConvocacao } from "../domain/schemas";
+import { resumoDaMontagem } from "../domain/montagem";
 import { escalaEditavel, eventoEncerrado } from "../domain/status-escala";
 import { motivoDaTravaDaTrilha, type TipoDaTrilha, trilhaDaPessoa, trilhaEditavel } from "../domain/trilha";
 import { calcularVagas, RegraVagasInvalidaError } from "../domain/vagas";
@@ -158,6 +159,23 @@ export async function removerVagaManual(
   return { nomeDaFuncao: linha.nomeDaFuncao };
 }
 
+/**
+ * Trilha em etapas (docs/07 §4.18, decisão do Vitor de 02/12/2026): a etapa Escala só abre com a etapa Vagas
+ * concluída, então só entra gente na escala com o número de vagas confirmado em todas as funções. É a mesma conferência
+ * do envio para aprovação. Tirar alguém e mudar o deslocamento continuam livres. Masterclass não tem trilha.
+ */
+async function exigirVagasConfirmadas(repo: RepositorioMontagem, evento: EventoTravado): Promise<void> {
+  if (evento.masterclass) return;
+  const linhas = await repo.linhasDoEvento(evento.id);
+  const resumo = resumoDaMontagem(
+    evento.regraVagas,
+    { expectativa_publico: evento.expectativaPublico, pessoas_na_fila: evento.pessoasNaFila },
+    linhas.map((linha) => ({ ...linha })),
+    (codigo) => linhas.find((linha) => linha.funcao === codigo)?.nomeDaFuncao ?? codigo,
+  );
+  if (!resumo.envio.pode) throw new EscalaTravadaError(`A etapa Escala abre quando as vagas estiverem confirmadas. ${resumo.envio.motivos.join(" ")}`);
+}
+
 export async function porNaVaga(
   repo: RepositorioMontagem,
   entrada: {
@@ -172,6 +190,7 @@ export async function porNaVaga(
   },
 ): Promise<{ convocacaoId: string; nome: string; nomeDaFuncao: string }> {
   const evento = await travarEventoEditavel(repo, entrada.eventoId, entrada.instante);
+  await exigirVagasConfirmadas(repo, evento);
   const linha = await linhaDoEvento(repo, entrada.eventoId, entrada.escalaId);
   const pessoa = await repo.pessoaEscalavel(entrada.pessoaId);
   if (!pessoa) throw new NaoEncontradoError("Pessoa não encontrada no cadastro de staff.");

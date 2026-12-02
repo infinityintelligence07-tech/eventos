@@ -289,30 +289,30 @@ function MoverDeQuarto({ pessoaId, nome, quartoAtual, quartos, trocas }: { pesso
  */
 function ChipDaTrilhaDeQuemSeHospeda({ trilha }: { trilha: TrilhaDeQuemSeHospeda | undefined }) {
   if (!trilha) return null;
-  const nome = trilha.tipo === "COM_VOO" ? "com voo" : "sem voo";
+  const nome = trilha.tipo === "COM_VOO" ? "Escala de avião" : "Escala";
   switch (trilha.status) {
     case "APROVADA":
       return (
         <Chip tom="sucesso" icone={<CircleCheck size={14} aria-hidden />}>
-          Trilha {nome} aprovada
+          {nome} aprovada
         </Chip>
       );
     case "AGUARDANDO_APROVACAO":
       return (
         <Chip tom="informacao" icone={<Hourglass size={14} aria-hidden />}>
-          Trilha {nome} com a líder
+          {nome} com a líder
         </Chip>
       );
     case "DEVOLVIDA":
       return (
         <Chip tom="atencao" icone={<Undo2 size={14} aria-hidden />}>
-          Trilha {nome} não aprovada
+          {nome} não aprovada
         </Chip>
       );
     case "EM_MONTAGEM":
       return (
         <Chip tom="neutro" icone={<Pencil size={14} aria-hidden />}>
-          Trilha {nome} em montagem
+          {nome} em montagem
         </Chip>
       );
     default: {

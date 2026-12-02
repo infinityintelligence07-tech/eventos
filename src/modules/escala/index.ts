@@ -90,6 +90,7 @@ export {
   gestaoDosEventos,
   liberamEmBreve,
   type MedidaDePrazo,
+  etapasDoEventoDoQuadro,
   montarQuadro,
   type NumerosDoOperacional,
   numerosDoOperacional,
@@ -176,3 +177,17 @@ export {
 } from "./repository/consulta-repository";
 export { criarRepositorioRegras, type RepositorioRegras, type TipoComRegra } from "./repository/regras-repository";
 export { andamentoDoEvento, type Etapa, proximoPasso, type ProximoPasso, type SituacaoDaEtapa } from "./domain/andamento";
+export {
+  type ChaveDaEtapa,
+  CHAVES_DAS_ETAPAS,
+  type EntradaDasEtapas,
+  type EstadoDaEtapa,
+  etapaAberta,
+  type EtapaDoEvento,
+  type EtapasDoEvento,
+  etapasDoEvento,
+  type FrenteDaEscala,
+  type FrenteDaEtapa,
+  type ItemDaEtapa,
+  NOME_DA_ETAPA,
+} from "./domain/etapas";

@@ -16,7 +16,7 @@ import { aprovarTrilha, devolverTrilha, enviarTrilha, reabrirTrilha } from "../.
 // Ações de uma trilha da escala (docs/08 §6.2 e §6.3): enviar (quem monta), aprovar ou não aprovar (a líder) e reabrir.
 // Componente do navegador: de @/modules/escala só entram tipos.
 
-const NOME: Record<TipoDaTrilha, string> = { COM_VOO: "com voo", SEM_VOO: "sem voo" };
+const NOME: Record<TipoDaTrilha, string> = { COM_VOO: "escala de avião", SEM_VOO: "escala" };
 const LIMITE_DO_MOTIVO = 500;
 
 function Campos({ eventoId, tipo }: { eventoId: string; tipo: TipoDaTrilha }) {
@@ -61,21 +61,21 @@ export function EnviarTrilha({ eventoId, tipo, envio, tamanho = "normal" }: { ev
     envio.vagasAbertas > 0 ? (envio.vagasAbertas === 1 ? "A escala tem 1 vaga aberta: a líder vai ver qual função está incompleta." : `A escala tem ${envio.vagasAbertas} vagas abertas: a líder vai ver quais funções estão incompletas.`) : null,
     envio.semClassificacao > 0
       ? envio.semClassificacao === 1
-        ? "1 pessoa está sem deslocamento definido e vai junto nesta trilha, como quem não vai de avião."
-        : `${envio.semClassificacao} pessoas estão sem deslocamento definido e vão juntas nesta trilha, como quem não vai de avião.`
+        ? "1 pessoa está sem deslocamento definido e vai junto nesta escala, como quem não vai de avião."
+        : `${envio.semClassificacao} pessoas estão sem deslocamento definido e vão juntas nesta escala, como quem não vai de avião.`
       : null,
   ].filter((aviso): aviso is string => aviso !== null);
 
   if (avisos.length > 0) {
     return (
       <>
-        <Botao variante="primario" tamanho={tamanho} icone={icone} onClick={() => setConfirmando(true)} aria-label={`${rotulo}: trilha ${NOME[tipo]}`}>
+        <Botao variante="primario" tamanho={tamanho} icone={icone} onClick={() => setConfirmando(true)} aria-label={`${rotulo}: ${NOME[tipo]}`}>
           {rotulo}
         </Botao>
         <Confirmacao
           aberto={confirmando}
           aoFechar={() => setConfirmando(false)}
-          titulo={`Enviar a trilha ${NOME[tipo]} assim?`}
+          titulo={`Enviar a ${NOME[tipo]} assim?`}
           descricao={avisos.join(" ")}
           rotuloConfirmar="Enviar mesmo assim"
           rotuloCancelar="Continuar montando"
@@ -90,7 +90,7 @@ export function EnviarTrilha({ eventoId, tipo, envio, tamanho = "normal" }: { ev
   return (
     <form action={despachar}>
       {campos}
-      <Botao type="submit" variante="primario" tamanho={tamanho} icone={icone} carregando={pendente} textoCarregando="Enviando…" aria-label={`${rotulo}: trilha ${NOME[tipo]}`}>
+      <Botao type="submit" variante="primario" tamanho={tamanho} icone={icone} carregando={pendente} textoCarregando="Enviando…" aria-label={`${rotulo}: ${NOME[tipo]}`}>
         {rotulo}
       </Botao>
     </form>
@@ -128,7 +128,7 @@ export function AprovarOuNaoAprovarTrilha({
 
   return (
     <div className="flex flex-wrap gap-2">
-      <Botao variante="perigo" tamanho={tamanho} icone={<Undo2 size={tamanhoDoIcone} aria-hidden />} onClick={() => setNaoAprovando(true)} aria-label={`Não aprovar a trilha ${NOME[tipo]} de ${codigo}`}>
+      <Botao variante="perigo" tamanho={tamanho} icone={<Undo2 size={tamanhoDoIcone} aria-hidden />} onClick={() => setNaoAprovando(true)} aria-label={`Não aprovar a ${NOME[tipo]} de ${codigo}`}>
         Não aprovar
       </Botao>
       <form action={aprovacao.despachar}>
@@ -140,15 +140,15 @@ export function AprovarOuNaoAprovarTrilha({
           icone={<BadgeCheck size={tamanhoDoIcone} aria-hidden />}
           carregando={aprovacao.pendente}
           textoCarregando="Aprovando…"
-          aria-label={`Aprovar a trilha ${NOME[tipo]} de ${codigo}`}
+          aria-label={`Aprovar a ${NOME[tipo]} de ${codigo}`}
         >
-          Aprovar trilha
+          Aprovar {NOME[tipo]}
         </Botao>
       </form>
       <Confirmacao
         aberto={naoAprovando}
         aoFechar={() => setNaoAprovando(false)}
-        titulo={`Não aprovar a trilha ${NOME[tipo]}?`}
+        titulo={`Não aprovar a ${NOME[tipo]}?`}
         descricao={`${codigo}. Quem montou recebe o motivo e pode reenviar. O prazo de envio continua o mesmo (${dataCurta(prazoDeEnvio)}): não aprovar não reinicia a contagem.`}
         rotuloConfirmar="Não aprovar"
         destrutiva
@@ -198,14 +198,14 @@ export function ReabrirTrilha({
   return (
     <>
       <Botao tamanho={tamanho} icone={<RotateCcw size={tamanho === "pequeno" ? 16 : 18} aria-hidden />} onClick={() => setAberto(true)}>
-        Reabrir trilha
+        Reabrir {NOME[tipo]}
       </Botao>
       <Confirmacao
         aberto={aberto}
         aoFechar={() => setAberto(false)}
-        titulo={`Reabrir a trilha ${NOME[tipo]}?`}
-        descricao="Só esta trilha volta para a montagem e a aprovação dela é desfeita; a outra trilha fica como está. O prazo de envio não recomeça. Depois das mudanças, envie para aprovação de novo. Quem já recebeu a copy continua na escala."
-        rotuloConfirmar="Reabrir trilha"
+        titulo={`Reabrir a ${NOME[tipo]}?`}
+        descricao="Só ela volta para a montagem e a aprovação dela é desfeita; o resto do evento fica como está. O prazo de envio não recomeça. Depois das mudanças, envie para aprovação de novo. Quem já recebeu a copy continua na escala."
+        rotuloConfirmar="Reabrir"
         carregando={pendente}
         acao={despachar}
       >

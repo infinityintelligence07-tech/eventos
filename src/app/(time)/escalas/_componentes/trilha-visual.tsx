@@ -4,17 +4,18 @@ import type { EstadoDaTrilha, SituacaoDePrazo, TipoDaTrilha } from "@/modules/es
 
 import { Chip, type TomDoChip } from "../../_componentes/ui/situacao";
 
-// Como as trilhas da escala aparecem (docs/08 §6.2 e §6.3): nome, ícone, estado e prazo. Sem estado do navegador:
+// Como as duas frentes da escala aparecem (docs/08 §6.2 e §6.3): nome, ícone, estado e prazo. Na tela elas se chamam
+// "Escala de avião" e "Escala"; "trilha" é o caminho de etapas do evento. Sem estado do navegador:
 // serve tanto às páginas quanto aos componentes do navegador. De @/modules/escala só entram tipos.
 
-export const NOME_DA_TRILHA: Record<TipoDaTrilha, string> = { COM_VOO: "Com voo", SEM_VOO: "Sem voo" };
+export const NOME_DA_TRILHA: Record<TipoDaTrilha, string> = { COM_VOO: "Escala de avião", SEM_VOO: "Escala" };
 export const QUEM_E_DA_TRILHA: Record<TipoDaTrilha, string> = { COM_VOO: "Quem vai de avião", SEM_VOO: "Quem não vai de avião" };
 
 export function IconeDaTrilha({ tipo, size = 18 }: { tipo: TipoDaTrilha; size?: number }) {
   return tipo === "COM_VOO" ? <Plane size={size} aria-hidden /> : <CarFront size={size} aria-hidden />;
 }
 
-/** Selo com o nome da trilha ("Com voo"), para listas em que as duas aparecem misturadas. */
+/** Selo com o nome da frente ("Escala de avião"), para listas em que as duas aparecem misturadas. */
 export function SeloDaTrilha({ tipo }: { tipo: TipoDaTrilha }) {
   return (
     <Chip tom="informacao" icone={<IconeDaTrilha tipo={tipo} size={14} />}>

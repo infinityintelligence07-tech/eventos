@@ -214,10 +214,10 @@ export function TabelaDeTrilhas({ trilhas, modo, vazio }: { trilhas: TrilhaDoQua
   }
   const colunaDaData = { envio: "Enviar até", aprovacao: "Aprovar até", risco: "Aprovar até", liberacao: "Libera em" }[modo];
   return (
-    <Tabela legenda="Trilhas do número escolhido" larguraMinima="min-w-[900px]">
+    <Tabela legenda="Escalas do número escolhido" larguraMinima="min-w-[900px]">
       <CabecaDaTabela>
         <ColunaDaTabela>Evento</ColunaDaTabela>
-        <ColunaDaTabela>Trilha</ColunaDaTabela>
+        <ColunaDaTabela>Escala</ColunaDaTabela>
         <ColunaDaTabela>{modo === "aprovacao" ? "Enviada" : "Situação"}</ColunaDaTabela>
         <ColunaDaTabela className="whitespace-nowrap">{colunaDaData}</ColunaDaTabela>
         <ColunaDaTabela>Prazo</ColunaDaTabela>
@@ -292,7 +292,7 @@ export function TabelaDeEtapas({ etapas, acao, vazio }: { etapas: EtapaRegistrad
     <Tabela legenda="Etapas feitas no mês" larguraMinima="min-w-[860px]">
       <CabecaDaTabela>
         <ColunaDaTabela>Evento</ColunaDaTabela>
-        <ColunaDaTabela>Trilha</ColunaDaTabela>
+        <ColunaDaTabela>Escala</ColunaDaTabela>
         <ColunaDaTabela>{ROTULO_DA_ETAPA[acao]}</ColunaDaTabela>
         <ColunaDaTabela>{devolucao ? "Motivo" : "O prazo era"}</ColunaDaTabela>
         <ColunaDaTabela>{devolucao ? "Hoje" : "Resultado"}</ColunaDaTabela>

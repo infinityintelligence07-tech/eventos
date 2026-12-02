@@ -44,7 +44,7 @@ describe("o voo de quem vai de avião", () => {
     expect(situacaoDoVooDaPessoa({ pedidos: [{ referencia: "SDC-000001", situacao: "EMITIDO" }], previsto: null })).toBe("EMITIDO");
   });
 
-  it("a trilha com voo só é enviada sem ninguém faltando dados", () => {
+  it("a escala de avião só é enviada sem ninguém faltando dados", () => {
     const voos = [
       { pessoaId: "a", pedidos: [], previsto: voo },
       { pessoaId: "b", pedidos: [], previsto: null },

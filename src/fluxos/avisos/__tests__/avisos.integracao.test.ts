@@ -78,10 +78,10 @@ describe.skipIf(!TEST_DATABASE_URL)("avisos dentro do sistema", () => {
     for (const dia of ["2027-01-03", "2027-01-04", "2027-01-05", "2027-01-06", "2027-01-07"]) await gerarAvisosDoDia(banco.db, no(dia));
 
     expect(await titulos(doTime(colega))).toEqual([
-      "Envio atrasado · IMERSAO_AVISOS · trilha com voo",
-      "Vence hoje · IMERSAO_AVISOS · trilha com voo",
-      "Vence em 2 dias · IMERSAO_AVISOS · trilha com voo",
-      "Liberada · IMERSAO_AVISOS · trilha com voo",
+      "Envio atrasado · IMERSAO_AVISOS · escala de avião",
+      "Vence hoje · IMERSAO_AVISOS · escala de avião",
+      "Vence em 2 dias · IMERSAO_AVISOS · escala de avião",
+      "Liberada · IMERSAO_AVISOS · escala de avião",
     ]);
     const [atrasado] = (await carregarAvisos(doTime(colega), {})).avisos;
     expect(atrasado).toMatchObject({ tipo: "PRAZO_DE_ENVIO", detalhe: "O prazo era ontem, 05/01. Falta o voo de 2 pessoas.", href: `/eventos/${eventoId}/escala`, lido: false });
@@ -96,25 +96,25 @@ describe.skipIf(!TEST_DATABASE_URL)("avisos dentro do sistema", () => {
     }
     await escalas.enviarTrilha({ eventoId, tipo: "COM_VOO", statusEsperado: "EM_MONTAGEM" }, em("2027-01-07"));
     expect((await carregarAvisos(daLider(), {})).avisos).toEqual([
-      expect.objectContaining({ tipo: "TRILHA_ENVIADA", titulo: "Para aprovar · IMERSAO_AVISOS · trilha com voo", detalhe: "Enviada por Juliana. Aprove até 10/01.", href: "/escalas/aprovacao" }),
+      expect.objectContaining({ tipo: "TRILHA_ENVIADA", titulo: "Para aprovar · IMERSAO_AVISOS · escala de avião", detalhe: "Enviada por Juliana. Aprove até 10/01.", href: "/escalas/aprovacao" }),
     ]);
 
     await escalas.devolverTrilha({ eventoId, tipo: "COM_VOO", motivo: "Faltam dois líderes." }, em("2027-01-08", lider));
     const paraOTime = (await carregarAvisos(doTime(colega), {})).avisos[0];
-    expect(paraOTime).toMatchObject({ tipo: "TRILHA_NAO_APROVADA", titulo: "Não aprovada · IMERSAO_AVISOS · trilha com voo", detalhe: "“Faltam dois líderes.” O prazo de envio continua 05/01." });
+    expect(paraOTime).toMatchObject({ tipo: "TRILHA_NAO_APROVADA", titulo: "Não aprovada · IMERSAO_AVISOS · escala de avião", detalhe: "“Faltam dois líderes.” O prazo de envio continua 05/01." });
     // A líder que também tem o perfil do time não recebe o aviso da própria decisão; os outros do time, sim.
     const liderNoTime = { usuarioId: lider, perfis: ["EVENTOS_TIME", "EVENTOS_LIDER"] };
     expect((await titulos(liderNoTime)).filter((titulo) => titulo.startsWith("Não aprovada"))).toEqual([]);
     expect((await titulos(doTime(quemMonta))).filter((titulo) => titulo.startsWith("Não aprovada"))).toHaveLength(1);
   });
 
-  it("aprovar a trilha com voo avisa o time e a agência dos voos liberados", async () => {
+  it("aprovar a escala de avião avisa o time e a agência dos voos liberados", async () => {
     await escalas.enviarTrilha({ eventoId, tipo: "COM_VOO", statusEsperado: "DEVOLVIDA" }, em("2027-01-09"));
     await escalas.aprovarTrilha({ eventoId, tipo: "COM_VOO" }, em("2027-01-10", lider));
 
-    expect((await carregarAvisos(doTime(colega), {})).avisos[0]).toMatchObject({ tipo: "TRILHA_APROVADA", titulo: "Aprovada · IMERSAO_AVISOS · trilha com voo", detalhe: "Aprovada por Patricia. 2 voos foram para a agência." });
+    expect((await carregarAvisos(doTime(colega), {})).avisos[0]).toMatchObject({ tipo: "TRILHA_APROVADA", titulo: "Aprovada · IMERSAO_AVISOS · escala de avião", detalhe: "Aprovada por Patricia. 2 voos foram para a agência." });
     expect((await carregarAvisos(daAgencia(), {})).avisos).toEqual([
-      expect.objectContaining({ tipo: "PEDIDOS_LIBERADOS", titulo: "2 voos liberados para compra · IMERSAO_AVISOS", detalhe: "A trilha com voo foi aprovada. Evento de 10/04 a 12/04.", href: "/sdc/voos" }),
+      expect.objectContaining({ tipo: "PEDIDOS_LIBERADOS", titulo: "2 voos liberados para compra · IMERSAO_AVISOS", detalhe: "A escala de avião foi aprovada. Evento de 10/04 a 12/04.", href: "/sdc/voos" }),
     ]);
     // Os dois envios (o primeiro e o reenvio) avisaram a líder: são ações diferentes.
     expect((await titulos(daLider())).filter((titulo) => titulo.startsWith("Para aprovar"))).toHaveLength(2);
@@ -155,7 +155,7 @@ describe.skipIf(!TEST_DATABASE_URL)("avisos dentro do sistema", () => {
 
   it("a líder desliga um tipo: ele para de sair, e o que já saiu continua no sino", async () => {
     expect((await carregarConfiguracaoDeAvisos()).itens.every((item) => item.ligado)).toBe(true);
-    expect(await definirAviso({ tipo: "TRILHA_APROVADA", ligado: false }, escrita(lider), no("2027-01-13"))).toEqual({ nome: "Trilha aprovada", ligado: false });
+    expect(await definirAviso({ tipo: "TRILHA_APROVADA", ligado: false }, escrita(lider), no("2027-01-13"))).toEqual({ nome: "Escala aprovada", ligado: false });
     expect((await carregarConfiguracaoDeAvisos()).itens.filter((item) => !item.ligado).map((item) => item.tipo)).toEqual(["TRILHA_APROVADA"]);
     await expect(definirAviso({ tipo: "INVENTADO", ligado: false }, escrita(lider), no("2027-01-13"))).rejects.toThrow(/Tipo de aviso desconhecido/);
 

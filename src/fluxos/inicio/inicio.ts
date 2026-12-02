@@ -148,8 +148,8 @@ const AREAS: { area: AreaDaFila; rotulo: string }[] = [
 
 /** Nome na faixa "Em dia" quando o título do item não se explica sozinho fora do cartão antigo. */
 const TITULO_EM_DIA: Record<string, string> = {
-  "trilhas-a-enviar": "Envio das trilhas",
-  "trilhas-a-aprovar": "Aprovação das trilhas",
+  "trilhas-a-enviar": "Envio das escalas",
+  "trilhas-a-aprovar": "Aprovação das escalas",
   "disponibilidade.enquetes-fechando": "Enquetes de disponibilidade",
   "voos-a-pedir": "Pedidos de voo",
 };
@@ -353,7 +353,7 @@ export function montarInicio(resumos: ResumoDaOrigem[], hoje: string): Pick<Inic
   const masterclasses = porChave.get(CHAVE_MASTERCLASSES);
   return {
     numeros: [
-      numero("enviar", "Trilhas a enviar", "/dashboard/operacional", aEnviar, peloPrazo(pendenciasDe(CHAVE_A_ENVIAR))),
+      numero("enviar", "Escalas a enviar", "/dashboard/operacional", aEnviar, peloPrazo(pendenciasDe(CHAVE_A_ENVIAR))),
       numero("aprovacao", "Aguardando aprovação", "/escalas/aprovacao", aAprovar, peloPrazo(pendenciasDe(CHAVE_A_APROVAR))),
       numero("copys", "Copys para reenviar", "/comunicacao", copys, {
         contexto: `${plural(desatualizadas ?? 0, "desatualizada", "desatualizadas")} · ${faltaDado ?? 0} com falta de dado`,

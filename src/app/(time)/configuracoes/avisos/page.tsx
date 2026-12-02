@@ -65,7 +65,7 @@ export default async function PaginaDeConfiguracaoDosAvisos() {
             <span className="font-medium">No dia seguinte</span> <Chip tom="perigo">Venceu</Chip>
           </li>
         </ol>
-        <p className="mt-4 text-[12.5px] text-[var(--ds-label-2)]">“{antes}” é o mesmo limite de atenção dos prazos das trilhas. Os avisos de prazo saem às 6h, horário de São Paulo.</p>
+        <p className="mt-4 text-[12.5px] text-[var(--ds-label-2)]">“{antes}” é o mesmo limite de atenção dos prazos das escalas. Os avisos de prazo saem às 6h, horário de São Paulo.</p>
       </section>
 
       <Aviso tom="neutro" className="mt-4">

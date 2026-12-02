@@ -447,7 +447,7 @@ describe.skipIf(!TEST_DATABASE_URL)("fluxos da escala no banco", () => {
     // A escala foi reaberta: a trilha sem voo do evento voltou para quem monta, com o prazo dela.
     const semVoo = itens[0]!.fila!.find((linha) => linha.eventoId === eventoId && linha.trilha?.tipo === "SEM_VOO")!;
     expect(semVoo).toMatchObject({ href: `/eventos/${eventoId}/escala`, trilha: { tipo: "SEM_VOO", etapa: "enviar" }, acao: "Continuar escala" });
-    expect(semVoo.titulo).toBe("CONF_TESTE · trilha sem voo · enviar");
+    expect(semVoo.titulo).toBe("CONF_TESTE · escala · enviar");
     expect(itens[1]!.fila!.some((linha) => linha.eventoId === eventoId)).toBe(false);
   });
 

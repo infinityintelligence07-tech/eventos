@@ -47,26 +47,26 @@ describe("avisos do dia", () => {
         tipo: "PRAZO_DE_ENVIO",
         audiencia: "TIME",
         eventoId: "e1",
-        titulo: "Vence em 2 dias · IPR_POA_36 · trilha com voo",
+        titulo: "Vence em 2 dias · IPR_POA_36 · escala de avião",
         detalhe: "Prazo de envio: 03/12. Falta o voo de 1 pessoa.",
         href: "/eventos/e1/escala",
         chave: "prazo:e1:COM_VOO:ENVIO:2026-12-03:ATENCAO",
       },
     ]);
-    expect(doDia(0, "2026-12-01")[0]).toMatchObject({ titulo: "Vence hoje · IPR_POA_36 · trilha com voo", detalhe: "Envie para aprovação até o fim do dia. Falta o voo de 1 pessoa.", chave: "prazo:e1:COM_VOO:ENVIO:2026-12-01:HOJE" });
-    expect(doDia(-1, "2026-11-30")[0]).toMatchObject({ titulo: "Envio atrasado · IPR_POA_36 · trilha com voo", detalhe: "O prazo era ontem, 30/11. Falta o voo de 1 pessoa.", chave: "prazo:e1:COM_VOO:ENVIO:2026-11-30:VENCIDO" });
+    expect(doDia(0, "2026-12-01")[0]).toMatchObject({ titulo: "Vence hoje · IPR_POA_36 · escala de avião", detalhe: "Envie para aprovação até o fim do dia. Falta o voo de 1 pessoa.", chave: "prazo:e1:COM_VOO:ENVIO:2026-12-01:HOJE" });
+    expect(doDia(-1, "2026-11-30")[0]).toMatchObject({ titulo: "Envio atrasado · IPR_POA_36 · escala de avião", detalhe: "O prazo era ontem, 30/11. Falta o voo de 1 pessoa.", chave: "prazo:e1:COM_VOO:ENVIO:2026-11-30:VENCIDO" });
   });
 
   it("o prazo de aprovação vai para a líder e leva para a fila dela", () => {
     const [aviso] = avisosDoDia([trilha({ tipo: "SEM_VOO", estado: "AGUARDANDO_APROVACAO", pendencia: { etapa: "APROVACAO", prazo: "2026-12-02", dias: 1 } })], { hoje: HOJE, diasDeAtencao: 1 });
-    expect(aviso).toMatchObject({ tipo: "PRAZO_DE_APROVACAO", audiencia: "LIDER", titulo: "Aprovação vence amanhã · IPR_POA_36 · trilha sem voo", detalhe: "Prazo de aprovação: 02/12.", href: "/escalas/aprovacao" });
+    expect(aviso).toMatchObject({ tipo: "PRAZO_DE_APROVACAO", audiencia: "LIDER", titulo: "Aprovação vence amanhã · IPR_POA_36 · escala", detalhe: "Prazo de aprovação: 02/12.", href: "/escalas/aprovacao" });
   });
 
   it("a liberação avisa no dia (e no seguinte, se o job não rodou), só para trilha que espera quem monta", () => {
     const liberada = (liberacao: string, estado = "PENDENTE_DE_CRIACAO") =>
       avisosDoDia([trilha({ estado, pessoas: 0, voosFaltando: 0, marcos: { liberacao, envio: "2026-12-06", aprovacao: "2026-12-11" }, pendencia: { etapa: "ENVIO", prazo: "2026-12-06", dias: 5 } })], { hoje: HOJE, diasDeAtencao: 2 });
     expect(liberada("2026-12-01")).toEqual([
-      { tipo: "TRILHA_LIBERADA", audiencia: "TIME", eventoId: "e1", titulo: "Liberada · IPR_POA_36 · trilha com voo", detalhe: "A trilha liberou em 01/12. Envie até 06/12.", href: "/eventos/e1/escala", chave: "liberada:e1:COM_VOO:2026-12-01" },
+      { tipo: "TRILHA_LIBERADA", audiencia: "TIME", eventoId: "e1", titulo: "Liberada · IPR_POA_36 · escala de avião", detalhe: "Liberou em 01/12. Envie até 06/12.", href: "/eventos/e1/escala", chave: "liberada:e1:COM_VOO:2026-12-01" },
     ]);
     expect(liberada("2026-11-30")).toHaveLength(1);
     // Liberada há mais tempo (o sistema entrou no ar depois): não gera aviso atrasado.
@@ -88,17 +88,17 @@ describe("avisos das ações", () => {
       tipo: "TRILHA_ENVIADA",
       audiencia: "LIDER",
       eventoId: "e1",
-      titulo: "Para aprovar · IPR_POA_36 · trilha com voo",
+      titulo: "Para aprovar · IPR_POA_36 · escala de avião",
       detalhe: "Enviada por Juliana. Aprove até 08/12.",
       href: "/escalas/aprovacao",
       chave: "enviada:e1:COM_VOO:2026-12-01T15:00:00.000Z",
       autorUsuarioId: "u1",
     });
-    expect(avisoDeTrilhaAprovada({ evento, tipo: "COM_VOO", por: "Patricia", voosParaAAgencia: 4, autorUsuarioId: "u2", instante })).toMatchObject({ audiencia: "TIME", titulo: "Aprovada · IPR_POA_36 · trilha com voo", detalhe: "Aprovada por Patricia. 4 voos foram para a agência." });
+    expect(avisoDeTrilhaAprovada({ evento, tipo: "COM_VOO", por: "Patricia", voosParaAAgencia: 4, autorUsuarioId: "u2", instante })).toMatchObject({ audiencia: "TIME", titulo: "Aprovada · IPR_POA_36 · escala de avião", detalhe: "Aprovada por Patricia. 4 voos foram para a agência." });
     expect(avisoDeTrilhaAprovada({ evento, tipo: "SEM_VOO", por: "Patricia", voosParaAAgencia: 0, autorUsuarioId: "u2", instante }).detalhe).toBe("Aprovada por Patricia.");
     expect(avisoDeTrilhaNaoAprovada({ evento, tipo: "SEM_VOO", motivo: "Faltam dois líderes.", enviarAte: "2026-11-29", autorUsuarioId: "u2", instante })).toMatchObject({
       audiencia: "TIME",
-      titulo: "Não aprovada · IPR_POA_36 · trilha sem voo",
+      titulo: "Não aprovada · IPR_POA_36 · escala",
       detalhe: "“Faltam dois líderes.” O prazo de envio continua 29/11.",
       href: "/eventos/e1/escala",
     });
@@ -109,7 +109,7 @@ describe("avisos das ações", () => {
     expect(avisoDePedidosLiberados({ evento: comDatas, oQue: "VOO", quantidade: 4, motivo: "TRILHA_APROVADA", instante })).toMatchObject({
       audiencia: "AGENCIA",
       titulo: "4 voos liberados para compra · IPR_POA_36",
-      detalhe: "A trilha com voo foi aprovada. Evento de 07/01 a 09/01.",
+      detalhe: "A escala de avião foi aprovada. Evento de 07/01 a 09/01.",
       href: "/sdc/voos",
     });
     expect(avisoDePedidosLiberados({ evento: comDatas, oQue: "HOSPEDAGEM", quantidade: 1, motivo: "PEDIDO_DO_TIME", instante })).toMatchObject({ titulo: "1 hospedagem liberada para reserva · IPR_POA_36", href: "/sdc/hospedagem" });
@@ -133,7 +133,7 @@ describe("quem recebe e o que está ligado", () => {
     expect(tiposDesligados(new Map())).toEqual(new Set());
     expect(tiposDesligados(new Map([[chaveDaConfiguracao("EVENTO_CONCLUIDO"), "nao"], [chaveDaConfiguracao("IMPEDIMENTO"), null], ["aviso_qualquer", "nao"]]))).toEqual(new Set(["EVENTO_CONCLUIDO"]));
     expect(chaveDaConfiguracao("PRAZO_DE_ENVIO")).toBe("aviso_prazo_de_envio");
-    expect(CATALOGO_DE_AVISOS.find((item) => item.tipo === "TRILHA_ENVIADA")).toMatchObject({ nome: "Trilha enviada para aprovação", quem: "A líder" });
+    expect(CATALOGO_DE_AVISOS.find((item) => item.tipo === "TRILHA_ENVIADA")).toMatchObject({ nome: "Escala enviada para aprovação", quem: "A líder" });
   });
 });
 
@@ -145,7 +145,7 @@ describe("avisos das exceções (fase 6)", () => {
     expect(aviso).toMatchObject({
       tipo: "TRILHA_REABERTA",
       audiencia: "TIME",
-      titulo: "Reaberta · IPR_POA_36 · trilha com voo",
+      titulo: "Reaberta · IPR_POA_36 · escala de avião",
       detalhe: "“Trocar a Vera pelo Tito.” Reaberta por Patricia. O prazo de envio continua 03/12.",
       href: "/eventos/e1/escala",
       autorUsuarioId: "u1",

@@ -135,6 +135,8 @@ export type FiltroDoQuadro = {
 export type FiltroDasEtapas = { de: string; ate: string; poloCodigo?: string | null; tipoSigla?: string | null };
 
 type LinhaDoQuadro = {
+  vagas_sem_confirmar: number;
+  comunicada: boolean;
   id: string;
   codigo: string | null;
   nome: string;
@@ -375,6 +377,8 @@ export function criarRepositorioTrilhas(executor: Executor) {
                case when lo.cidade is null then null else lo.cidade || ' (' || lo.uf || ')' end as cidade,
                po.codigo as polo_codigo, te.sigla as tipo_sigla, ev.sem_voo, ev.sem_hospedagem,
                coalesce((select sum(es.quantidade_vagas) from eventos.escala es where es.evento_id = ev.id and es.deleted_at is null), 0)::int as vagas,
+               (select count(*) from eventos.escala es where es.evento_id = ev.id and es.deleted_at is null and es.confirmada_em is null)::int as vagas_sem_confirmar,
+               ev.status_escala = 'COMUNICADA' as comunicada,
                (select count(*) from eventos.convocacao c join eventos.escala es on es.id = c.escala_id and es.deleted_at is null
                  where es.evento_id = ev.id and c.status in ('SUGERIDA', 'CONVIDADA', 'ACEITA'))::int as preenchidas,
                pe.de_aviao, pe.de_outro_jeito, pe.sem_classificacao, pe.voos_faltando, pe.voos_emitidos,
@@ -448,6 +452,8 @@ export function criarRepositorioTrilhas(executor: Executor) {
         semVoo: linha.sem_voo,
         semHospedagem: linha.sem_hospedagem,
         vagas: linha.vagas,
+        vagasSemConfirmar: linha.vagas_sem_confirmar,
+        comunicada: linha.comunicada,
         preenchidas: linha.preenchidas,
         pessoas: { COM_VOO: linha.de_aviao, SEM_VOO: linha.de_outro_jeito, semClassificacao: linha.sem_classificacao },
         voosFaltando: linha.voos_faltando,

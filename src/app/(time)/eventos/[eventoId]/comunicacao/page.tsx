@@ -16,6 +16,8 @@ import { carregarComunicacaoDoEvento } from "@/fluxos/comunicacao";
 import { rotuloDoTipoDeModelo, type SituacaoDaCopy, type TipoDaEscala, TIPOS_DA_ESCALA } from "@/modules/comunicacao";
 
 import { ComunicacaoDoEvento } from "./_componentes/comunicacao-do-evento";
+import { etapasNaTela } from "../_etapas/carregar";
+import { BarraDaEtapa, CabecalhoDaEtapa, ConferenciaDaEtapa, EtapaTravada } from "../_etapas/etapa";
 import { exigirAtor } from "@/app/(time)/_servidor/usuario-atual";
 
 export const dynamic = "force-dynamic";
@@ -43,8 +45,19 @@ export default async function PaginaComunicacaoDoEvento({ params, searchParams }
   const tipo = lerTipo(busca.modelo);
   const dados = await carregarComunicacaoDoEvento(eventoId, tipo, new Date());
   if (!dados) notFound();
+  // A trilha em etapas (docs/08 §5.1). Masterclass não tem trilha: a tela fica como antes.
+  const etapas = await etapasNaTela(eventoId);
 
   if (!dados.escalaComunicavel) {
+    if (etapas) {
+      return (
+        <>
+          <CabecalhoDaEtapa etapas={etapas} chave="COMUNICACAO" />
+          <EtapaTravada etapas={etapas} chave="COMUNICACAO" eventoId={eventoId} />
+          <BarraDaEtapa etapas={etapas} chave="COMUNICACAO" eventoId={eventoId} />
+        </>
+      );
+    }
     return (
       <Cartao espacamento="nenhum">
         <EstadoVazio
@@ -70,6 +83,12 @@ export default async function PaginaComunicacaoDoEvento({ params, searchParams }
   return (
     <>
       {!dados.escritaLiberada && <FaixaSomenteLeitura />}
+      {etapas && (
+        <>
+          <CabecalhoDaEtapa etapas={etapas} chave="COMUNICACAO" />
+          <ConferenciaDaEtapa etapas={etapas} chave="COMUNICACAO" />
+        </>
+      )}
 
       {dados.tiposDisponiveis.length > 1 && (
         <div className="mb-4 flex flex-wrap items-center gap-2">
@@ -142,6 +161,7 @@ export default async function PaginaComunicacaoDoEvento({ params, searchParams }
           )}
         </>
       )}
+      {etapas && <BarraDaEtapa etapas={etapas} chave="COMUNICACAO" eventoId={eventoId} />}
     </>
   );
 }

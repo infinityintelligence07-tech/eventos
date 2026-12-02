@@ -111,7 +111,7 @@ export function EquipeDaTrilha({
   const visiveis = editavel && !comVoo ? grupos : comGente;
   const comVaga = grupos.filter((grupo) => grupo.abertas > 0);
   const pessoas = trilha.pessoas === 1 ? "1 pessoa" : `${trilha.pessoas} pessoas`;
-  const adicionar = (escalaId: string) => `${caminho}?vaga=${escalaId}${comVoo ? "&aviao=sim" : ""}`;
+  const adicionar = (escalaId: string) => `${caminho}${caminho.includes("?") ? "&" : "?"}vaga=${escalaId}${comVoo ? "&aviao=sim" : ""}`;
 
   // O que já foi para a agência: o diálogo de reabrir mostra antes, porque reabrir não cancela nenhum pedido.
   const nomeDe = new Map(grupos.flatMap((grupo) => grupo.pessoas.map((pessoa) => [pessoa.pessoaId, pessoa.nome] as const)));
@@ -178,12 +178,12 @@ export function EquipeDaTrilha({
           <p className="max-w-[720px]">
             {estado === "NAO_SE_APLICA"
               ? semVoo
-                ? "Este evento está marcado como sem voo. Se alguém for de avião, adicione a pessoa aqui e a trilha passa a valer."
-                : "Evento do polo de casa: a equipe é de lá. Se alguém for de avião, adicione a pessoa aqui e a trilha passa a valer."
+                ? "Este evento está marcado como sem voo. Se alguém for de avião, adicione a pessoa aqui e a escala de avião passa a valer."
+                : "Evento do polo de casa: a equipe é de lá. Se alguém for de avião, adicione a pessoa aqui e a escala de avião passa a valer."
               : `A montagem de ${comVoo ? "quem vai de avião" : "quem não vai de avião"} abre em ${dataCurta(trilha.marcos.liberacao)} (${textoDosDias(diasEntre(hoje, trilha.marcos.liberacao))}). Até lá não há prazo correndo.`}
           </p>
           {escreve && trilha.editavel && (
-            <BotaoLink href={`${caminho}?montar=${tipo}`} scroll={false} tamanho="pequeno">
+            <BotaoLink href={`${caminho}${caminho.includes("?") ? "&" : "?"}montar=${tipo}`} scroll={false} tamanho="pequeno">
               {estado === "NAO_SE_APLICA" ? "Adicionar quem vai de avião" : "Montar antes da liberação"}
             </BotaoLink>
           )}
@@ -197,7 +197,7 @@ export function EquipeDaTrilha({
       <RotulosDasCelulas />
       <table className="w-full min-w-[820px] border-collapse text-[14px]">
         <caption className="sr-only">
-          Equipe da trilha {nome.toLowerCase()}: {pessoas}
+          Equipe da {nome.toLowerCase()}: {pessoas}
         </caption>
         <thead className="bg-[var(--ds-surface-1)]">
           <tr>
@@ -278,7 +278,7 @@ export function EquipeDaTrilha({
           <tbody>
             <tr className="border-t border-[var(--ds-separator)]">
               <td colSpan={colunas} className="px-4 py-4 text-[var(--ds-label-2)]">
-                {comVoo ? "Ninguém da escala está marcado como Avião." : "Ninguém nesta trilha ainda."}
+                {comVoo ? "Ninguém da escala está marcado como Avião." : "Ninguém nesta escala ainda."}
               </td>
             </tr>
           </tbody>
@@ -307,7 +307,7 @@ export function EquipeDaTrilha({
       {trilha.status === "DEVOLVIDA" && trilha.devolucao && (
         <p className="mx-5 mb-3 rounded-[var(--ds-radius-md)] bg-[var(--ds-red-soft)] px-4 py-3 text-[14px]">
           <span className="font-semibold">
-            A líder não aprovou esta trilha em {dataEHora(trilha.devolucao.em)}
+            A líder não aprovou esta escala em {dataEHora(trilha.devolucao.em)}
             {trilha.devolucao.por ? ` (${trilha.devolucao.por})` : ""}.
           </span>{" "}
           <span className="sem-caixa-alta">“{trilha.devolucao.motivo ?? "Sem motivo informado."}”</span> O prazo de envio continua o mesmo: {dataCurta(trilha.marcos.envio)}.
@@ -316,7 +316,7 @@ export function EquipeDaTrilha({
       {trilha.reabertura && (
         <p className="mx-5 mb-3 rounded-[var(--ds-radius-md)] bg-[var(--ds-orange-soft)] px-4 py-3 text-[14px]">
           <span className="font-semibold">
-            Trilha reaberta em {dataEHora(trilha.reabertura.em)}
+            Escala reaberta em {dataEHora(trilha.reabertura.em)}
             {trilha.reabertura.por ? ` (${trilha.reabertura.por})` : ""}.
           </span>{" "}
           {trilha.reabertura.motivo && <span className="sem-caixa-alta">“{trilha.reabertura.motivo}” </span>}O prazo de envio continua o mesmo: {dataCurta(trilha.marcos.envio)}. A líder aprova de novo depois das mudanças.
@@ -324,12 +324,12 @@ export function EquipeDaTrilha({
       )}
       {trilha.status === "AGUARDANDO_APROVACAO" && (
         <p className="px-5 pb-3 text-[14px] text-[var(--ds-label-2)]">
-          Esta trilha está com a líder{trilha.enviadaEm ? ` desde ${dataEHora(trilha.enviadaEm)}` : ""}. Ela fica travada até a líder decidir; a outra trilha continua como está.
+          Esta escala está com a líder{trilha.enviadaEm ? ` desde ${dataEHora(trilha.enviadaEm)}` : ""}. Ela fica travada até a líder decidir; o resto do evento continua como está.
         </p>
       )}
       {comVoo && editavel && trilha.pessoas === 0 && estado !== "NAO_SE_APLICA" && (
         <div className="flex flex-wrap items-center justify-between gap-3 px-5 pb-3 text-[14px] text-[var(--ds-label-2)]">
-          <p>Adicione quem vai de avião nas funções abaixo. Se ninguém for, marque que o evento não precisa de voo e esta trilha deixa de valer.</p>
+          <p>Adicione quem vai de avião nas funções abaixo. Se ninguém for, marque que o evento não precisa de voo e a escala de avião deixa de valer.</p>
           <NaoPrecisaDeVoo eventoId={eventoId} />
         </div>
       )}
@@ -345,7 +345,7 @@ export function EquipeDaTrilha({
           </summary>
           {tabela}
           <p className="border-t border-[var(--ds-separator)] px-5 py-3 text-[13px] text-[var(--ds-label-2)]">
-            Para tirar, incluir ou trocar alguém de trilha, a líder reabre só esta trilha. Montagem e hotel continuam podendo mudar.
+            Para tirar, incluir ou trocar alguém, a líder reabre só esta parte. Montagem e hotel continuam podendo mudar.
           </p>
         </details>
       ) : (
