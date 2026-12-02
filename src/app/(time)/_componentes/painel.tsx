@@ -58,8 +58,36 @@ export type UsuarioDoPainel = {
 
 /** Calculado no servidor pelo layout (guarda de escrita e ator da requisição). */
 /** `motivoDaEscrita`: por que está somente leitura (texto da guarda, sem segredo), na dica do selo. */
-/** `contadores`: pendências por item do menu (as da fila do Painel de controle); sem o campo o menu aparece sem números. */
-export type AmbienteDoPainel = { escritaLiberada: boolean; motivoDaEscrita?: string; usuario: UsuarioDoPainel | null; contadores?: ContadoresDoMenu; sino?: SinoNaTela | null };
+/**
+ * `contadores`: pendências por item do menu (as da fila do Painel de controle). Chega como promessa: a conta é a parte
+ * cara do layout e não segura a tela. Sem o campo, ou enquanto ela não termina, o menu aparece sem números.
+ */
+export type AmbienteDoPainel = { escritaLiberada: boolean; motivoDaEscrita?: string; usuario: UsuarioDoPainel | null; contadores?: Promise<ContadoresDoMenu>; sino?: SinoNaTela | null };
+
+/**
+ * Os números do menu, quando a conta do servidor termina. Sem Suspense de propósito: depois de uma ação que grava, o
+ * layout manda uma promessa nova, e os números anteriores continuam na tela até os novos chegarem (nada pisca e a
+ * tela não espera por eles).
+ */
+function useContadores(promessa: Promise<ContadoresDoMenu> | undefined): ContadoresDoMenu {
+  const [contadores, setContadores] = useState<ContadoresDoMenu>({});
+  useEffect(() => {
+    if (!promessa) return;
+    let atual = true;
+    // Promise.resolve: também aceita o valor pronto (a promessa que vem do servidor é um thenable do React).
+    Promise.resolve(promessa).then(
+      (valor) => {
+        if (atual) setContadores(valor);
+      },
+      // A resposta foi cortada no meio (saiu da tela, rede): o menu fica com o que tinha.
+      () => undefined,
+    );
+    return () => {
+      atual = false;
+    };
+  }, [promessa]);
+  return contadores;
+}
 
 /** O sino do time (docs/08 §4.7). Sem `sino` (a conta falhou ou a tela não tem usuário), não aparece. */
 function Sino({ ambiente, variante }: { ambiente: AmbienteDoPainel; variante: "menu" | "barra" }) {
@@ -74,7 +102,7 @@ const ESPACO_ENTRE_GRUPOS = "mt-5 tela-baixa:mt-3";
 function BarraLateral({ aberta, aoFechar, rotas, ambiente }: { aberta: boolean; aoFechar: () => void; rotas: typeof ROTAS_DO_MENU; ambiente: AmbienteDoPainel }) {
   const ativoNoMenu = itemAtivoDoMenu(usePathname());
   const ehStaff = ambiente.usuario?.ehStaff ?? false;
-  const contadores = ambiente.contadores ?? {};
+  const contadores = useContadores(ambiente.contadores);
   return (
     <aside
       className={`app-sidebar fixed inset-y-0 left-0 z-50 flex w-[260px] flex-col px-3 transition-transform duration-200 lg:translate-x-0 ${
