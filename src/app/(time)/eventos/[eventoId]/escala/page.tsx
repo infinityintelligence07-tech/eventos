@@ -16,7 +16,7 @@ import { dataCurta, dataEHora, periodo } from "../../../_componentes/ui/formatos
 import { SecaoDeCaronas } from "../../../logistica/_componentes/secao-de-caronas";
 import { etapasNaTela } from "../_etapas/carregar";
 import { BarraDaEtapa, CabecalhoDaEtapa, ConferenciaDaEtapa, etapaDa, EtapaTravada } from "../_etapas/etapa";
-import { etapaDaUrl, hrefDaEtapa, telaDaEtapa } from "../_etapas/rotas";
+import { etapaDaUrl, hrefDaEscalaDoEvento, hrefDaEtapa } from "../_etapas/rotas";
 import { AdicionarFuncao } from "./_componentes/adicionar-funcao";
 import { BarraDaEscala, type SituacaoDaBarra } from "./_componentes/barra-da-escala";
 import { EquipeDaFuncao } from "./_componentes/equipe-da-funcao";
@@ -112,9 +112,8 @@ export default async function PaginaEscalaDoEvento({ params, searchParams }: Par
     // para redirecionar). A decisão sai antes de qualquer outra leitura: a trilha é a mesma que o layout já lê.
     const aTrilha = (await asTrilhas)?.trilhas.length ? await etapasNaTela(eventoId) : null;
     if (aTrilha) {
-      const destaTela = [aTrilha.atual, ...aTrilha.emParalelo].find((chave) => chave !== null && telaDaEtapa(chave) === "escala");
       const destino = new URLSearchParams(Object.entries({ vaga, aviao, montar }).filter((par): par is [string, string] => typeof par[1] === "string"));
-      const base = hrefDaEtapa(eventoId, destaTela ?? "ESCALA");
+      const base = hrefDaEscalaDoEvento(eventoId, [aTrilha.atual, ...aTrilha.emParalelo]);
       redirect(destino.size > 0 ? `${base}&${destino.toString()}` : base);
     }
   }

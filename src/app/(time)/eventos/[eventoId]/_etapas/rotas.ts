@@ -35,6 +35,16 @@ export function hrefDaEtapa(eventoId: string, chave: ChaveDaEtapa): string {
   return tela === "comunicacao" ? `/eventos/${eventoId}/comunicacao` : `/eventos/${eventoId}/${tela}?etapa=${SLUG_DA_ETAPA[chave]}`;
 }
 
+/**
+ * Para onde vai o endereço da Escala do evento sem `?etapa=`: a primeira etapa aberta (a atual, depois as que andam em
+ * paralelo) que é feita nessa tela; nenhuma = a Escala. A tela redireciona para cá, e a lista de Escalas já monta o
+ * link assim, para o clique não custar duas idas ao servidor.
+ */
+export function hrefDaEscalaDoEvento(eventoId: string, abertas: readonly (ChaveDaEtapa | null)[]): string {
+  const destaTela = abertas.find((chave): chave is ChaveDaEtapa => chave !== null && TELA_DA_ETAPA[chave] === "escala");
+  return hrefDaEtapa(eventoId, destaTela ?? "ESCALA");
+}
+
 /** A etapa pedida na URL de uma tela (`?etapa=`), se for uma etapa daquela tela. */
 export function etapaDaUrl(tela: "escala" | "logistica" | "comunicacao", slug: string | null | undefined): ChaveDaEtapa | null {
   if (tela === "comunicacao") return "COMUNICACAO";

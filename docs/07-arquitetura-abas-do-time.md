@@ -862,6 +862,14 @@ empacota telas e server actions em camadas separadas, cada uma com a própria c�
 comum a action apagaria uma cópia e a tela leria a outra. Nos testes (`NODE_ENV=test`) fica desligado. Tabela nova de
 cadastro entra na lista só se ninguém a grava fora de `bancoParaEscrita()` ou se 30 s de atraso não fazem diferença.
 
+**Lista de Escalas: uma espera só e link direto para a etapa (02/12/2026).** `listarEscalas` lê os eventos aguardando
+aprovação junto com as outras leituras da lista (antes vinha depois, numa segunda espera). Cada evento da lista leva
+`trilha.abertas` (a etapa atual e as que andam em paralelo), e o link da linha já aponta para a etapa da tela de
+Escala (`hrefDaEscalaDoEvento`, em `eventos/[eventoId]/_etapas/rotas.ts`): o clique monta a tela uma vez, sem passar
+pelo redirecionamento de `/escala` sem `?etapa=`. A página da Escala usa a mesma função para redirecionar, então o
+destino do link e o do redirecionamento não divergem. Os links do Painel, do Dashboard e da Aprovação ainda passam
+pelo redirecionamento. Busca e filtros seguem no servidor, pela URL (doc 08 §3.7).
+
 ### 4.18 Trilha em etapas do evento (02/12/2026, sem migration)
 
 Decisões do Vitor (01 e 02/12/2026). O evento anda uma etapa de cada vez e a etapa só abre quando a anterior está

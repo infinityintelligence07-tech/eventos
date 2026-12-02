@@ -30,6 +30,8 @@ export type TrilhaNaLista = {
   atual: Pick<EtapaDoEvento, "chave" | "nome" | "numero" | "legenda" | "destaque" | "prazo"> | null;
   /** Os nomes das outras etapas abertas ao mesmo tempo. */
   emParalelo: string[];
+  /** As etapas abertas, a atual primeiro: a lista monta o link direto para a etapa (sem o redirecionamento da tela). */
+  abertas: ChaveDaEtapa[];
   passos: Pick<EtapaDoEvento, "chave" | "nome" | "frente" | "estado" | "destaque">[];
 };
 
@@ -82,7 +84,14 @@ export async function listarEscalas(pedido: FiltrosDaLista, agora: Date): Promis
   const trilhas = criarRepositorioTrilhas(db);
   const hoje = dataEmSaoPaulo(agora);
   const periodo = PERIODOS_DA_LISTA.find((dias) => String(dias) === pedido.periodo) ?? 30;
-  const [linhas, opcoes, quadro, prazos] = await Promise.all([consulta.eventosDaLista({ de: hoje, ate: somarDias(hoje, periodo) }), consulta.opcoesDeFiltro(), trilhas.quadro({ de: hoje }), trilhas.prazos()]);
+  // Tudo numa espera só, inclusive a contagem do que aguarda aprovação: é o que roda a cada troca de filtro ou busca.
+  const [linhas, opcoes, quadro, prazos, aguardando] = await Promise.all([
+    consulta.eventosDaLista({ de: hoje, ate: somarDias(hoje, periodo) }),
+    consulta.opcoesDeFiltro(),
+    trilhas.quadro({ de: hoje }),
+    trilhas.prazos(),
+    consulta.eventosDaLista({ statusEscala: ["AGUARDANDO_APROVACAO"] }),
+  ]);
   // A trilha em etapas de cada evento, calculada do quadro (uma consulta para todos).
   const trilhaDe = new Map(
     quadro.map((evento): [string, TrilhaNaLista] => {
@@ -98,6 +107,7 @@ export async function listarEscalas(pedido: FiltrosDaLista, agora: Date): Promis
           concluido: etapas.concluido,
           atual: atual && { chave: atual.chave, nome: atual.nome, numero: atual.numero, legenda: atual.legenda, destaque: atual.destaque, prazo: atual.prazo },
           emParalelo: etapas.emParalelo.map((chave) => nome(chave).nome),
+          abertas: [...(etapas.atual ? [etapas.atual] : []), ...etapas.emParalelo],
           passos: etapas.etapas.map(({ chave, nome: rotulo, frente, estado, destaque }) => ({ chave, nome: rotulo, frente, estado, destaque })),
         },
       ];
@@ -130,7 +140,7 @@ export async function listarEscalas(pedido: FiltrosDaLista, agora: Date): Promis
     contagem,
     filtros: { situacao, polo, tipo, periodo, busca, esconderMasterclasses },
     opcoes,
-    aguardandoAprovacao: (await consulta.eventosDaLista({ statusEscala: ["AGUARDANDO_APROVACAO"] })).filter((linha) => linha.status !== "CANCELADO").length,
+    aguardandoAprovacao: aguardando.filter((linha) => linha.status !== "CANCELADO").length,
   };
 }
 
