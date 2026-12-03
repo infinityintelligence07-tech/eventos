@@ -6,6 +6,7 @@ import {
   CalendarDays,
   Contact,
   Database,
+  Eye,
   ChartColumn,
   FlaskConical,
   LayoutDashboard,
@@ -13,6 +14,7 @@ import {
   LogOut,
   Menu,
   MessageCircle,
+  MessagesSquare,
   Moon,
   Plane,
   Receipt,
@@ -31,7 +33,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import { sair } from "../_servidor/sessao";
 import { abrirAvisoAcao, marcarTodosComoLidosAcao } from "../avisos/acoes";
 import { SinoDeAvisos, type SinoNaTela } from "./avisos/sino";
-import { type ContadoresDoMenu, GRUPOS_DO_MENU, type ItemDoMenu, itemAtivoDoMenu, ROTAS_DO_MENU, rotasDoMenu } from "./menu";
+import { type ContadoresDoMenu, GRUPOS_DO_MENU, type ItemDoMenu, itemAtivoDoMenu, type RotaDoMenu, rotasDoMenu } from "./menu";
 import { IndicadorDeAtividade } from "./ui/atividade";
 import { ProvedorDeToast } from "./ui/toast";
 
@@ -40,6 +42,7 @@ const ICONES: Record<ItemDoMenu, LucideIcon> = {
   Dashboard: ChartColumn,
   Calendário: CalendarDays,
   Escalas: Users,
+  "Central de conversas": MessagesSquare,
   Comunicação: MessageCircle,
   Disponibilidade: CalendarCheck,
   Pessoas: Contact,
@@ -47,6 +50,7 @@ const ICONES: Record<ItemDoMenu, LucideIcon> = {
   Hospedagem: BedDouble,
   Custos: Receipt,
   Configurações: Settings,
+  "Visão da agência": Eye,
 };
 
 export type UsuarioDoPainel = {
@@ -56,6 +60,8 @@ export type UsuarioDoPainel = {
   perfis: ("EVENTOS_TIME" | "EVENTOS_LIDER")[];
   /** Também é staff (tem pessoa_evento): ganha o atalho para "Meu cadastro". */
   ehStaff: boolean;
+  /** Está na lista de quem vê a tela da agência (core/autorizacao/visao-da-agencia.ts): ganha o item no menu. */
+  veAAgencia?: boolean;
 };
 
 /** Calculado no servidor pelo layout (guarda de escrita e ator da requisição). */
@@ -101,7 +107,7 @@ function Sino({ ambiente, variante }: { ambiente: AmbienteDoPainel; variante: "m
 const TITULO_DO_GRUPO = "mb-2 px-3 text-[12px] font-medium tracking-[0.012em] text-white/55 tela-baixa:mb-1";
 const ESPACO_ENTRE_GRUPOS = "mt-5 tela-baixa:mt-3";
 
-function BarraLateral({ aberta, aoFechar, rotas, ambiente }: { aberta: boolean; aoFechar: () => void; rotas: typeof ROTAS_DO_MENU; ambiente: AmbienteDoPainel }) {
+function BarraLateral({ aberta, aoFechar, rotas, ambiente }: { aberta: boolean; aoFechar: () => void; rotas: RotaDoMenu[]; ambiente: AmbienteDoPainel }) {
   const ativoNoMenu = itemAtivoDoMenu(usePathname());
   const ehStaff = ambiente.usuario?.ehStaff ?? false;
   const contadores = useContadores(ambiente.contadores);
@@ -146,7 +152,11 @@ function BarraLateral({ aberta, aoFechar, rotas, ambiente }: { aberta: boolean; 
                         className={`menu-item ${ativo ? "menu-item-active" : "menu-item-inactive"}`}
                       >
                         <Icone size={20} className="shrink-0" aria-hidden />
-                        <span className="min-w-0 flex-1">{item.nome}</span>
+                        <span className="min-w-0 flex-1">
+                          {item.nome}
+                          {/* O nome ocupa a linha: a etiqueta vai embaixo, para o item não quebrar em duas linhas tortas. */}
+                          {item.emBreve && <span className="block text-[11px] font-medium leading-[1.2] text-white/60">em breve</span>}
+                        </span>
                         {pendencias > 0 && (
                           <span className="rounded-full bg-white/20 px-2 py-0.5 text-[12px] font-semibold leading-[1.3] tabular-nums text-white">
                             {pendencias}
@@ -321,7 +331,7 @@ export function Painel({ ambiente, children }: { ambiente: AmbienteDoPainel; chi
       {/* O provedor envolve também o menu: o sino mostra toast ("3 avisos marcados como lidos"). */}
       <IndicadorDeAtividade />
       <ProvedorDeToast>
-      <BarraLateral aberta={menuAberto} aoFechar={() => setMenuAberto(false)} rotas={ambiente.usuario ? rotasDoMenu(ambiente.usuario) : ROTAS_DO_MENU} ambiente={ambiente} />
+      <BarraLateral aberta={menuAberto} aoFechar={() => setMenuAberto(false)} rotas={rotasDoMenu(ambiente.usuario ?? { perfis: [] })} ambiente={ambiente} />
       {menuAberto && (
         <div className="fixed inset-0 z-40 bg-[var(--ds-scrim)] lg:hidden" onClick={() => setMenuAberto(false)} aria-hidden="true" />
       )}

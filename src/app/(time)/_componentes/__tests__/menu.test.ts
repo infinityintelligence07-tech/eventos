@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { GRUPOS_DO_MENU, itemAtivoDoMenu, ROTAS_DO_MENU } from "../menu";
+import { GRUPOS_DO_MENU, itemAtivoDoMenu, ROTAS_DO_MENU, rotasDoMenu } from "../menu";
 
 describe("item ativo do menu", () => {
   it("acende pela rota e pelas subrotas", () => {
@@ -31,9 +31,23 @@ describe("item ativo do menu", () => {
     expect(porGrupo).toEqual([
       [null, ["Painel de controle", "Dashboard"]],
       ["Operação", ["Calendário", "Escalas", "Disponibilidade"]],
-      ["Comunicação e logística", ["Comunicação", "Voos", "Hospedagem"]],
-      ["Gestão", ["Pessoas", "Custos", "Configurações"]],
+      ["Comunicação e logística", ["Central de conversas", "Comunicação", "Voos", "Hospedagem"]],
+      ["Gestão", ["Pessoas", "Custos", "Configurações", "Visão da agência"]],
     ]);
+  });
+
+  it("a Central de conversas fica acima de Comunicação, marcada como em breve, e acende na própria tela", () => {
+    expect(ROTAS_DO_MENU.filter((rota) => rota.emBreve).map((rota) => rota.nome)).toEqual(["Central de conversas"]);
+    expect(itemAtivoDoMenu("/central-de-conversas")).toBe("Central de conversas");
+    expect(itemAtivoDoMenu("/comunicacao")).toBe("Comunicação");
+  });
+
+  it("a Visão da agência só entra no menu de quem está na lista, logo abaixo de Configurações", () => {
+    const nomes = (ator: Parameters<typeof rotasDoMenu>[0]) => rotasDoMenu(ator).map((rota) => rota.nome);
+    expect(nomes({ perfis: ["EVENTOS_LIDER"] })).not.toContain("Visão da agência");
+    expect(nomes({ perfis: ["EVENTOS_LIDER"], veAAgencia: false })).not.toContain("Visão da agência");
+    expect(nomes({ perfis: ["EVENTOS_TIME"], veAAgencia: true }).slice(-2)).toEqual(["Configurações", "Visão da agência"]);
+    expect(itemAtivoDoMenu("/visao-da-agencia/hospedagem")).toBe("Visão da agência");
   });
 
   it("não confunde prefixo de palavra", () => {

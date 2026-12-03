@@ -91,8 +91,8 @@ porque texto selecionado e copiado à mão sai como está na tela. Para um caso 
 ## 2. Navegação e rotas
 
 O menu lateral (`painel.tsx`) vem em blocos (30/11/2026): **Painel de controle** e **Dashboard** no topo, sem título de bloco; **Operação** (Calendário,
-Escalas, Disponibilidade); **Comunicação e logística** (Comunicação, Voos, Hospedagem); **Gestão** (Pessoas, Custos,
-Configurações). Ao lado de Escalas, Disponibilidade, Comunicação, Voos e Custos aparece o número de pendências da área
+Escalas, Disponibilidade); **Comunicação e logística** (Central de conversas, Comunicação, Voos, Hospedagem); **Gestão** (Pessoas, Custos,
+Configurações e, só para quem está na lista, Visão da agência). A Central de conversas leva a etiqueta "em breve" embaixo do nome (campo `emBreve` de `menu.ts`). Ao lado de Escalas, Disponibilidade, Comunicação, Voos e Custos aparece o número de pendências da área
 (as mesmas da fila do Painel de controle). O número é refeito na carga da página e depois de uma ação que grava; navegando entre
 telas ele pode ficar para trás. No rodapé do menu ficam o selo do ambiente, o usuário (iniciais, nome e perfil, na largura toda) e, na linha de
 baixo, os botões "Tema escuro" e "Sair", com o nome escrito: no computador
@@ -107,6 +107,7 @@ assim não couber, a lista de itens rola com uma barra fina.
 | Dashboard (indicadores; §4.1 a §4.6) | `/dashboard` (visão Geral) | `/dashboard/staff` (Staff), `/dashboard/operacional`, `/dashboard/tatico`, `/dashboard/agencia` |
 | Calendário | `/calendario` (pronta) | — |
 | Escalas | `/escalas` | `/escalas/aprovacao` (fila da líder) |
+| Central de conversas (03/12/2026, **em breve**: só a prévia, §7.3) | `/central-de-conversas` | — |
 | Comunicação | `/comunicacao` | — |
 | Disponibilidade | `/disponibilidade` | `/disponibilidade/nova`, `/disponibilidade/[enqueteId]` |
 | Pessoas | `/pessoas` | `/pessoas/[pessoaId]` |
@@ -114,6 +115,7 @@ assim não couber, a lista de itens rola com uma barra fina.
 | Hospedagem | `/logistica/hospedagem` (quartos) | `/logistica/creditos`; `/logistica/caronas` redireciona para a escala do evento, na seção de caronas (sem evento, para a lista de Escalas) |
 | Custos | `/custos` | `/custos/nova`; detalhe em painel lateral com `?protocolo=STF-…` |
 | Configurações | `/configuracoes/regras-de-custo` | `/configuracoes/vagas`, `/configuracoes/modelos-de-copy`, `/configuracoes/locais`, `/configuracoes/voos` |
+| Visão da agência (03/12/2026; só para quem está na lista, §10.5.1) | `/visao-da-agencia/voos` | `/visao-da-agencia/hospedagem` |
 | (fora do menu do time) **Área da SDC** | `/sdc` → `/sdc/voos` | `/sdc/hospedagem`. Só para quem está na lista da SDC (§10.5); o time é levado para `/inicio` |
 | (sem item no menu) | `/eventos/[eventoId]` | `/eventos/[eventoId]/escala`, `/comunicacao`, `/logistica`, `/custos` |
 
@@ -1113,8 +1115,8 @@ stateDiagram-v2
 
 ## 7. Comunicação
 
-**Objetivo:** gerar a copy de cada pessoa escalada, copiar e colar no WhatsApp, e marcar como enviada. O envio direto pelo
-WhatsApp entra numa próxima versão (espaço previsto, sem botão ativo).
+**Objetivo:** gerar a copy de cada pessoa escalada, abrir a conversa dela no WhatsApp com a copy já escrita (ou copiar e colar), e marcar como enviada. O envio de dentro do
+sistema, pelos números corporativos, é a Central de conversas (§7.3, em breve).
 
 ### 7.1 Lista (entre eventos)
 
@@ -1153,7 +1155,7 @@ WhatsApp entra numa próxima versão (espaço previsto, sem botão ativo).
 4. **Ações** (linha abaixo do texto):
    - Primário **"Copiar"** (`Copy`): copia o texto para a área de transferência. Retorno no próprio botão por 2 s: "Copiada" (`Check`) + anúncio `aria-live` "Copy copiada". Bloqueado (`aria-disabled`) quando falta dado, com o motivo ao lado.
    - Secundário **"Marcar como enviada"** (`CheckCheck`): registra a mensagem como enviada (canal "copiada") e marca a convocação como convidada. Depois de marcar, a seleção passa sozinha para a próxima pessoa pronta (o foco vai para o botão "Copiar" dela) e o toast diz "[Staff 03] marcada como enviada." + "Desfazer".
-   - Espaço previsto do WhatsApp: botão com `aria-disabled="true"` "Enviar pelo WhatsApp" (`MessageCircle`) + chip neutro "em breve" e o texto 12 px: "O envio direto pelo WhatsApp do time entra numa próxima versão." Não usar a cor verde do WhatsApp enquanto estiver inativo.
+   - **Abrir WhatsApp** (03/12/2026; era o botão desligado "Enviar pelo WhatsApp · em breve"): link secundário (`MessageCircle`) para `https://wa.me/<telefone>?text=<copy>`, em outra aba, que abre a conversa da pessoa com a copy já escrita; quem aperta enviar é quem está no time. Texto de 12 px embaixo: "Abre a conversa com {nome} com a copy já escrita; quem aperta enviar é você. Depois, marque como enviada." O link vem do servidor (`linkDoWhatsApp` em `fluxos/comunicacao/copys-na-tela.ts`, a mesma função do WhatsApp de Custos). Sem telefone válido no cadastro, ou com dado faltando na copy, o botão fica desligado e diz o motivo. Abrir o WhatsApp não marca a copy como enviada.
 5. Rodapé do cartão: "Modelo: Escalação" + link "Editar modelo" (→ Configurações › Modelos de copy, nova aba).
 
 **Estados:**
@@ -1169,6 +1171,15 @@ WhatsApp entra numa próxima versão (espaço previsto, sem botão ativo).
 **Responsividade:** em 1280 px as duas colunas cabem (≈ 390 + 580 px). Abaixo de 1024 px vira uma coluna: lista em cima (altura máxima 320 px com rolagem) e a copy embaixo.
 
 ---
+
+### 7.3 Central de conversas (`/central-de-conversas`; 03/12/2026, em breve)
+
+Pedido do Vitor: um "chat guru menor" para o time conversar com o staff de dentro do sistema, com os números
+corporativos ligados pelo WAHA. Por enquanto a tela é **só uma prévia**: cabeçalho com o chip "em breve", um aviso
+dizendo que ainda não funciona e um desenho estático (lista de conversas à esquerda, conversa aberta à direita, campo de
+mensagem) com nomes e mensagens inventados. O desenho é `inert` e `aria-hidden`: não recebe foco nem clique, nada é lido
+do banco e nada é enviado. Embaixo, três cartões com o que vai dar para fazer (número corporativo de cada um, conversa
+sem sair do sistema, junto com a escala). A personalização fica para depois.
 
 ## 8. Disponibilidade
 
@@ -1514,6 +1525,19 @@ motivo e o que mudou na data: nada da escala.
 **Vazio:** "Nenhum pedido de voo por enquanto." / "Nenhum pedido de hospedagem por enquanto." (com filtro: "… com esse filtro.").
 
 ---
+
+### 10.5.1 Visão da agência para o time (`/visao-da-agencia`; 03/12/2026)
+
+Para conferir se os pedidos de voo e de hospedagem estão chegando na agência, algumas pessoas do time ganham no menu,
+abaixo de Configurações, o item **Visão da agência**: as telas `/sdc/voos` e `/sdc/hospedagem` como a agência vê, **só
+leitura**. Quem vê é uma lista de pessoas no código (`core/autorizacao/visao-da-agencia.ts`, pelo `core.usuario.id`),
+não um perfil: hoje o Vitor Guedes e o Tiago Fiel; no "Entrar como" (máquina local e ambiente de teste) todo ator vê.
+Para os outros o item não aparece e a rota responde "não encontrada".
+
+A tela é o mesmo componente da agência (`sdc/_componentes/tela-de-voos.tsx` e `tela-de-hospedagem.tsx`, com
+`somenteLeitura`): mesmos totais, filtros e cartões, sem os botões de registrar compra/reserva e de andamento. Em volta,
+a migalha, o aviso "Você está vendo a tela da agência, do jeito que ela vê" e as abas Voos | Hospedagem. A área `/sdc`
+continua só da agência: as páginas dela seguem exigindo `exigirAtorSdc()` e as actions dela continuam recusando o time.
 
 ## 11. Custos
 

@@ -4,7 +4,7 @@ import { Check, CheckCheck, Copy, MessageCircle } from "lucide-react";
 import Link from "next/link";
 import { type KeyboardEvent, useEffect, useRef, useState, useTransition } from "react";
 
-import { Aviso, Botao, CARTAO, Chip, formatar, TITULO_DE_SECAO, useAtividade, useToast } from "@/app/(time)/_componentes/ui";
+import { Aviso, Botao, BotaoLink, CARTAO, formatar, TITULO_DE_SECAO, useAtividade, useToast } from "@/app/(time)/_componentes/ui";
 import type { CopyNaTela, FaltaNaCopy } from "@/fluxos/comunicacao";
 import type { OndePreencher } from "@/modules/comunicacao";
 
@@ -309,10 +309,21 @@ export function ComunicacaoDoEvento({
         </div>
 
         <div className="mt-3">
-          <Botao icone={<MessageCircle size={18} aria-hidden />} motivoDesabilitado="O envio direto pelo WhatsApp do time entra numa próxima versão.">
-            Enviar pelo WhatsApp
-            <Chip tom="neutro">em breve</Chip>
-          </Botao>
+          {selecionada.linkDoWhatsApp ? (
+            <>
+              <BotaoLink href={selecionada.linkDoWhatsApp} target="_blank" rel="noopener noreferrer" prefetch={false} icone={<MessageCircle size={18} aria-hidden />}>
+                Abrir WhatsApp
+                <span className="sr-only"> de {selecionada.nome} (abre em outra aba)</span>
+              </BotaoLink>
+              <p className="mt-2 text-[12px] text-[var(--ds-label-2)]">
+                Abre a conversa com {selecionada.nome} com a copy já escrita; quem aperta enviar é você. Depois, marque como enviada.
+              </p>
+            </>
+          ) : (
+            <Botao icone={<MessageCircle size={18} aria-hidden />} motivoDesabilitado={bloqueada ? `Falta ${faltas}.` : "Sem telefone válido no cadastro: copie a copy e mande pelo WhatsApp."}>
+              Abrir WhatsApp
+            </Botao>
+          )}
         </div>
 
         <p className="mt-4 border-t border-[var(--ds-separator)] pt-3 text-[13px] text-[var(--ds-label-2)]">
