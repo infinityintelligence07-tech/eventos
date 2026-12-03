@@ -326,6 +326,12 @@ A leitura de todas as telas vale para os dois perfis. Não há permissão só de
 
 A SDC **não tem perfil nem permissão desta matriz**: ela não é um `Ator` (§15.2).
 
+**Visão da agência (03/12/2026).** Fora da matriz: ver as telas da agência em modo de leitura (`/visao-da-agencia`) não é
+permissão de perfil, é uma lista de pessoas no código (`core/autorizacao/visao-da-agencia.ts`, `veAVisaoDaAgencia`), por
+`core.usuario.id`. As páginas exigem o ator (camada 1) e depois a lista; quem não está nela recebe "não encontrada". A
+lista não vai para o navegador: o layout manda só um booleano para o menu. É só leitura (nenhuma action nova); no
+"Entrar como" todo ator vê.
+
 ### 4.3 Todas as server actions do time (16 arquivos em `src/app/(time)`, `rg -l "use server" src/app`)
 
 | Arquivo | Action → permissão |

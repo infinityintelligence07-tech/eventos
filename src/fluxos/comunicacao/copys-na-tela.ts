@@ -8,6 +8,7 @@ import {
   rotuloDaVariavel,
   type SituacaoDaCopy,
 } from "@/modules/comunicacao";
+import { linkDoWhatsApp } from "@/modules/pessoas";
 
 // O que as telas recebem: só texto e números (vai do servidor para o componente do navegador).
 
@@ -27,6 +28,11 @@ export type CopyNaTela = {
   statusConvocacao: string;
   situacao: SituacaoDaCopy;
   texto: string;
+  /**
+   * Abre a conversa com a pessoa no WhatsApp com a copy já escrita (quem aperta enviar é o time). Nulo = sem telefone
+   * válido no cadastro, ou copy com dado faltando (o texto ainda tem lacuna). Não vai para log nem histórico.
+   */
+  linkDoWhatsApp: string | null;
   partes: ParteDaCopy[];
   faltando: FaltaNaCopy[];
   dadosHash: string;
@@ -52,6 +58,7 @@ export function copyNaTela({ pessoa, copy, situacao, ultimaEnviada }: CopyDaPess
     statusConvocacao: pessoa.status,
     situacao,
     texto: copy.texto,
+    linkDoWhatsApp: situacao === "FALTA_DADO" ? null : linkDoWhatsApp(pessoa.telefone, copy.texto),
     partes: copy.partes,
     faltando: faltasDaCopy(copy.faltando),
     dadosHash: copy.dadosHash,

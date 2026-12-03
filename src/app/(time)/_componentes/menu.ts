@@ -5,13 +5,15 @@ export type ItemDoMenu =
   | "Dashboard"
   | "Calendário"
   | "Escalas"
+  | "Central de conversas"
   | "Comunicação"
   | "Disponibilidade"
   | "Pessoas"
   | "Voos"
   | "Hospedagem"
   | "Custos"
-  | "Configurações";
+  | "Configurações"
+  | "Visão da agência";
 
 /** Pendências de cada item (as mesmas da fila do Painel de controle), para o contador ao lado do nome. */
 export type ContadoresDoMenu = Partial<Record<ItemDoMenu, number>>;
@@ -25,7 +27,18 @@ export const GRUPOS_DO_MENU: (GrupoDoMenu | null)[] = [null, "Operação", "Comu
  * /logistica: Voos fica só com as passagens; Hospedagem tem os quartos e os créditos de hotel. As caronas ficam na
  * escala do evento (/logistica/caronas é só um redirecionamento para lá). A ordem aqui é a do menu, dentro de cada grupo.
  */
-export const ROTAS_DO_MENU: { nome: ItemDoMenu; href: string; raizes: string[]; grupo: GrupoDoMenu | null }[] = [
+export type RotaDoMenu = {
+  nome: ItemDoMenu;
+  href: string;
+  raizes: string[];
+  grupo: GrupoDoMenu | null;
+  /** Tela que ainda vai chegar: o item já aparece, com a etiqueta "em breve", e abre uma prévia. */
+  emBreve?: true;
+  /** Só aparece para quem está na lista de core/autorizacao/visao-da-agencia.ts. */
+  soParaQuemVeAAgencia?: true;
+};
+
+export const ROTAS_DO_MENU: RotaDoMenu[] = [
   // A antiga "Início" (a rota continua /inicio): o que precisa de ação hoje.
   { nome: "Painel de controle", href: "/inicio", raizes: ["/inicio"], grupo: null },
   // Indicadores: a visão Geral (/dashboard) e a do Staff (/dashboard/staff) são abas dentro da página.
@@ -33,12 +46,16 @@ export const ROTAS_DO_MENU: { nome: ItemDoMenu; href: string; raizes: string[]; 
   { nome: "Calendário", href: "/calendario", raizes: ["/calendario"], grupo: "Operação" },
   { nome: "Escalas", href: "/escalas", raizes: ["/escalas"], grupo: "Operação" },
   { nome: "Disponibilidade", href: "/disponibilidade", raizes: ["/disponibilidade"], grupo: "Operação" },
+  // Conversar com o staff pelo sistema (números corporativos ligados pelo WAHA). Por enquanto só a prévia.
+  { nome: "Central de conversas", href: "/central-de-conversas", raizes: ["/central-de-conversas"], grupo: "Comunicação e logística", emBreve: true },
   { nome: "Comunicação", href: "/comunicacao", raizes: ["/comunicacao"], grupo: "Comunicação e logística" },
   { nome: "Voos", href: "/logistica/voos", raizes: ["/logistica/voos"], grupo: "Comunicação e logística" },
   { nome: "Hospedagem", href: "/logistica/hospedagem", raizes: ["/logistica/hospedagem", "/logistica/caronas", "/logistica/creditos"], grupo: "Comunicação e logística" },
   { nome: "Pessoas", href: "/pessoas", raizes: ["/pessoas"], grupo: "Gestão" },
   { nome: "Custos", href: "/custos", raizes: ["/custos"], grupo: "Gestão" },
   { nome: "Configurações", href: "/configuracoes/regras-de-custo", raizes: ["/configuracoes"], grupo: "Gestão" },
+  // A tela da agência (voos e hospedagem) como ela vê, só leitura, para conferir se os pedidos estão chegando.
+  { nome: "Visão da agência", href: "/visao-da-agencia/voos", raizes: ["/visao-da-agencia"], grupo: "Gestão", soParaQuemVeAAgencia: true },
 ];
 
 /**
@@ -49,9 +66,14 @@ export function inicioDasConfiguracoes(ator: Pick<Ator, "perfis">): string {
   return pode(ator, "config.regras_custo") ? "/configuracoes/regras-de-custo" : "/configuracoes/modelos-de-copy";
 }
 
-/** Todo o menu é de leitura para os dois perfis; muda só o destino de Configurações. */
-export function rotasDoMenu(ator: Pick<Ator, "perfis">): typeof ROTAS_DO_MENU {
-  return ROTAS_DO_MENU.map((rota) => (rota.nome === "Configurações" ? { ...rota, href: inicioDasConfiguracoes(ator) } : rota));
+/**
+ * Todo o menu é de leitura para os dois perfis; muda só o destino de Configurações. A "Visão da agência" só entra
+ * para quem está na lista (`veAAgencia`, calculado no servidor pelo layout).
+ */
+export function rotasDoMenu(ator: Pick<Ator, "perfis"> & { veAAgencia?: boolean }): RotaDoMenu[] {
+  return ROTAS_DO_MENU.filter((rota) => !rota.soParaQuemVeAAgencia || ator.veAAgencia === true).map((rota) =>
+    rota.nome === "Configurações" ? { ...rota, href: inicioDasConfiguracoes(ator) } : rota,
+  );
 }
 
 const ABA_DO_EVENTO: Record<string, ItemDoMenu> = {
