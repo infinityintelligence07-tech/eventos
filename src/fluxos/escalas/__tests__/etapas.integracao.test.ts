@@ -60,11 +60,11 @@ describe.skipIf(!TEST_DATABASE_URL)("trilha em etapas do evento", () => {
   it("sem vagas, só a etapa Vagas está aberta; com uma vaga sem confirmar, ninguém entra na escala", async () => {
     expect((await trilha("2026-12-01")).resumo).toEqual([
       "Vagas: ABERTA",
+      "Escala: TRAVADA",
+      "Aprovação: TRAVADA",
       "Escala de avião: TRAVADA",
       "Aprovação do avião: TRAVADA",
       "Voos: TRAVADA",
-      "Escala: TRAVADA",
-      "Aprovação: TRAVADA",
       "Comunicação: TRAVADA",
       "Logística: TRAVADA",
     ]);
@@ -76,7 +76,7 @@ describe.skipIf(!TEST_DATABASE_URL)("trilha em etapas do evento", () => {
     // Mudar o número tira a confirmação: a etapa Vagas reabre e a Escala trava.
     await escalas.alterarVagas({ eventoId, escalaId, quantidade: 6 }, em("2026-12-02"));
     const reaberta = await trilha("2026-12-02");
-    expect(reaberta.resumo.slice(0, 2)).toEqual(["Vagas: ABERTA", "Escala de avião: TRAVADA"]);
+    expect(reaberta.resumo.slice(0, 2)).toEqual(["Vagas: ABERTA", "Escala: TRAVADA"]);
     expect(reaberta.etapas[0]!.itens[0]).toMatchObject({ ok: false, detalhe: "Confirme o número de vagas de: Staff." });
     await expect(escalas.porNaVaga({ eventoId, escalaId, pessoaId: pessoas["Vera Voa"]!, deAviao: true }, em("2026-12-02"))).rejects.toThrow(
       /A etapa Escala abre quando as vagas estiverem confirmadas\. Confirme o número de vagas de: Staff\./,
@@ -86,7 +86,7 @@ describe.skipIf(!TEST_DATABASE_URL)("trilha em etapas do evento", () => {
     expect((await trilha("2026-12-02")).resumo[0]).toBe("Vagas: FEITA");
   });
 
-  it("as duas frentes andam em paralelo: a do avião vai até Voos e a local segue no ritmo dela", async () => {
+  it("a Escala de avião não espera a Escala: vai até Voos enquanto a Escala segue no ritmo dela", async () => {
     await escalas.porNaVaga({ eventoId, escalaId, pessoaId: pessoas["Vera Voa"]!, deAviao: true }, em("2026-12-20"));
     const caio = await escalas.porNaVaga({ eventoId, escalaId, pessoaId: pessoas["Caio Carona"]! }, em("2026-12-20"));
     await escalas.atualizarConvocacao({ eventoId, convocacaoId: caio.convocacaoId, mudanca: { campo: "deslocamento", deslocamento: "CARONA" } }, em("2026-12-20"));
@@ -104,22 +104,22 @@ describe.skipIf(!TEST_DATABASE_URL)("trilha em etapas do evento", () => {
 
     await salvarVooPrevisto({ eventoId, pessoaId: pessoas["Vera Voa"]!, origemCidade: "Manaus (AM)", destinoCidade: "Porto Alegre (RS)", dataIda: "2027-04-09", dataVolta: "2027-04-12" }, em("2027-01-03").ator, em("2027-01-03").agora);
     await escalas.enviarTrilha({ eventoId, tipo: "COM_VOO", statusEsperado: "EM_MONTAGEM" }, em("2027-01-04"));
-    expect((await trilha("2027-01-04")).resumo.slice(1, 4)).toEqual(["Escala de avião: FEITA", "Aprovação do avião: ABERTA", "Voos: TRAVADA"]);
+    expect((await trilha("2027-01-04")).resumo.slice(3, 6)).toEqual(["Escala de avião: FEITA", "Aprovação do avião: ABERTA", "Voos: TRAVADA"]);
 
     await escalas.aprovarTrilha({ eventoId, tipo: "COM_VOO" }, em("2027-01-05", lider));
     const comVoos = await trilha("2027-01-05");
     expect(comVoos.resumo).toEqual([
       "Vagas: FEITA",
+      "Escala: ABERTA",
+      "Aprovação: TRAVADA",
       "Escala de avião: FEITA",
       "Aprovação do avião: FEITA",
       "Voos: ABERTA",
-      "Escala: ABERTA",
-      "Aprovação: TRAVADA",
       "Comunicação: TRAVADA",
       "Logística: TRAVADA",
     ]);
-    expect(comVoos.etapas[2]).toMatchObject({ legenda: "Aprovada em 05/01" });
-    expect(comVoos.etapas[3]).toMatchObject({ legenda: "0 de 1 emitidos", destaque: "ATENCAO" });
+    expect(comVoos.etapas[4]).toMatchObject({ legenda: "Aprovada em 05/01" });
+    expect(comVoos.etapas[5]).toMatchObject({ legenda: "0 de 1 emitidos", destaque: "ATENCAO" });
     // O voo ainda com a agência não segura a frente local: a etapa do time é a atual.
     expect(comVoos).toMatchObject({ atual: "ESCALA", emParalelo: ["VOOS"], concluido: false, feitas: 3 });
 
@@ -127,29 +127,29 @@ describe.skipIf(!TEST_DATABASE_URL)("trilha em etapas do evento", () => {
     await escalas.enviarTrilha({ eventoId, tipo: "SEM_VOO", statusEsperado: "EM_MONTAGEM" }, em("2027-03-02"));
     await escalas.aprovarTrilha({ eventoId, tipo: "SEM_VOO" }, em("2027-03-03", lider));
     const aprovadas = await trilha("2027-03-03");
-    expect(aprovadas.resumo.slice(3)).toEqual(["Voos: ABERTA", "Escala: FEITA", "Aprovação: FEITA", "Comunicação: ABERTA", "Logística: TRAVADA"]);
+    expect(aprovadas.resumo.slice(1)).toEqual(["Escala: FEITA", "Aprovação: FEITA", "Escala de avião: FEITA", "Aprovação do avião: FEITA", "Voos: ABERTA", "Comunicação: ABERTA", "Logística: TRAVADA"]);
     expect(aprovadas).toMatchObject({ atual: "COMUNICACAO", emParalelo: ["VOOS"] });
   });
 
   it("voo emitido e copys enviadas: as etapas ganham o check sozinhas e o evento fica concluído", async () => {
     await banco.sql(`update eventos.pedido_sdc set situacao = 'EMITIDO', emitido_em = now(), valor_centavos = 100000, retorno_registrado_por = $2, data_compra = data_solicitacao where evento_id = $1`, [eventoId, quemMonta]);
-    expect((await trilha("2027-03-04")).resumo[3]).toBe("Voos: FEITA");
+    expect((await trilha("2027-03-04")).resumo[5]).toBe("Voos: FEITA");
     // A Logística, sem ninguém precisando de hotel, só ganha o check depois da Comunicação.
     expect((await trilha("2027-03-04")).resumo.slice(6)).toEqual(["Comunicação: ABERTA", "Logística: TRAVADA"]);
     await banco.sql(`update eventos.evento set status_escala = 'COMUNICADA' where id = $1`, [eventoId]);
     expect(await trilha("2027-03-05")).toMatchObject({ concluido: true, feitas: 8, atual: null });
   });
 
-  it("reabrir a frente do avião reabre só as etapas dela", async () => {
+  it("reabrir a escala de avião reabre só as etapas dela", async () => {
     await banco.sql(`update eventos.evento set status_escala = 'APROVADA' where id = $1`, [eventoId]);
     await escalas.reabrirTrilha({ eventoId, tipo: "COM_VOO", motivo: "Trocar a Vera." }, em("2027-03-06", lider));
     expect((await trilha("2027-03-06")).resumo).toEqual([
       "Vagas: FEITA",
+      "Escala: FEITA",
+      "Aprovação: FEITA",
       "Escala de avião: ABERTA",
       "Aprovação do avião: TRAVADA",
       "Voos: TRAVADA",
-      "Escala: FEITA",
-      "Aprovação: FEITA",
       "Comunicação: TRAVADA",
       "Logística: TRAVADA",
     ]);

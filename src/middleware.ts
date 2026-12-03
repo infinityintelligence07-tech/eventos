@@ -30,7 +30,8 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
   } catch {
     return paraOLogin(request);
   }
-  if (config.EVENTOS_MODO === "local" || config.EVENTOS_MODO === "demo") return NextResponse.next();
+  // Local e teste entram pelo "Entrar como" (conferido no layout, com as travas do banco); a demo não tem login.
+  if (config.EVENTOS_MODO === "local" || config.EVENTOS_MODO === "demo" || config.EVENTOS_MODO === "teste") return NextResponse.next();
   // Login com e-mail e senha (docs/10): o cookie é conferido (assinatura e validade) pelo layout e pelas actions.
   if (config.EVENTOS_SESSAO_SEGREDO && request.cookies.has(COOKIE_SESSAO)) return NextResponse.next();
   if (!config.NEXT_PUBLIC_SUPABASE_URL || !config.NEXT_PUBLIC_SUPABASE_ANON_KEY) return paraOLogin(request);

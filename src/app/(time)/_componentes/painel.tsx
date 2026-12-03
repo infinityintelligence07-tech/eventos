@@ -7,10 +7,10 @@ import {
   Contact,
   Database,
   ChartColumn,
+  FlaskConical,
   LayoutDashboard,
   Lock,
   LogOut,
-  type LucideIcon,
   Menu,
   MessageCircle,
   Moon,
@@ -18,6 +18,7 @@ import {
   Receipt,
   Settings,
   Sun,
+  type LucideIcon,
   UserRound,
   Users,
   X,
@@ -62,7 +63,7 @@ export type UsuarioDoPainel = {
  * `contadores`: pendências por item do menu (as da fila do Painel de controle). Chega como promessa: a conta é a parte
  * cara do layout e não segura a tela. Sem o campo, ou enquanto ela não termina, o menu aparece sem números.
  */
-export type AmbienteDoPainel = { escritaLiberada: boolean; motivoDaEscrita?: string; usuario: UsuarioDoPainel | null; contadores?: Promise<ContadoresDoMenu>; sino?: SinoNaTela | null };
+export type AmbienteDoPainel = { escritaLiberada: boolean; motivoDaEscrita?: string; /** Ambiente de teste publicado (docs/11). */ teste?: boolean; usuario: UsuarioDoPainel | null; contadores?: Promise<ContadoresDoMenu>; sino?: SinoNaTela | null };
 
 /**
  * Os números do menu, quando a conta do servidor termina. Sem Suspense de propósito: depois de uma ação que grava, o
@@ -207,6 +208,18 @@ function AlternarTema() {
 // O fundo é opaco (surface + o tom por cima): o selo aparece tanto no menu azul quanto na barra clara do celular.
 function SeloDoAmbiente({ ambiente }: { ambiente: AmbienteDoPainel }) {
   const local = ambiente.usuario?.origem === "LOCAL";
+  if (ambiente.teste) {
+    // Sempre à vista: quem testa precisa saber que não está no sistema de verdade.
+    return (
+      <span
+        className="inline-flex items-center gap-1.5 rounded-full bg-[var(--ds-orange-soft)] px-3 py-1 text-[12px] font-medium text-[var(--ds-orange-deep)]"
+        title="Ambiente de teste: pessoas fictícias e banco separado. Nada daqui vai para o sistema de verdade."
+      >
+        <FlaskConical size={14} aria-hidden />
+        {ambiente.escritaLiberada ? "Ambiente de teste" : "Ambiente de teste · somente leitura"}
+      </span>
+    );
+  }
   if (ambiente.escritaLiberada) {
     // Na produção com escrita liberada é o funcionamento normal: o time não precisa de selo. Só o ambiente local avisa.
     if (!local) return null;

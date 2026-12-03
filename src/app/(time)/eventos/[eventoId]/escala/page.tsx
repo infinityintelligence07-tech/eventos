@@ -104,7 +104,7 @@ export default async function PaginaEscalaDoEvento({ params, searchParams }: Par
   const agora = new Date();
   // Evento: a escala anda por trilha (com voo e sem voo). Masterclass não tem trilha: continua com a escala inteira.
   const asTrilhas = carregarTrilhasDoEvento(eventoId, agora);
-  // A trilha em etapas (docs/08 §5.1): esta tela serve Vagas, Escala e Aprovação (das duas frentes). Sem etapa na
+  // A trilha em etapas (docs/08 §5.1): esta tela serve Vagas, Escala, Aprovação, Escala de avião e Aprovação do avião. Sem etapa na
   // URL, vai para a etapa em que o evento está. Masterclass não tem trilha e mostra tudo, como antes.
   const etapaPedidaNaUrl = etapaDaUrl("escala", etapaPedida);
   if (!etapaPedidaNaUrl) {
@@ -145,6 +145,9 @@ export default async function PaginaEscalaDoEvento({ params, searchParams }: Par
   const mostraVagas = !etapa || etapa === "VAGAS";
   const frentesNaTela: TrilhaDoEvento["tipo"][] = !etapa ? ["COM_VOO", "SEM_VOO"] : etapa === "VAGAS" || travada ? [] : etapa === "ESCALA_AVIAO" || etapa === "APROVACAO_AVIAO" ? ["COM_VOO"] : ["SEM_VOO"];
   const caminho = etapa ? hrefDaEtapa(evento.id, etapa) : `/eventos/${evento.id}/escala`;
+  // Na etapa Escala, quem vai de avião continua na lista (decisão de 03/12/2026): o voo é preenchido na Escala de avião.
+  const aTrilhaComVoo = trilhaDe("COM_VOO");
+  const deAviaoNaEscala = etapa === "ESCALA" && aTrilhaComVoo?.aplicavel ? aTrilhaComVoo : null;
   const escreve = escrita.liberada;
   // As vagas mudam enquanto alguma trilha está em montagem; cada pessoa segue a trava da trilha dela.
   const editavel = escreve && (porTrilha ? trilhas.some((trilha) => trilha.editavel) : montagem.editavel);
@@ -182,8 +185,8 @@ export default async function PaginaEscalaDoEvento({ params, searchParams }: Par
               </Link>
             }
           >
-            {semClassificacao === 1 ? "1 pessoa está sem deslocamento definido." : `${semClassificacao} pessoas estão sem deslocamento definido.`} Diga se vai de avião para saber se entra na escala de avião;
-            enquanto isso, conta na escala.
+            {semClassificacao === 1 ? "1 pessoa está sem deslocamento definido." : `${semClassificacao} pessoas estão sem deslocamento definido.`} Diga se vai de avião para saber se precisa de voo na etapa
+            Escala de avião.
           </Aviso>
         )}
         {!porTrilha && montagem.ultimaDevolucao && (
@@ -353,6 +356,7 @@ export default async function PaginaEscalaDoEvento({ params, searchParams }: Par
                   aberta={montar === trilha.tipo}
                   semVoo={doEvento.semVoo}
                   hoje={doEvento.hoje}
+                  deAviao={deAviaoNaEscala && trilha.tipo === "SEM_VOO" ? { trilha: deAviaoNaEscala, grupos: equipe.comVoo, href: hrefDaEtapa(evento.id, "ESCALA_AVIAO") } : undefined}
                 />
               ))}
               {equipe.sairam.length > 0 && (

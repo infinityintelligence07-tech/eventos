@@ -873,9 +873,18 @@ pelo redirecionamento. Busca e filtros seguem no servidor, pela URL (doc 08 §3.
 ### 4.18 Trilha em etapas do evento (02/12/2026, sem migration)
 
 Decisões do Vitor (01 e 02/12/2026). O evento anda uma etapa de cada vez e a etapa só abre quando a anterior está
-concluída. Evento do polo de casa: **Vagas → Escala → Aprovação → Comunicação → Logística**. Com gente de avião: depois
-de Vagas, a frente do avião (**Escala de avião → Aprovação do avião → Voos**) anda em paralelo com a local (**Escala →
-Aprovação**); depois das duas vêm **Comunicação** e **Logística**. Masterclass não tem trilha.
+concluída. Evento do polo de casa: **Vagas → Escala → Aprovação → Comunicação → Logística**. Com gente de avião
+(decisão de 03/12/2026, no lugar das duas frentes lado a lado): a trilha continua **numa linha só**, **Vagas → Escala →
+Aprovação → Escala de avião → Aprovação do avião → Voos → Comunicação → Logística**. Masterclass não tem trilha.
+
+- **Uma linha, dois envios (03/12/2026).** A Escala mostra todo mundo, inclusive quem vai de avião; a Escala de avião é
+  a etapa seguinte, onde se preenche o voo de cada pessoa. Por baixo nada mudou: continuam as duas trilhas de
+  `trilha_escala` (`SEM_VOO` e `COM_VOO`), cada uma com envio, aprovação e prazo próprios. Como o prazo do avião vence
+  antes (D-95) que o da Escala (D-37), a **Escala de avião não espera a etapa anterior**: abre com as Vagas
+  confirmadas (`depoisDe: ["VAGAS"]`). A Comunicação continua pedindo as duas aprovações. `EtapaDoEvento.frente`
+  deixou de existir; `emParalelo` passou a ser "as outras etapas abertas".
+- **Quem só tem gente de avião na escala** não envia a Escala (o servidor recusa a trilha `SEM_VOO` vazia, como antes):
+  a conferência diz "Só quem vai de avião até agora. Adicione quem não vai de avião para enviar."
 
 - **Nada é gravado.** `modules/escala/domain/etapas.ts` (`etapasDoEvento`) calcula a trilha do que o sistema já guarda,
   e `fluxos/escalas/etapas.ts` (`carregarEtapasDoEvento`) junta os dados. No código, "etapas" é esta trilha; "trilha"
@@ -894,9 +903,10 @@ Aprovação**); depois das duas vêm **Comunicação** e **Logística**. Masterc
 - **Travada** é a etapa que ainda não foi feita e espera outra. O que foi enviado ou aprovado continua com o check mesmo
   que uma etapa anterior reabra (alguém mudou o número de vagas depois). Nas etapas de check automático, o check só vale
   com as anteriores concluídas (sem isso, um evento em que ninguém precisa de hotel nasceria com a Logística feita).
-- **Um voo travado na agência não segura a frente local.** A Comunicação abre com as duas aprovações, com os voos ainda
-  abertos; o evento só fica concluído com todas as etapas, Voos inclusive. A "etapa atual" é a aberta que depende do
-  time (a frente que já liberou e, entre elas, o prazo mais apertado); as outras abertas são as "em paralelo".
+- **Um voo travado na agência não segura a Escala nem a Comunicação.** A Comunicação abre com as duas aprovações, com
+  os voos ainda abertos; o evento só fica concluído com todas as etapas, Voos inclusive. A "etapa atual" é a aberta que
+  depende do time (a que já liberou; entre elas, o prazo mais apertado; se nenhuma liberou, a que libera primeiro); as
+  outras abertas aparecem como "também abertas".
 - **Vaga aberta e pessoa sem deslocamento não impedem concluir a Escala**, como antes: aparecem na conferência, com ok.
 - **Trava nova no servidor:** `porNaVaga` recusa enquanto as vagas não estão confirmadas ("A etapa Escala abre quando as
   vagas estiverem confirmadas. …"). Tirar gente e mudar deslocamento continuam livres. As outras travas já existiam:

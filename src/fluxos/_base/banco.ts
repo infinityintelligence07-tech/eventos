@@ -23,6 +23,7 @@ let escritaDeProducao: Db | undefined;
 async function bancoDeEscrita(modo: ModoDeEscrita): Promise<Db> {
   switch (modo) {
     case "LOCAL":
+    case "TESTE":
       return bancoDoAmbiente();
     case "PRODUCAO": {
       const url = urlDeEscritaDeProducao();
@@ -120,7 +121,7 @@ export function criarGuardaDeEscrita(dependencias: DependenciasDaGuarda): Guarda
       if (servidor.liberada) conferidos.add(ambiente.modo);
       return servidor;
     } catch {
-      return { liberada: false, trava: ambiente.modo === "LOCAL" ? "MARCADOR_NO_BANCO" : "MARCADOR_NO_PAPEL", motivo: "Não foi possível ler o servidor do banco." };
+      return { liberada: false, trava: ambiente.modo === "PRODUCAO" ? "MARCADOR_NO_PAPEL" : "MARCADOR_NO_BANCO", motivo: "Não foi possível ler o servidor do banco." };
     }
   }
 

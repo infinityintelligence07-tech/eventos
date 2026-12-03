@@ -2,7 +2,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 
-import { modoDemo, modoLocal } from "@/core/ambiente";
+import { modoComEntrarComo, modoDemo } from "@/core/ambiente";
 import {
   type Ator,
   type AtorSdc,
@@ -41,9 +41,12 @@ export type SituacaoDoAtor =
    */
   | { situacao: "SDC"; sdc: AtorSdc };
 
-/** Modo local com as três travas abertas (a mesma decisão da guarda de escrita, inclusive o marcador no banco). */
+/**
+ * Modo local ou ambiente de teste com as travas abertas (a mesma decisão da guarda de escrita, inclusive o marcador no
+ * banco): só assim o "Entrar como" existe e o cookie dele vale.
+ */
 export async function entradaLocalLiberada(): Promise<boolean> {
-  if (!modoLocal()) return false;
+  if (!modoComEntrarComo()) return false;
   return (await situacaoDaEscrita()).liberada;
 }
 
@@ -110,7 +113,7 @@ async function situacaoDaSessao(): Promise<SituacaoDoAtor> {
  */
 export const identidadeDaSessao = cache(async (): Promise<{ identidade: IdentidadeDaSessao; origem: "SESSAO" | "LOCAL" } | null> => {
   if (modoDemo()) return null;
-  if (modoLocal()) {
+  if (modoComEntrarComo()) {
     if (!(await entradaLocalLiberada())) return null;
     const usuarioId = usuarioDoCookieLocal((await cookies()).get(COOKIE_ATOR_LOCAL)?.value);
     return usuarioId ? { identidade: { usuarioId }, origem: "LOCAL" } : null;
@@ -126,7 +129,7 @@ export const identidadeDaSessao = cache(async (): Promise<{ identidade: Identida
 /** Uma vez por requisição. */
 export const situacaoDoAtor = cache(async (): Promise<SituacaoDoAtor> => {
   if (modoDemo()) return { situacao: "OK", ator: ATOR_DA_DEMO };
-  return modoLocal() ? situacaoLocal() : situacaoDaSessao();
+  return modoComEntrarComo() ? situacaoLocal() : situacaoDaSessao();
 });
 
 /** Contrato com a autorização (docs/09 §3.2, `atorDaRequisicao`): nulo = sem sessão, sem cadastro ou sem perfil do Eventos. */

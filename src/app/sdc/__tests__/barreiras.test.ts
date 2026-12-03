@@ -16,7 +16,7 @@ vi.mock("next/navigation", () => ({
   },
   unstable_rethrow: () => undefined,
 }));
-vi.mock("@/core/ambiente", async (importOriginal) => ({ ...(await importOriginal<Record<string, unknown>>()), modoLocal: () => true, modoDemo: () => false }));
+vi.mock("@/core/ambiente", async (importOriginal) => ({ ...(await importOriginal<Record<string, unknown>>()), modoLocal: () => true, modoComEntrarComo: () => true, modoDemo: () => false }));
 vi.mock("@/fluxos/_base", async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   bancoParaLeitura: async () => ({}),

@@ -1,7 +1,7 @@
 import type { Pool } from "pg";
 import { cache } from "react";
 
-import { modoLocal } from "@/core/ambiente";
+import { modoComEntrarComo } from "@/core/ambiente";
 import { lerConfig } from "@/core/config/leitura";
 
 import { type Aquecimento, manterAquecido } from "./aquecimento";
@@ -13,7 +13,7 @@ import { AQUECIMENTO, VAGAS } from "./vagas";
 // Banco das leituras das telas (docs/09 §6 e M4). Em core/db para os repositórios do módulo (o Calendário, que a
 // página chama direto) e os fluxos usarem o mesmo caminho.
 
-/** O cliente do ambiente (modo local: leitura e escrita no mesmo pool). */
+/** O cliente do ambiente (modo local e ambiente de teste: leitura e escrita no mesmo pool). */
 export async function bancoDoAmbiente(): Promise<Db> {
   // Única exceção à regra de imports no topo (docs/07 §2.2): importar o cliente no topo
   // faria o build do Next exigir DATABASE_URL.
@@ -63,8 +63,8 @@ let somenteLeitura: { db: Db; aquecimento: Aquecimento } | undefined;
  * aqui (o ator é lido deste banco), e é isso que mantém o aquecimento ligado.
  */
 export async function bancoParaLeitura(): Promise<Db> {
-  if (modoLocal()) {
-    // Modo local: o mesmo pool do ambiente (leitura e escrita juntas), com a mesma fachada da produção na frente.
+  if (modoComEntrarComo()) {
+    // Modo local e ambiente de teste: o mesmo pool do ambiente (leitura e escrita juntas), com a mesma fachada da produção na frente.
     doAmbiente ??= leituraSobre((await import("./client")).pool);
     return doAmbiente;
   }

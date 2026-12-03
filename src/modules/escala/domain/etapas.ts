@@ -1,19 +1,21 @@
 import type { PendenciaDaTrilha, StatusDaTrilha } from "./trilha";
 
 // A trilha em etapas do evento (docs/07 §4.18, docs/08 §5.1). Decisões do Vitor (01 e 02/12/2026): o evento anda uma
-// etapa de cada vez, e a etapa só abre quando a anterior está concluída; com gente de avião, a frente do avião e a
-// local andam em paralelo (um voo travado na agência não segura a escala local); o check é automático em Vagas, Voos,
+// etapa de cada vez, e a etapa só abre quando a anterior está concluída; o check é automático em Vagas, Voos,
 // Comunicação e Logística, e vem do clique de enviar e de aprovar em Escala e Aprovação.
+//
+// Com gente de avião (decisão de 03/12/2026): a trilha continua numa linha só. A Escala mostra todo mundo, e a Escala
+// de avião é a etapa seguinte à Aprovação, onde se preenche o voo de cada pessoa. Ela tem envio, aprovação e prazo
+// próprios (mais cedo que os da Escala) e por isso não espera a etapa anterior: abre com as vagas confirmadas. Um voo
+// travado na agência não segura a Comunicação.
 //
 // Nada disto é gravado: a trilha é calculada do que o sistema já guarda (vagas confirmadas, as duas frentes da escala,
 // voos emitidos, copys enviadas, hotel reservado). No código, "etapas" é esta trilha; "trilha" (trilha.ts) continua
 // sendo a frente com voo ou sem voo da escala.
 
-export const CHAVES_DAS_ETAPAS = ["VAGAS", "ESCALA_AVIAO", "APROVACAO_AVIAO", "VOOS", "ESCALA", "APROVACAO", "COMUNICACAO", "LOGISTICA"] as const;
+/** Na ordem da linha. */
+export const CHAVES_DAS_ETAPAS = ["VAGAS", "ESCALA", "APROVACAO", "ESCALA_AVIAO", "APROVACAO_AVIAO", "VOOS", "COMUNICACAO", "LOGISTICA"] as const;
 export type ChaveDaEtapa = (typeof CHAVES_DAS_ETAPAS)[number];
-
-/** Onde a etapa fica no desenho: antes das frentes, na frente do avião, na local ou depois das duas. */
-export type FrenteDaEtapa = "INICIO" | "AVIAO" | "LOCAL" | "FIM";
 
 /** FEITA: com o check. ABERTA: é a vez dela. TRAVADA: espera a etapa anterior. */
 export type EstadoDaEtapa = "FEITA" | "ABERTA" | "TRAVADA";
@@ -23,8 +25,7 @@ export type ItemDaEtapa = { ok: boolean; texto: string; detalhe: string };
 export type EtapaDoEvento = {
   chave: ChaveDaEtapa;
   nome: string;
-  frente: FrenteDaEtapa;
-  /** Posição na trilha, começando em 1 (o avião vem antes da frente local). */
+  /** Posição na linha, começando em 1. */
   numero: number;
   estado: EstadoDaEtapa;
   /** A linha embaixo do nome no passo a passo: "Concluída em 04/01", "Em andamento", "Abre depois de Escala". */
@@ -47,7 +48,7 @@ export type EtapasDoEvento = {
   comAviao: boolean;
   /** A etapa em que o evento está: a aberta mais adiantada que depende do time; se só Voos está aberta, é ela. */
   atual: ChaveDaEtapa | null;
-  /** As outras etapas abertas ao mesmo tempo (a outra frente). */
+  /** As outras etapas abertas ao mesmo tempo (a Escala de avião não espera a Escala; Voos não segura a Comunicação). */
   emParalelo: ChaveDaEtapa[];
   feitas: number;
   concluido: boolean;
@@ -86,17 +87,6 @@ export const NOME_DA_ETAPA: Record<ChaveDaEtapa, string> = {
   APROVACAO: "Aprovação",
   COMUNICACAO: "Comunicação",
   LOGISTICA: "Logística",
-};
-
-const FRENTE: Record<ChaveDaEtapa, FrenteDaEtapa> = {
-  VAGAS: "INICIO",
-  ESCALA_AVIAO: "AVIAO",
-  APROVACAO_AVIAO: "AVIAO",
-  VOOS: "AVIAO",
-  ESCALA: "LOCAL",
-  APROVACAO: "LOCAL",
-  COMUNICACAO: "FIM",
-  LOGISTICA: "FIM",
 };
 
 const diaCurto = (dia: string) => `${dia.slice(8, 10)}/${dia.slice(5, 7)}`;
@@ -150,10 +140,11 @@ function aprovacaoDaFrente(chave: "APROVACAO_AVIAO" | "APROVACAO", escala: "ESCA
   };
 }
 
-/** Monta a trilha do evento. A ordem das etapas é a do desenho: Vagas, a frente do avião, a local e o que vem depois. */
+/** Monta a trilha do evento. A ordem das etapas é a da linha: Vagas, Escala e Aprovação, o avião e o que vem depois. */
 export function etapasDoEvento(entrada: EntradaDasEtapas): EtapasDoEvento {
   const { vagas, aviao, local, voos, hotel } = entrada;
   const rascunhos: Rascunho[] = [];
+  const deAviao = aviao?.pessoas ?? 0;
 
   rascunhos.push({
     chave: "VAGAS",
@@ -167,10 +158,34 @@ export function etapasDoEvento(entrada: EntradaDasEtapas): EtapasDoEvento {
         : vagas.faltam.map((motivo) => ({ ok: false, texto: "Número de vagas confirmado", detalhe: motivo })),
   });
 
+  rascunhos.push(
+    escalaDaFrente("ESCALA", local, [
+      // A tela mostra todo mundo, mas o que esta etapa envia para a líder é quem não vai de avião.
+      {
+        ok: local.pessoas > 0,
+        texto: "Tem gente na escala",
+        detalhe:
+          local.pessoas > 0
+            ? `${plural(local.pessoas + deAviao, "pessoa", "pessoas")}${deAviao > 0 ? `, ${deAviao} de avião` : ""}.`
+            : deAviao > 0
+              ? `Só quem vai de avião até agora (${deAviao}). Adicione quem não vai de avião para enviar.`
+              : "Ninguém na escala ainda.",
+      },
+      // Vaga aberta e pessoa sem deslocamento não impedem o envio: a líder vê os dois avisos (decisão de 02/12/2026).
+      { ok: true, texto: "Vagas abertas", detalhe: local.vagasAbertas === 0 ? "Nenhuma vaga aberta." : `${plural(local.vagasAbertas, "vaga aberta", "vagas abertas")}: não impede o envio, a líder vê o aviso.` },
+      {
+        ok: true,
+        texto: "Deslocamento de todos",
+        detalhe: local.semDeslocamento === 0 ? "Todos com deslocamento definido." : `${plural(local.semDeslocamento, "pessoa", "pessoas")} sem deslocamento: não impede o envio, a líder vê o aviso.`,
+      },
+    ]),
+    aprovacaoDaFrente("APROVACAO", "ESCALA", local),
+  );
+
   if (aviao) {
     rascunhos.push(
       escalaDaFrente("ESCALA_AVIAO", aviao, [
-        { ok: aviao.pessoas > 0, texto: "Quem vai de avião está na escala", detalhe: aviao.pessoas > 0 ? `${plural(aviao.pessoas, "pessoa", "pessoas")} de avião.` : "Ninguém marcado como Avião ainda." },
+        { ok: aviao.pessoas > 0, texto: "Quem vai de avião está na escala", detalhe: aviao.pessoas > 0 ? `${plural(aviao.pessoas, "pessoa", "pessoas")} de avião.` : "Ninguém marcado como Avião na Escala ainda." },
         {
           ok: aviao.pessoas > 0 && aviao.semDadosDeVoo === 0,
           texto: "Voo de todos preenchido",
@@ -185,7 +200,7 @@ export function etapasDoEvento(entrada: EntradaDasEtapas): EtapasDoEvento {
         feita: voos.deAviao > 0 && voos.emitidos >= voos.deAviao,
         seFeita: "Concluída",
         seAberta: `${voos.emitidos} de ${voos.deAviao} emitidos`,
-        // Quem age é a agência: a etapa aberta não segura a frente local.
+        // Quem age é a agência: a etapa aberta não segura a Comunicação.
         destaque: "ATENCAO",
         itens: [{ ok: voos.deAviao > 0 && voos.emitidos >= voos.deAviao, texto: "Todos os voos emitidos", detalhe: `${voos.emitidos} de ${voos.deAviao} com o voo emitido pela agência.` }],
       },
@@ -193,17 +208,6 @@ export function etapasDoEvento(entrada: EntradaDasEtapas): EtapasDoEvento {
   }
 
   rascunhos.push(
-    escalaDaFrente("ESCALA", local, [
-      { ok: local.pessoas > 0, texto: "Tem gente na escala", detalhe: local.pessoas > 0 ? `${plural(local.pessoas, "pessoa", "pessoas")}.` : "Ninguém na escala ainda." },
-      // Vaga aberta e pessoa sem deslocamento não impedem o envio: a líder vê os dois avisos (decisão de 02/12/2026).
-      { ok: true, texto: "Vagas abertas", detalhe: local.vagasAbertas === 0 ? "Nenhuma vaga aberta." : `${plural(local.vagasAbertas, "vaga aberta", "vagas abertas")}: não impede o envio, a líder vê o aviso.` },
-      {
-        ok: true,
-        texto: "Deslocamento de todos",
-        detalhe: local.semDeslocamento === 0 ? "Todos com deslocamento definido." : `${plural(local.semDeslocamento, "pessoa", "pessoas")} sem deslocamento: não impede o envio, a líder vê o aviso.`,
-      },
-    ]),
-    aprovacaoDaFrente("APROVACAO", "ESCALA", local),
     {
       chave: "COMUNICACAO",
       automatica: true,
@@ -250,7 +254,6 @@ export function etapasDoEvento(entrada: EntradaDasEtapas): EtapasDoEvento {
     return {
       chave: rascunho.chave,
       nome: NOME_DA_ETAPA[rascunho.chave],
-      frente: FRENTE[rascunho.chave],
       numero: indice + 1,
       estado,
       legenda,
@@ -264,10 +267,17 @@ export function etapasDoEvento(entrada: EntradaDasEtapas): EtapasDoEvento {
 
   const abertas = etapas.filter((etapa) => etapa.estado === "ABERTA");
   // A etapa do time vem antes da que depende da agência: é nela que há algo a fazer agora.
-  // Entre as do time: a frente que já liberou antes da que ainda não, e depois o prazo mais apertado.
+  // Entre as do time: a que já liberou antes da que ainda não, e depois o prazo mais apertado (o do avião vence antes).
   const doTime = abertas
     .filter((etapa) => etapa.chave !== "VOOS")
-    .sort((a, b) => Number(a.liberaEm !== null) - Number(b.liberaEm !== null) || (a.prazo?.dias ?? Infinity) - (b.prazo?.dias ?? Infinity) || a.numero - b.numero);
+    .sort(
+      (a, b) =>
+        Number(a.liberaEm !== null) - Number(b.liberaEm !== null) ||
+        (a.prazo?.dias ?? Infinity) - (b.prazo?.dias ?? Infinity) ||
+        // Nenhuma liberou ainda: a que libera primeiro (a do avião), e não a que vem antes na linha.
+        (a.liberaEm ?? "").localeCompare(b.liberaEm ?? "") ||
+        a.numero - b.numero,
+    );
   const atual = (doTime[0] ?? abertas[0])?.chave ?? null;
   const feitas = etapas.filter((etapa) => etapa.estado === "FEITA").length;
   return {

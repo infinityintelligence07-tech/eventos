@@ -207,15 +207,15 @@ describe("trilha em etapas a partir do quadro (para as listas)", () => {
   const contexto = { hoje: "2026-12-01", deCasa: (polo: string | null) => polo === "AM" };
   const nomes = (item: EventoDoQuadro) => etapasDoEventoDoQuadro(item, contexto).etapas.map((etapa) => `${etapa.nome}: ${etapa.estado}`);
 
-  it("polo de casa: fila única; fora dele, as duas frentes", () => {
+  it("polo de casa: cinco etapas; fora dele, oito, numa linha só", () => {
     expect(nomes(evento("casa", "2027-01-08", { poloCodigo: "AM" }))).toEqual(["Vagas: FEITA", "Escala: ABERTA", "Aprovação: TRAVADA", "Comunicação: TRAVADA", "Logística: TRAVADA"]);
     expect(nomes(evento("fora", "2027-03-08"))).toEqual([
       "Vagas: FEITA",
+      "Escala: ABERTA",
+      "Aprovação: TRAVADA",
       "Escala de avião: ABERTA",
       "Aprovação do avião: TRAVADA",
       "Voos: TRAVADA",
-      "Escala: ABERTA",
-      "Aprovação: TRAVADA",
       "Comunicação: TRAVADA",
       "Logística: TRAVADA",
     ]);
@@ -228,7 +228,7 @@ describe("trilha em etapas a partir do quadro (para as listas)", () => {
     expect(etapas.etapas[1]).toMatchObject({ estado: "TRAVADA", legenda: "Abre depois de Vagas" });
   });
 
-  it("frente do avião aprovada com voo aberto e a local em andamento: a atual é a Escala, com Voos em paralelo", () => {
+  it("frente do avião aprovada com voo aberto e a local em andamento: a atual é a Escala, com Voos também aberta", () => {
     const etapas = etapasDoEventoDoQuadro(
       evento("voa", "2027-01-08", {
         pessoas: { COM_VOO: 4, SEM_VOO: 10 },

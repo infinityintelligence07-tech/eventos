@@ -4,8 +4,8 @@ import { dataCurta } from "../../_componentes/ui/formatos";
 import { textoDosDias } from "./trilha-visual";
 
 // A trilha do evento em bolinhas, para a lista de Escalas (docs/08 §6.1): azul com check nas etapas concluídas, anel na
-// que está aberta (laranja quando depende da agência ou de corrigir algo) e vazia nas que ainda não abriram. Evento com
-// gente de avião mostra as duas frentes, a do avião em cima e a local embaixo.
+// que está aberta (laranja quando depende da agência ou de corrigir algo) e vazia nas que ainda não abriram. Sempre numa
+// linha só, com ou sem gente de avião.
 
 type Passo = TrilhaNaLista["passos"][number];
 
@@ -33,60 +33,16 @@ function Bolinha({ passo, x, y }: { passo: Passo; x: number; y: number }) {
   return <circle cx={x} cy={y} r={4.75} fill="var(--ds-surface)" stroke="var(--ds-label-3)" strokeWidth={1.5} />;
 }
 
-const feita = (passo: Passo | undefined) => passo?.estado === "FEITA";
-const aberta = (passo: Passo | undefined) => passo !== undefined && passo.estado !== "TRAVADA";
-
 function Desenho({ trilha }: { trilha: TrilhaNaLista }) {
   const P = 20;
-  if (!trilha.comAviao) {
-    const largura = P * (trilha.passos.length - 1) + 12;
-    return (
-      <svg width={largura} height={14} viewBox={`0 0 ${largura} 14`} aria-hidden>
-        {trilha.passos.slice(0, -1).map((passo, indice) => (
-          <line key={passo.chave} x1={6 + P * indice + 6} x2={6 + P * (indice + 1) - 6} y1={7} y2={7} stroke={feita(passo) ? AZUL : CINZA} strokeWidth={2} />
-        ))}
-        {trilha.passos.map((passo, indice) => (
-          <Bolinha key={passo.chave} passo={passo} x={6 + P * indice} y={7} />
-        ))}
-      </svg>
-    );
-  }
-  const da = (frente: Passo["frente"]) => trilha.passos.filter((passo) => passo.frente === frente);
-  const [inicio, aviao, local, fim] = [da("INICIO"), da("AVIAO"), da("LOCAL"), da("FIM")];
-  const [cima, meio, baixo] = [7, 15, 23];
-  const x0 = 6;
-  const bifurca = x0 + P * 0.6;
-  const xDaFrente = (indice: number) => x0 + P * (1.25 + indice);
-  const junta = xDaFrente(Math.max(aviao.length, local.length) - 1) + P * 0.65;
-  const xDoFim = (indice: number) => junta + P * (0.65 + indice);
-  const largura = xDoFim(fim.length - 1) + 6;
-  const duas = feita(aviao.at(-1)) && feita(local.at(-1));
-  const traco = (x1: number, y1: number, x2: number, y2: number, azul: boolean, chave: string) => <line key={chave} x1={x1} y1={y1} x2={x2} y2={y2} stroke={azul ? AZUL : CINZA} strokeWidth={1.5} />;
+  const largura = P * (trilha.passos.length - 1) + 12;
   return (
-    <svg width={largura} height={30} viewBox={`0 0 ${largura} 30`} aria-hidden>
-      {traco(x0 + 6, meio, bifurca, meio, feita(inicio[0]), "inicio")}
-      {traco(bifurca, cima, bifurca, meio, aberta(aviao[0]), "sobe")}
-      {traco(bifurca, meio, bifurca, baixo, aberta(local[0]), "desce")}
-      {traco(bifurca, cima, xDaFrente(0) - 6, cima, aberta(aviao[0]), "aviao")}
-      {traco(bifurca, baixo, xDaFrente(0) - 6, baixo, aberta(local[0]), "local")}
-      {aviao.slice(0, -1).map((passo, indice) => traco(xDaFrente(indice) + 6, cima, xDaFrente(indice + 1) - 6, cima, feita(passo), passo.chave))}
-      {local.slice(0, -1).map((passo, indice) => traco(xDaFrente(indice) + 6, baixo, xDaFrente(indice + 1) - 6, baixo, feita(passo), passo.chave))}
-      {traco(xDaFrente(aviao.length - 1) + 6, cima, junta, cima, feita(aviao.at(-1)), "fim-aviao")}
-      {traco(xDaFrente(local.length - 1) + 6, baixo, junta, baixo, feita(local.at(-1)), "fim-local")}
-      {traco(junta, cima, junta, baixo, duas, "junta")}
-      {traco(junta, meio, xDoFim(0) - 6, meio, duas, "depois")}
-      {fim.slice(0, -1).map((passo, indice) => traco(xDoFim(indice) + 6, meio, xDoFim(indice + 1) - 6, meio, feita(passo), passo.chave))}
-      {inicio.map((passo) => (
-        <Bolinha key={passo.chave} passo={passo} x={x0} y={meio} />
+    <svg width={largura} height={14} viewBox={`0 0 ${largura} 14`} aria-hidden>
+      {trilha.passos.slice(0, -1).map((passo, indice) => (
+        <line key={passo.chave} x1={6 + P * indice + 6} x2={6 + P * (indice + 1) - 6} y1={7} y2={7} stroke={passo.estado === "FEITA" ? AZUL : CINZA} strokeWidth={2} />
       ))}
-      {aviao.map((passo, indice) => (
-        <Bolinha key={passo.chave} passo={passo} x={xDaFrente(indice)} y={cima} />
-      ))}
-      {local.map((passo, indice) => (
-        <Bolinha key={passo.chave} passo={passo} x={xDaFrente(indice)} y={baixo} />
-      ))}
-      {fim.map((passo, indice) => (
-        <Bolinha key={passo.chave} passo={passo} x={xDoFim(indice)} y={meio} />
+      {trilha.passos.map((passo, indice) => (
+        <Bolinha key={passo.chave} passo={passo} x={6 + P * indice} y={7} />
       ))}
     </svg>
   );
@@ -106,14 +62,14 @@ export function MiniTrilha({ trilha }: { trilha: TrilhaNaLista }) {
   );
 }
 
-/** "Escala" e, embaixo, o prazo ou o que anda em paralelo. */
+/** "Escala" e, embaixo, o prazo e as outras etapas abertas. */
 export function EtapaAtualNaLista({ trilha }: { trilha: TrilhaNaLista }) {
   if (trilha.concluido || !trilha.atual) return <span className="sem-caixa-alta font-semibold text-[var(--ds-green-deep)]">Concluído</span>;
   const { atual } = trilha;
   const atrasada = atual.prazo?.situacao === "ATRASADO";
   const segunda = [
     atual.prazo ? `${atrasada ? "era até" : "até"} ${dataCurta(atual.prazo.prazo)} · ${textoDosDias(atual.prazo.dias)}` : atual.legenda.toLowerCase(),
-    trilha.emParalelo.length > 0 ? `${trilha.emParalelo.join(" e ")} em paralelo` : null,
+    trilha.emParalelo.length > 0 ? `também ${trilha.emParalelo.length === 1 ? "aberta" : "abertas"}: ${trilha.emParalelo.join(" e ")}` : null,
   ].filter(Boolean);
   return (
     <span className="block">

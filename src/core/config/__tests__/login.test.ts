@@ -29,6 +29,16 @@ describe("variáveis do login", () => {
     expect(() => parseEnvironment({ ...BASE, NODE_ENV: "production", EVENTOS_MODO: "outro" })).toThrow(/EVENTOS_MODO/);
   });
 
+  it("são opcionais no ambiente de teste (entra pelo Entrar como), também em produção", () => {
+    const teste = parseEnvironment({ ...BASE, NODE_ENV: "production", EVENTOS_MODO: "teste" });
+    expect(teste.EVENTOS_MODO).toBe("teste");
+    expect(teste.NEXT_PUBLIC_SUPABASE_URL).toBeUndefined();
+  });
+
+  it("recusa um modo desconhecido", () => {
+    expect(() => parseEnvironment({ ...BASE, NODE_ENV: "development", EVENTOS_MODO: "homologacao" })).toThrow(/EVENTOS_MODO/);
+  });
+
   it("o worker não tem login: em produção não precisa delas", () => {
     expect(parseEnvironment({ ...BASE, NODE_ENV: "production", EVENTOS_PROCESSO: "worker" }).EVENTOS_PROCESSO).toBe("worker");
     expect(() => parseEnvironment({ ...BASE, NODE_ENV: "production", EVENTOS_PROCESSO: "web" })).toThrow(/NEXT_PUBLIC_SUPABASE_URL/);

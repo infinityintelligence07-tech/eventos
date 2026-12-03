@@ -17,10 +17,13 @@ import { hrefDaEtapa } from "./rotas";
 
 const O_QUE_SE_FAZ: Record<ChaveDaEtapa, (comAviao: boolean) => string> = {
   VAGAS: () => "Confirme o número de vagas de cada função. Com as vagas confirmadas, a Escala abre.",
-  ESCALA_AVIAO: () => "Monte a escala de quem vai de avião e preencha o voo de cada pessoa. Ao enviar, ela vai para a aprovação da líder.",
+  ESCALA_AVIAO: () => "Preencha o voo de cada pessoa marcada como Avião na Escala. Ao enviar, os voos vão para a aprovação da líder. Esta etapa tem prazo próprio e não espera a Escala.",
   APROVACAO_AVIAO: () => "A líder confere quem vai de avião. Ao aprovar, os voos vão para a agência.",
-  VOOS: () => "A agência compra os voos. A etapa ganha o check sozinha quando todos estiverem emitidos, e não segura a escala de quem não vai de avião.",
-  ESCALA: (comAviao) => `Monte a escala ${comAviao ? "de quem não vai de avião" : "do evento"}. Ao enviar, ela vai para a aprovação da líder.`,
+  VOOS: () => "A agência compra os voos. A etapa ganha o check sozinha quando todos estiverem emitidos, e não segura a Comunicação.",
+  ESCALA: (comAviao) =>
+    comAviao
+      ? "Monte a escala do evento, com todo mundo. Quem vai de avião fica aqui também, e o voo é preenchido na etapa Escala de avião. Ao enviar, a líder aprova quem não vai de avião."
+      : "Monte a escala do evento. Ao enviar, ela vai para a aprovação da líder.",
   APROVACAO: () => "A líder confere a escala. Ao aprovar, a etapa ganha o check.",
   COMUNICACAO: () => "Envie a copy de escalação para cada pessoa. A etapa ganha o check sozinha quando todo mundo tiver recebido.",
   LOGISTICA: () => "Hotel da equipe. A etapa ganha o check sozinha quando quem precisa de hotel tiver a reserva registrada pela agência.",
@@ -134,8 +137,16 @@ export function EtapaTravada({ etapas, chave, eventoId, adiantar }: { etapas: Et
 export function BarraDaEtapa({ etapas, chave, eventoId }: { etapas: EtapasCarregadas; chave: ChaveDaEtapa; eventoId: string }) {
   const etapa = etapaDa(etapas, chave);
   if (!etapa) return null;
-  const anterior = etapa.depoisDe.length > 0 ? etapaDa(etapas, etapa.depoisDe.at(-1)!) : null;
-  const proxima = etapas.etapas.find((item) => item.depoisDe.includes(chave) && item.frente !== "AVIAO" === (etapa.frente !== "AVIAO" || item.frente === "FIM")) ?? etapas.etapas.find((item) => item.depoisDe.includes(chave)) ?? null;
+  // A trilha é uma linha só: a anterior e a próxima são as vizinhas, mesmo quando a próxima não depende desta.
+  const anterior = etapas.etapas.find((item) => item.numero === etapa.numero - 1) ?? null;
+  const proxima = etapas.etapas.find((item) => item.numero === etapa.numero + 1) ?? null;
+  const oQueAbreAProxima = !proxima
+    ? ""
+    : proxima.depoisDe.length > 1
+      ? "as duas aprovações estiverem feitas"
+      : proxima.depoisDe.includes(chave)
+        ? "esta etapa tiver o check"
+        : `${NOME_DA_ETAPA[proxima.depoisDe[0] ?? chave]} tiver o check`;
   if (!anterior && !proxima) return null;
   return (
     <nav aria-label="Etapa anterior e próxima" className={`${CARTAO} mt-6 flex flex-wrap items-center justify-between gap-3 px-5 py-4`}>
@@ -150,7 +161,7 @@ export function BarraDaEtapa({ etapas, chave, eventoId }: { etapas: EtapasCarreg
         (proxima.estado === "TRAVADA" ? (
           <span className="flex flex-wrap items-center gap-3 text-[13px] text-[var(--ds-label-2)]">
             <span className="inline-flex items-center gap-1.5">
-              <Lock size={14} aria-hidden /> {proxima.nome} abre quando {proxima.depoisDe.length > 1 ? "as duas aprovações estiverem feitas" : "esta etapa tiver o check"}.
+              <Lock size={14} aria-hidden /> {proxima.nome} abre quando {oQueAbreAProxima}.
             </span>
           </span>
         ) : (

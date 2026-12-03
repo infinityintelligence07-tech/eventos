@@ -183,3 +183,51 @@ describe("trava 4: ator", () => {
     for (const modo of ["LOCAL", "PRODUCAO"] as const) expect(verificarAtor(modo, demo)).toMatchObject({ liberada: false, trava: "ATOR" });
   });
 });
+
+describe("modo TESTE (ambiente de teste publicado, docs/11)", () => {
+  const TESTE: AmbienteDeEscrita = {
+    NODE_ENV: "production",
+    EVENTOS_MODO: "teste",
+    DATABASE_URL: "postgresql://app_eventos:senha@eventos-teste-db:5432/eventos_teste",
+  };
+  const servidorDeTeste: LeituraDoServidor = { marcador: "teste", marcadorDoPapel: null, papel: "app_eventos", endereco: "10.0.1.7", porta: 5432 };
+
+  it("libera com EVENTOS_MODO=teste e banco próprio, em qualquer NODE_ENV", () => {
+    expect(verificarAmbiente(TESTE)).toEqual({ liberada: true, modo: "TESTE" });
+    expect(verificarAmbiente({ ...TESTE, NODE_ENV: "development", DATABASE_URL: "postgresql://postgres@127.0.0.1:55432/eventos_teste" })).toEqual({
+      liberada: true,
+      modo: "TESTE",
+    });
+  });
+
+  it.each<[string, Partial<AmbienteDeEscrita>, string]>([
+    ["banco no Supabase (onde está a produção), pelo pooler", { DATABASE_URL: "postgresql://app_eventos.ref:senha@aws-1-sa-east-1.pooler.supabase.com:6543/postgres" }, "MODO_TESTE"],
+    ["banco no Supabase, conexão direta", { DATABASE_URL: "postgresql://postgres:senha@db.ref.supabase.co:5432/postgres" }, "MODO_TESTE"],
+    ["conexão de escrita da produção presente", { DATABASE_URL_ESCRITA: "postgresql://app_eventos.ref:senha@aws-1-sa-east-1.pooler.supabase.com:6543/postgres" }, "MODO_TESTE"],
+    ["URL que desvia o servidor", { DATABASE_URL: "postgresql://app_eventos:senha@eventos-teste-db:5432/eventos_teste?host=db.ref.supabase.co" }, "MODO_TESTE"],
+    ["URL que troca o papel ou injeta o marcador", { DATABASE_URL: "postgresql://app_eventos:senha@eventos-teste-db:5432/eventos_teste?options=-c%20eventos.ambiente%3Dteste" }, "MODO_TESTE"],
+    ["escrita de produção pedida junto", { EVENTOS_ESCRITA: "producao" }, "MODO_PRODUCAO"],
+  ])("trava 1 e 2: recusa %s", (_caso, mudanca, trava) => {
+    expect(verificarAmbiente({ ...TESTE, ...mudanca })).toMatchObject({ liberada: false, trava });
+  });
+
+  it("trava 3: só com o marcador `teste` gravado no banco, e sem marcador de produção no papel", () => {
+    expect(verificarServidor(servidorDeTeste, null, "TESTE")).toEqual({ liberada: true, modo: "TESTE" });
+    // O banco da produção não tem marcador; o local tem `local`.
+    expect(verificarServidor({ ...servidorDeTeste, marcador: null }, null, "TESTE")).toMatchObject({ liberada: false, trava: "MARCADOR_NO_BANCO" });
+    expect(verificarServidor({ ...servidorDeTeste, marcador: "local" }, null, "TESTE")).toMatchObject({ liberada: false, trava: "MARCADOR_NO_BANCO" });
+    expect(verificarServidor({ ...servidorDeTeste, marcadorDoPapel: "producao" }, null, "TESTE")).toMatchObject({ liberada: false, trava: "MARCADOR_NO_PAPEL" });
+  });
+
+  it("o marcador `teste` no banco fecha os outros modos", () => {
+    const producao: LeituraDoServidor = { marcador: "teste", marcadorDoPapel: "producao", papel: "app_eventos", endereco: "10.0.0.1", porta: 6543 };
+    expect(verificarServidor(producao, null, "PRODUCAO")).toMatchObject({ liberada: false, trava: "MARCADOR_NO_PAPEL" });
+    expect(verificarServidor({ ...servidorDeTeste, endereco: "127.0.0.1", porta: 55432 }, 55432, "LOCAL")).toMatchObject({ liberada: false, trava: "MARCADOR_NO_BANCO" });
+  });
+
+  it("trava 4: grava quem entrou pelo Entrar como; sem ator e o visitante da demo, não", () => {
+    expect(verificarAtor("TESTE", { usuarioId: "u", pessoaId: null, origem: "LOCAL" })).toEqual({ liberada: true, modo: "TESTE" });
+    expect(verificarAtor("TESTE", null)).toMatchObject({ liberada: false, trava: "ATOR" });
+    expect(verificarAtor("TESTE", { usuarioId: "u", pessoaId: null, origem: "DEMO" })).toMatchObject({ liberada: false, trava: "ATOR" });
+  });
+});

@@ -23,7 +23,6 @@ export type FiltrosDaLista = { situacao?: string; polo?: string; tipo?: string; 
 
 /** A trilha em etapas do evento, resumida para a lista (docs/08 §6.1). Nulo: Masterclass, cancelado ou concluído. */
 export type TrilhaNaLista = {
-  comAviao: boolean;
   feitas: number;
   total: number;
   concluido: boolean;
@@ -32,7 +31,7 @@ export type TrilhaNaLista = {
   emParalelo: string[];
   /** As etapas abertas, a atual primeiro: a lista monta o link direto para a etapa (sem o redirecionamento da tela). */
   abertas: ChaveDaEtapa[];
-  passos: Pick<EtapaDoEvento, "chave" | "nome" | "frente" | "estado" | "destaque">[];
+  passos: Pick<EtapaDoEvento, "chave" | "nome" | "estado" | "destaque">[];
 };
 
 export type EventoNaLista = EventoDaLista & { situacao: SituacaoNoCalendario; trilha: TrilhaNaLista | null };
@@ -101,14 +100,13 @@ export async function listarEscalas(pedido: FiltrosDaLista, agora: Date): Promis
       return [
         evento.id,
         {
-          comAviao: etapas.comAviao,
           feitas: etapas.feitas,
           total: etapas.etapas.length,
           concluido: etapas.concluido,
           atual: atual && { chave: atual.chave, nome: atual.nome, numero: atual.numero, legenda: atual.legenda, destaque: atual.destaque, prazo: atual.prazo },
           emParalelo: etapas.emParalelo.map((chave) => nome(chave).nome),
           abertas: [...(etapas.atual ? [etapas.atual] : []), ...etapas.emParalelo],
-          passos: etapas.etapas.map(({ chave, nome: rotulo, frente, estado, destaque }) => ({ chave, nome: rotulo, frente, estado, destaque })),
+          passos: etapas.etapas.map(({ chave, nome: rotulo, estado, destaque }) => ({ chave, nome: rotulo, estado, destaque })),
         },
       ];
     }),

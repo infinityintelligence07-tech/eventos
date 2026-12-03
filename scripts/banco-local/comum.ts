@@ -13,6 +13,8 @@ export type UsuarioLocal = {
   nome: string;
   email: string;
   perfil: "EVENTOS_TIME" | "EVENTOS_LIDER" | null;
+  /** Sem perfil do Eventos, mas é staff: a semente liga a uma pessoa escalada. Cai no "Meu cadastro". */
+  staff?: true;
 };
 
 /** Seletor "Entrar como" do modo local (doc 09 §3.3). Ids fixos. */
@@ -21,6 +23,7 @@ export const USUARIOS_LOCAIS: readonly UsuarioLocal[] = [
   { usuarioId: "7e570000-0000-7000-8000-000000000003", pessoaId: null, nome: "Time B (teste)", email: "time-b@exemplo.test", perfil: "EVENTOS_TIME" },
   { usuarioId: "7e570000-0000-7000-8000-000000000005", pessoaId: "7e570000-0000-7000-8000-000000000006", nome: "Líder (teste)", email: "lider@exemplo.test", perfil: "EVENTOS_LIDER" },
   { usuarioId: "7e570000-0000-7000-8000-000000000007", pessoaId: "7e570000-0000-7000-8000-000000000008", nome: "Sem perfil (teste)", email: "sem-perfil@exemplo.test", perfil: null },
+  { usuarioId: "7e570000-0000-7000-8000-000000000009", pessoaId: null, nome: "Staff (teste)", email: "staff@exemplo.test", perfil: null, staff: true },
 ];
 
 // Cidade de cada polo: nome e UF, centro aproximado, DDD (telefones fictícios) e aeroporto mais usado.
