@@ -5,10 +5,10 @@ import {
   CalendarDays,
   Contact,
   Database,
+  FlaskConical,
   House,
   Lock,
   LogOut,
-  type LucideIcon,
   Menu,
   MessageCircle,
   Moon,
@@ -16,6 +16,7 @@ import {
   Receipt,
   Settings,
   Sun,
+  type LucideIcon,
   UserRound,
   Users,
   X,
@@ -52,7 +53,7 @@ export type UsuarioDoPainel = {
 
 /** Calculado no servidor pelo layout (guarda de escrita e ator da requisição). */
 /** `motivoDaEscrita`: por que está somente leitura (texto da guarda, sem segredo), na dica do selo. */
-export type AmbienteDoPainel = { escritaLiberada: boolean; motivoDaEscrita?: string; usuario: UsuarioDoPainel | null };
+export type AmbienteDoPainel = { escritaLiberada: boolean; motivoDaEscrita?: string; /** Ambiente de teste publicado (docs/11). */ teste?: boolean; usuario: UsuarioDoPainel | null };
 
 function BarraLateral({ aberta, aoFechar, rotas, ehStaff }: { aberta: boolean; aoFechar: () => void; rotas: typeof ROTAS_DO_MENU; ehStaff: boolean }) {
   const ativoNoMenu = itemAtivoDoMenu(usePathname());
@@ -134,6 +135,18 @@ function AlternarTema() {
 
 function SeloDoAmbiente({ ambiente }: { ambiente: AmbienteDoPainel }) {
   const local = ambiente.usuario?.origem === "LOCAL";
+  if (ambiente.teste) {
+    // Sempre à vista: quem testa precisa saber que não está no sistema de verdade.
+    return (
+      <span
+        className="inline-flex items-center gap-1.5 rounded-full bg-[var(--ds-orange-soft)] px-3 py-1 text-[12px] font-medium text-[var(--ds-orange-deep)]"
+        title="Ambiente de teste: pessoas fictícias e banco separado. Nada daqui vai para o sistema de verdade."
+      >
+        <FlaskConical size={14} aria-hidden />
+        {ambiente.escritaLiberada ? "Ambiente de teste" : "Ambiente de teste · somente leitura"}
+      </span>
+    );
+  }
   if (ambiente.escritaLiberada) {
     return (
       <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--ds-green-soft)] px-3 py-1 text-[12px] font-medium text-[var(--ds-green-deep)]">

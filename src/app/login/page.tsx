@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
 import { entradaLocalLiberada, situacaoDoAtor } from "@/app/(time)/_servidor/usuario-atual";
-import { modoDemo, modoLocal } from "@/core/ambiente";
+import { modoComEntrarComo, modoDemo, modoDeTeste } from "@/core/ambiente";
 import { configuracaoDoLogin, destinoSeguro, segredoDaSessao } from "@/core/auth";
 import { lerConfig } from "@/core/config/leitura";
 
@@ -47,7 +47,19 @@ export default async function PaginaLogin({ searchParams }: { searchParams: Prom
   const { erro, proximo } = await searchParams;
   if (modoDemo()) redirect("/inicio");
 
-  if (modoLocal()) {
+  if (modoDeTeste() && !(await entradaLocalLiberada())) {
+    return (
+      <MolduraDeEntrada>
+        <h1>Ambiente de teste</h1>
+        <p className="login-error" role="alert">
+          O banco de teste não está pronto (alguma trava da escrita está fechada). Quem cuida do ambiente precisa rodar{" "}
+          <code>npm run banco:teste</code> e conferir as variáveis do serviço.
+        </p>
+      </MolduraDeEntrada>
+    );
+  }
+
+  if (modoComEntrarComo()) {
     if (await entradaLocalLiberada()) redirect("/entrar-local");
     return (
       <MolduraDeEntrada>

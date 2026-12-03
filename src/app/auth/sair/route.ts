@@ -1,7 +1,7 @@
 import { cookies } from "next/headers";
 import { type NextRequest, NextResponse } from "next/server";
 
-import { modoLocal } from "@/core/ambiente";
+import { modoComEntrarComo } from "@/core/ambiente";
 import { configuracaoDoLogin, COOKIE_ATOR_LOCAL, COOKIE_SESSAO, criarSupabaseDoServidor, enderecoAbsoluto, motivoDeSaida } from "@/core/auth";
 
 // Encerra a sessão de quem entrou com uma conta sem core.usuario ativo (o layout não consegue apagar cookie e leva a
@@ -25,7 +25,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
   const formulario = await request.formData().catch(() => null);
   const motivo = motivoDeSaida(formulario?.get("motivo"));
-  const caminho = `${modoLocal() ? "/entrar-local" : "/login"}${motivo ? `?erro=${motivo}` : ""}`;
+  const caminho = `${modoComEntrarComo() ? "/entrar-local" : "/login"}${motivo ? `?erro=${motivo}` : ""}`;
   const destino = enderecoAbsoluto(caminho, configuracaoDoLogin()?.urlPublica ?? null, request.nextUrl.origin);
   // 303: o navegador segue com GET.
   return NextResponse.redirect(destino, { status: 303, headers: { "Cache-Control": "no-store" } });

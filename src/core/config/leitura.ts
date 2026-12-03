@@ -22,11 +22,13 @@ const environmentSchema = z.object({
     .default("info"),
   // "local": npm run dev:local, banco em .banco-local/ com staff fictício. Ausente = ambiente normal.
   // "demo": sem login, entra direto como o visitante da demo (docs/10); a porta é o Cloudflare Access e nada grava.
+  // "teste": ambiente de teste publicado (docs/11): banco próprio com staff fictício, "Entrar como" e escrita só nele;
+  //          a porta é o Cloudflare Access.
   EVENTOS_MODO: z
     .string()
     .optional()
     .transform((value) => (value === "" ? undefined : value))
-    .pipe(z.enum(["local", "demo"]).optional()),
+    .pipe(z.enum(["local", "demo", "teste"]).optional()),
   // Qual processo é este: "worker" (pg-boss) não tem tela de login e não precisa das variáveis dele. Ausente = web.
   // Definida pela imagem do worker (Dockerfile.worker e target worker) e pelo npm run worker, nunca no Easypanel da web.
   EVENTOS_PROCESSO: z
@@ -62,7 +64,7 @@ const environmentSchema = z.object({
     { path: ["DATABASE_URL"], message: "com EVENTOS_MODO=local, DATABASE_URL precisa apontar para localhost" },
   )
   .superRefine((env, contexto) => {
-    if (env.NODE_ENV !== "production" || env.EVENTOS_MODO === "demo" || env.EVENTOS_PROCESSO === "worker") return;
+    if (env.NODE_ENV !== "production" || env.EVENTOS_MODO === "demo" || env.EVENTOS_MODO === "teste" || env.EVENTOS_PROCESSO === "worker") return;
     for (const nome of ["NEXT_PUBLIC_SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_ANON_KEY", "EVENTOS_URL_PUBLICA"] as const) {
       if (!env[nome]) contexto.addIssue({ code: "custom", path: [nome], message: "obrigatória em produção (login)" });
     }

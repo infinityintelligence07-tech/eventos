@@ -46,6 +46,11 @@ export function bancoLocal(url: string): boolean {
   return bancoLocalDaUrl(url) !== null;
 }
 
+/** Host que o driver vai usar (nulo = URL inválida ou com desvio). */
+export function hostDaUrl(url: string): string | null {
+  return lerSemDesvio(url)?.host.toLowerCase() ?? null;
+}
+
 /** URL sem desvio (host, hostaddr, options, vários hosts), local ou remota: a de escrita da produção. */
 export function urlSemDesvio(url: string): boolean {
   return lerSemDesvio(url) !== null;

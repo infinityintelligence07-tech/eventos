@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 
+import { modoDeTeste } from "@/core/ambiente";
 import { situacaoDaEscrita } from "@/fluxos/_base";
 import { staffDaIdentidade } from "@/fluxos/pessoas";
 
@@ -16,6 +17,7 @@ export default async function LayoutDoTime({ children }: { children: ReactNode }
     <Painel
       ambiente={{
         escritaLiberada: escrita.liberada,
+        teste: modoDeTeste(),
         motivoDaEscrita: escrita.liberada ? undefined : escrita.motivo,
         usuario: { nome: ator.nome, email: ator.email, origem: ator.origem, perfis: [...ator.perfis], ehStaff },
       }}

@@ -206,7 +206,7 @@ export async function semear({ sql: db, drizzle }: Banco): Promise<void> {
 
   // Time B é também staff: a pessoa da primeira solicitação de custo (registrada pelo Time A). Serve para testar
   // "ninguém audita o próprio custo" (SoD-3) e "quem registrou não audita" (SoD-2).
-  const timeB = USUARIOS_LOCAIS.find((u) => u.pessoaId === null);
+  const timeB = USUARIOS_LOCAIS.find((u) => u.pessoaId === null && !u.staff);
   if (timeB) {
     const r = await db.query(
       `UPDATE core.pessoa SET usuario_id = $1, nome_social = $2
@@ -214,5 +214,19 @@ export async function semear({ sql: db, drizzle }: Banco): Promise<void> {
       [timeB.usuarioId, timeB.nome],
     );
     if (r.rowCount !== 1) console.warn("  aviso: sem solicitação de custo para ligar o Time B a um staff");
+  }
+
+  // Staff (teste): sem perfil do Eventos, ligada a uma pessoa escalada que ainda não é de ninguém. Serve para ver o que
+  // o staff vê hoje (o "Meu cadastro").
+  const staff = USUARIOS_LOCAIS.find((u) => u.staff);
+  if (staff) {
+    const r = await db.query(
+      `UPDATE core.pessoa SET usuario_id = $1, nome_social = $2
+        WHERE id = (SELECT c.pessoa_id FROM eventos.convocacao c JOIN core.pessoa p ON p.id = c.pessoa_id
+                     WHERE p.usuario_id IS NULL AND c.status IN ('ACEITA', 'CONVIDADA')
+                     ORDER BY c.criado_em, c.id LIMIT 1)`,
+      [staff.usuarioId, staff.nome],
+    );
+    if (r.rowCount !== 1) console.warn("  aviso: sem pessoa escalada para ligar o Staff (teste)");
   }
 }
