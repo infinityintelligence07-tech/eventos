@@ -5,10 +5,12 @@ import Link from "next/link";
 import {
   AtalhosDeFiltro,
   BarraDeFiltros,
+  BotaoCopiar,
   BotaoLink,
   BuscaDeFiltro,
   CabecalhoDaPagina,
   CARTAO,
+  Cartao,
   Chip,
   EstadoVazio,
   formatar,
@@ -16,9 +18,10 @@ import {
 } from "@/app/(time)/_componentes/ui";
 import { CabecaDaTabela, CelulaDaTabela, ColunaDaTabela, LinhaDaTabela, RodapeDaTabela, Tabela } from "@/app/(time)/_componentes/ui/tabela";
 import { listarPessoas } from "@/fluxos/pessoas";
-import { lerFiltrosDaLista, limiteDaLista, PAGINA_DA_LISTA, rotuloDaCamiseta, rotuloDaFuncao, rotuloDoVeiculo, rotuloSimNao } from "@/modules/pessoas";
+import { lerFiltrosDaLista, limiteDaLista, PAGINA_DA_LISTA, rotuloDaFuncao, rotuloSimNao } from "@/modules/pessoas";
 
 import { ChipDoCadastro } from "./_componentes/chip-do-cadastro";
+import { enderecoDoSite } from "@/app/(time)/_servidor/endereco-do-site";
 import { exigirAtor } from "@/app/(time)/_servidor/usuario-atual";
 
 export const dynamic = "force-dynamic";
@@ -45,10 +48,27 @@ export default async function PaginaPessoas({ searchParams }: { searchParams: Pr
   const limite = limiteDaLista(parametros.limite);
   const { pessoas, totalDoStaff, opcoes } = await listarPessoas(filtros, new Date());
   const visiveis = pessoas.slice(0, limite);
+  const site = await enderecoDoSite();
+  const linkDoCadastro = site ? `${site}/meu-cadastro` : null;
 
   return (
     <>
       <CabecalhoDaPagina titulo="Pessoas" subtitulo="Staff que pode ser escalado nos eventos." />
+
+      {linkDoCadastro && (
+        <Cartao
+          titulo="Link do cadastro do staff"
+          explicacao="Envie para o staff. Cada pessoa entra com a própria conta e preenche polo, camiseta, funções, endereço e carro."
+          acoes={
+            <BotaoCopiar texto={linkDoCadastro} mensagem="Link copiado. Envie para o staff.">
+              Copiar link
+            </BotaoCopiar>
+          }
+          className="mb-5"
+        >
+          <p className="break-all rounded-[var(--ds-radius-md)] bg-[var(--ds-surface-2)] px-4 py-3 text-[13px]">{linkDoCadastro}</p>
+        </Cartao>
+      )}
 
       {totalDoStaff === 0 ? (
         <section className={CARTAO}>
@@ -112,7 +132,6 @@ export default async function PaginaPessoas({ searchParams }: { searchParams: Pr
                 <ColunaDaTabela>Funções</ColunaDaTabela>
                 <ColunaDaTabela>Polo</ColunaDaTabela>
                 <ColunaDaTabela>Carro</ColunaDaTabela>
-                <ColunaDaTabela>Camiseta</ColunaDaTabela>
                 <ColunaDaTabela>Fez Confronto</ColunaDaTabela>
                 <ColunaDaTabela>Último evento</ColunaDaTabela>
                 <ColunaDaTabela>Cadastro</ColunaDaTabela>
@@ -142,10 +161,7 @@ export default async function PaginaPessoas({ searchParams }: { searchParams: Pr
                       </span>
                     </CelulaDaTabela>
                     <CelulaDaTabela className="whitespace-nowrap">{pessoa.poloNome ?? "—"}</CelulaDaTabela>
-                    <CelulaDaTabela className="whitespace-nowrap">{rotuloDoVeiculo(pessoa.veiculo) ?? "—"}</CelulaDaTabela>
-                    <CelulaDaTabela className="whitespace-nowrap">
-                      {rotuloDaCamiseta(pessoa.perfil.camisetaModelo, pessoa.perfil.camisetaTamanho) ?? "—"}
-                    </CelulaDaTabela>
+                    <CelulaDaTabela>{rotuloSimNao(pessoa.veiculo !== null)}</CelulaDaTabela>
                     <CelulaDaTabela>{rotuloSimNao(pessoa.perfil.fezConfronto)}</CelulaDaTabela>
                     <CelulaDaTabela className="whitespace-nowrap">
                       {pessoa.ultimoEvento ? `${formatar.dataCurta(pessoa.ultimoEvento.dataInicio)} · ${pessoa.ultimoEvento.codigo ?? pessoa.ultimoEvento.nome}` : "—"}

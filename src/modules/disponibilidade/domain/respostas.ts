@@ -93,7 +93,14 @@ export function montarMatriz(pessoas: PessoaDaEnquete[], eventoIds: string[], re
   return { linhas, totais: [...totais.values()], responderam: linhas.filter((linha) => linha.respondeu).length };
 }
 
-export type FiltrosDaMatriz = { busca?: string | null; polo?: string | null; funcao?: string | null; soSemResposta?: boolean };
+/** "podem" = marcou "posso" em pelo menos um evento da enquete. Sem valor = todo o staff. */
+export type RecorteDasRespostas = "podem" | "sem-resposta";
+
+export type FiltrosDaMatriz = { busca?: string | null; polo?: string | null; funcao?: string | null; respostas?: RecorteDasRespostas | null };
+
+export function podeEmAlgumEvento(linha: LinhaDaMatriz): boolean {
+  return Object.values(linha.respostas).includes("PODE");
+}
 
 export function normalizarBusca(texto: string): string {
   return texto
@@ -103,6 +110,19 @@ export function normalizarBusca(texto: string): string {
     .trim();
 }
 
+/** Quem disse que pode vem primeiro (mais eventos antes), depois quem não pode, por último quem não respondeu. Empate mantém a ordem recebida. */
+export function ordenarPorQuemPode(linhas: LinhaDaMatriz[]): LinhaDaMatriz[] {
+  const peso = (linha: LinhaDaMatriz): number => {
+    const podem = Object.values(linha.respostas).filter((resposta) => resposta === "PODE").length;
+    if (podem > 0) return -podem;
+    return linha.respondeu ? 1 : 2;
+  };
+  return linhas
+    .map((linha, posicao) => ({ linha, posicao, peso: peso(linha) }))
+    .sort((a, b) => a.peso - b.peso || a.posicao - b.posicao)
+    .map((item) => item.linha);
+}
+
 export function filtrarLinhas(linhas: LinhaDaMatriz[], filtros: FiltrosDaMatriz): LinhaDaMatriz[] {
   const busca = filtros.busca ? normalizarBusca(filtros.busca) : "";
   return linhas.filter(
@@ -110,7 +130,8 @@ export function filtrarLinhas(linhas: LinhaDaMatriz[], filtros: FiltrosDaMatriz)
       (!busca || normalizarBusca(linha.pessoa.nome).includes(busca)) &&
       (!filtros.polo || linha.pessoa.poloCodigo === filtros.polo) &&
       (!filtros.funcao || linha.pessoa.funcoes.some((funcao) => funcao.codigo === filtros.funcao)) &&
-      (!filtros.soSemResposta || !linha.respondeu),
+      (filtros.respostas !== "sem-resposta" || !linha.respondeu) &&
+      (filtros.respostas !== "podem" || podeEmAlgumEvento(linha)),
   );
 }
 

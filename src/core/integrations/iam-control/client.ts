@@ -15,6 +15,8 @@ const turmaSchema = z.object({
   meta: z.number().int().nullable(),
   capacidade: z.number().int().nullable(),
   inscritos_ativos: z.number().int().min(0),
+  // Alunos que confirmaram presença (aguardando check-in ou com check-in feito). Opcional: versões da rota anteriores a 11/2026 não mandam.
+  confirmados: z.number().int().min(0).nullish(),
   treinamento: z.object({
     id: z.number().int(),
     nome: texto,
@@ -26,6 +28,9 @@ const turmaSchema = z.object({
     .object({ id: z.number().int(), sigla: z.string(), nome: z.string(), cidade: z.string(), estado: z.string() })
     .nullable(),
   local: z.object({
+    // id e capacidade do local cadastrado (endereco_eventos). Opcionais: a rota ainda não manda (pedido ao time do IAM Control).
+    id: z.number().int().positive().nullish(),
+    capacidade: z.number().int().nullish(),
     nome: texto,
     logradouro: texto,
     numero: texto,

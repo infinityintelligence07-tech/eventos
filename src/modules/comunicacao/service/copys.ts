@@ -26,10 +26,14 @@ export async function gerarCopysDaEquipe(
   if (equipe.length === 0) return [];
 
   const convocacaoIds = equipe.map((pessoa) => pessoa.convocacaoId);
-  const hospedagens = await repo.hospedagens(convocacaoIds);
-  const voos = await repo.voos([...new Set(equipe.map((pessoa) => pessoa.eventoId))]);
-  const envios = (await repo.ultimosEnvios(convocacaoIds)).filter((envio) => envio.tipo === modelo.tipo);
-  const linkCustos = await repo.configuracao(CHAVE_LINK_CUSTOS);
+  // Nenhuma destas leituras depende da outra: vão juntas (uma ida ao banco de espera, e não quatro em fila).
+  const [hospedagens, voos, todosOsEnvios, linkCustos] = await Promise.all([
+    repo.hospedagens(convocacaoIds),
+    repo.voos([...new Set(equipe.map((pessoa) => pessoa.eventoId))]),
+    repo.ultimosEnvios(convocacaoIds),
+    repo.configuracao(CHAVE_LINK_CUSTOS),
+  ]);
+  const envios = todosOsEnvios.filter((envio) => envio.tipo === modelo.tipo);
 
   return equipe.map((pessoa) => {
     const evento = eventoPorId.get(pessoa.eventoId)!;

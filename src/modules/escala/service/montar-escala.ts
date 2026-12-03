@@ -1,18 +1,23 @@
 import { convocacaoAtiva, EscalaMudouError, type StatusEscala } from "../domain/convite";
 import { transicaoDaConvocacao } from "../domain/convocacao";
 import { ConflitoDeAgendaError, EscalaTravadaError, NaoEncontradoError, TransicaoInvalidaError, VagasEsgotadasError } from "../domain/erros";
-import type { MudancaDaConvocacao } from "../domain/schemas";
+import type { Deslocamento, MudancaDaConvocacao } from "../domain/schemas";
+import { resumoDaMontagem } from "../domain/montagem";
 import { escalaEditavel, eventoEncerrado } from "../domain/status-escala";
+import { motivoDaTravaDaTrilha, type TipoDaTrilha, trilhaDaPessoa, trilhaEditavel } from "../domain/trilha";
 import { calcularVagas, RegraVagasInvalidaError } from "../domain/vagas";
+import { recalcularStatusDoEvento } from "./aprovacao";
 import type { AoTrocarPrincipal, ConvocacaoTravada, EventoTravado, LinhaTravada, RepositorioMontagem } from "./portas";
 
-// Casos de uso de "Montar escala" (docs/07 §6.2). Cada um trava o evento, confere se a escala é editável
-// (SEM_ESCALA, RASCUNHO, DEVOLVIDA) e grava; SEM_ESCALA vira RASCUNHO na primeira mudança.
+// Casos de uso de "Montar escala" (docs/07 §6.2 e §4.10). Cada um trava o evento, confere se dá para mexer e grava;
+// SEM_ESCALA vira RASCUNHO na primeira mudança.
+// Evento: a trava é por trilha. As vagas mudam enquanto alguma trilha está em montagem (ou não aprovada); pôr, tirar ou
+// trocar alguém de trilha exige a trilha daquela pessoa em montagem. Masterclass: a trava é a da escala inteira.
 
 function motivoDaTrava(status: StatusEscala): string {
   switch (status) {
     case "AGUARDANDO_APROVACAO":
-      return "A escala está com a líder para aprovação. Espere aprovar ou devolver para mudar.";
+      return "A escala está com a líder para aprovação. Espere a decisão dela para mudar.";
     case "APROVADA":
     case "COMUNICADA":
       return "A escala já foi aprovada. Reabra a escala para mudar.";
@@ -31,9 +36,18 @@ export async function travarEventoEditavel(repo: RepositorioMontagem, eventoId: 
   const evento = await repo.travarEvento(eventoId);
   if (!evento) throw new NaoEncontradoError("Evento não encontrado.");
   if (eventoEncerrado(evento.status)) throw new EscalaTravadaError("O evento foi cancelado ou já terminou. A escala fica só para consulta.");
-  if (!escalaEditavel(evento.statusEscala)) throw new EscalaTravadaError(motivoDaTrava(evento.statusEscala));
-  if (evento.statusEscala === "SEM_ESCALA") await repo.comecarRascunho(eventoId, instante);
-  return evento;
+  const editavel = evento.masterclass ? escalaEditavel(evento.statusEscala) : (await repo.trilhasDoEvento(eventoId)).some((trilha) => trilhaEditavel(trilha.status));
+  if (!editavel) throw new EscalaTravadaError(motivoDaTrava(evento.statusEscala));
+  if (evento.statusEscala !== "SEM_ESCALA") return evento;
+  await repo.comecarRascunho(eventoId, instante);
+  return { ...evento, statusEscala: "RASCUNHO" };
+}
+
+/** A trilha em que a pessoa está (ou vai entrar) precisa estar em montagem ou não aprovada. Masterclass não tem trilha. */
+async function exigirTrilhaEditavel(repo: RepositorioMontagem, evento: EventoTravado, tipo: TipoDaTrilha): Promise<void> {
+  if (evento.masterclass) return;
+  const trilha = (await repo.trilhasDoEvento(evento.id)).find((atual) => atual.tipo === tipo);
+  if (trilha && !trilhaEditavel(trilha.status)) throw new EscalaTravadaError(motivoDaTravaDaTrilha(tipo, trilha.status));
 }
 
 async function linhaDoEvento(repo: RepositorioMontagem, eventoId: string, escalaId: string): Promise<LinhaTravada> {
@@ -103,25 +117,24 @@ export async function definirVagaDigitada(
 
 export async function adicionarVagaManual(
   repo: RepositorioMontagem,
-  entrada: { eventoId: string; funcaoId: string; data: string; quantidade: number; usuarioId: string; instante: Date },
+  entrada: { eventoId: string; funcaoId: string; quantidade: number; usuarioId: string; instante: Date },
 ): Promise<{ escalaId: string; nomeDaFuncao: string }> {
   const evento = await travarEventoEditavel(repo, entrada.eventoId, entrada.instante);
-  if (entrada.data < evento.dataInicio || entrada.data > evento.dataFim) {
-    throw new TransicaoInvalidaError("Escolha um dia dentro das datas do evento.");
-  }
   const funcao = await repo.funcaoPorId(entrada.funcaoId);
   if (!funcao) throw new NaoEncontradoError("A função não está cadastrada.");
-  const repetida = (await repo.linhasDoEvento(entrada.eventoId)).some((linha) => linha.funcaoId === funcao.id && linha.data === entrada.data);
-  if (repetida) throw new TransicaoInvalidaError(`${funcao.nome} já está na escala neste dia. Ajuste o número de vagas na linha dela.`);
+  // A função acrescentada vale para o evento inteiro: a linha nasce no primeiro dia, como as linhas da regra.
+  const data = evento.dataInicio;
+  const repetida = (await repo.linhasDoEvento(entrada.eventoId)).some((linha) => linha.funcaoId === funcao.id && linha.data === data);
+  if (repetida) throw new TransicaoInvalidaError(`${funcao.nome} já está na escala. Ajuste o número de vagas na linha dela.`);
 
-  const escalaId = await repo.inserirLinha({ ...entrada, origem: "MANUAL", confirmadaPor: entrada.usuarioId });
+  const escalaId = await repo.inserirLinha({ ...entrada, data, origem: "MANUAL", confirmadaPor: entrada.usuarioId });
   await repo.registrar({
     entidade: "VAGA",
     entidadeId: escalaId,
     eventoId: entrada.eventoId,
     acao: "VAGA_MANUAL_ADICIONADA",
     usuarioId: entrada.usuarioId,
-    dados: { funcao: funcao.nome, data: entrada.data, quantidade: entrada.quantidade },
+    dados: { funcao: funcao.nome, data, quantidade: entrada.quantidade },
   });
   return { escalaId, nomeDaFuncao: funcao.nome };
 }
@@ -146,14 +159,44 @@ export async function removerVagaManual(
   return { nomeDaFuncao: linha.nomeDaFuncao };
 }
 
+/**
+ * Trilha em etapas (docs/07 §4.18, decisão do Vitor de 02/12/2026): a etapa Escala só abre com a etapa Vagas
+ * concluída, então só entra gente na escala com o número de vagas confirmado em todas as funções. É a mesma conferência
+ * do envio para aprovação. Tirar alguém e mudar o deslocamento continuam livres. Masterclass não tem trilha.
+ */
+async function exigirVagasConfirmadas(repo: RepositorioMontagem, evento: EventoTravado): Promise<void> {
+  if (evento.masterclass) return;
+  const linhas = await repo.linhasDoEvento(evento.id);
+  const resumo = resumoDaMontagem(
+    evento.regraVagas,
+    { expectativa_publico: evento.expectativaPublico, pessoas_na_fila: evento.pessoasNaFila },
+    linhas.map((linha) => ({ ...linha })),
+    (codigo) => linhas.find((linha) => linha.funcao === codigo)?.nomeDaFuncao ?? codigo,
+  );
+  if (!resumo.envio.pode) throw new EscalaTravadaError(`A etapa Escala abre quando as vagas estiverem confirmadas. ${resumo.envio.motivos.join(" ")}`);
+}
+
 export async function porNaVaga(
   repo: RepositorioMontagem,
-  entrada: { eventoId: string; escalaId: string; pessoaId: string; sugestaoScore: number | null; usuarioId: string; instante: Date },
+  entrada: {
+    eventoId: string;
+    escalaId: string;
+    pessoaId: string;
+    sugestaoScore: number | null;
+    /** Só "VOO": a pessoa entra já marcada como Avião, na trilha com voo. Sem ele, entra sem deslocamento, na sem voo. */
+    deslocamento?: Extract<Deslocamento, "VOO">;
+    usuarioId: string;
+    instante: Date;
+  },
 ): Promise<{ convocacaoId: string; nome: string; nomeDaFuncao: string }> {
-  await travarEventoEditavel(repo, entrada.eventoId, entrada.instante);
+  const evento = await travarEventoEditavel(repo, entrada.eventoId, entrada.instante);
+  await exigirVagasConfirmadas(repo, evento);
   const linha = await linhaDoEvento(repo, entrada.eventoId, entrada.escalaId);
   const pessoa = await repo.pessoaEscalavel(entrada.pessoaId);
   if (!pessoa) throw new NaoEncontradoError("Pessoa não encontrada no cadastro de staff.");
+  // Quem já está no evento (segunda função) continua na trilha em que está; quem entra agora vai para a pedida.
+  const jaNoEvento = await repo.deslocamentoDaPessoa(entrada.eventoId, entrada.pessoaId);
+  await exigirTrilhaEditavel(repo, evento, jaNoEvento ? trilhaDaPessoa(jaNoEvento.deslocamento) : trilhaDaPessoa(entrada.deslocamento ?? null));
 
   const existente = await repo.convocacaoNaLinha(entrada.escalaId, entrada.pessoaId);
   const transicao = transicaoDaConvocacao(existente?.status ?? null, "POR_NA_VAGA");
@@ -176,23 +219,32 @@ export async function porNaVaga(
       eventoId: entrada.eventoId,
       acao: "CONVOCACAO_INCLUIDA",
       statusDe: de,
-      statusPara: "SUGERIDA",
+      statusPara: transicao.para,
       usuarioId: entrada.usuarioId,
       dados: { funcao: linha.nomeDaFuncao, principal },
     });
+  // Quem entra agora (principal) entra na trilha pedida: Avião ou sem deslocamento. Vale também para quem volta a uma
+  // linha de onde tinha saído: não herda o deslocamento antigo, que poderia pôr a pessoa numa trilha já aprovada.
+  const entrarNaTrilha = async (convocacaoId: string) => {
+    if (principal) await repo.atualizarConvocacao(convocacaoId, { deslocamento: entrada.deslocamento ?? null }, entrada.instante);
+    await recalcularStatusDoEvento(repo, evento, entrada);
+  };
   if (existente) {
     if (!(await repo.reativarConvocacao(existente.id, { de: existente.status, ...dados }))) throw new EscalaMudouError("a convocação mudou");
     await incluida(existente.id, existente.status);
+    await entrarNaTrilha(existente.id);
     return { convocacaoId: existente.id, nome: pessoa.nome, nomeDaFuncao: linha.nomeDaFuncao };
   }
   const convocacaoId = await repo.inserirConvocacao({ escalaId: entrada.escalaId, pessoaId: entrada.pessoaId, ...dados });
   await incluida(convocacaoId, null);
+  await entrarNaTrilha(convocacaoId);
   return { convocacaoId, nome: pessoa.nome, nomeDaFuncao: linha.nomeDaFuncao };
 }
 
 /**
  * A pessoa está saindo desta função mas continua em outra do mesmo evento: a outra convocação ativa mais antiga herda
- * a principal, com o deslocamento e a carona, e quem guarda dados por convocação é avisado para levá-los junto.
+ * a principal, com o deslocamento, a carona e a marcação de hotel, e quem guarda dados por convocação é avisado para
+ * levá-los junto.
  */
 export async function passarPrincipalAdiante(
   repo: RepositorioMontagem,
@@ -214,7 +266,7 @@ export async function passarPrincipalAdiante(
   });
 }
 
-/** Nunca avisada (SUGERIDA): a linha some. Já avisada: vira CANCELADA e guarda o histórico. */
+/** Nunca avisada (não recebeu copy nem respondeu): a linha some. Já avisada: vira CANCELADA e guarda o histórico. */
 export async function tirarDaVaga(
   repo: RepositorioMontagem,
   {
@@ -224,19 +276,22 @@ export async function tirarDaVaga(
     instante,
     aoTrocarPrincipal,
   }: { eventoId: string; convocacaoId: string; usuarioId: string; instante: Date; aoTrocarPrincipal?: AoTrocarPrincipal },
-): Promise<{ nome: string; jaAvisada: boolean }> {
-  await travarEventoEditavel(repo, eventoId, instante);
+): Promise<{ nome: string; jaAvisada: boolean; pessoaId: string }> {
+  const evento = await travarEventoEditavel(repo, eventoId, instante);
   const convocacao = await repo.travarConvocacao(convocacaoId);
   if (!convocacao || convocacao.eventoId !== eventoId) throw new NaoEncontradoError("A pessoa não está mais nesta escala.");
+  const naEscala = await repo.deslocamentoDaPessoa(eventoId, convocacao.pessoaId);
+  if (naEscala) await exigirTrilhaEditavel(repo, evento, trilhaDaPessoa(naEscala.deslocamento));
 
-  const transicao = transicaoDaConvocacao(convocacao.status, "TIRAR_DA_VAGA");
+  const transicao = transicaoDaConvocacao(convocacao.status, "TIRAR_DA_VAGA", { avisada: convocacao.avisada });
   if ("erro" in transicao) throw new TransicaoInvalidaError(`${convocacao.nome} já não ocupa a vaga.`);
   // Antes de sair: apagar a convocação levaria junto o quarto e os vínculos dela.
   await passarPrincipalAdiante(repo, convocacao, { usuarioId, instante, aoTrocarPrincipal });
   if ("apagar" in transicao) {
     if (!(await repo.apagarConvocacao(convocacaoId, convocacao.status))) throw new EscalaMudouError("a convocação mudou");
     await repo.registrar({ entidade: "CONVOCACAO", entidadeId: convocacaoId, eventoId, acao: "CONVOCACAO_REMOVIDA", statusDe: convocacao.status, usuarioId });
-    return { nome: convocacao.nome, jaAvisada: false };
+    await recalcularStatusDoEvento(repo, evento, { usuarioId, instante });
+    return { nome: convocacao.nome, jaAvisada: false, pessoaId: convocacao.pessoaId };
   }
   if (!(await repo.mudarConvocacao(convocacaoId, { de: convocacao.status, para: transicao.para, instante }))) {
     throw new EscalaMudouError("a convocação mudou");
@@ -250,12 +305,15 @@ export async function tirarDaVaga(
     statusPara: transicao.para,
     usuarioId,
   });
-  return { nome: convocacao.nome, jaAvisada: true };
+  await recalcularStatusDoEvento(repo, evento, { usuarioId, instante });
+  return { nome: convocacao.nome, jaAvisada: true, pessoaId: convocacao.pessoaId };
 }
 
 /**
- * Deslocamento, montagem e observação são dados de logística: mudam em qualquer momento, menos com a escala na mão
- * da líder. Um campo por chamada.
+ * Deslocamento, montagem e hotel são dados de logística: mudam em qualquer momento, menos com a escala (na Masterclass)
+ * ou a trilha da pessoa (nos eventos) na mão da líder. Um campo por chamada.
+ * Trocar o deslocamento de ou para Avião muda a pessoa de trilha: aí as duas trilhas precisam estar em montagem (a que
+ * perde a pessoa e a que ganha), porque a composição que a líder aprovou mudaria.
  */
 export async function atualizarConvocacao(
   repo: RepositorioMontagem,
@@ -270,25 +328,43 @@ export async function atualizarConvocacao(
   const evento = await repo.travarEvento(eventoId);
   if (!evento) throw new NaoEncontradoError("Evento não encontrado.");
   if (eventoEncerrado(evento.status)) throw new EscalaTravadaError("O evento foi cancelado ou já terminou. A escala fica só para consulta.");
-  if (evento.statusEscala === "AGUARDANDO_APROVACAO") throw new EscalaTravadaError(motivoDaTrava(evento.statusEscala));
+  if (evento.masterclass && evento.statusEscala === "AGUARDANDO_APROVACAO") throw new EscalaTravadaError(motivoDaTrava(evento.statusEscala));
   const convocacao = await repo.travarConvocacao(convocacaoId);
   if (!convocacao || convocacao.eventoId !== eventoId || !convocacaoAtiva(convocacao.status)) {
     throw new NaoEncontradoError("A pessoa não está mais nesta escala.");
   }
+  if (!evento.masterclass) {
+    const trilhas = await repo.trilhasDoEvento(eventoId);
+    const statusDa = (tipo: TipoDaTrilha) => trilhas.find((trilha) => trilha.tipo === tipo)?.status ?? "EM_MONTAGEM";
+    const atual = trilhaDaPessoa((await repo.deslocamentoDaPessoa(eventoId, convocacao.pessoaId))?.deslocamento ?? null);
+    if (statusDa(atual) === "AGUARDANDO_APROVACAO") throw new EscalaTravadaError(motivoDaTravaDaTrilha(atual, "AGUARDANDO_APROVACAO"));
+    const destino = mudanca.campo === "deslocamento" ? trilhaDaPessoa(mudanca.deslocamento) : atual;
+    if (destino !== atual) {
+      for (const tipo of [atual, destino]) {
+        if (!trilhaEditavel(statusDa(tipo))) throw new EscalaTravadaError(motivoDaTravaDaTrilha(tipo, statusDa(tipo)));
+      }
+    }
+  }
   const { campo, ...valor } = mudanca;
-  // O deslocamento é da pessoa no evento: mesmo pedido pela linha da segunda função, vai para a principal.
-  const alvo = campo === "deslocamento" && !convocacao.principal ? ((await repo.principalDaPessoa(eventoId, convocacao.pessoaId)) ?? convocacaoId) : convocacaoId;
+  // O deslocamento e o hotel são da pessoa no evento: mesmo pedidos pela linha da segunda função, vão para a principal.
+  const daPessoaNoEvento = campo === "deslocamento" || campo === "hotel";
+  const alvo = daPessoaNoEvento && !convocacao.principal ? ((await repo.principalDaPessoa(eventoId, convocacao.pessoaId)) ?? convocacaoId) : convocacaoId;
+  // Desmarcar à mão com a pessoa num quarto só é recusado se a escala for a única origem do hotel dela: com pedido de
+  // voo "também precisa de hotel" ou acrescentada na Hospedagem, ela continua na lista e no quarto.
+  if (mudanca.campo === "hotel" && !mudanca.precisaHotel && (await repo.noQuartoSoPelaEscala(alvo))) {
+    throw new TransicaoInvalidaError(`${convocacao.nome} já está num quarto. Tire a pessoa do quarto em Hospedagem antes de desmarcar o hotel.`);
+  }
   await repo.atualizarConvocacao(alvo, valor, instante);
-  // docs/09 §7.1: o histórico leva o nome do campo; valor só de deslocamento e montagem (logística). A observação é
-  // texto livre e pode citar a pessoa, então não entra no registro, que é imutável.
+  // docs/09 §7.1: o histórico leva o nome do campo e o valor (dados de logística, sem dado pessoal).
   await repo.registrar({
     entidade: "CONVOCACAO",
     entidadeId: alvo,
     eventoId,
     acao: "CONVOCACAO_ATUALIZADA",
     usuarioId,
-    dados: mudanca.campo === "observacao" ? { campos: [campo] } : { campos: [campo], ...valor },
+    dados: { campos: [campo], ...valor },
   });
+  if (campo === "deslocamento") await recalcularStatusDoEvento(repo, evento, { usuarioId, instante });
 }
 
 async function registrarVaga(

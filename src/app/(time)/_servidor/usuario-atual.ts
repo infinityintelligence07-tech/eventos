@@ -5,14 +5,17 @@ import { cache } from "react";
 import { modoComEntrarComo, modoDemo } from "@/core/ambiente";
 import {
   type Ator,
+  type AtorSdc,
   ATOR_DA_DEMO,
   COOKIE_ATOR_LOCAL,
   COOKIE_SESSAO,
   criarSupabaseDoServidor,
   lerSessao,
+  resolverAcessoPorEmail,
+  resolverAcessoPorId,
   resolverAtorPorEmail,
-  resolverAtorPorId,
   segredoDaSessao,
+  sessaoAutenticadaPeloGoogle,
   usuarioDoCookieLocal,
 } from "@/core/auth";
 import { type Permissao, pode } from "@/core/autorizacao";
@@ -31,7 +34,12 @@ export type SituacaoDoAtor =
   | { situacao: "SEM_SESSAO"; destino: "/login" | "/entrar-local" }
   /** Sessão válida sem core.usuario ativo: sai da sessão e volta ao login com aviso. */
   | { situacao: "SEM_CADASTRO" }
-  | { situacao: "SEM_PERFIL"; email: string };
+  | { situacao: "SEM_PERFIL"; email: string }
+  /**
+   * Alguém da SDC (ativo em eventos.acesso_sdc e que não é do time). NÃO é um ator do time: `obterAtor()` devolve nulo
+   * e `exigirAtor()` manda para /sdc, então nenhuma página nem action do time aceita esta situação.
+   */
+  | { situacao: "SDC"; sdc: AtorSdc };
 
 /**
  * Modo local ou ambiente de teste com as travas abertas (a mesma decisão da guarda de escrita, inclusive o marcador no
@@ -46,7 +54,7 @@ async function situacaoLocal(): Promise<SituacaoDoAtor> {
   if (!(await entradaLocalLiberada())) return { situacao: "SEM_SESSAO", destino: "/login" };
   const usuarioId = usuarioDoCookieLocal((await cookies()).get(COOKIE_ATOR_LOCAL)?.value);
   if (!usuarioId) return { situacao: "SEM_SESSAO", destino: "/entrar-local" };
-  const resolucao = await resolverAtorPorId(usuarioId, await bancoParaLeitura());
+  const resolucao = await resolverAcessoPorId(usuarioId, await bancoParaLeitura());
   return resolucao.situacao === "SEM_CADASTRO" ? { situacao: "SEM_SESSAO", destino: "/entrar-local" } : resolucao;
 }
 
@@ -59,19 +67,44 @@ async function situacaoDaSessaoPropria(): Promise<SituacaoDoAtor | null> {
   return resolverAtorPorEmail(email, await bancoParaLeitura());
 }
 
-async function situacaoDaSessao(): Promise<SituacaoDoAtor> {
-  const propria = await situacaoDaSessaoPropria();
-  if (propria) return propria;
+/**
+ * A sessão do Supabase (login com Google), conferida no Supabase Auth: getUser() vai pela rede e o Auth confere a
+ * assinatura, a validade e se a sessão não foi encerrada; o e-mail confirmado e as identidades vêm dessa resposta, não
+ * do cookie. É a ÚNICA ida ao Auth da requisição (docs/09 §2.3): o middleware não pergunta, cache() junta as leituras
+ * da mesma renderização e o cliente (criarSupabaseDoServidor) reaproveita a resposta entre a action e a tela que ela
+ * redesenha. Nulo = sem sessão válida, ou login não configurado.
+ */
+const sessaoDoSupabase = cache(async () => {
   const supabase = await criarSupabaseDoServidor();
-  if (!supabase) return { situacao: "SEM_SESSAO", destino: "/login" };
+  if (!supabase) return null;
   const {
     data: { user },
     error,
   } = await supabase.auth.getUser();
-  if (error || !user) return { situacao: "SEM_SESSAO", destino: "/login" };
+  return error || !user ? null : { supabase, user };
+});
+
+async function situacaoDaSessao(): Promise<SituacaoDoAtor> {
+  const propria = await situacaoDaSessaoPropria();
+  if (propria) return propria;
+  const sessao = await sessaoDoSupabase();
+  if (!sessao) return { situacao: "SEM_SESSAO", destino: "/login" };
+  const { supabase, user } = sessao;
   // O Google confirma o e-mail; sem confirmação, o e-mail não identifica ninguém.
   if (!user.email || !user.email_confirmed_at) return { situacao: "SEM_CADASTRO" };
-  return resolverAtorPorEmail(user.email, await bancoParaLeitura());
+  // Só aqui a lista da SDC é consultada, só para e-mail que não é de ninguém da IAM e só se ESTA sessão foi autenticada
+  // pelo Google (docs/09 §15.2). As claims vêm de getClaims(), que confere o token (com a chave pública do projeto ou,
+  // se a chave for simétrica, com um getUser() do mesmo token, que não vai de novo pela rede); erro = não é SDC.
+  return resolverAcessoPorEmail(user.email, await bancoParaLeitura(), {
+    pelaContaGoogle: async () => {
+      try {
+        const { data, error: erroDasClaims } = await supabase.auth.getClaims();
+        return !erroDasClaims && sessaoAutenticadaPeloGoogle(user, data?.claims);
+      } catch {
+        return false;
+      }
+    },
+  });
 }
 
 /**
@@ -88,13 +121,8 @@ export const identidadeDaSessao = cache(async (): Promise<{ identidade: Identida
   const segredo = segredoDaSessao();
   const daSenha = segredo ? lerSessao((await cookies()).get(COOKIE_SESSAO)?.value, segredo, new Date()) : null;
   if (daSenha) return { identidade: { email: daSenha }, origem: "SESSAO" };
-  const supabase = await criarSupabaseDoServidor();
-  if (!supabase) return null;
-  const {
-    data: { user },
-    error,
-  } = await supabase.auth.getUser();
-  if (error || !user?.email || !user.email_confirmed_at) return null;
+  const user = (await sessaoDoSupabase())?.user;
+  if (!user?.email || !user.email_confirmed_at) return null;
   return { identidade: { email: user.email }, origem: "SESSAO" };
 });
 
@@ -123,6 +151,9 @@ export async function exigirAtor(): Promise<Ator> {
       redirect("/auth/encerrar?motivo=sem-cadastro");
     case "SEM_PERFIL":
       redirect("/sem-acesso");
+    case "SDC":
+      // A SDC nunca entra nas telas do time: o lugar dela é a área própria.
+      redirect("/sdc");
     default: {
       const desconhecida: never = atual;
       throw new Error(`situação do ator desconhecida: ${JSON.stringify(desconhecida)}`);

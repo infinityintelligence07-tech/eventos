@@ -1,27 +1,44 @@
 import { type Ator, pode } from "@/core/autorizacao";
 
 export type ItemDoMenu =
-  | "Início"
+  | "Painel de controle"
+  | "Dashboard"
   | "Calendário"
   | "Escalas"
   | "Comunicação"
   | "Disponibilidade"
   | "Pessoas"
-  | "Logística e SDC"
+  | "Voos"
+  | "Hospedagem"
   | "Custos"
   | "Configurações";
 
-/** `raiz` acende o item também nas subrotas (ex.: /logistica/hospedagem acende Logística). */
-export const ROTAS_DO_MENU: { nome: ItemDoMenu; href: string; raiz: string }[] = [
-  { nome: "Início", href: "/inicio", raiz: "/inicio" },
-  { nome: "Calendário", href: "/calendario", raiz: "/calendario" },
-  { nome: "Escalas", href: "/escalas", raiz: "/escalas" },
-  { nome: "Comunicação", href: "/comunicacao", raiz: "/comunicacao" },
-  { nome: "Disponibilidade", href: "/disponibilidade", raiz: "/disponibilidade" },
-  { nome: "Pessoas", href: "/pessoas", raiz: "/pessoas" },
-  { nome: "Logística e SDC", href: "/logistica/voos", raiz: "/logistica" },
-  { nome: "Custos", href: "/custos", raiz: "/custos" },
-  { nome: "Configurações", href: "/configuracoes/regras-de-custo", raiz: "/configuracoes" },
+/** Pendências de cada item (as mesmas da fila do Painel de controle), para o contador ao lado do nome. */
+export type ContadoresDoMenu = Partial<Record<ItemDoMenu, number>>;
+
+/** Blocos do menu lateral. `null` = sem título (o Painel de controle e a Dashboard, no topo). */
+export type GrupoDoMenu = "Operação" | "Comunicação e logística" | "Gestão";
+export const GRUPOS_DO_MENU: (GrupoDoMenu | null)[] = [null, "Operação", "Comunicação e logística", "Gestão"];
+
+/**
+ * `raizes` acendem o item também nas subrotas (ex.: /escalas/aprovacao acende Escalas). Voos e Hospedagem dividem
+ * /logistica: Voos fica só com as passagens; Hospedagem tem os quartos e os créditos de hotel. As caronas ficam na
+ * escala do evento (/logistica/caronas é só um redirecionamento para lá). A ordem aqui é a do menu, dentro de cada grupo.
+ */
+export const ROTAS_DO_MENU: { nome: ItemDoMenu; href: string; raizes: string[]; grupo: GrupoDoMenu | null }[] = [
+  // A antiga "Início" (a rota continua /inicio): o que precisa de ação hoje.
+  { nome: "Painel de controle", href: "/inicio", raizes: ["/inicio"], grupo: null },
+  // Indicadores: a visão Geral (/dashboard) e a do Staff (/dashboard/staff) são abas dentro da página.
+  { nome: "Dashboard", href: "/dashboard", raizes: ["/dashboard"], grupo: null },
+  { nome: "Calendário", href: "/calendario", raizes: ["/calendario"], grupo: "Operação" },
+  { nome: "Escalas", href: "/escalas", raizes: ["/escalas"], grupo: "Operação" },
+  { nome: "Disponibilidade", href: "/disponibilidade", raizes: ["/disponibilidade"], grupo: "Operação" },
+  { nome: "Comunicação", href: "/comunicacao", raizes: ["/comunicacao"], grupo: "Comunicação e logística" },
+  { nome: "Voos", href: "/logistica/voos", raizes: ["/logistica/voos"], grupo: "Comunicação e logística" },
+  { nome: "Hospedagem", href: "/logistica/hospedagem", raizes: ["/logistica/hospedagem", "/logistica/caronas", "/logistica/creditos"], grupo: "Comunicação e logística" },
+  { nome: "Pessoas", href: "/pessoas", raizes: ["/pessoas"], grupo: "Gestão" },
+  { nome: "Custos", href: "/custos", raizes: ["/custos"], grupo: "Gestão" },
+  { nome: "Configurações", href: "/configuracoes/regras-de-custo", raizes: ["/configuracoes"], grupo: "Gestão" },
 ];
 
 /**
@@ -40,7 +57,8 @@ export function rotasDoMenu(ator: Pick<Ator, "perfis">): typeof ROTAS_DO_MENU {
 const ABA_DO_EVENTO: Record<string, ItemDoMenu> = {
   escala: "Escalas",
   comunicacao: "Comunicação",
-  logistica: "Logística e SDC",
+  // A aba Logística do evento junta voos, hospedagem e caronas: abre em Voos, então acende Voos.
+  logistica: "Voos",
   custos: "Custos",
 };
 
@@ -51,5 +69,5 @@ const ABA_DO_EVENTO: Record<string, ItemDoMenu> = {
 export function itemAtivoDoMenu(caminho: string): ItemDoMenu | null {
   const doEvento = /^\/eventos\/[^/]+(?:\/([^/]+))?/.exec(caminho);
   if (doEvento) return (doEvento[1] && ABA_DO_EVENTO[doEvento[1]]) || "Calendário";
-  return ROTAS_DO_MENU.find((rota) => caminho === rota.raiz || caminho.startsWith(`${rota.raiz}/`))?.nome ?? null;
+  return ROTAS_DO_MENU.find((rota) => rota.raizes.some((raiz) => caminho === raiz || caminho.startsWith(`${raiz}/`)))?.nome ?? null;
 }

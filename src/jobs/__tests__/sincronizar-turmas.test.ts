@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import type { RepositorioVagas } from "@/modules/escala";
-import type { EventoDaTurma, RepositorioSincronizacao } from "@/modules/eventos";
+import type { EventoDaTurma, LocalDaTurma, RepositorioSincronizacao } from "@/modules/eventos";
 import { turmaDeExemplo } from "@/test/turmas";
 
 import { hojeEmSaoPaulo, sincronizarTurmas } from "../sincronizar-turmas";
@@ -13,10 +13,22 @@ const tipos = new Map([
 
 function dependencias(turmas = [turmaDeExemplo()]) {
   const salvos: EventoDaTurma[] = [];
+  const locais: LocalDaTurma[] = [];
+  const locaisDosEventos: (string | null)[] = [];
   const eventos: RepositorioSincronizacao = {
     tiposAtivos: async () => tipos,
-    salvarEventoDaTurma: vi.fn(async (dados: EventoDaTurma) => {
+    removerEventosDeTurmasDeControle: vi.fn(async (turmaIds: readonly number[]) => ({
+      removidos: turmaIds.filter((id) => id === 700).map((id) => ({ eventoId: `evento-${id}`, iamControlTurmaId: id })),
+      comTrabalho: turmaIds.filter((id) => id === 701),
+    })),
+    salvarLocalDoIamControl: vi.fn(async (dados: LocalDaTurma) => {
+      locais.push(dados);
+      if (dados.nome === "Local Com Defeito") throw new Error("falhou no local");
+      return { localId: `local-${locais.length}`, criado: locais.length === 1, vinculados: locais.length === 2 ? 1 : 0, atualizados: 0 };
+    }),
+    salvarEventoDaTurma: vi.fn(async (dados: EventoDaTurma, _tipo: string, _agora: Date, localId: string | null) => {
       salvos.push(dados);
+      locaisDosEventos.push(localId);
       if (dados.iamControlTurmaId === 999) throw new Error("falhou no banco");
       return {
         acao: dados.iamControlTurmaId === 502 ? "ATUALIZADO" : "CRIADO",
@@ -37,6 +49,8 @@ function dependencias(turmas = [turmaDeExemplo()]) {
       agora: new Date("2026-10-26T15:00:00Z"),
     },
     salvos,
+    locais,
+    locaisDosEventos,
   };
 }
 
@@ -68,7 +82,76 @@ describe("sincronizar turmas", () => {
     expect(salvos[0]?.nome).toBe("Confronto · ed. 60 · Manaus");
   });
 
+  it("cada local do IAM Control é gravado uma vez por rodada e o evento recebe o cadastro dele", async () => {
+    const hotel = { ...turmaDeExemplo().local, nome: "Hotel Atlântico" };
+    const { deps, locais, locaisDosEventos } = dependencias([
+      turmaDeExemplo(),
+      // Mesmo local, escrito de outro jeito e com outro número: vale o da primeira turma.
+      turmaDeExemplo({ id: 502, edicao: "61", local: { ...turmaDeExemplo().local, nome: "  centro de CONVENCOES  vasco vasques ", numero: "9" } }),
+      turmaDeExemplo({ id: 503, edicao: "62", local: hotel }),
+      turmaDeExemplo({ id: 504, edicao: "63", local: hotel, polo: null }),
+      // Sem cidade nem polo não há local.
+      turmaDeExemplo({ id: 505, edicao: "64", polo: null, local: { ...turmaDeExemplo().local, cidade: null, estado: null } }),
+    ]);
+
+    const resumo = await sincronizarTurmas(deps);
+
+    expect(locais.map((local) => [local.nome, local.numero])).toEqual([
+      ["Centro de Convenções Vasco Vasques", "5001"],
+      ["Hotel Atlântico", "5001"],
+    ]);
+    expect(locaisDosEventos).toEqual(["local-1", "local-1", "local-2", "local-2", null]);
+    expect(resumo.locais).toEqual({ criados: 1, vinculados: 1, atualizados: 0 });
+  });
+
+  it("local que falha derruba só as turmas dele", async () => {
+    const { deps } = dependencias([
+      turmaDeExemplo({ local: { ...turmaDeExemplo().local, nome: "Local Com Defeito" } }),
+      turmaDeExemplo({ id: 502, edicao: "61", local: { ...turmaDeExemplo().local, nome: "Local Com Defeito" } }),
+      turmaDeExemplo({ id: 503, edicao: "62" }),
+    ]);
+
+    const resumo = await sincronizarTurmas(deps);
+
+    expect(resumo.falhas).toEqual([
+      { iamControlTurmaId: 501, erro: "falhou no local" },
+      { iamControlTurmaId: 502, erro: "falhou no local" },
+    ]);
+    expect(resumo).toMatchObject({ criados: 1, locais: { criados: 0, vinculados: 1, atualizados: 0 } });
+  });
+
   it("hoje é a data de São Paulo, não a de UTC", () => {
     expect(hojeEmSaoPaulo(new Date("2026-10-27T02:30:00Z"))).toBe("2026-10-26");
+  });
+
+  it("turma de controle não vira evento; a que já tinha virado é mandada para remoção, e só ela", async () => {
+    const turmas = [
+      turmaDeExemplo({ id: 501 }),
+      // A turma de mentoria: começa numa data normal e termina em 31/12/2999.
+      turmaDeExemplo({ id: 700, edicao: "", data_inicio: "2026-01-01", data_final: "2999-12-31" }),
+      turmaDeExemplo({ id: 701, edicao: "SEM_TURMA", data_inicio: "2999-12-31", data_final: "2999-12-31" }),
+      turmaDeExemplo({ id: 702, treinamento: { id: 1, nome: "Mentoria", sigla: null, tipo_evento: false, tipo_palestra: false } }),
+    ];
+    const { deps, salvos } = dependencias(turmas);
+    const resumo = await sincronizarTurmas(deps);
+
+    expect(salvos.map((evento) => evento.iamControlTurmaId)).toEqual([501]);
+    expect(resumo.ignoradas.map((ignorada) => [ignorada.iamControlTurmaId, ignorada.motivo])).toEqual([
+      [700, "TURMA_DE_CONTROLE"],
+      [701, "TURMA_DE_CONTROLE"],
+      [702, "TIPO_NAO_RECONHECIDO"],
+    ]);
+    // Só as de controle vão para a remoção: tipo não reconhecido não mexe em evento nenhum.
+    expect(deps.eventos.removerEventosDeTurmasDeControle).toHaveBeenCalledWith([700, 701], deps.agora);
+    expect(resumo.eventosDeControle).toEqual({ removidos: 1, comTrabalho: [701] });
+  });
+
+  it("falha ao remover evento de turma de controle não derruba a rodada", async () => {
+    const { deps } = dependencias([turmaDeExemplo({ id: 501 }), turmaDeExemplo({ id: 700, data_final: "2999-12-31" })]);
+    vi.mocked(deps.eventos.removerEventosDeTurmasDeControle).mockRejectedValueOnce(new Error("sem permissão"));
+    const resumo = await sincronizarTurmas(deps);
+    expect(resumo.criados).toBe(1);
+    expect(resumo.falhas).toEqual([{ iamControlTurmaId: 0, erro: "eventos de turmas de controle: sem permissão" }]);
+    expect(resumo.eventosDeControle).toEqual({ removidos: 0, comTrabalho: [] });
   });
 });

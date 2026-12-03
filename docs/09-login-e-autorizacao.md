@@ -7,7 +7,8 @@ Não contém código de produção: os trechos de código são contratos e pseud
   regras 6 e 7: um papel de banco por app e login único pelo mesmo Supabase Auth).
 - **Referência de login:** GH-System (`src/middleware.ts`, `src/core/auth/*`, `src/core/authz/*`, `src/app/login`,
   `src/app/auth/callback`), que usa o mesmo projeto Supabase `iam-pessoas` e, portanto, os mesmos usuários.
-- **Escopo:** só o time de eventos. Staff, SDC e financeiro continuam sem login nesta rodada.
+- **Escopo:** o time de eventos e, desde 25/11/2026, a SDC (agência de viagens), com uma área própria e mínima (§15).
+  Financeiro continua sem login.
 
 **Sumário**
 
@@ -24,6 +25,8 @@ Não contém código de produção: os trechos de código são contratos e pseud
 11. Ações manuais (Vitor e Lucas)
 12. Riscos
 13. Decisões pendentes
+14. Acesso do time pela tela
+15. Acesso da SDC e aprovação do pagamento
 
 ---
 
@@ -32,7 +35,7 @@ Não contém código de produção: os trechos de código são contratos e pseud
 | # | Decisão | Por quê |
 |---|---|---|
 | L1 | Login **só com Google** pelo Supabase Auth do `iam-pessoas` (fluxo OAuth com PKCE, `@supabase/ssr`). Sem senha no Eventos. | Decisão de produto (docs 01/04); mesmo login do IAM Control. |
-| L2 | O **middleware só autentica** (renova a sessão e manda para `/login`). Quem decide acesso é o servidor: layout do `(time)`, `executarAcao` e o fluxo. | Middleware não é fronteira de segurança (falhas de bypass já existiram no Next); a checagem fica onde o dado é lido e gravado. |
+| L2 | O **middleware só cuida da sessão** (renova o token e manda para `/login` quem não tem). Quem confere a sessão no Supabase Auth (uma vez por requisição, §2.3) e decide acesso é o servidor: layout do `(time)`, `executarAcao` e o fluxo. | Middleware não é fronteira de segurança (falhas de bypass já existiram no Next); a checagem fica onde o dado é lido e gravado. |
 | L3 | **Ator** = usuário do Supabase → `core.usuario` ativo (por e-mail verificado, como o GH) → perfis do Eventos em `core.usuario_perfil`. Lido do banco **a cada requisição** (cache só dentro da requisição). | Tirar um perfil vale na hora, sem esperar o token expirar. |
 | L4 | Perfis novos em `core.perfil`: **`EVENTOS_TIME`** e **`EVENTOS_LIDER`** (líder = time + aprovar, reabrir, configurações). Escopo `GLOBAL` nesta rodada; escopo `POLO` é **recusado** até ser implementado. | O time é central e cuida de todos os polos. `core.usuario_perfil` tem PK `(usuario_id, perfil_id)`: um perfil só aceita um polo, o que não serve para quem cuida de vários. |
 | L5 | Sem perfil do Eventos → `/sem-acesso` (logado, sem nenhum dado). Sem `core.usuario` ativo → sai da sessão e volta ao login com aviso. | Igual ao GH no segundo caso; no primeiro, a pessoa entende o que pedir. |
@@ -75,9 +78,10 @@ sequenceDiagram
   C->>S: exchangeCodeForSession(code)
   C-->>N: 302 proximo (só caminho interno) + cookies de sessão
   N->>M: GET /calendario
-  M->>S: getUser() (renova o token se precisar)
+  M->>M: getSession() (só lê o cookie; vai ao Auth apenas para renovar token que está para vencer)
   M-->>N: segue
   N->>T: render
+  T->>S: getUser() — a única ida ao Auth da requisição (§2.3)
   T->>T: atorDaRequisicao() → core.usuario + perfis → sem perfil: /sem-acesso
 ```
 
@@ -85,8 +89,8 @@ sequenceDiagram
 
 | Peça | Arquivo | Regra |
 |---|---|---|
-| Cliente Supabase do servidor | `src/core/auth/supabase-servidor.ts` | `createServerClient` do `@supabase/ssr` com `cookies()` do Next (igual ao GH). Opções de cookie: `httpOnly: true`, `secure` fora do local, `sameSite: "lax"`, `path: "/"`. Não há cliente Supabase no navegador. |
-| Middleware | `src/middleware.ts` | Renova a sessão (`auth.getUser()`) e redireciona para `/login` quem não tem sessão. `matcher` cobre tudo menos `/login`, `/auth/callback`, `/api/health`, `/_next/*`, `/images/*`, `favicon`. No modo local (`EVENTOS_MODO=local`) não fala com o Supabase e deixa passar (o layout aplica o seletor). Roda no runtime edge: não importa banco. |
+| Cliente Supabase do servidor | `src/core/auth/supabase-servidor.ts` | `createServerClient` do `@supabase/ssr` com `cookies()` do Next (igual ao GH). Opções de cookie: `httpOnly: true`, `secure` fora do local, `sameSite: "lax"`, `path: "/"`. Não há cliente Supabase no navegador. O `fetch` do cliente (`buscaDaRequisicao`) responde o `GET /auth/v1/user` do mesmo token uma vez só por requisição (§2.3). |
+| Middleware | `src/middleware.ts` | Renova a sessão (`auth.getSession()`: lê o cookie e só vai ao Auth quando o token está para vencer) e redireciona para `/login` quem não tem sessão. **Não chama `getUser()`** (§2.3). Com chave de assinatura assimétrica confere a assinatura do token sem rede (`getClaims()`). `matcher` cobre tudo menos `/login`, `/auth/callback`, `/api/health`, `/_next/*`, `/images/*`, `favicon`. No modo local (`EVENTOS_MODO=local`) não fala com o Supabase e deixa passar (o layout aplica o seletor). Roda no runtime edge: não importa banco. |
 | Página de login | `src/app/login/page.tsx` + `acoes.ts` | Um botão "Entrar com Google". `entrarComGoogle(form)` chama `signInWithOAuth({ provider: "google", options: { redirectTo, queryParams: { prompt: "select_account" } } })` e faz `redirect(data.url)`. Mensagens por código (`?erro=sem-cadastro`, `link-expirado`, `falhou`), nunca o texto do provedor. |
 | Callback | `src/app/auth/callback/route.ts` | `exchangeCodeForSession(code)`; destino = `proximo` **validado** (só `^/(?![/\\])`, sem esquema; senão `/inicio`). `redirectTo` e o destino são montados com `EVENTOS_URL_PUBLICA`, nunca com o `Host` da requisição. |
 | Sair | `src/app/(time)/_servidor/sessao.ts` → action `sair()` | `auth.signOut()` + `redirect("/login")`. Botão no cabeçalho do `painel.tsx`. |
@@ -100,14 +104,91 @@ não copia isso; handoff para o Lucas (§11).
 
 - Token de acesso do Supabase (JWT) com validade padrão de 1 hora e refresh token rotativo, guardados em cookies
   `httpOnly`. O middleware renova; páginas e actions só leem.
-- **Validação:** `auth.getUser()` (consulta o Auth a cada requisição, como o GH). Se o projeto passar a usar chaves de
-  assinatura assimétricas, trocar por `auth.getClaims()` (valida o JWT localmente) — decisão do Vitor, sem mudar o resto.
+- **Validação:** `auth.getUser()`, **uma vez por requisição, no servidor** (§2.3.1).
 - **Revogação:** o ator é lido do banco a cada requisição (`cache()` do React só dentro dela). Tirar o perfil ou
   desativar o `core.usuario` corta o acesso no próximo clique, mesmo com token válido.
 - **Server actions:** o Next confere `Origin` × `Host`. Atrás do proxy do Easypanel, configurar
   `experimental.serverActions.allowedOrigins` com o domínio público.
 - Inatividade: o Supabase só oferece tempo máximo de sessão/inatividade em plano pago; sugestão de 12 h de sessão
   (decisão em §13).
+
+#### 2.3.1 O que é conferido onde, e quantas vezes (25/11/2026)
+
+O servidor do app e o Supabase ficam em regiões diferentes: cada ida ao Supabase Auth custa cerca de 245 ms, e a mesma
+requisição ia duas ou três vezes (o middleware perguntava quem era o usuário e o servidor perguntava de novo; numa
+server action, mais uma vez na tela que ela redesenha). Agora é **uma ida por requisição**.
+
+| Onde | O que confere | Vai ao Supabase Auth? |
+|---|---|---|
+| `src/middleware.ts` | Há cookie de sessão e o token não venceu (`getSession()`). Token a menos de 90 s de vencer é renovado e os cookies novos vão para o pedido e para a resposta. Token assinado com **chave assimétrica**: confere também a assinatura (`getClaims(token)`, com a chave pública do projeto). **Nada daqui decide acesso.** | Só para renovar (1 `POST /token` quando o token está para vencer). A chave pública é buscada 1 vez e fica 10 minutos em memória. Token com segredo simétrico (HS256) não é conferido aqui: seria um `getUser()`, a ida repetida que saiu. |
+| `sessaoDoSupabase()` em `src/app/(time)/_servidor/usuario-atual.ts` | `getUser()`: o Auth confere a assinatura, a validade e se a sessão **não foi encerrada** (saiu em outro lugar, usuário removido ou banido). O e-mail, o `email_confirmed_at` e as identidades vêm dessa resposta, nunca do cookie. | **Sim, 1 vez por requisição** (`GET /user`). |
+| `situacaoDoAtor()` e `identidadeDaSessao()` (mesmo arquivo) | Quem é: `core.usuario` ativo + perfil do Eventos, lista da SDC, staff. Lido do **banco** em cada renderização e em cada action. | Não (usam a sessão acima). |
+| Regra da SDC (§15.2, passo 4) | `getClaims()`: o `amr` do token desta sessão. | Não: com chave assimétrica confere com a chave pública; com segredo simétrico a biblioteca faz um `getUser()` do mesmo token, respondido pela memória da requisição. |
+
+Como a ida única é garantida:
+
+- **Dentro de uma renderização** (layout + `generateMetadata` + página): `cache()` do React em `sessaoDoSupabase`,
+  `situacaoDoAtor` e `identidadeDaSessao`.
+- **Entre a server action e a tela que ela redesenha, e em route handlers** (onde o `cache()` do React não memoriza):
+  o `fetch` do cliente Supabase (`buscaDaRequisicao`, `src/core/auth/supabase-servidor.ts`) guarda a resposta do
+  `GET /auth/v1/user` **por requisição e por token**. A memória fica presa ao objeto que `headers()` do Next devolve
+  (um por requisição, o mesmo na action e na renderização) num `WeakMap`: some com a requisição e nada passa de uma
+  para outra. Renovar o token, sair e qualquer outro pedido vão sempre pela rede. Token diferente (renovado no meio do
+  caminho) pergunta de novo. Se um dia o Next deixar de devolver o mesmo objeto, o efeito é só voltar a perguntar.
+- **O acesso não entra nessa memória:** a decisão do banco é lida de novo na action e na renderização. Tirar o perfil
+  durante uma action já barra a tela que ela redesenha.
+
+Idas ao Supabase Auth (`GET /user`) por requisição, medidas por `src/app/__tests__/idas-ao-supabase-auth.test.ts`, que
+roda o middleware e o cliente do Supabase de verdade contra um Auth de mentira que conta os pedidos e **falha se voltar
+a duplicar**:
+
+| Requisição (sessão do Google) | Antes | Depois |
+|---|:-:|:-:|
+| Página do time | 2 | 1 |
+| Server action do time (com a tela que ela redesenha) | 3 | 1 |
+| Página da SDC | 2 | 1 |
+| Server action da SDC | 4 (segredo simétrico) ou 3 (chave assimétrica) | 1 |
+| Página do staff (`/meu-cadastro`, `/responder`, `/solicitar-custo`) | 2 | 1 |
+| Server action do staff | 3 | 1 |
+| Rota de comprovante do staff | 2 | 1 |
+
+A sessão por e-mail e senha do IAM Control (cookie assinado, docs/10) não vai ao Supabase Auth em nenhum dos dois.
+
+**O que não mudou:** revogar no Supabase (sair, remover ou banir o usuário) corta na requisição seguinte, porque o
+servidor continua perguntando ao Auth em toda requisição; tirar o perfil, desativar o usuário ou o e-mail da SDC corta no
+próximo clique (banco); o e-mail só vale com `email_confirmed_at`; a regra da SDC (§15.2) falha fechada.
+
+**O que mudou no middleware (ele nunca foi a fronteira, L2):** com segredo simétrico ele não confere mais o token, só a
+presença e a validade do cookie. Um cookie forjado passa por ele e é recusado pelo servidor (`getUser()` → `/login`)
+antes de qualquer leitura do banco. Toda página, layout, rota e arquivo de server actions atrás do middleware passa
+por uma porta do servidor que confere a sessão; o mesmo teste das idas varre `src/app` e mantém uma lista fechada das
+entradas que não têm sessão para conferir (login, callback, sair, saúde, versão). Sessão encerrada no Supabase com o
+token ainda válido agora é barrada pelo layout (`/login`, sem o `?proximo=`), não pelo middleware; o cookie velho some
+quando o token vence. Um token assinado com chave que o projeto não publica faz o `getClaims()` do middleware perguntar
+ao Auth (2 idas); só acontece com chave retirada, e aí o Auth recusa o token.
+
+**Chaves de assinatura do projeto** (o código não enxerga a configuração; conferir no painel do Supabase, nas chaves
+de assinatura do JWT; o jeito direto é o `alg` no cabeçalho de um token de acesso real: `HS256` = segredo simétrico,
+`ES256`/`RS256` = chave assimétrica). O código decide token a token, por esse cabeçalho (`alg` e `kid`), então
+funciona nos dois casos e durante uma troca de chave:
+
+- *Segredo simétrico (HS256, o padrão dos projetos antigos):* vale tudo acima; 1 ida por requisição.
+- *Chave assimétrica (ES256/RS256):* igual, e o middleware passa a barrar token adulterado sem rede. Continua 1 ida
+  por requisição, porque o servidor segue usando `getUser()`.
+
+**Alternativas não adotadas (decisão do Vitor):**
+
+1. *Trocar o `getUser()` do servidor por `getClaims()`* (só faz sentido com chave assimétrica; com segredo simétrico o
+   `getClaims()` chama `getUser()` por dentro e não economiza nada): zero idas por requisição. Custa duas garantias:
+   (a) sessão encerrada no Supabase continuaria aceita **até o token vencer — até 1 hora** com a validade padrão
+   (a janela é a validade do token de acesso configurada no projeto); (b) o token não traz
+   `email_confirmed_at` nem as identidades, então o e-mail confirmado e a regra da SDC continuariam precisando do
+   `getUser()` ou passariam a confiar só nas claims (`email`, `amr`, `app_metadata.provider`). O corte por perfil,
+   usuário inativo e lista da SDC não muda (é do banco).
+2. *Guardar a resposta do `getUser()` por alguns segundos entre requisições:* economiza as idas das navegações e
+   pré-carregamentos em sequência; a janela de uma sessão encerrada passa a ser o tempo guardado (ex.: 30 s).
+
+A mudança de região do servidor (para perto do Supabase) é infraestrutura e reduz o custo da ida que sobrou.
 
 ### 2.4 Quem pode criar conta
 
@@ -116,6 +197,11 @@ acesso**: sem `core.usuario` ativo com o mesmo e-mail, o Eventos encerra a sess�
 "Allow new users to sign up" no projeto (o GH cria usuários pela API admin, que continua funcionando com o cadastro
 fechado) — decisão do Vitor com o Lucas, porque vale para os dois apps (§11). O cadastro do staff no primeiro acesso
 (doc 04) fica para a rodada do portal do staff e reabre essa discussão.
+
+**Desde o acesso da SDC (§15) esta recomendação muda:** quem é da SDC entra com uma conta Google de fora da empresa e
+não tem `core.usuario`. Para ela conseguir entrar, ou o cadastro do Supabase fica aberto ("Allow new users to sign up"
+ligado), ou alguém cria o usuário dela no Supabase Auth antes (painel ou API admin). Com o cadastro fechado e sem o
+usuário criado, o Google devolve erro e a pessoa da SDC não entra. Decisão manual do Vitor com o Lucas (§15.8).
 
 ---
 
@@ -157,7 +243,10 @@ exigirAtor(): Promise<Ator>                 // usado pelo layout: redireciona pa
 Regras:
 1. `email` vem do usuário do Supabase; só aceito se `email_confirmed_at` estiver preenchido (o Google confirma).
    Compara em minúsculas com `core.usuario.email`, `ativo = true` e `deleted_at IS NULL` (mesma regra do GH).
-2. `SEM_CADASTRO` → `auth.signOut()` e `/login?erro=sem-cadastro` ("Sua conta Google não está cadastrada na IAM.").
+2. `SEM_CADASTRO` → `auth.signOut()` e `/login?erro=sem-cadastro`. Com `IAM_CONTROL_URL`, a tela mostra o aviso com o botão
+   "Criar conta no IAM Control com o Google" (abre `/api/auth/google` do IAM Control em outra aba) e os passos: criar a
+   conta, esperar a aprovação de um administrador e voltar (a sincronização de colaboradores traz a conta em até 30
+   minutos). Sem a variável, fica a mensagem "Sua conta Google não está cadastrada na IAM.".
 3. Perfis: `usuario_perfil` × `perfil` com `codigo IN ('EVENTOS_TIME','EVENTOS_LIDER')`. Linha com `escopo <> 'GLOBAL'` é
    **ignorada** e registrada no log como aviso (fail-closed até existir escopo por polo). Perfis do GH (`CEO`,
    `COORD_EVENTOS`…) não dão acesso ao Eventos.
@@ -196,9 +285,9 @@ fluxos. Não conhece módulos; só nomes de permissão.
 type Permissao =
   | "evento.editar" | "escala.montar" | "escala.registrar_resposta" | "escala.aprovar" | "escala.reabrir"
   | "comunicacao.enviar" | "disponibilidade.gerir" | "disponibilidade.registrar_resposta" | "pessoas.editar"
-  | "logistica.gerir" | "logistica.registrar_retorno_sdc" | "custos.registrar" | "custos.auditar"
+  | "logistica.gerir" | "logistica.registrar_retorno_sdc" | "logistica.aprovar_pagamento" | "custos.registrar" | "custos.auditar"
   | "custos.reabrir_auditoria" | "config.locais" | "config.modelos_copy" | "config.link_custos"
-  | "config.regras_vagas" | "config.regras_custo";
+  | "config.aviso_de_voos" | "config.regras_vagas" | "config.regras_custo" | "config.acesso_do_time" | "config.acesso_da_sdc";
 pode(ator: Pick<Ator, "perfis">, permissao: Permissao): boolean   // switch exaustivo por perfil
 class AcessoNegadoError extends Error {}                            // traduzida por mensagemDoErro
 ```
@@ -211,7 +300,7 @@ A leitura de todas as telas vale para os dois perfis. Não há permissão só de
 |---|:-:|:-:|---|
 | `evento.editar` | ✓ | ✓ | escala fora de `AGUARDANDO_APROVACAO` (já existe) |
 | `escala.montar` | ✓ | ✓ | — |
-| `escala.registrar_resposta` | ✓ | ✓ | grava `registrado_por` (já existe) |
+| `escala.registrar_resposta` | ✓ | ✓ | grava `registrado_por` (já existe). Sem action desde nov/2026: a escala não pede mais situação (quem entra já entra confirmado) |
 | `escala.aprovar` (aprovar e devolver) | — | ✓ | **SoD-1:** o aprovador não está entre os montadores do ciclo |
 | `escala.reabrir` | — | ✓ | — |
 | `comunicacao.enviar` | ✓ | ✓ | — |
@@ -220,36 +309,56 @@ A leitura de todas as telas vale para os dois perfis. Não há permissão só de
 | `pessoas.editar` | ✓ | ✓ | — |
 | `logistica.gerir` | ✓ | ✓ | — |
 | `logistica.registrar_retorno_sdc` | ✓ | ✓ | grava `retorno_registrado_por` (já existe) |
+| `logistica.aprovar_pagamento` (aprovar e desfazer) | ✓ | ✓ | só compra registrada com valor; cancelado não; grava `aprovado_por` (§15.5) |
 | `custos.registrar` | ✓ | ✓ | grava `registrado_por` (já existe) |
 | `custos.auditar` (aprovar e reprovar) | ✓ | ✓ | **SoD-2:** não registrou nem corrigiu a solicitação; **SoD-3:** não é a pessoa da solicitação |
 | `custos.reabrir_auditoria` | — | ✓ | SoD-3 |
 | `config.locais` | ✓ | ✓ | — |
 | `config.modelos_copy` | ✓ | ✓ | — |
 | `config.link_custos` | — | ✓ | muda todas as copys de escalação |
+| `config.aviso_de_voos` | — | ✓ | muda quando o aviso de passagens a pedir aparece para todo o time |
 | `config.regras_vagas` | — | ✓ | — |
 | `config.regras_custo` | — | ✓ | dinheiro |
+| `config.acesso_do_time` | — | ✓ | quem entra no sistema do time (§14) |
+| `config.acesso_da_sdc` | — | ✓ | quem da SDC entra na área dela (§15) |
+| `config.avisos` | — | ✓ | liga e desliga os avisos que todo o time, a líder e a agência recebem |
+| `avisos.ler` | ✓ | ✓ | abrir um aviso do sino e marcar como lido (só os próprios) |
 
-### 4.3 Todas as server actions (13 arquivos, `rg -l "use server" src/app`)
+A SDC **não tem perfil nem permissão desta matriz**: ela não é um `Ator` (§15.2).
+
+### 4.3 Todas as server actions do time (16 arquivos em `src/app/(time)`, `rg -l "use server" src/app`)
 
 | Arquivo | Action → permissão |
 |---|---|
 | `eventos/[eventoId]/acoes.ts` | `salvarDadosDoEvento` → `evento.editar` |
-| `eventos/[eventoId]/escala/acoes.ts` | `confirmarVagas`, `alterarVagas`, `definirVagaDigitada`, `adicionarVagaManual`, `removerVagaManual`, `porNaVaga`, `tirarDaVaga`, `atualizarConvocacao`, `enviarParaAprovacao` → `escala.montar`; `registrarRespostaDoStaff` → `escala.registrar_resposta`; `aprovarEscala`, `devolverEscala` → `escala.aprovar`; `reabrirEscala` → `escala.reabrir` |
+| `eventos/[eventoId]/escala/acoes.ts` | `confirmarVagas`, `alterarVagas`, `definirVagaDigitada`, `adicionarVagaManual`, `removerVagaManual`, `porNaVaga`, `tirarDaVaga`, `atualizarConvocacao`, `enviarParaAprovacao` → `escala.montar`; `aprovarEscala`, `devolverEscala` → `escala.aprovar`; `reabrirEscala` → `escala.reabrir` |
 | `escalas/aprovacao/acoes.ts` | `aprovarEscala`, `devolverEscala` → `escala.aprovar` |
 | `eventos/[eventoId]/comunicacao/acoes.ts` | `marcarCopyComoEnviada` → `comunicacao.enviar` |
 | `disponibilidade/nova/acoes.ts` | `abrirEnqueteAcao` → `disponibilidade.gerir` |
 | `disponibilidade/[enqueteId]/acoes.ts` | `encerrarEnqueteAcao`, `reabrirEnqueteAcao` → `disponibilidade.gerir`; `registrarRespostaAcao` → `disponibilidade.registrar_resposta` |
 | `pessoas/[pessoaId]/acoes.ts` | `salvarPerfilAcao`, `definirFuncoesAcao`, `salvarVeiculoAcao`, `salvarCoordenadasAcao` → `pessoas.editar` |
-| `logistica/acoes.ts` | `registrarPedidoDeVooAcao`, `alterarPedidoAcao`, `cancelarPedidoAcao`, `criarHospedagemAcao`, `alterarHospedagemAcao`, `registrarPedidoDeHospedagemAcao`, `adicionarQuartoAcao`, `removerQuartoAcao`, `porNoQuartoAcao`, `tirarDoQuartoAcao`, `definirPeriodoDoOcupanteAcao`, `aplicarRoomingSugeridoAcao`, `criarCaronaAcao`, `removerCaronaAcao`, `definirCaronaAcao`, `tirarDaCaronaAcao` → `logistica.gerir`; `registrarRetornoDeVooAcao`, `registrarRetornoDeHospedagemAcao` → `logistica.registrar_retorno_sdc` |
+| `logistica/acoes.ts` | `registrarPedidoDeVooAcao`, `dispensarLogisticaDoEventoAcao`, `alterarPedidoAcao`, `cancelarPedidoAcao`, `definirHotelDoVooAcao`, `acrescentarHospedeAcao`, `tirarHospedeAcao`, `criarHospedagemAcao`, `alterarHospedagemAcao`, `removerHospedagemAcao`, `registrarPedidoDeHospedagemAcao`, `manterPedidoAcao`, `adicionarQuartoAcao`, `removerQuartoAcao`, `porNoQuartoAcao`, `moverDeQuartoAcao`, `tirarDoQuartoAcao`, `definirPeriodoDoOcupanteAcao`, `aplicarRoomingSugeridoAcao`, `criarCaronaAcao`, `removerCaronaAcao`, `definirCaronaAcao`, `tirarDaCaronaAcao` → `logistica.gerir`; `registrarRetornoDeVooAcao`, `registrarRetornoDeHospedagemAcao` → `logistica.registrar_retorno_sdc`; `aprovarPagamentoAcao`, `desfazerAprovacaoAcao` → `logistica.aprovar_pagamento` |
 | `custos/acoes.ts` | `registrarSolicitacaoAcao`, `corrigirSolicitacaoAcao`, `calcularPreviaAcao` (não grava) → `custos.registrar`; `aprovarSolicitacaoAcao`, `reprovarSolicitacaoAcao` → `custos.auditar`; `reabrirAuditoriaAcao` → `custos.reabrir_auditoria` |
-| `configuracoes/locais/acoes.ts` | `salvarLocalAcao`, `arquivarLocalAcao` → `config.locais` |
+| `configuracoes/acesso/acoes.ts` | `definirAcessoAcao` → `config.acesso_do_time` |
+| `configuracoes/acesso-da-sdc/acoes.ts` | `incluirAcessoDaSdcAcao`, `definirAcessoDaSdcAcao` → `config.acesso_da_sdc` |
+| `configuracoes/locais/acoes.ts` | `salvarLocalAcao`, `ajustarLocalDoIamControlAcao`, `arquivarLocalAcao` → `config.locais` |
 | `configuracoes/modelos-de-copy/acoes.ts` | `salvarModeloAcao`, `definirModeloAtivoAcao`, `previaDoModeloAcao` (não grava) → `config.modelos_copy`; `salvarLinkDeCustosAcao` → `config.link_custos` |
+| `configuracoes/voos/acoes.ts` | `salvarAvisoDeVoosAcao` → `config.aviso_de_voos` |
+| `configuracoes/avisos/acoes.ts` | `definirAvisoAcao` → `config.avisos` |
+| `avisos/acoes.ts` | `abrirAvisoAcao`, `marcarTodosComoLidosAcao` → `avisos.ler` |
 | `configuracoes/vagas/acoes.ts` | `salvarRegraDeVagas`, `recalcularVagasDoTipo` → `config.regras_vagas` |
 | `configuracoes/regras-de-custo/acoes.ts` | `criarVigenciaDeRegraAcao`, `desativarRegraAcao` → `config.regras_custo` |
+
+As 26 actions de `logistica/acoes.ts` estão todas na linha acima (conferido com o arquivo em 25/11/2026: as três da
+lista de hotel sem escala — `definirHotelDoVooAcao`, `acrescentarHospedeAcao`, `tirarHospedeAcao` — faltavam aqui). A
+rodada de Masterclass e data real não criou action: os campos novos (evento da volta, datas, forma de pagamento no voo)
+entram nas actions que já existiam, com as mesmas permissões. O teste `acoes-com-permissao.test.ts` é a fonte da contagem. A fase 6 (01/12/2026) acrescentou `manterPedidoAcao` (`logistica.gerir`): tira a marca "Revisar" de um pedido, com justificativa.
 
 Actions que não gravam (`calcularPreviaAcao`, `previaDoModeloAcao`) continuam exigindo login e permissão (gastam CPU e
 leem dados), mas não passam pela guarda de escrita. Action nova sem permissão não compila (parâmetro obrigatório) e um
 teste lista os `acoes.ts` e confere que todo `export async function` chama `executarAcao`.
+
+As duas actions da SDC ficam fora de `(time)`, em `src/app/sdc/acoes.ts`, e passam por `executarAcaoDaSdc` (§15.4).
 
 ### 4.4 Segregação de funções (regras de objeto)
 
@@ -350,6 +459,11 @@ O worker (sincronização de turmas, pg-boss) continua no papel atual nesta roda
   no Supavisor porque a conexão ao Postgres é feita com o próprio papel. O worker continua no modo sessão (5432).
 - **Chaves do Supabase:** o Eventos usa só a URL e a chave pública (anon/publishable) para o Auth. **Sem `service_role`**
   (quem cria usuário é o GH).
+- **Storage (comprovantes de custo, doc 08 §11.4):** o servidor fala com o bucket privado `eventos-comprovantes` pelo protocolo
+  S3, com uma **chave de acesso S3** (`COMPROVANTES_S3_CHAVE_ID` e `COMPROVANTES_S3_CHAVE_SEGREDO`). Essa chave só alcança o
+  Storage: não lê nem grava no banco, então o privilégio mínimo dos papéis acima continua valendo. Fica só no ambiente do
+  serviço web, nunca no navegador nem em log. O navegador recebe apenas um endereço pré-assinado de 5 minutos, depois de a
+  rota conferir quem está pedindo.
 
 ### 6.3 O que é migration e o que é manual
 
@@ -404,6 +518,9 @@ Mudanças no `registro_acao` (na 0004):
 - Teste de integração por action (tabela de casos): executa e confere a linha em `registro_acao` com `usuario_id` do ator.
 - Login e acesso negado **não** vão para `registro_acao` (é trilha de negócio): vão para o log (pino) com `usuarioId`, sem
   e-mail. Logins ficam também no log de auditoria do próprio Supabase Auth.
+- **Exceção (01/12/2026): marcar aviso como lido.** Ler um aviso do sino não é ação de negócio e não vai para
+  `registro_acao`. `marcarAvisosComoLidos` passa pelas quatro travas (`bancoParaEscrita`), mas fora de `transacao`, e só
+  grava em `eventos.aviso_lido`, para a própria pessoa. É a única escrita sem registro (docs/07 §4.13).
 
 ---
 
@@ -438,7 +555,7 @@ precisar ser anulável para ações de usuário (ver `origem` em §7.1).
 |---|---|
 | Coordenadas de casa (`pessoa_evento.lat/lng`) | Só aparecem no formulário de Pessoas; as outras telas mostram km. Nunca em URL, log, `registro_acao`, copy ou mapa externo (embutir mapa do Google com a coordenada só depois de decidir, §9.2). Cálculo de distância no servidor. |
 | Sexo | Usado só para quarto e `{{genero:…}}`; pode ficar vazio. Não aparece em listas que não precisam dele. |
-| Telefone e e-mail | Lidos com `GRANT` por coluna; só na ficha da pessoa. Já estão na lista de mascaramento do log. |
+| Telefone e e-mail | Lidos com `GRANT` por coluna; só na ficha da pessoa. Já estão na lista de mascaramento do log. Em Custos, o telefone entra só dentro do `href` do botão "Abrir no WhatsApp" da mensagem de aprovado (doc 08 §11.2): montado no servidor, só para quem tem `custos.auditar`, nunca na demo, sem aparecer na tela; `linkDoWhatsApp` também está na lista de mascaramento. |
 | Logs (pino) | Acrescentar `lat`, `lng`, `sexo`, `nomeCompleto`, `nomeSocial`, `observacao`, `comentario`, `motivo` à lista de `redact.ts`. Erro de banco sem parâmetros (já feito, M3). Log de acesso só com `usuarioId`. |
 | `registro_acao` | `dados` com nome de campo, não valor, quando o valor é pessoal (§7.1). Comentário livre só onde o usuário digita (devolução, motivo). |
 | Dado sensível do GH | O Eventos não lê `sensivel` (sem grant, §6). CPF/PIX/endereço continuam fora. |
@@ -638,7 +755,7 @@ líder, registrar e auditar um custo) e conferência do `registro_acao`. Revisã
 | R5 | Opção A de §8 bloqueia hard delete de pessoa no banco compartilhado | Hoje ninguém apaga no código; procedimento de pseudonimização no GH antes do primeiro pedido de eliminação |
 | R6 | Esquecer a permissão numa action nova | Parâmetro obrigatório + teste que varre os `acoes.ts` |
 | R7 | O worker continua com o papel `postgres` | Registrado; `app_eventos_worker` na próxima rodada |
-| R8 | E-mail do Google diferente do `core.usuario.email` (ex.: apelido, outro domínio) | Mensagem `sem-cadastro` clara; o RH/GH corrige o e-mail no cadastro |
+| R8 | E-mail do Google diferente do `core.usuario.email` (ex.: apelido, outro domínio) | Aviso `sem-cadastro` leva a criar a conta no IAM Control com o mesmo Google; e-mail diferente no cadastro, o RH/GH corrige |
 
 ---
 
@@ -672,3 +789,225 @@ líder, registrar e auditar um custo) e conferência do `registro_acao`. Revisã
 | ADR | Extrair L2, L6, L8, L9 e L11 para `docs/adr/0003-login-autorizacao-e-papeis-de-banco.md`. |
 | Textos livres no histórico | Só textos escritos pelo time ficam no `registro_acao` (comentário de devolução, motivo de reabrir a escala, motivo de reprovação e parecer de custo). Textos do staff ou da SDC (motivo de recusa, localizador, reserva, motivo de alterar/cancelar pedido) ficam só na tabela de origem, com um indicador no registro. |
 | Proteção das páginas (C1) | `exigirAtor()` em toda página, layout e `generateMetadata` sob `(time)`, com teste de varredura. Leitura que exige ator dentro dos fluxos fica como dívida. |
+
+## 14. Acesso do time pela tela (17/11/2026)
+
+Até aqui os perfis `EVENTOS_TIME` e `EVENTOS_LIDER` eram gravados à mão em `core.usuario_perfil` (§11.0, passo 9).
+Agora a líder faz isso em **Configurações › Acesso do time**.
+
+- **Permissão:** `config.acesso_do_time`, só da líder. O time vê a lista, sem controles.
+- **Níveis:** Sem acesso (nenhum perfil), Time (`EVENTOS_TIME`) e Líder (os dois perfis).
+- **Regras:** ninguém altera o próprio acesso (não se tranca para fora nem deixa o sistema sem líder); conta inativa
+  não recebe acesso, mas pode perder; cada mudança grava `registro_acao` (`CONFIGURACAO`, ação `ACESSO_CONCEDIDO`,
+  `ACESSO_ALTERADO` ou `ACESSO_RETIRADO`, só com os níveis, sem dado pessoal).
+- **Banco:** `app_eventos` continua **sem** `INSERT`/`DELETE` em `core.usuario_perfil`. A escrita passa pela função
+  `eventos.definir_perfis_do_eventos` (migration `0012`, `SECURITY DEFINER`, `search_path` vazio, `EXECUTE` só para
+  `app_eventos`), que só mexe nos dois perfis do Eventos com escopo `GLOBAL` e confere de novo que quem pede é líder.
+- **Para o GH (Lucas):** a função escreve numa tabela do `core`. Ela fica no schema `eventos` e não toca em perfis de
+  outros sistemas (teste: `src/fluxos/pessoas/__tests__/acesso.integracao.test.ts`).
+
+## 15. Acesso da SDC e aprovação do pagamento (25/11/2026)
+
+A SDC (agência de viagens) passa a entrar no sistema para fazer o que antes fazia na planilha: **o time solicita, a SDC
+compra e registra o valor, o time aprova o pagamento dizendo que usou**. Ela vê **só** os pedidos de voo e de hospedagem.
+
+### 15.1 Quem é a SDC: uma lista própria, nada no cadastro do GH
+
+- Tabela `eventos.acesso_sdc` (migration `0016`): `email` (único, sempre em minúsculas, com `CHECK`), `nome`, `ativo`,
+  `criado_por`. A líder mantém a lista em **Configurações › Acesso da SDC** (permissão `config.acesso_da_sdc`; o time vê
+  a lista sem controles). Incluir, desativar e reativar gravam `registro_acao` (`CONFIGURACAO`, ações
+  `ACESSO_SDC_INCLUIDO`, `ACESSO_SDC_DESATIVADO`, `ACESSO_SDC_REATIVADO`, sem e-mail nem nome em `dados`).
+- **Nada no `core`:** a pessoa da SDC não é funcionária. Não se cria perfil em `core.perfil`, nem linha em
+  `core.usuario` ou `core.usuario_perfil` (o teste do fluxo confere que as três continuam como estavam).
+- O e-mail não se edita (para trocar, desativa-se um e inclui-se outro) e a linha não se apaga: o histórico aponta
+  para ela (`ON DELETE RESTRICT`).
+
+### 15.2 Resolução de quem entrou
+
+`situacaoDoAtor()` ganhou um sexto resultado, `{ situacao: "SDC", sdc: AtorSdc }`. As decisões são funções puras
+(`decidirQuemEntrou` e `sessaoAutenticadaPeloGoogle`, `src/core/auth/sdc.ts`), com tudo lido de novo a cada requisição:
+
+1. **O time vem primeiro.** Resolve-se o ator do time como antes (§3.2). Se deu `OK`, é do time e acabou.
+2. **Gente da IAM nunca é SDC** (decisão da líder, 25/11/2026). Se o e-mail existe em `core.usuario` (ativo ou não,
+   apagado ou não), a lista da SDC **não é consultada**: usuário sem perfil do Eventos continua `SEM_PERFIL` e usuário
+   inativo continua `SEM_CADASTRO`. Quem perde o perfil ou é desativado fica sem acesso; não "vira" SDC. A tela recusa
+   incluir (e reativar) esse e-mail: "Este e-mail é de alguém da IAM. O acesso dela é em Acesso do time."
+3. Só para e-mail que **não existe** em `core.usuario` a lista é consultada, pelo e-mail em minúsculas e sem espaços.
+   Linha `ativo = true` → candidata a SDC. Sem linha ou desativada → `SEM_CADASTRO`.
+4. **A sessão precisa ter sido autenticada pelo Google** (`sessaoAutenticadaPeloGoogle`, função pura, fail-closed).
+   O Supabase aceita outras formas de criar sessão (e-mail e senha, código por e-mail, anônimo) e o app, sozinho, só
+   via "e-mail confirmado". Para ser SDC exige-se, tudo junto: usuário não anônimo com e-mail confirmado; uma
+   identidade `google` em `getUser().identities` com **o mesmo e-mail** (e não marcada como não verificada); e o token
+   desta sessão (`getClaims()`, que confere o token: pela chave pública do projeto ou, com segredo simétrico, por um
+   `getUser()` do mesmo token, que não repete a ida ao Auth, §2.3.1) com `sub` do mesmo usuário e `amr` contendo `oauth` e nenhum
+   método de senha, código, link mágico, anônimo, SSO ou recuperação. Informação ausente, erro do `getClaims()` ou
+   formato inesperado → não é SDC.
+5. **Desativar corta no próximo clique:** não há sessão própria da SDC nem cache entre requisições; a linha é lida de
+   novo em cada página e em cada action.
+
+Onde a lista é consultada: no login pelo **Google** (passos acima) e, no modo local, pelo cookie do "Entrar como" (que
+guarda o id da linha de `acesso_sdc`; vale a mesma regra do passo 2 e a tela não oferece linhas de gente da IAM).
+**Não** é consultada na sessão por e-mail e senha do IAM Control (docs/10): aquele caminho só resolve o time.
+
+**O time não mudou nesta rodada:** para o time o app continua aceitando qualquer sessão do Supabase com e-mail
+confirmado (o e-mail precisa existir em `core.usuario` com perfil). **Recomendação registrada:** aplicar ao time a
+mesma exigência de provedor (identidade `google` com o mesmo e-mail + `amr`), ou então garantir no painel do Supabase
+que só o Google está ligado (§15.8). Enquanto isso não for feito, a proteção do time contra uma conta criada por
+senha com o e-mail de alguém depende de "Confirm email" estar ligado no projeto.
+
+`AtorSdc = { acessoSdcId, nome, email, origem }` é um tipo **separado** de `Ator`: não tem `usuarioId` nem `perfis`,
+então não serve em `pode()`, em `executarAcao` nem em nenhum fluxo do time. O compilador recusa a troca.
+
+### 15.3 As duas áreas não se cruzam
+
+| Porta | Quem é do time | Quem é da SDC | Sem acesso |
+|---|---|---|---|
+| `exigirAtor()` (toda página e layout de `(time)`) | passa | `redirect("/sdc")` | login / sem acesso |
+| `obterAtor()` → `executarAcao` / `executarLeitura` (toda action do time) | passa, com a permissão | recusada ("Sua sessão terminou"), o trabalho não roda | recusada |
+| `exigirAtorSdc()` (toda página e layout de `/sdc`) | `redirect("/inicio")` | passa | login / sem acesso |
+| `obterAtorSdc()` → `executarAcaoDaSdc` (as actions de `/sdc`) | recusada, o trabalho não roda | passa | recusada |
+
+Os `switch` das duas portas são exaustivos (situação nova não compila; situação desconhecida em tempo de execução
+lança erro). Testes: `src/app/sdc/__tests__/barreiras.test.ts` roda as portas de verdade para SDC, time, líder, sem
+cadastro e sem perfil, com todas as permissões da matriz; `paginas-e-acoes-da-sdc.test.ts` varre `src/app/sdc` (toda
+página começa com `await exigirAtorSdc()`, toda action usa `executarAcaoDaSdc`, nada importa as portas ou os fluxos do
+time nem o banco).
+
+### 15.4 O que a SDC vê e faz
+
+- **Vê** (decisão 4 do Vitor): pedidos de voo e de hospedagem com o evento (código, nome, datas, cidade e local), nomes
+  dos passageiros, trechos, observação do time e, na hospedagem, datas, quantidades e quartos com os nomes. As leituras
+  são próprias (`criarRepositorioDaSdc`), escolhem coluna por coluna e não reaproveitam os objetos das telas do time.
+  **Não sai:** telefone, e-mail, documento, endereço, função, escala, custos, histórico, motivo de cancelamento, quem
+  do time pediu ou aprovou, observação da aprovação, nem ids internos (o pedido é identificado pela referência `SDC-…`;
+  o evento ganha uma chave "e1, e2…" que só vale dentro da resposta). O teste "não vaza dado"
+  (`src/fluxos/sdc/__tests__/sdc.integracao.test.ts`) grava esses dados ao lado dos pedidos, confere que nenhum aparece
+  no que a SDC recebe, que não há nenhum uuid, e fecha a **lista de campos** (campo novo quebra o teste).
+- **Campos que mudaram no que ela recebe (rodada 6, lista fechada atualizada de propósito):** `dataSolicitacao` e
+  `dataCompra` (dias, no lugar de `solicitadoEm` e `compradoEm`: a mesma informação, com a data real); `formaPagamento`
+  também no voo; `evento.masterclass` (para a tela separar Eventos de Masterclass); `eventoDaVolta` no voo (a última
+  palestra da turnê, com os mesmos campos do evento e sem id interno). Na turnê, o recorte de período vale pela data da
+  última palestra, na leitura e na escrita.
+- **Voo sem aeroporto (0020, 26/11/2026, lista fechada atualizada de propósito):** cada trecho que ela recebe ganhou
+  `origemCidade` e `destinoCidade`, as cidades que o time pediu (o time não escolhe mais o aeroporto). É a cidade
+  **do trecho**, escrita no pedido: a consulta da SDC continua sem ler o cadastro da pessoa. Como o formulário do time
+  sugere a cidade do cadastro da pessoa como origem, a SDC passa a saber de que cidade o passageiro sai (é o que ela
+  precisa para comprar a passagem); rua, bairro, CEP e o resto do endereço continuam fora. No que ela **grava**, o
+  trecho ganhou `origemIata` e `destinoIata` (opcionais): é ela quem escolhe o aeroporto.
+- **Pedido em revisão (0026, 01/12/2026, lista fechada atualizada de propósito):** cada pedido que ela recebe ganhou
+  `revisarMotivo` (saiu da escala, deixou de ir de avião, a data do evento mudou ou evento cancelado) e
+  `revisarDetalhe` (a data antiga e a nova). É o aviso do cartão: ela precisa saber que o time está revendo o pedido
+  antes de comprar. Não vai quem saiu de qual função nem nada da escala. No evento cancelado o servidor recusa o
+  registro da compra e da reserva feito por ela (docs/07 §4.14).
+- **Avisos (0025):** ela lê e marca como lidos só os avisos de audiência `AGENCIA` (`abrirAvisoDaSdcAcao`,
+  `marcarTodosComoLidosDaSdcAcao`); aviso do time não abre para ela.
+- **Faz:** registrar ou corrigir a compra de um pedido que já existe, enquanto o time não aprovou
+  (`registrarCompraDeVooAcao`, `registrarReservaAcao`). Voo: companhia, número do voo, código da reserva, horários e
+  valor, e desde a 0019 a forma de pagamento e a **data da compra** (hoje por padrão; não futura nem antes do pedido
+  do time; a data da solicitação é só do time). Hospedagem: o hotel (nome, cidade, UF), número da reserva, valor,
+  forma de pagamento e a data da reserva. As regras de transição
+  são as mesmas do registro feito pelo time (mesmo serviço), com um schema próprio e mais estreito:
+  - **Lista fechada de campos.** O trecho da SDC tem só sentido, companhia, número do voo, localizador, partida,
+    chegada e, desde a 0020, os aeroportos de origem e de destino (3 letras, opcionais). **Não tem o link do cartão de embarque**: a SDC não grava nem apaga `cartao_embarque_url` (só o time põe
+    link; o serviço não toca na coluna quando o autor é a SDC). Um teste compara as colunas antes e depois da compra.
+  - **Textos sem link.** Companhia, nome e endereço do hotel, número da reserva e forma de pagamento vão para copys
+    que o time manda ao staff: recusam `://`, `www.`, caracteres de controle e quebra de linha ("Não use links nem
+    endereços de site neste campo."). A observação aceita várias linhas, mas não link. A companhia vem de uma lista
+    curta (Azul, LATAM, GOL) ou "Outra" com texto validado.
+  - **Hotel sem multiplicar cadastro.** Mesmo nome + cidade + UF (comparação sem maiúsculas, acentos e espaços
+    repetidos) reaproveita o hotel que já existe, sem alterá-lo. Ao corrigir a reserva, o hotel que a própria SDC
+    criou para aquele pedido (e que só ele usa) é **corrigido** (`LOCAL_ALTERADO`, origem `SDC`) em vez de nascer
+    outro. Hotel cadastrado pelo time nunca é alterado pela SDC, nem o que veio do IAM Control: se a sincronização
+    ligar ao IAM Control o hotel que a SDC criou (mesmo nome + cidade + UF de um local de lá, docs/07 §6.8.1), ele
+    deixa de ser corrigível por ela, e corrigir a reserva com outro nome cria outro hotel.
+  - **Só no que ela enxerga.** A escrita aplica o mesmo recorte de período da lista (eventos terminados há até 120
+    dias): fora dele, "Pedido não encontrado".
+- **Não faz:** criar, alterar ou cancelar pedido, mexer em quartos, aprovar. Não há action para isso em `/sdc`, e as do
+  time recusam a SDC (§15.3). Pedido cancelado ou já aprovado é recusado pelo serviço.
+
+### 15.5 Aprovação do pagamento (o time aprova depois da compra)
+
+Estado derivado, função pura `situacaoDoPagamento` (`src/modules/logistica/domain/pagamento.ts`):
+`SEM_COMPRA` → `A_APROVAR` (pedido `EMITIDO` com valor) → `APROVADO` (`aprovado_em` preenchido); `CANCELADO` à parte.
+
+- Só se aprova compra registrada **com valor**; cancelado não se aprova. A tela pede a confirmação "Confirmo que usamos
+  e que este valor pode ser pago" (obrigatória no schema) e aceita uma observação.
+- **A aprovação fica presa ao que o aprovador viu:** o formulário leva o `valorCentavos` e a versão do pedido
+  (`atualizadoEm`) que a tela mostrou; o serviço e o compare-and-set do banco conferem os dois. Se a SDC corrigiu a
+  compra entre a tela abrir e o clique: "A compra mudou depois que você abriu a tela. Confira de novo." A mensagem de
+  sucesso diz o valor aprovado.
+- A aprovação **cai sozinha** quando o time corrige a compra, altera ou cancela o pedido (registro `APROVACAO_DESFEITA`).
+- Com o pagamento aprovado a SDC não altera mais nada. O time pode desfazer a aprovação.
+- Permissão `logistica.aprovar_pagamento`, dos dois perfis. O banco reforça: `aprovado_em` só com `situacao = 'EMITIDO'`
+  e `valor_centavos` preenchido (`pedido_sdc_aprovacao_check`).
+- Não há segregação entre quem pediu e quem aprova (o time é pequeno; a outra ponta é a SDC). Registrado em §15.9.
+
+### 15.6 Como a escrita da SDC passa pelas guardas e fica no histórico
+
+- A guarda de escrita (§5) não foi afrouxada. `transacao(ator, …)` passou a aceitar `QuemEscreve = AtorDaEscrita |
+  AtorSdcDaEscrita`; a trava 4 (`verificarAtor`) confere a **origem** do login como antes (`SESSAO` em produção;
+  `LOCAL` só no modo local; `DEMO` nunca). As outras três travas e "sem registro, desfaz" valem igual.
+- O histórico diz qual e-mail da SDC fez o quê: `registro_acao.origem = 'SDC'` com `acesso_sdc_id` (FK para a lista).
+  `CHECK` de autoria: `USUARIO` ⇔ `usuario_id` preenchido **e** `SDC` ⇔ `acesso_sdc_id` preenchido (uma ação nunca tem
+  os dois nem fica sem dono). O pedido guarda `retorno_registrado_pela_sdc`; se o time corrige depois, passa a
+  `retorno_registrado_por` e o da SDC é limpo.
+- O hotel criado pela SDC fica com `LOCAL_CRIADO` de origem `SDC`.
+
+### 15.7 Banco (migration `0016_acesso-da-sdc`)
+
+Só acrescenta; nenhuma linha existente muda. Os pedidos já emitidos ficam "a aprovar" (`aprovado_em` vazio).
+
+| Objeto | O que muda |
+|---|---|
+| `eventos.acesso_sdc` (nova) | RLS ligada. `app_eventos`: `SELECT, INSERT` e `UPDATE (nome, ativo, atualizado_em)`; sem `DELETE`, sem trocar e-mail. `app_eventos_leitura`: `SELECT`. `app_eventos_copia` e `app_eventos_worker`: nada. |
+| `eventos.pedido_sdc` | `retorno_registrado_pela_sdc`, `aprovado_em`, `aprovado_por`, `observacao_aprovacao` + três `CHECK`s (aprovação só de `EMITIDO` com valor; observação só com aprovação; `pedido_sdc_retorno_autor_check`: a compra tem um autor só, time **ou** SDC). |
+| `eventos.registro_acao` | `acesso_sdc_id`; origem `SDC`; `CHECK` de autoria novo (as linhas antigas continuam válidas). |
+
+O `.down.sql` **para** se o histórico já tiver ação de origem `SDC` (voltar apagaria quem fez). Teste:
+`src/core/db/__tests__/acesso-da-sdc.integracao.test.ts` (down → dados antigos → up; privilégios por papel).
+
+**O banco não separa SDC de time:** as duas áreas usam os mesmos papéis (`app_eventos_leitura` e `app_eventos`). A
+separação é feita no servidor do app (§15.3 e §15.4). **Passo futuro registrado (não feito):** um papel de banco só
+da SDC (`app_eventos_sdc`), com `SELECT` por coluna nas tabelas dos pedidos e `UPDATE` só nas colunas da compra, e um
+pool próprio para `/sdc`. Ver §15.9.
+
+### 15.8 Ações manuais antes de liberar para a SDC
+
+1. Aplicar a migration `0016` em produção (com o resto do deploy).
+2. **Painel do Supabase (projeto `iam-pessoas`, Authentication)** — conferir com o Lucas, porque vale para o GH também:
+   - **Providers:** só **Google** (e o que o GH realmente usa) ligado. Desligar o que não se usa: e-mail e senha se
+     ninguém entra assim por este projeto, telefone, link mágico/OTP, Web3, outros OAuth.
+   - **Confirm email: ligado.** É o que impede alguém de criar por senha uma conta "confirmada" com o e-mail de outra
+     pessoa. O ator SDC já não depende disso (passo 4 da §15.2); o time ainda depende.
+   - **Secure email change: ligado** (trocar o e-mail exige confirmar nos dois endereços).
+   - **Allow anonymous sign-ins: desligado.**
+   - **Allow manual linking: desligado**, e conferir que a vinculação automática de identidades só acontece com
+     e-mail verificado (padrão do Supabase).
+   - **Cadastro:** ou "Allow new users to sign up" ligado (a conta Google da SDC cria o usuário no primeiro login), ou
+     desligado **e** o usuário da SDC criado antes — neste caso a identidade `google` precisa nascer no login dela, o
+     que não acontece com cadastro fechado; **testar antes de escolher** (§2.4).
+3. A líder inclui os e-mails em Configurações › Acesso da SDC e pede um teste de entrada à agência.
+   **O login de um e-mail de fora, de verdade, não foi testado**, nem o formato real de `identities` e `amr` do projeto:
+   se o teste falhar com a pessoa caindo em "sem cadastro", é a exigência do passo 4 da §15.2 recusando — conferir o
+   que `getUser()` e `getClaims()` devolvem para ela antes de mexer na regra.
+4. Contrato com a SDC como operadora de dados (§9.2): agora ela vê nomes de quem viaja dentro do sistema.
+
+### 15.9 Riscos conhecidos
+
+- **Separação só no app:** um erro de programação numa página de `/sdc` (ex.: importar uma leitura do time) exporia
+  dado, porque o papel de banco é o mesmo. Mitigação: repositório próprio, teste de varredura dos imports e teste de
+  lista fechada de campos. Passo seguinte possível: um papel de banco só da SDC, com `SELECT` por coluna.
+- **Cadastro aberto no Supabase** (se for esse o caminho do item 2): qualquer conta Google cria um `auth.users`. Isso
+  não dá acesso (sem `core.usuario` do time nem linha ativa na lista, a sessão é encerrada), mas o projeto é dividido
+  com o GH.
+- **E-mail é a identidade:** quem controla a caixa do e-mail listado entra como SDC. Vale o e-mail confirmado pelo
+  Google; e-mail compartilhado da agência = várias pessoas com o mesmo nome no histórico. Preferir um e-mail por pessoa.
+- **`amr` depois de renovar o token e vínculo de identidades:** a regra aceita métodos desconhecidos junto de `oauth`
+  (para não derrubar a SDC quando o Supabase acrescenta a renovação do token) e recusa os de senha/código/anônimo. Se
+  o projeto ligar outro provedor OAuth além do Google, uma conta com as duas identidades e o mesmo e-mail passaria
+  entrando pelo outro provedor. Mitigação: só o Google ligado (§15.8).
+- **Sem limite de valor nem dupla aprovação:** qualquer pessoa do time aprova qualquer valor, inclusive de um pedido
+  que ela mesma fez.
+- **Textos livres da SDC** continuam sendo conteúdo de terceiros nas telas e copys do time: sem link, sem quebra de
+  linha e com limite de tamanho (§15.4), mas o texto em si não é conferido (um nome de hotel errado vai para a copy).
+- **Sem limite de tentativas** próprio nas actions da SDC (além do que o provedor e o Next oferecem).

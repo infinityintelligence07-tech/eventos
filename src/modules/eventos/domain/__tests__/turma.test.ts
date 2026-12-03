@@ -93,6 +93,15 @@ describe("evento a partir da turma", () => {
     expect(vazio.ok && vazio.evento.expectativaPublico).toBeNull();
   });
 
+  it("alunos confirmados vêm do IAM Control e ficam vazios quando ele não informa", () => {
+    const informado = eventoDaTurma(turmaDeExemplo({ confirmados: 87 }), "2026-10-26");
+    expect(informado.ok && informado.evento.alunosConfirmados).toBe(87);
+    const zero = eventoDaTurma(turmaDeExemplo({ confirmados: 0 }), "2026-10-26");
+    expect(zero.ok && zero.evento.alunosConfirmados).toBe(0);
+    const semCampo = eventoDaTurma(turmaDeExemplo(), "2026-10-26");
+    expect(semCampo.ok && semCampo.evento.alunosConfirmados).toBeNull();
+  });
+
   it("sem edição numérica ou polo fica sem código, mas o evento é criado", () => {
     const semEdicao = eventoDaTurma(turmaDeExemplo({ edicao: null }), "2026-10-26");
     expect(semEdicao.ok && semEdicao.evento.codigo).toBeNull();
@@ -106,6 +115,25 @@ describe("evento a partir da turma", () => {
     expect(doPolo.ok && doPolo.evento.local).toMatchObject({ nome: "Local a definir — Manaus", cidade: "Manaus", uf: "AM" });
     const semNada = eventoDaTurma(turmaDeExemplo({ local: vazio, polo: null }), "2026-10-26");
     expect(semNada.ok && semNada.evento.local).toBeNull();
+  });
+
+  it("local cadastrado no IAM Control leva os lugares da turma; o id só quando a rota manda", () => {
+    const hoje = eventoDaTurma(turmaDeExemplo(), "2026-10-26");
+    expect(hoje.ok && hoje.evento.local).toMatchObject({ cadastrado: true, iamControlEnderecoId: null, capacidade: 400 });
+    const comId = eventoDaTurma(turmaDeExemplo({ local: { ...turmaDeExemplo().local, id: 12, capacidade: 350 } }), "2026-10-26");
+    expect(comId.ok && comId.evento.local).toMatchObject({ cadastrado: true, iamControlEnderecoId: 12, capacidade: 350 });
+    const semLugares = eventoDaTurma(turmaDeExemplo({ capacidade: null }), "2026-10-26");
+    expect(semLugares.ok && semLugares.evento.local?.capacidade).toBeNull();
+  });
+
+  it("endereço digitado na turma não é local cadastrado: sem id e sem lugares", () => {
+    const digitado = eventoDaTurma(turmaDeExemplo({ local: { ...turmaDeExemplo().local, nome: null } }), "2026-10-26");
+    expect(digitado.ok && digitado.evento.local).toMatchObject({
+      nome: "Av. Constantino Nery, Manaus",
+      cadastrado: false,
+      iamControlEnderecoId: null,
+      capacidade: null,
+    });
   });
 
   it("data final antes da inicial vira evento de um dia; sem data é ignorada", () => {
@@ -125,6 +153,17 @@ describe("evento a partir da turma", () => {
     }
     const em2999 = eventoDaTurma(turmaDeExemplo({ data_inicio: "2999-12-31", data_final: "2999-12-31" }), "2026-10-26");
     expect(em2999).toMatchObject({ ok: false, motivo: "TURMA_DE_CONTROLE" });
+  });
+
+  it("turma de mentoria (começa numa data normal e termina em 31/12/2999) não é evento", () => {
+    const liberty = { id: 12, nome: "Liberty", sigla: "", tipo_evento: false, tipo_palestra: false };
+    const mentoria = eventoDaTurma(turmaDeExemplo({ id: 193, edicao: "", data_inicio: "2026-01-01", data_final: "2999-12-31", treinamento: liberty }), "2026-12-01");
+    expect(mentoria).toMatchObject({ ok: false, iamControlTurmaId: 193, motivo: "TURMA_DE_CONTROLE", treinamento: "Liberty" });
+    // O encontro da mesma mentoria, com data de verdade, continua virando evento.
+    const encontro = eventoDaTurma(turmaDeExemplo({ id: 2524, edicao: "", data_inicio: "2027-03-02", data_final: "2027-03-03", treinamento: liberty }), "2026-12-01");
+    expect(encontro).toMatchObject({ ok: true, evento: { tipoSigla: "LIB", dataInicio: "2027-03-02", dataFim: "2027-03-03" } });
+    // Evento longo de verdade (uma semana) não é confundido com turma de controle.
+    expect(eventoDaTurma(turmaDeExemplo({ data_inicio: "2026-12-12", data_final: "2026-12-19" }), "2026-12-01")).toMatchObject({ ok: true });
   });
 
   it("treinamento que não é evento é ignorado com o motivo", () => {

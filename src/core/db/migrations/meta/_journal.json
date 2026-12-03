@@ -71,6 +71,125 @@
       "when": 1794401684011,
       "tag": "0009_papel-do-worker",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1794491028800,
+      "tag": "0010_alunos-confirmados",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1794509268530,
+      "tag": "0011_versao-dos-processos",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1794924253933,
+      "tag": "0012_acesso-do-time",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1795532029457,
+      "tag": "0013_escala-hotel-situacao-e-funcoes",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1795535234945,
+      "tag": "0014_comprovante-custo",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1795548560889,
+      "tag": "0015_voos-e-hotel-pela-sdc",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1795628589948,
+      "tag": "0016_acesso-da-sdc",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1795634623478,
+      "tag": "0017_hotel-sem-escala",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1795638511152,
+      "tag": "0018_locais-do-iam-control",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1795639593353,
+      "tag": "0019_masterclass-e-data-real",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1795716097160,
+      "tag": "0020_voo-sem-aeroporto",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1795716667149,
+      "tag": "0021_funcoes-da-escala",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1795716667793,
+      "tag": "0022_copy-de-reprovacao-de-custo",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1796066960744,
+      "tag": "0023_trilhas-da-escala",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1796071755734,
+      "tag": "0024_voo-previsto-e-andamento",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1796095926650,
+      "tag": "0025_avisos",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1796096864096,
+      "tag": "0026_revisar-pedidos",
+      "breakpoints": true
     }
   ]
 }

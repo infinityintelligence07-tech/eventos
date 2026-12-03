@@ -30,7 +30,7 @@ const maiuscula = (texto: string) => texto.charAt(0).toLocaleUpperCase("pt-BR") 
 function Previa({ previa }: { previa: PreviaNaTela }) {
   const rotulo = (variavel: string) => previa.faltando.find((falta) => falta.variavel === variavel)?.rotulo ?? variavel;
   return (
-    <div className="whitespace-pre-wrap rounded-[var(--ds-radius-md)] bg-[var(--ds-surface-1)] p-4 text-[14px] leading-[1.5]">
+    <div className="sem-caixa-alta whitespace-pre-wrap rounded-[var(--ds-radius-md)] bg-[var(--ds-surface-1)] p-4 text-[14px] leading-[1.5]">
       {previa.partes.map((parte, indice) =>
         parte.tipo === "texto" ? (
           <span key={indice}>{parte.texto}</span>
@@ -110,7 +110,7 @@ export function EditorDoModelo({
   const somenteLeitura = escritaLiberada ? undefined : "Somente leitura neste ambiente.";
 
   return (
-    <div className="grid gap-3 lg:grid-cols-2">
+    <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
       <section aria-labelledby="texto-do-modelo" className={`${CARTAO} min-w-0 p-5`}>
         <h3 id="texto-do-modelo" className={`${TITULO_DE_CARTAO} mb-3`}>
           Texto do modelo
@@ -118,9 +118,9 @@ export function EditorDoModelo({
         <form onSubmit={(evento) => enviarSemLimpar(evento, salvar)} className="flex flex-col gap-4">
           {!resultado.ok && resultado.campos && <ResumoDeErros campos={resultado.campos} rotulos={ROTULOS} />}
           {modelo && <input type="hidden" name="modeloId" value={modelo.id} />}
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <CampoDeTexto nome="nome" rotulo="Nome" obrigatorio defaultValue={modelo?.nome ?? ""} erros={campoComErro("nome")} />
-            <CampoDeSelecao nome="tipo" rotulo="Tipo" obrigatorio opcoes={tipos} defaultValue={modelo?.tipo ?? "ESCALACAO"} erros={campoComErro("tipo")} />
+            <CampoDeSelecao nome="tipo" rotulo="Tipo" obrigatorio opcoes={tipos} valorInicial={modelo?.tipo ?? "ESCALACAO"} erros={campoComErro("tipo")} />
           </div>
 
           <div>
@@ -225,8 +225,9 @@ export function EditorDoModelo({
             nome="exemplo"
             rotulo="Ver com"
             className="mb-3"
-            value={exemplo}
-            onChange={(evento) => setExemplo(evento.target.value)}
+            busca
+            valor={exemplo}
+            aoMudar={setExemplo}
             opcoes={exemplos.map((item) => ({ valor: `${item.eventoId}:${item.convocacaoId}`, rotulo: `${item.nome} · ${item.evento}` }))}
           />
         ) : (

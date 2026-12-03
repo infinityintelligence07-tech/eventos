@@ -1,4 +1,4 @@
-import { Ban, CircleDashed, PlaneTakeoff, RefreshCw, Send } from "lucide-react";
+import { Ban, CircleAlert, CircleDashed, Hourglass, PlaneTakeoff, RefreshCw, Send } from "lucide-react";
 
 import { rotuloDaSituacaoDoVoo, type SituacaoDoVoo } from "@/modules/logistica";
 
@@ -46,6 +46,26 @@ export function ChipDoVoo({ situacao }: { situacao: SituacaoDoVoo }) {
 }
 
 /** Monta o endereço com os parâmetros atuais trocados (nulo remove). */
+/** O que a agência disse do pedido enquanto ele espera a compra: cuidando dele ou travada, com o motivo (docs/07 §4.11). */
+export function AndamentoNaAgencia({ andamento, motivo }: { andamento: "EM_ANDAMENTO" | "IMPEDIDO" | null; motivo: string | null }) {
+  if (andamento === null) return null;
+  if (andamento === "EM_ANDAMENTO") {
+    return (
+      <Chip tom="informacao" icone={<Hourglass size={14} aria-hidden />}>
+        Em andamento na agência
+      </Chip>
+    );
+  }
+  return (
+    <>
+      <Chip tom="perigo" icone={<CircleAlert size={14} aria-hidden />}>
+        Com impedimento
+      </Chip>
+      {motivo && <span className="sem-caixa-alta mt-1 block w-full text-[12.5px] text-[var(--ds-red-deep)]">Agência: “{motivo}”</span>}
+    </>
+  );
+}
+
 export function enderecoCom(base: string, atuais: Record<string, string | undefined>, mudancas: Record<string, string | null>): string {
   const parametros = new URLSearchParams();
   for (const [nome, valor] of Object.entries({ ...atuais, ...mudancas })) {

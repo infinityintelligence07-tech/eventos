@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 
 import { situacaoDaEscrita } from "@/fluxos/_base";
+import { carregarConclusaoDoEvento, carregarExcecoesDoEvento } from "@/fluxos/escalas";
 import { carregarResumoDoEvento } from "@/fluxos/eventos";
 import type { Etapa, SituacaoDaEtapa } from "@/modules/escala";
 
@@ -13,9 +14,14 @@ import { Cartao } from "../../_componentes/ui/cartao";
 import { EstadoVazio, SomenteLeitura } from "../../_componentes/ui/estados";
 import { dataEHora, periodo } from "../../_componentes/ui/formatos";
 import { CabecaDaTabela, CelulaDaTabela, ColunaDaTabela, LinhaDaTabela, Tabela } from "../../_componentes/ui/tabela";
+import { EscalaELogistica } from "./_componentes/escala-e-logistica";
+import { ExcecoesNoResumo } from "./_componentes/excecoes-do-evento";
 import { PublicoEFila } from "./_componentes/resumo-publico-e-fila";
 import { salvarDadosDoEvento } from "./acoes";
-import { exigirAtor } from "@/app/(time)/_servidor/usuario-atual";
+import { etapasNaTela } from "./_etapas/carregar";
+import { etapaDa } from "./_etapas/etapa";
+import { hrefDaEtapa as hrefDaEtapaDaTrilha } from "./_etapas/rotas";
+import { exigirAtor, permissoesDoAtor } from "@/app/(time)/_servidor/usuario-atual";
 
 export const dynamic = "force-dynamic";
 
@@ -43,7 +49,8 @@ function textoDaSituacao(situacao: SituacaoDaEtapa): string {
     case "FEITA":
       return "concluída";
     case "EM_ANDAMENTO":
-      return "em andamento";
+      // "Em andamento" é a situação da escala (chip do cabeçalho); a etapa usa outra palavra para não confundir.
+      return "iniciada";
     case "PENDENCIA":
       return "com pendência";
     case "NAO_COMECOU":
@@ -86,13 +93,56 @@ function Dado({ rotulo, children }: { rotulo: string; children: ReactNode }) {
 export default async function PaginaResumoDoEvento({ params }: { params: Promise<{ eventoId: string }> }) {
   await exigirAtor();
   const { eventoId } = await params;
-  const [resumo, escrita] = await Promise.all([carregarResumoDoEvento(eventoId), situacaoDaEscrita()]);
+  // Evento: o passo a passo do topo já é o andamento (docs/08 §5.1). Aqui fica só onde o evento está e o atalho.
+  const [resumo, escrita, conclusao, excecoes, permissoes, etapas] = await Promise.all([
+    carregarResumoDoEvento(eventoId),
+    situacaoDaEscrita(),
+    carregarConclusaoDoEvento(eventoId),
+    carregarExcecoesDoEvento(eventoId, new Date()),
+    permissoesDoAtor("logistica.gerir"),
+    etapasNaTela(eventoId),
+  ]);
   if (!resumo) notFound();
   const { evento, vagas, andamento, proximoPasso } = resumo;
   const editavel = escrita.liberada && evento.status !== "CANCELADO";
+  const atual = etapas?.atual ? etapaDa(etapas, etapas.atual) : null;
 
   return (
-    <div className="grid gap-3 lg:grid-cols-3">
+    <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
+      {/* Exceções primeiro: a data mudou e os pedidos para revisar pedem decisão antes do resto (docs/08 §5). */}
+      <ExcecoesNoResumo excecoes={excecoes} podeManter={escrita.liberada && permissoes["logistica.gerir"]} className="lg:col-span-3" />
+      {etapas && (
+        <Cartao
+          id="andamento"
+          titulo="Trilha do evento"
+          className="lg:col-span-3"
+          acoes={
+            atual ? (
+              <BotaoLink variante="primario" href={hrefDaEtapaDaTrilha(evento.id, atual.chave)}>
+                Ir para a etapa {atual.nome}
+              </BotaoLink>
+            ) : undefined
+          }
+        >
+          <p className="text-[14px]">
+            {etapas.concluido ? (
+              <>Todas as {etapas.etapas.length} etapas estão concluídas.</>
+            ) : (
+              <>
+                {etapas.feitas} de {etapas.etapas.length} etapas concluídas.{" "}
+                {atual && (
+                  <>
+                    Etapa atual: <span className="sem-caixa-alta font-semibold">{atual.nome}</span> ({atual.legenda.toLowerCase()})
+                    {etapas.emParalelo.length > 0 && <>, com {etapas.emParalelo.map((chave) => etapaDa(etapas, chave)?.nome).join(" e ")} em paralelo</>}.
+                  </>
+                )}
+              </>
+            )}
+          </p>
+          <p className="mt-1 text-[12.5px] text-[var(--ds-label-2)]">Cada etapa só abre quando a anterior está concluída. O passo a passo fica no alto de todas as telas do evento.</p>
+        </Cartao>
+      )}
+      {!etapas && (
       <Cartao
         id="andamento"
         titulo="Andamento"
@@ -103,7 +153,7 @@ export default async function PaginaResumoDoEvento({ params }: { params: Promise
           </BotaoLink>
         }
       >
-        <ol className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
+        <ol className="grid grid-cols-1 gap-3 sm:grid-cols-3 lg:grid-cols-6">
           {andamento.map((etapa) => {
             const conteudo = (
               <>
@@ -129,6 +179,9 @@ export default async function PaginaResumoDoEvento({ params }: { params: Promise
           })}
         </ol>
       </Cartao>
+      )}
+
+      {!etapas && conclusao && evento.status !== "CANCELADO" && <EscalaELogistica eventoId={evento.id} conclusao={conclusao} masterclass={evento.tipoSigla === "MC"} className="lg:col-span-3" />}
 
       {vagas.sugestoesMudadas.length > 0 && (
         <Aviso
@@ -164,7 +217,7 @@ export default async function PaginaResumoDoEvento({ params }: { params: Promise
           <Dado rotulo="Datas">{periodo(evento.dataInicio, evento.dataFim)}</Dado>
           <Dado rotulo="Local">{evento.local ? `${evento.local.nome} · ${evento.local.cidade} (${evento.local.uf})` : "A definir"}</Dado>
           <Dado rotulo="Situação no IAM Control">{STATUS_DO_EVENTO[evento.status]}</Dado>
-          <Dado rotulo="Turma no IAM Control">{evento.iamControlTurmaId ?? "Sem vínculo"}</Dado>
+          <Dado rotulo="Alunos confirmados">{evento.alunosConfirmados ?? "Ainda não informado"}</Dado>
         </dl>
       </Cartao>
 

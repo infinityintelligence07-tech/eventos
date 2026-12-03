@@ -1,10 +1,10 @@
-import { ChevronLeft, ChevronRight, CircleCheck, Plus } from "lucide-react";
+import { ChevronLeft, ChevronRight, CircleCheck, MessageCircle, Plus } from "lucide-react";
 import Link from "next/link";
 import { z } from "zod";
 
-import type { FilaCarregada, LinhaDaFila, SolicitacaoCarregada } from "@/fluxos/custos";
-import { type NivelDeExcecao, rotuloDaCategoriaDoItem, type StatusAuditoria, textoDoFinanceiro } from "@/modules/custos";
-import { PainelPelaUrl } from "@/app/(time)/_componentes/ui";
+import type { FilaCarregada, LinhaDaFila, MensagemDeAprovado as TextoDeAprovado, SolicitacaoCarregada } from "@/fluxos/custos";
+import { DIAS_DE_PRAZO_DO_FORMULARIO, type NivelDeExcecao, primeiroNome, rotuloDaCategoriaDoItem, type StatusAuditoria, tamanhoLegivel, textoDoFinanceiro } from "@/modules/custos";
+import { BotaoCopiar, PainelPelaUrl } from "@/app/(time)/_componentes/ui";
 
 import { Aviso, FaixaSomenteLeitura } from "../../_componentes/ui/aviso";
 import { AtalhosDeFiltro, BarraDeFiltros, BuscaDeFiltro, SeletorDeFiltro } from "../../_componentes/ui/barra-de-filtros";
@@ -20,7 +20,7 @@ import { aprovarSolicitacaoAcao, reabrirAuditoriaAcao, reprovarSolicitacaoAcao }
 import { BarraDeAuditada, BarraDeAuditoria } from "./barra-de-auditoria";
 import { ChipDaAuditoria, ChipDoAlerta } from "./situacoes";
 
-export type ParametrosDeCustos = { situacao?: string; evento?: string; alerta?: string; busca?: string; protocolo?: string; registrada?: string; corrigida?: string };
+export type ParametrosDeCustos = { situacao?: string; evento?: string; alerta?: string; busca?: string; protocolo?: string; registrada?: string; corrigida?: string; aprovada?: string; reprovada?: string };
 
 const SITUACOES: (StatusAuditoria | "TODAS")[] = ["PENDENTE", "APROVADO", "REPROVADO", "TODAS"];
 const NIVEIS: NivelDeExcecao[] = ["CRITICO", "ALERTA", "NENHUM"];
@@ -34,6 +34,8 @@ export function parametrosDeCustos(busca: Record<string, string | string[] | und
     protocolo: parametro(busca.protocolo),
     registrada: parametro(busca.registrada),
     corrigida: parametro(busca.corrigida),
+    aprovada: parametro(busca.aprovada),
+    reprovada: parametro(busca.reprovada),
   };
 }
 
@@ -50,7 +52,7 @@ function LinhaDaSolicitacao({ linha, base, parametros }: { linha: LinhaDaFila; b
     <LinhaDaTabela>
       <CelulaDaTabela>
         <Link
-          href={enderecoCom(base, parametros, { protocolo: linha.protocolo, registrada: null, corrigida: null })}
+          href={enderecoCom(base, parametros, { protocolo: linha.protocolo, registrada: null, corrigida: null, aprovada: null, reprovada: null })}
           scroll={false}
           className="whitespace-nowrap [font-family:var(--ds-font-mono)] text-[13px] font-medium text-[var(--ds-tint-text)] hover:underline"
         >
@@ -84,6 +86,74 @@ function LinhaDaSolicitacao({ linha, base, parametros }: { linha: LinhaDaFila; b
   );
 }
 
+/**
+ * Mensagem de "custo aprovado" pronta para o WhatsApp (doc 08 §11.2). O sistema não envia nada: o time copia o texto ou
+ * abre a conversa com a pessoa já com ele escrito, e aperta enviar lá. O envio automático fica para depois.
+ * O telefone da pessoa vem do servidor já dentro do `href` e só ali: não é mostrado na tela.
+ */
+function MensagemDeAprovado({ pessoaNome, mensagem, titulo = "Mensagem de aprovado" }: { pessoaNome: string; mensagem: TextoDeAprovado; titulo?: string }) {
+  const nome = primeiroNome(pessoaNome);
+  return (
+    <section aria-labelledby="titulo-mensagem-de-aprovado" className="rounded-[var(--ds-radius-md)] border border-[var(--ds-separator)] p-4">
+      <div className="mb-2 flex flex-wrap items-start justify-between gap-2">
+        <div className="min-w-0">
+          <h3 id="titulo-mensagem-de-aprovado" className="text-[15px] font-semibold">
+            {titulo}
+          </h3>
+          <p className="text-[12px] text-[var(--ds-label-2)]">
+            {mensagem.linkDoWhatsApp
+              ? "O botão abre a conversa com a mensagem já escrita; quem aperta enviar é você. O sistema não envia sozinho e não sabe se a mensagem foi enviada."
+              : "Copie e mande para a pessoa pelo WhatsApp. O sistema não envia sozinho e não sabe se a mensagem foi enviada."}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {mensagem.linkDoWhatsApp && (
+            <BotaoLink
+              href={mensagem.linkDoWhatsApp}
+              target="_blank"
+              rel="noopener noreferrer"
+              prefetch={false}
+              tamanho="pequeno"
+              icone={<MessageCircle size={16} aria-hidden />}
+              aria-label={`Abrir no WhatsApp a conversa com ${nome || "a pessoa"} (abre em nova aba)`}
+            >
+              Abrir no WhatsApp
+            </BotaoLink>
+          )}
+          <BotaoCopiar texto={mensagem.texto} mensagem={`Mensagem copiada. Mande para ${nome} pelo WhatsApp.`} tamanho="pequeno">
+            Copiar mensagem
+          </BotaoCopiar>
+        </div>
+      </div>
+      <p className="sem-caixa-alta whitespace-pre-wrap rounded-[var(--ds-radius-md)] bg-[var(--ds-surface-2)] px-4 py-3 text-[13px]">{mensagem.texto}</p>
+      {mensagem.semTelefone && <p className="mt-2 text-[12px] text-[var(--ds-label-2)]">Sem telefone no cadastro: copie a mensagem e envie pelo contato de sempre.</p>}
+    </section>
+  );
+}
+
+/** Link do formulário que o próprio staff preenche, para o time copiar e mandar (ou pôr na copy de escalação). */
+function LinkDoFormularioDoStaff({ link, doEvento }: { link: string; doEvento: boolean }) {
+  return (
+    <Cartao
+      id="link-do-formulario"
+      titulo="Formulário de custo do staff"
+      explicacao={
+        doEvento
+          ? `Link direto para este evento. A pessoa entra com a própria conta; o formulário abre no primeiro dia do evento e fecha ${DIAS_DE_PRAZO_DO_FORMULARIO} dias depois do último.`
+          : `Cada pessoa entra com a própria conta e vê os eventos em que está na escala. O formulário de cada evento abre no primeiro dia e fecha ${DIAS_DE_PRAZO_DO_FORMULARIO} dias depois do último; depois disso, registre a solicitação em nome da pessoa.`
+      }
+      acoes={
+        <BotaoCopiar texto={link} mensagem="Link copiado. Envie para o staff.">
+          Copiar link
+        </BotaoCopiar>
+      }
+      className="mb-5"
+    >
+      <p className="break-all rounded-[var(--ds-radius-md)] bg-[var(--ds-surface-2)] px-4 py-3 text-[13px]">{link}</p>
+    </Cartao>
+  );
+}
+
 function PainelDaSolicitacao({
   solicitacao,
   base,
@@ -97,7 +167,7 @@ function PainelDaSolicitacao({
   escrita: boolean;
   podeReabrirAuditoria: boolean;
 }) {
-  const semAviso = { registrada: null, corrigida: null };
+  const semAviso = { registrada: null, corrigida: null, aprovada: null, reprovada: null };
   const fechar = enderecoCom(base, parametros, { protocolo: null, ...semAviso });
   const irPara = (protocolo: string | null) => (protocolo ? enderecoCom(base, parametros, { protocolo, ...semAviso }) : fechar);
   const versao = { solicitacaoId: solicitacao.id, atualizadoEm: solicitacao.atualizadoEm };
@@ -112,7 +182,9 @@ function PainelDaSolicitacao({
       protocolo={solicitacao.protocolo}
       critico={solicitacao.nivel === "CRITICO"}
       alertasCriticos={criticos}
-      hrefDepois={irPara(solicitacao.proxima)}
+      // Depois de reprovar fica na solicitação, que passa a mostrar a copy de reprovação para mandar à pessoa.
+      hrefDepois={enderecoCom(base, parametros, { protocolo: solicitacao.protocolo, ...semAviso, reprovada: "1" })}
+      hrefDepoisDeAprovar={enderecoCom(base, parametros, { protocolo: solicitacao.protocolo, ...semAviso, aprovada: "1" })}
       aprovar={aprovarSolicitacaoAcao}
       reprovar={reprovarSolicitacaoAcao}
     />
@@ -138,6 +210,40 @@ function PainelDaSolicitacao({
       <div className="flex flex-col gap-4 text-[14px]">
         {parametros.registrada === "1" && <Aviso tom="sucesso">Solicitação {solicitacao.protocolo} registrada em nome de {solicitacao.pessoaNome}.</Aviso>}
         {parametros.corrigida === "1" && <Aviso tom="sucesso">Correção registrada. A solicitação voltou para Para auditar.</Aviso>}
+        {parametros.aprovada === "1" && solicitacao.auditoria === "APROVADO" && (
+          <Aviso
+            tom="sucesso"
+            acao={
+              solicitacao.proxima && (
+                <BotaoLink variante="texto" href={irPara(solicitacao.proxima)} scroll={false}>
+                  Próxima da fila
+                </BotaoLink>
+              )
+            }
+          >
+            {solicitacao.protocolo} aprovada. Avise {primeiroNome(solicitacao.pessoaNome)}:{" "}
+            {solicitacao.mensagemDeAprovado?.linkDoWhatsApp
+              ? "abra a conversa no WhatsApp pela mensagem de aprovado abaixo, ou copie o texto."
+              : "copie a mensagem de aprovado abaixo e mande pelo WhatsApp."}
+          </Aviso>
+        )}
+        {parametros.reprovada === "1" && solicitacao.auditoria === "REPROVADO" && (
+          <Aviso
+            tom="atencao"
+            acao={
+              solicitacao.proxima && (
+                <BotaoLink variante="texto" href={irPara(solicitacao.proxima)} scroll={false}>
+                  Próxima da fila
+                </BotaoLink>
+              )
+            }
+          >
+            {solicitacao.protocolo} reprovada. Avise {primeiroNome(solicitacao.pessoaNome)}:{" "}
+            {solicitacao.mensagemDeReprovado?.linkDoWhatsApp
+              ? "abra a conversa no WhatsApp pela copy de reprovação abaixo, ou copie o texto. O motivo já está nela."
+              : "copie a copy de reprovação abaixo e mande pelo WhatsApp. O motivo já está nela."}
+          </Aviso>
+        )}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="flex flex-wrap items-center gap-2">
             <ChipDaAuditoria status={solicitacao.auditoria} />
@@ -170,6 +276,11 @@ function PainelDaSolicitacao({
           <Aviso tom="neutro" titulo={solicitacao.auditoria === "APROVADO" ? "Motivo da aprovação" : "Motivo da reprovação"}>
             {solicitacao.parecer}
           </Aviso>
+        )}
+
+        {solicitacao.mensagemDeAprovado && <MensagemDeAprovado pessoaNome={solicitacao.pessoaNome} mensagem={solicitacao.mensagemDeAprovado} />}
+        {solicitacao.mensagemDeReprovado && (
+          <MensagemDeAprovado pessoaNome={solicitacao.pessoaNome} mensagem={solicitacao.mensagemDeReprovado} titulo="Copy de reprovação" />
         )}
 
         <section aria-labelledby="titulo-deslocamentos">
@@ -254,6 +365,28 @@ function PainelDaSolicitacao({
           )}
         </section>
 
+        <section aria-labelledby="titulo-comprovantes">
+          <h3 id="titulo-comprovantes" className="mb-2 text-[15px] font-semibold">
+            Comprovantes
+          </h3>
+          {solicitacao.comprovantes.length === 0 ? (
+            <p className="text-[13px] text-[var(--ds-label-2)]">Nenhum comprovante anexado.</p>
+          ) : (
+            <ul className="flex flex-col gap-1 text-[13px]">
+              {solicitacao.comprovantes.map((comprovante) => (
+                <li key={comprovante.id} className="flex flex-wrap items-baseline gap-x-2">
+                  <a href={`/custos/comprovantes/${comprovante.id}`} target="_blank" rel="noreferrer noopener" className="break-all font-medium text-[var(--ds-tint-text)] hover:underline">
+                    {comprovante.nome}
+                  </a>
+                  <span className="text-[12px] text-[var(--ds-label-2)]">
+                    {tamanhoLegivel(comprovante.tamanhoBytes)} · anexado em {dataEHora(comprovante.criadoEm)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
         <p className="text-right text-[20px] font-semibold tabular-nums">Total {dinheiro(solicitacao.totalCentavos)}</p>
 
         {solicitacao.historico.length > 0 && (
@@ -295,6 +428,7 @@ export function SecaoDeCustos({
   podeReabrirAuditoria,
   comSeletorDeEvento,
   hrefRegistrar,
+  linkDoFormulario,
 }: {
   dados: FilaCarregada;
   solicitacao: SolicitacaoCarregada | null;
@@ -306,6 +440,8 @@ export function SecaoDeCustos({
   comSeletorDeEvento: boolean;
   /** Sem isto, a ação "Registrar solicitação" fica no cabeçalho da página. */
   hrefRegistrar?: string;
+  /** Endereço completo do formulário que o próprio staff preenche (/solicitar-custo). Nulo = sem como montar o link. */
+  linkDoFormulario?: string | null;
 }) {
   const filtro = filtroDosParametros(parametros);
   return (
@@ -317,6 +453,7 @@ export function SecaoDeCustos({
         {escrita && hrefRegistrar && <BotaoRegistrarSolicitacao href={hrefRegistrar} />}
       </div>
       {!escrita && <FaixaSomenteLeitura />}
+      {linkDoFormulario && <LinkDoFormularioDoStaff link={linkDoFormulario} doEvento={!comSeletorDeEvento} />}
       <div className="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <CartaoDeNumero rotulo="Para auditar" valor={dados.numeros.paraAuditar} href={enderecoCom(base, {}, { situacao: null })} />
         <CartaoDeNumero rotulo="Com alerta crítico" valor={dados.numeros.criticas} href={enderecoCom(base, {}, { alerta: "CRITICO" })} />
@@ -329,7 +466,7 @@ export function SecaoDeCustos({
       <BarraDeFiltros resultado={`${dados.linhas.length} solicitações encontradas`} nomes={["evento", "alerta", "busca"]}>
         <BuscaDeFiltro rotulo="Buscar por protocolo ou nome" placeholder="Protocolo ou nome" />
         {comSeletorDeEvento && (
-          <SeletorDeFiltro nome="evento" rotulo="Evento" todos="Todos os eventos" valor={parametros.evento ?? null} opcoes={dados.eventos.map((evento) => ({ valor: evento.id, rotulo: evento.rotulo }))} />
+          <SeletorDeFiltro nome="evento" rotulo="Evento" todos="Todos os eventos" busca valor={parametros.evento ?? null} opcoes={dados.eventos.map((evento) => ({ valor: evento.id, rotulo: evento.rotulo }))} />
         )}
         <SeletorDeFiltro
           nome="alerta"

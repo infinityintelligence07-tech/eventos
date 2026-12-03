@@ -1,25 +1,19 @@
-import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import { z } from "zod";
 
-import { situacaoDaEscrita } from "@/fluxos/_base";
-import { carregarCaronas } from "@/fluxos/logistica";
-
-import { CabecalhoDaLogistica } from "../_componentes/cabecalho-da-logistica";
-import { NovoMotorista, SecaoDeCaronas } from "../_componentes/secao-de-caronas";
-import { parametro } from "../_componentes/situacoes";
 import { exigirAtor } from "@/app/(time)/_servidor/usuario-atual";
 
-export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Caronas" };
+import { parametro } from "../_componentes/situacoes";
 
+// Sem isto o build (que roda sem sessão) grava a página como um redirecionamento fixo para o login.
+export const dynamic = "force-dynamic";
+
+/**
+ * As caronas são montadas na escala do evento (saíram da Hospedagem em 26/11/2026). O endereço antigo continua valendo:
+ * com o evento, leva para a escala dele, direto na seção de caronas; sem evento, para a lista de Escalas.
+ */
 export default async function PaginaCaronas({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   await exigirAtor();
-  const eventoId = z.uuid().safeParse(parametro((await searchParams).evento)).data ?? null;
-  const [dados, escrita] = await Promise.all([carregarCaronas(eventoId, new Date()), situacaoDaEscrita()]);
-  return (
-    <>
-      <CabecalhoDaLogistica acoes={escrita.liberada && <NovoMotorista dados={dados} />} />
-      <SecaoDeCaronas dados={dados} escrita={escrita.liberada} comSeletorDeEvento />
-    </>
-  );
+  const eventoId = z.uuid().safeParse(parametro((await searchParams).evento)).data;
+  redirect(eventoId ? `/eventos/${eventoId}/escala#titulo-caronas` : "/escalas");
 }

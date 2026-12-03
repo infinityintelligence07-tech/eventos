@@ -13,9 +13,11 @@ import {
   FaixaSomenteLeitura,
 } from "@/app/(time)/_componentes/ui";
 import { carregarComunicacaoDoEvento } from "@/fluxos/comunicacao";
-import { rotuloDoTipoDeModelo, type SituacaoDaCopy, type TipoDeModelo, TIPOS_DE_MODELO } from "@/modules/comunicacao";
+import { rotuloDoTipoDeModelo, type SituacaoDaCopy, type TipoDaEscala, TIPOS_DA_ESCALA } from "@/modules/comunicacao";
 
 import { ComunicacaoDoEvento } from "./_componentes/comunicacao-do-evento";
+import { etapasNaTela } from "../_etapas/carregar";
+import { BarraDaEtapa, CabecalhoDaEtapa, ConferenciaDaEtapa, EtapaTravada } from "../_etapas/etapa";
 import { exigirAtor } from "@/app/(time)/_servidor/usuario-atual";
 
 export const dynamic = "force-dynamic";
@@ -33,18 +35,29 @@ const FILTROS: { valor: string; situacao: SituacaoDaCopy; rotulo: string }[] = [
   { valor: "enviada", situacao: "ENVIADA", rotulo: "Enviadas" },
 ];
 
-function lerTipo(valor: string | undefined): TipoDeModelo {
-  return TIPOS_DE_MODELO.find((tipo) => tipo === valor) ?? "ESCALACAO";
+function lerTipo(valor: string | undefined): TipoDaEscala {
+  return TIPOS_DA_ESCALA.find((tipo) => tipo === valor) ?? "ESCALACAO";
 }
 
 export default async function PaginaComunicacaoDoEvento({ params, searchParams }: Parametros) {
   await exigirAtor();
   const [{ eventoId }, busca] = await Promise.all([params, searchParams]);
   const tipo = lerTipo(busca.modelo);
-  const dados = await carregarComunicacaoDoEvento(eventoId, tipo, new Date());
+  // A trilha em etapas (docs/08 §5.1) vai junto com as copys, e não depois. Masterclass não tem trilha: a tela fica
+  // como antes.
+  const [dados, etapas] = await Promise.all([carregarComunicacaoDoEvento(eventoId, tipo, new Date()), etapasNaTela(eventoId)]);
   if (!dados) notFound();
 
   if (!dados.escalaComunicavel) {
+    if (etapas) {
+      return (
+        <>
+          <CabecalhoDaEtapa etapas={etapas} chave="COMUNICACAO" />
+          <EtapaTravada etapas={etapas} chave="COMUNICACAO" eventoId={eventoId} />
+          <BarraDaEtapa etapas={etapas} chave="COMUNICACAO" eventoId={eventoId} />
+        </>
+      );
+    }
     return (
       <Cartao espacamento="nenhum">
         <EstadoVazio
@@ -70,6 +83,12 @@ export default async function PaginaComunicacaoDoEvento({ params, searchParams }
   return (
     <>
       {!dados.escritaLiberada && <FaixaSomenteLeitura />}
+      {etapas && (
+        <>
+          <CabecalhoDaEtapa etapas={etapas} chave="COMUNICACAO" />
+          <ConferenciaDaEtapa etapas={etapas} chave="COMUNICACAO" />
+        </>
+      )}
 
       {dados.tiposDisponiveis.length > 1 && (
         <div className="mb-4 flex flex-wrap items-center gap-2">
@@ -142,6 +161,7 @@ export default async function PaginaComunicacaoDoEvento({ params, searchParams }
           )}
         </>
       )}
+      {etapas && <BarraDaEtapa etapas={etapas} chave="COMUNICACAO" eventoId={eventoId} />}
     </>
   );
 }

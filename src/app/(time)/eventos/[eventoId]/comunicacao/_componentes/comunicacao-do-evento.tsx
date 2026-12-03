@@ -174,7 +174,7 @@ export function ComunicacaoDoEvento({
         : undefined;
 
   return (
-    <div className="grid gap-3 lg:grid-cols-[minmax(320px,2fr)_3fr]">
+    <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(320px,2fr)_3fr]">
       <section aria-labelledby="pessoas-da-escala" className={`${CARTAO} min-w-0 p-0`}>
         <h2 id="pessoas-da-escala" className="sr-only">
           Pessoas da escala
@@ -270,7 +270,7 @@ export function ComunicacaoDoEvento({
         <div
           ref={textoRef}
           aria-label={`Copy de ${selecionada.nome}`}
-          className="whitespace-pre-wrap rounded-[var(--ds-radius-md)] bg-[var(--ds-surface-1)] p-4 text-[14px] leading-[1.5]"
+          className="sem-caixa-alta whitespace-pre-wrap rounded-[var(--ds-radius-md)] bg-[var(--ds-surface-1)] p-4 text-[14px] leading-[1.5]"
         >
           {selecionada.partes.map((parte, indice) =>
             parte.tipo === "texto" ? (

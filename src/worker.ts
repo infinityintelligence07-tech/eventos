@@ -1,8 +1,10 @@
 import { createJobQueue, errorMessage, isTransientDbError } from "@/core/jobs";
 import { logger, withCorrelationId } from "@/core/logging";
 
+import { registrarAvisosDoDia } from "./jobs/avisos-do-dia-job";
 import { registrarSincronizacaoDeColaboradores } from "./jobs/sincronizar-colaboradores-job";
 import { registrarSincronizacaoDeTurmas } from "./jobs/sincronizar-turmas-job";
+import { anotarVersaoDoWorker } from "./jobs/versao-do-worker";
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => {
@@ -33,10 +35,13 @@ async function runWorkerOnce(): Promise<void> {
   await boss.start();
   await registrarSincronizacaoDeTurmas(boss);
   await registrarSincronizacaoDeColaboradores(boss);
+  await registrarAvisosDoDia(boss);
   // Próximos jobs: rotas do Google Maps, envio de mensagens.
 
+  const versao = await anotarVersaoDoWorker();
+
   withCorrelationId("worker-startup", () => {
-    logger.info({ componente: "worker" }, "worker iniciado");
+    logger.info({ componente: "worker", versao }, "worker iniciado");
   });
 
   await new Promise<void>((resolve) => {

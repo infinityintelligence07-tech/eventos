@@ -3,10 +3,12 @@ import { and, asc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { pessoa } from "@/core/db/schema/core";
 import type { Executor } from "@/core/db/database";
 import { registrarAcao } from "@/core/db/registro-acao";
-import { convocacao, escala, evento, funcao, pessoaEvento, tipoEvento } from "@/core/db/schema/eventos";
+import { convocacao, escala, evento, funcao, mensagem, pessoaEvento, tipoEvento } from "@/core/db/schema/eventos";
 
 import type { StatusConvocacao, StatusEscala } from "../domain/convite";
+import type { Deslocamento } from "../domain/schemas";
 import type { LinhaTravada, RepositorioMontagem } from "../service/portas";
+import { criarRepositorioTrilhas } from "./trilha-repository";
 import { HORARIO_PADRAO } from "./vagas-repository";
 
 const ATIVAS: StatusConvocacao[] = ["SUGERIDA", "CONVIDADA", "ACEITA"];
@@ -52,6 +54,7 @@ export function criarRepositorioMontagem(executor: Executor): RepositorioMontage
           codigo: evento.codigo,
           status: evento.status,
           statusEscala: evento.statusEscala,
+          tipoSigla: tipoEvento.sigla,
           regraVagas: tipoEvento.regraVagas,
           expectativaPublico: evento.expectativaPublico,
           pessoasNaFila: evento.pessoasNaFila,
@@ -62,7 +65,9 @@ export function criarRepositorioMontagem(executor: Executor): RepositorioMontage
         .leftJoin(tipoEvento, eq(tipoEvento.id, evento.tipoEventoId))
         .where(eq(evento.id, eventoId));
       // status_escala tem CHECK no banco com esses valores.
-      return linha ? { ...linha, statusEscala: linha.statusEscala as StatusEscala, regraVagas: linha.regraVagas ?? {} } : null;
+      if (!linha) return null;
+      const { tipoSigla, ...resto } = linha;
+      return { ...resto, statusEscala: linha.statusEscala as StatusEscala, masterclass: tipoSigla === "MC", regraVagas: linha.regraVagas ?? {} };
     },
 
     async comecarRascunho(eventoId, instante) {
@@ -198,7 +203,8 @@ export function criarRepositorioMontagem(executor: Executor): RepositorioMontage
         .values({
           escalaId,
           pessoaId,
-          status: "SUGERIDA",
+          // Quem entra na escala já conta como confirmado: a tela não pede situação.
+          status: "ACEITA",
           principal,
           criadoPor: usuarioId,
           sugestaoScore: sugestaoScore === null ? null : sugestaoScore.toFixed(2),
@@ -213,10 +219,10 @@ export function criarRepositorioMontagem(executor: Executor): RepositorioMontage
       const alteradas = await executor
         .update(convocacao)
         .set({
-          status: "SUGERIDA",
+          status: "ACEITA",
           principal,
           // Voltando como segunda função, o que é da pessoa no evento fica só na principal.
-          ...(principal ? {} : { deslocamento: null, caronaId: null }),
+          ...(principal ? {} : { deslocamento: null, caronaId: null, precisaHotel: false }),
           convidadaEm: null,
           respondidaEm: null,
           motivoRecusa: null,
@@ -242,6 +248,9 @@ export function criarRepositorioMontagem(executor: Executor): RepositorioMontage
           nome: nomeDaPessoa,
           status: convocacao.status,
           principal: convocacao.principal,
+          // Mensagem enviada conta mesmo sem convidada_em: apagar a convocação levaria o histórico das copys junto.
+          avisada: sql<boolean>`(${convocacao.convidadaEm} is not null or ${convocacao.respondidaEm} is not null or exists (
+            select 1 from ${mensagem} where ${mensagem.convocacaoId} = ${convocacao.id} and ${mensagem.status} = 'ENVIADA'))`,
         })
         .from(convocacao)
         .innerJoin(escala, and(eq(escala.id, convocacao.escalaId), isNull(escala.deletedAt)))
@@ -284,7 +293,13 @@ export function criarRepositorioMontagem(executor: Executor): RepositorioMontage
 
     async passarPrincipal(de, para, instante) {
       const [antiga] = await executor
-        .select({ deslocamento: convocacao.deslocamento, caronaId: convocacao.caronaId, distanciaKm: convocacao.distanciaKm, tempoTrajetoMin: convocacao.tempoTrajetoMin })
+        .select({
+          deslocamento: convocacao.deslocamento,
+          caronaId: convocacao.caronaId,
+          precisaHotel: convocacao.precisaHotel,
+          distanciaKm: convocacao.distanciaKm,
+          tempoTrajetoMin: convocacao.tempoTrajetoMin,
+        })
         .from(convocacao)
         .where(eq(convocacao.id, de));
       await executor.update(convocacao).set({ principal: false, caronaId: null, atualizadoEm: instante }).where(eq(convocacao.id, de));
@@ -322,18 +337,58 @@ export function criarRepositorioMontagem(executor: Executor): RepositorioMontage
         .where(eq(convocacao.id, convocacaoId));
     },
 
-    async mudarStatusDaEscala(eventoId, { de, para, instante, aprovadoPor, limparAprovacao }) {
+    async noQuartoSoPelaEscala(convocacaoId) {
+      const linhas = await executor.execute(sql`
+        select 1
+          from eventos.convocacao c
+          join eventos.escala es on es.id = c.escala_id
+          join eventos.quarto_ocupante o on o.evento_id = es.evento_id and o.pessoa_id = c.pessoa_id
+         where c.id = ${convocacaoId}
+           and not exists (select 1 from eventos.pedido_sdc v
+                            where v.evento_id = es.evento_id and v.pessoa_id = c.pessoa_id and v.tipo = 'VOO' and v.situacao <> 'CANCELADO' and v.precisa_hotel)
+           and not exists (select 1 from eventos.hospedagem_pessoa hp where hp.evento_id = es.evento_id and hp.pessoa_id = c.pessoa_id)
+         limit 1`);
+      return linhas.rows.length > 0;
+    },
+
+    async mudarStatusDaEscala(eventoId, { de, para, instante, aprovacao, limparAprovacao }) {
       const alterados = await executor
         .update(evento)
         .set({
           statusEscala: para,
           atualizadoEm: instante,
-          ...(aprovadoPor ? { aprovadoPor, aprovadoEm: instante } : {}),
+          ...(aprovacao ? { aprovadoPor: aprovacao.por, aprovadoEm: aprovacao.em } : {}),
           ...(limparAprovacao ? { aprovadoPor: null, aprovadoEm: null } : {}),
         })
         .where(and(eq(evento.id, eventoId), eq(evento.statusEscala, de), isNull(evento.deletedAt)))
         .returning({ id: evento.id });
       return alterados.length === 1;
+    },
+
+    mudarTrilhas(eventoId, entrada) {
+      return criarRepositorioTrilhas(executor).mudar(eventoId, entrada);
+    },
+
+    trilhasDoEvento(eventoId) {
+      return criarRepositorioTrilhas(executor).estados(eventoId);
+    },
+
+    pessoasPorTrilha(eventoId) {
+      return criarRepositorioTrilhas(executor).pessoasPorTrilha(eventoId);
+    },
+
+    async deslocamentoDaPessoa(eventoId, pessoaId) {
+      const [linha] = await executor
+        .select({ deslocamento: convocacao.deslocamento })
+        .from(convocacao)
+        .innerJoin(escala, eq(escala.id, convocacao.escalaId))
+        .where(and(eq(escala.eventoId, eventoId), isNull(escala.deletedAt), eq(convocacao.pessoaId, pessoaId), eq(convocacao.principal, true), inArray(convocacao.status, ATIVAS)));
+      // deslocamento tem CHECK no banco com os valores de Deslocamento.
+      return linha ? { deslocamento: linha.deslocamento as Deslocamento | null } : null;
+    },
+
+    prazosDasTrilhas() {
+      return criarRepositorioTrilhas(executor).prazos();
     },
 
     registrar(entrada) {

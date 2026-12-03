@@ -1,14 +1,28 @@
 import { describe, expect, it } from "vitest";
 
 import { lugaresLivres, podeEntrarNaCarona } from "../caronas";
-import { misturaSexos, nomeComPeriodo, periodoProprio, podeOcupar, type QuartoDoRooming, sugerirRooming } from "../rooming";
-import { centavosDoTexto, definirPeriodoDoOcupanteSchema, registrarPedidoDeVooSchema, registrarRetornoDeVooSchema } from "../schemas";
+import { misturaSexos, nomeComPeriodo, periodoProprio, podeOcupar, podeTrocar, type QuartoDoRooming, sugerirRooming } from "../rooming";
+import { textoDoPedidoDeHospedagem } from "../pedido";
+import {
+  centavosDoTexto,
+  criarHospedagemSchema,
+  definirPeriodoDoOcupanteSchema,
+  dispensarLogisticaDoEventoSchema,
+  FORMA_DE_PAGAMENTO_PADRAO,
+  NOVO_HOTEL,
+  registrarRetornoDeHospedagemSchema,
+  destinoDaTroca,
+  destinoNoQuarto,
+  moverDeQuartoSchema,
+  registrarPedidoDeVooSchema,
+  registrarRetornoDeVooSchema,
+} from "../schemas";
 
 const quarto = (id: string, capacidade: number, sexo: "F" | "M" | null, ocupantes: ("F" | "M" | null)[] = []): QuartoDoRooming => ({
   id,
   capacidade,
   sexo,
-  ocupantes: ocupantes.map((sexoDoOcupante, indice) => ({ convocacaoId: `${id}-${indice}`, sexo: sexoDoOcupante })),
+  ocupantes: ocupantes.map((sexoDoOcupante, indice) => ({ pessoaId: `${id}-${indice}`, sexo: sexoDoOcupante })),
 });
 
 describe("podeOcupar", () => {
@@ -20,16 +34,53 @@ describe("podeOcupar", () => {
     ["misto aceita qualquer um", quarto("q", 3, null, ["F"]), "M", { ok: true }],
     ["misto aceita sem sexo", quarto("q", 3, null), null, { ok: true }],
   ])("%s", (_caso, alvo, sexo, esperado) => {
-    expect(podeOcupar(alvo, { convocacaoId: "nova", sexo })).toEqual(esperado);
+    expect(podeOcupar(alvo, { pessoaId: "nova", sexo })).toEqual(esperado);
   });
 
   it("quem já está no quarto não ocupa duas camas", () => {
-    expect(podeOcupar(quarto("q", 1, "F", ["F"]), { convocacaoId: "q-0", sexo: "F" })).toEqual({ ok: true });
+    expect(podeOcupar(quarto("q", 1, "F", ["F"]), { pessoaId: "q-0", sexo: "F" })).toEqual({ ok: true });
   });
 
   it("mistura de sexos ignora quem está sem sexo", () => {
     expect(misturaSexos([{ sexo: "F" }, { sexo: null }])).toBe(false);
     expect(misturaSexos([{ sexo: "F" }, { sexo: "M" }])).toBe(true);
+  });
+});
+
+describe("podeTrocar (duas pessoas trocam de lugar em um passo)", () => {
+  const ocupante = (quartoDaPessoa: QuartoDoRooming, indice: number) => quartoDaPessoa.ocupantes[indice]!;
+
+  it("dois quartos cheios do mesmo sexo: a troca cabe, porque cada uma ocupa a cama que a outra deixou", () => {
+    const a = quarto("a", 2, "F", ["F", "F"]);
+    const b = quarto("b", 2, null, ["F", "F"]);
+    expect(podeOcupar(b, ocupante(a, 0))).toEqual({ ok: false, motivo: "QUARTO_CHEIO" });
+    expect(podeTrocar({ quarto: a, pessoa: ocupante(a, 0) }, { quarto: b, pessoa: ocupante(b, 1) })).toEqual({ ok: true });
+  });
+
+  it.each<[string, QuartoDoRooming, number, QuartoDoRooming, number, ReturnType<typeof podeTrocar>]>([
+    ["quem vem não é do sexo do quarto de destino", quarto("a", 2, "F", ["F", "F"]), 0, quarto("b", 2, null, ["M", "F"]), 0, { ok: false, motivo: "SEXO_DIFERENTE", quartoId: "a" }],
+    ["quem vai não é do sexo do outro quarto", quarto("a", 2, null, ["M", "F"]), 0, quarto("b", 2, "F", ["F", "F"]), 0, { ok: false, motivo: "SEXO_DIFERENTE", quartoId: "b" }],
+    ["sem sexo no cadastro indo para quarto separado por sexo", quarto("a", 2, "M", ["M"]), 0, quarto("b", 2, null, [null]), 0, { ok: false, motivo: "SEM_SEXO_NO_CADASTRO", quartoId: "a" }],
+    ["quartos mistos aceitam qualquer troca", quarto("a", 1, null, ["M"]), 0, quarto("b", 3, null, ["F", null]), 1, { ok: true }],
+  ])("%s", (_caso, quartoA, indiceA, quartoB, indiceB, esperado) => {
+    expect(podeTrocar({ quarto: quartoA, pessoa: ocupante(quartoA, indiceA) }, { quarto: quartoB, pessoa: ocupante(quartoB, indiceB) })).toEqual(esperado);
+  });
+
+  it("o seletor \"Mover para…\" vira mover (quarto com vaga) ou trocar (pessoa de outro quarto)", () => {
+    const quartoAtual = "018f4e2a-0000-7000-8000-000000000001";
+    const convocacao = "018f4e2a-0000-7000-8000-000000000002";
+    const outroQuarto = "018f4e2a-0000-7000-8000-000000000003";
+    const outraPessoa = "018f4e2a-0000-7000-8000-000000000004";
+    const ler = (destino: unknown) => moverDeQuartoSchema.safeParse({ quartoId: quartoAtual, pessoaId: convocacao, destino });
+
+    expect(ler(destinoNoQuarto(outroQuarto))).toEqual({ success: true, data: { mover: { quartoId: outroQuarto, pessoaId: convocacao } } });
+    expect(ler(destinoDaTroca(outroQuarto, outraPessoa))).toEqual({
+      success: true,
+      data: { trocar: { quartoId: quartoAtual, pessoaId: convocacao, comQuartoId: outroQuarto, comPessoaId: outraPessoa } },
+    });
+    for (const invalido of [undefined, "", outroQuarto, `quarto:${outroQuarto}:${outraPessoa}`, `troca:${outroQuarto}`, "troca:a:b", `outro:${outroQuarto}`]) {
+      expect(ler(invalido).success).toBe(false);
+    }
   });
 });
 
@@ -55,7 +106,7 @@ describe("período próprio do ocupante", () => {
   });
 
   it("o formulário exige as duas datas ou nenhuma, com check-out depois do check-in", () => {
-    const ids = { quartoId: "018f4e2a-0000-7000-8000-000000000001", convocacaoId: "018f4e2a-0000-7000-8000-000000000002" };
+    const ids = { quartoId: "018f4e2a-0000-7000-8000-000000000001", pessoaId: "018f4e2a-0000-7000-8000-000000000002" };
     expect(definirPeriodoDoOcupanteSchema.safeParse(ids).success).toBe(true);
     expect(definirPeriodoDoOcupanteSchema.safeParse({ ...ids, checkIn: "2026-12-15", checkOut: "2026-12-17" }).success).toBe(true);
     expect(definirPeriodoDoOcupanteSchema.safeParse({ ...ids, checkIn: "2026-12-15" }).success).toBe(false);
@@ -68,18 +119,18 @@ describe("sugerirRooming por sexo", () => {
     const quartos = [quarto("f1", 2, "F"), quarto("f2", 2, "F", ["F"]), quarto("m1", 2, "M"), quarto("x1", 3, null, ["M"]), quarto("x2", 2, null)];
     const resultado = sugerirRooming(
       [
-        { convocacaoId: "ana", sexo: "F" },
-        { convocacaoId: "bia", sexo: "F" },
-        { convocacaoId: "caio", sexo: "M" },
-        { convocacaoId: "sem", sexo: null },
+        { pessoaId: "ana", sexo: "F" },
+        { pessoaId: "bia", sexo: "F" },
+        { pessoaId: "caio", sexo: "M" },
+        { pessoaId: "sem", sexo: null },
       ],
       quartos,
     );
     expect(resultado.alocacoes).toEqual([
-      { convocacaoId: "ana", quartoId: "f2" },
-      { convocacaoId: "bia", quartoId: "f1" },
-      { convocacaoId: "caio", quartoId: "m1" },
-      { convocacaoId: "sem", quartoId: "x2" },
+      { pessoaId: "ana", quartoId: "f2" },
+      { pessoaId: "bia", quartoId: "f1" },
+      { pessoaId: "caio", quartoId: "m1" },
+      { pessoaId: "sem", quartoId: "x2" },
     ]);
     expect(resultado.semLugar).toEqual([]);
   });
@@ -87,12 +138,12 @@ describe("sugerirRooming por sexo", () => {
   it("quem não cabe fica de fora, sem misturar sexos em quarto separado", () => {
     const resultado = sugerirRooming(
       [
-        { convocacaoId: "ana", sexo: "F" },
-        { convocacaoId: "caio", sexo: "M" },
+        { pessoaId: "ana", sexo: "F" },
+        { pessoaId: "caio", sexo: "M" },
       ],
       [quarto("f1", 1, "F"), quarto("x1", 2, null, ["F"])],
     );
-    expect(resultado).toEqual({ alocacoes: [{ convocacaoId: "ana", quartoId: "f1" }], semLugar: ["caio"] });
+    expect(resultado).toEqual({ alocacoes: [{ pessoaId: "ana", quartoId: "f1" }], semLugar: ["caio"] });
   });
 });
 
@@ -126,18 +177,81 @@ describe("schemas da logística", () => {
   });
 
   const convocacaoId = "7e570000-0000-7000-8000-000000000002";
-  const ida = { sentido: "IDA", origemIata: "poa", destinoIata: "MAO", dataDesejada: "2026-11-05" };
+  const ida = { sentido: "IDA", origemCidade: "  Porto  Alegre (RS) ", destinoCidade: "Manaus (AM)", dataDesejada: "2026-11-05" };
 
-  it("pedido de voo: IATA em maiúsculas, sem sentido repetido, volta depois da ida", () => {
-    expect(registrarPedidoDeVooSchema.parse({ convocacaoId, trechos: [ida] }).trechos[0]?.origemIata).toBe("POA");
-    expect(registrarPedidoDeVooSchema.safeParse({ convocacaoId, trechos: [ida, ida] }).success).toBe(false);
+  it("pedido de voo: cidades sem espaço sobrando, sem sentido repetido, volta depois da ida", () => {
+    // O pedido é de um evento e de uma pessoa do staff (a convocação não entra: o voo vem antes da escala).
+    const pedido = { eventoId: convocacaoId, pessoaId: convocacaoId };
+    expect(registrarPedidoDeVooSchema.parse({ ...pedido, trechos: [ida] }).trechos[0]?.origemCidade).toBe("Porto Alegre (RS)");
+    expect(registrarPedidoDeVooSchema.safeParse({ convocacaoId, trechos: [ida] }).success).toBe(false);
+    expect(registrarPedidoDeVooSchema.parse({ ...pedido, trechos: [ida] }).outraCompra).toBeUndefined();
+    expect(registrarPedidoDeVooSchema.parse({ ...pedido, trechos: [ida], outraCompra: "on" }).outraCompra).toBe(true);
+    expect(registrarPedidoDeVooSchema.safeParse({ ...pedido, trechos: [ida, ida] }).success).toBe(false);
     expect(
       registrarPedidoDeVooSchema.safeParse({
-        convocacaoId,
-        trechos: [ida, { sentido: "VOLTA", origemIata: "MAO", destinoIata: "POA", dataDesejada: "2026-11-04" }],
+        ...pedido,
+        trechos: [ida, { sentido: "VOLTA", origemCidade: "Manaus (AM)", destinoCidade: "Porto Alegre (RS)", dataDesejada: "2026-11-04" }],
       }).success,
     ).toBe(false);
-    expect(registrarPedidoDeVooSchema.safeParse({ convocacaoId, trechos: [{ ...ida, destinoIata: "POA" }] }).success).toBe(false);
+    expect(registrarPedidoDeVooSchema.safeParse({ ...pedido, trechos: [{ ...ida, destinoCidade: "porto alegre (rs)" }] }).success).toBe(false);
+  });
+
+  it("retorno da hospedagem: o hotel que a SDC reservou (cadastrado ou novo), reserva, valor e forma de pagamento", () => {
+    const base = { pedidoId: convocacaoId, valorCentavos: "2.400,00", numeroReserva: " RES-1 ", formaPagamento: FORMA_DE_PAGAMENTO_PADRAO };
+    const cadastrado = registrarRetornoDeHospedagemSchema.parse({ ...base, localId: convocacaoId });
+    expect(cadastrado).toMatchObject({ localId: convocacaoId, valorCentavos: 240000, numeroReserva: "RES-1", formaPagamento: "Faturado SDC" });
+    expect(cadastrado.novoHotel).toBeUndefined();
+    // "Cadastrar outro hotel…" manda o marcador no lugar do id e os campos do hotel novo.
+    const novo = registrarRetornoDeHospedagemSchema.parse({ ...base, localId: NOVO_HOTEL, novoHotel: { nome: " Hotel Central ", cidade: "Manaus", uf: "am" } });
+    expect(novo.localId).toBeUndefined();
+    expect(novo.novoHotel).toEqual({ nome: "Hotel Central", cidade: "Manaus", uf: "AM" });
+    // Um dos dois, nunca nenhum nem os dois; e a forma de pagamento é obrigatória.
+    expect(registrarRetornoDeHospedagemSchema.safeParse(base).success).toBe(false);
+    expect(registrarRetornoDeHospedagemSchema.safeParse({ ...base, localId: NOVO_HOTEL }).success).toBe(false);
+    expect(registrarRetornoDeHospedagemSchema.safeParse({ ...base, localId: convocacaoId, novoHotel: { nome: "Hotel", cidade: "Manaus", uf: "AM" } }).success).toBe(false);
+    expect(registrarRetornoDeHospedagemSchema.safeParse({ ...base, localId: convocacaoId, formaPagamento: "" }).success).toBe(false);
+    expect(registrarRetornoDeHospedagemSchema.safeParse({ ...base, novoHotel: { nome: "H", cidade: "Manaus", uf: "AMA" } }).success).toBe(false);
+  });
+
+  it("hospedagem nasce sem hotel (a SDC escolhe) e os marcadores do evento aceitam marcar e desfazer", () => {
+    const periodo = { checkIn: "2026-12-14", checkOut: "2026-12-18" };
+    expect(criarHospedagemSchema.parse({ eventoId: convocacaoId, ...periodo }).localId).toBeUndefined();
+    expect(criarHospedagemSchema.parse({ eventoId: convocacaoId, localId: convocacaoId, ...periodo }).localId).toBe(convocacaoId);
+    expect(criarHospedagemSchema.safeParse({ eventoId: convocacaoId, checkIn: "2026-12-18", checkOut: "2026-12-14" }).success).toBe(false);
+    expect(dispensarLogisticaDoEventoSchema.parse({ eventoId: convocacaoId, item: "VOO", dispensar: "true" })).toEqual({ eventoId: convocacaoId, item: "VOO", dispensar: true });
+    expect(dispensarLogisticaDoEventoSchema.parse({ eventoId: convocacaoId, item: "HOSPEDAGEM", dispensar: "false" }).dispensar).toBe(false);
+    expect(dispensarLogisticaDoEventoSchema.safeParse({ eventoId: convocacaoId, item: "CARONA", dispensar: "true" }).success).toBe(false);
+  });
+
+  it("texto da solicitação de hospedagem: evento, onde ele acontece, datas, quartos e pessoas; hotel só quando já existe", () => {
+    const pedido = {
+      referencia: "SDC-000007",
+      eventoCodigo: "CONF_AM_60",
+      eventoNome: "Confronto",
+      localDoEvento: "Centro de Convenções — Manaus (AM)",
+      hotel: null,
+      checkIn: "2026-12-14",
+      checkOut: "2026-12-18",
+      quartos: [
+        { nome: "Quarto 1", capacidade: 2, ocupantes: ["Pessoa Um", "Pessoa Dois"] },
+        { nome: "Quarto 2", capacidade: 1, ocupantes: ["Pessoa Três"] },
+        { nome: "Quarto 3", capacidade: 2, ocupantes: [] },
+      ],
+      observacaoTime: "Perto do evento",
+    };
+    expect(textoDoPedidoDeHospedagem(pedido).split("\n")).toEqual([
+      "Pedido SDC-000007 — hospedagem",
+      "Evento: CONF_AM_60",
+      "Local do evento: Centro de Convenções — Manaus (AM)",
+      "Check-in 14/12/2026 · check-out 18/12/2026",
+      "3 quartos · 3 pessoas",
+      "Quarto 1 (2 pessoas): Pessoa Um, Pessoa Dois",
+      "Quarto 2 (1 pessoa): Pessoa Três",
+      "Quarto 3 (2 pessoas): —",
+      "Observação: Perto do evento",
+    ]);
+    const comHotel = textoDoPedidoDeHospedagem({ ...pedido, localDoEvento: null, hotel: "Hotel Central — Manaus (AM)", quartos: [pedido.quartos[1]!], observacaoTime: null });
+    expect(comHotel.split("\n")).toEqual(["Pedido SDC-000007 — hospedagem", "Evento: CONF_AM_60", "Hotel: Hotel Central — Manaus (AM)", "Check-in 14/12/2026 · check-out 18/12/2026", "1 quarto · 1 pessoa", "Quarto 2 (1 pessoa): Pessoa Três"]);
   });
 
   it("retorno da SDC: valor em centavos, código do voo e chegada depois da partida", () => {

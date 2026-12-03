@@ -11,17 +11,26 @@ import { SomenteLeitura } from "./estados";
 export function motivoSemPermissao(permissao: Permissao): string {
   switch (permissao) {
     case "escala.aprovar":
-      return "Só a líder pode aprovar ou devolver escalas.";
+      return "Só a líder pode aprovar ou não aprovar escalas.";
     case "escala.reabrir":
       return "Só a líder pode reabrir a escala.";
     case "custos.reabrir_auditoria":
       return "Só a líder pode reabrir a auditoria.";
     case "config.link_custos":
       return "Só a líder pode mudar o link de custos.";
+    case "config.aviso_de_voos":
+      return "Só a líder pode mudar o aviso de voos.";
     case "config.regras_vagas":
       return "Só a líder pode mudar as regras de vagas.";
     case "config.regras_custo":
       return "Só a líder pode mudar as regras de custo.";
+    case "config.acesso_do_time":
+      return "Só a líder pode liberar ou retirar o acesso ao sistema.";
+    case "config.acesso_da_sdc":
+      return "Só a líder pode liberar ou retirar o acesso da SDC.";
+    case "config.avisos":
+      return "Só a líder pode ligar ou desligar os avisos.";
+    case "logistica.aprovar_pagamento":
     case "evento.editar":
     case "escala.montar":
     case "escala.registrar_resposta":
@@ -35,6 +44,7 @@ export function motivoSemPermissao(permissao: Permissao): string {
     case "custos.auditar":
     case "config.locais":
     case "config.modelos_copy":
+    case "avisos.ler":
       return "Você não tem permissão para esta ação.";
     default: {
       const desconhecida: never = permissao;

@@ -7,6 +7,8 @@ import type { AoTrocarPrincipal, RepositorioMontagem } from "./portas";
 
 // "Registrar resposta" em nome do staff (docs/07 §3.3 e §4.2): grava registrado_por e o registro_acao
 // com em_nome_de_pessoa_id. Só com a escala aprovada ou comunicada.
+// Sem tela desde a migration 0013: a escala não pede mais situação (quem entra já entra ACEITA). O caso de uso fica
+// porque RECUSADA continua existindo nos dados e religar a tela não exige mexer aqui.
 
 export async function registrarRespostaDoStaff(
   repo: RepositorioMontagem,
@@ -19,7 +21,7 @@ export async function registrarRespostaDoStaff(
     instante: Date;
     aoTrocarPrincipal?: AoTrocarPrincipal;
   },
-): Promise<{ nome: string }> {
+): Promise<{ nome: string; pessoaId: string }> {
   const evento = await repo.travarEvento(entrada.eventoId);
   if (!evento) throw new NaoEncontradoError("Evento não encontrado.");
   if (eventoEncerrado(evento.status)) throw new EscalaTravadaError("O evento foi cancelado ou já terminou. A escala fica só para consulta.");
@@ -60,5 +62,5 @@ export async function registrarRespostaDoStaff(
     emNomeDePessoaId: convocacao.pessoaId,
     usuarioId: entrada.usuarioId,
   });
-  return { nome: convocacao.nome };
+  return { nome: convocacao.nome, pessoaId: convocacao.pessoaId };
 }

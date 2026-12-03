@@ -6,11 +6,12 @@ import { AtalhosDeFiltro, Aviso, BarraDeFiltros, BotaoCopiar, BotaoLink, BuscaDe
 import { CabecaDaTabela, CelulaDaTabela, ColunaDaTabela, LinhaDaTabela, Tabela } from "@/app/(time)/_componentes/ui/tabela";
 import { situacaoDaEscrita } from "@/fluxos/_base";
 import { carregarEnquete } from "@/fluxos/disponibilidade";
-import { diaEHora, type EventoDaEnquete, periodoCurto, type Resposta, RESPOSTAS, rotuloDaResposta } from "@/modules/disponibilidade";
+import { diaEHora, type EventoDaEnquete, periodoCurto, type RecorteDasRespostas, type Resposta, RESPOSTAS, rotuloDaResposta } from "@/modules/disponibilidade";
 
 import { ChipDaEnquete } from "../_componentes/chip-da-enquete";
 import { AcoesDaEnquete } from "./_componentes/acoes-da-enquete";
 import { PainelDeResposta } from "./_componentes/painel-de-resposta";
+import { enderecoDoSite } from "@/app/(time)/_servidor/endereco-do-site";
 import { exigirAtor } from "@/app/(time)/_servidor/usuario-atual";
 
 export const dynamic = "force-dynamic";
@@ -27,6 +28,12 @@ function endereco(base: string, parametros: Parametros, mudancas: Partial<Record
   }
   const texto = proximos.toString();
   return texto ? `${base}?${texto}` : base;
+}
+
+/** Sem nada no endereço a tela mostra só quem pode; "todas" abre o staff inteiro. */
+function recorteDasRespostas(valor: string | undefined): RecorteDasRespostas | null {
+  if (valor === "todas") return null;
+  return valor === "sem-resposta" ? "sem-resposta" : "podem";
 }
 
 function nomeDoEvento(evento: EventoDaEnquete): string {
@@ -67,11 +74,13 @@ export default async function PaginaEnquete({ params, searchParams }: { params: 
   await exigirAtor();
   const [{ enqueteId }, parametros] = await Promise.all([params, searchParams]);
   const agora = new Date();
+  const recorte = recorteDasRespostas(parametros.respostas);
   const [enquete, escrita] = await Promise.all([
     carregarEnquete(
       enqueteId,
-      { busca: parametros.busca, polo: parametros.polo, funcao: parametros.funcao, soSemResposta: parametros.respostas === "sem-resposta" },
+      { busca: parametros.busca, polo: parametros.polo, funcao: parametros.funcao, respostas: recorte },
       agora,
+      await enderecoDoSite(),
     ),
     situacaoDaEscrita(),
   ]);
@@ -102,6 +111,7 @@ export default async function PaginaEnquete({ params, searchParams }: { params: 
             enqueteId={enquete.id}
             titulo={enquete.titulo}
             convite={enquete.convite}
+            linkDeResposta={enquete.linkDeResposta}
             situacao={enquete.situacao}
             reabrirAte={enquete.reabrirAte}
             hrefRegistrar={endereco(base, semCriada, { registrar: "nova" })}
@@ -116,8 +126,8 @@ export default async function PaginaEnquete({ params, searchParams }: { params: 
           <Aviso tom="sucesso" className="mb-4">
             Enquete criada. Copie o convite e envie no grupo do staff.
           </Aviso>
-          <Cartao id="convite" titulo="Convite para o WhatsApp" explicacao="Texto pronto para colar no grupo. Só copia; o envio é pelo WhatsApp." acoes={botaoCopiar} className="mb-5">
-            <pre className="overflow-x-auto whitespace-pre-wrap rounded-[var(--ds-radius-md)] bg-[var(--ds-surface-2)] p-4 text-[13px] leading-relaxed">{enquete.convite}</pre>
+          <Cartao id="convite" titulo="Convite para o WhatsApp" explicacao="Texto pronto para colar no grupo, com o link em que cada pessoa responde. Só copia; o envio é pelo WhatsApp." acoes={botaoCopiar} className="mb-5">
+            <pre className="sem-caixa-alta overflow-x-auto whitespace-pre-wrap rounded-[var(--ds-radius-md)] bg-[var(--ds-surface-2)] p-4 text-[13px] leading-relaxed">{enquete.convite}</pre>
           </Cartao>
         </>
       )}
@@ -147,7 +157,7 @@ export default async function PaginaEnquete({ params, searchParams }: { params: 
       {enquete.responderam === 0 && !comFiltro ? (
         <section className={CARTAO}>
           <EstadoVazio icone={<Inbox size={32} aria-hidden />} titulo="Ninguém respondeu ainda." nivel="h2" acao={botaoCopiar}>
-            Copie o convite e envie no grupo do staff. Registre aqui as respostas que chegarem.
+            Copie o convite e envie no grupo do staff. Cada pessoa responde pelo link; registre aqui as respostas que chegarem por fora.
           </EstadoVazio>
         </section>
       ) : (
@@ -163,22 +173,31 @@ export default async function PaginaEnquete({ params, searchParams }: { params: 
               nome="respostas"
               rotulo="Respostas"
               opcoes={[
-                { valor: null, rotulo: "Todas" },
+                { valor: null, rotulo: "Quem pode", quantidade: enquete.podem },
                 { valor: "sem-resposta", rotulo: "Só quem não respondeu", quantidade: enquete.totalDeStaff - enquete.responderam },
+                { valor: "todas", rotulo: "Todas", quantidade: enquete.totalDeStaff },
               ]}
             />
           </BarraDeFiltros>
 
           {enquete.linhas.length === 0 ? (
             <section className={CARTAO}>
-              <EstadoVazio titulo="Nenhuma pessoa com esses filtros.">
-                <BotaoLink href={base} variante="texto">
-                  Limpar filtros
-                </BotaoLink>
-              </EstadoVazio>
+              {comFiltro ? (
+                <EstadoVazio titulo="Nenhuma pessoa com esses filtros.">
+                  <BotaoLink href={base} variante="texto">
+                    Limpar filtros
+                  </BotaoLink>
+                </EstadoVazio>
+              ) : (
+                <EstadoVazio titulo="Ninguém marcou que pode ainda.">
+                  <BotaoLink href={endereco(base, semCriada, { respostas: "todas" })} variante="texto">
+                    Ver todas as respostas
+                  </BotaoLink>
+                </EstadoVazio>
+              )}
             </section>
           ) : (
-            <Tabela legenda={`Respostas de cada pessoa por evento — ${enquete.titulo}`} larguraMinima="min-w-[720px]">
+            <Tabela legenda={`Respostas de cada pessoa por evento — ${enquete.titulo}`} larguraMinima="min-w-[720px]" noCelular="rolagem">
               <CabecaDaTabela>
                 <ColunaDaTabela className="sticky left-0 z-10 bg-[var(--ds-surface-1)]">Pessoa</ColunaDaTabela>
                 {enquete.eventos.map((evento) => (

@@ -15,14 +15,20 @@ const MATRIZ: Record<Permissao, { time: boolean; lider: boolean }> = {
   "pessoas.editar": { time: true, lider: true },
   "logistica.gerir": { time: true, lider: true },
   "logistica.registrar_retorno_sdc": { time: true, lider: true },
+  "logistica.aprovar_pagamento": { time: true, lider: true },
   "custos.registrar": { time: true, lider: true },
   "custos.auditar": { time: true, lider: true },
   "custos.reabrir_auditoria": { time: false, lider: true },
   "config.locais": { time: true, lider: true },
   "config.modelos_copy": { time: true, lider: true },
   "config.link_custos": { time: false, lider: true },
+  "config.aviso_de_voos": { time: false, lider: true },
   "config.regras_vagas": { time: false, lider: true },
   "config.regras_custo": { time: false, lider: true },
+  "config.acesso_do_time": { time: false, lider: true },
+  "config.acesso_da_sdc": { time: false, lider: true },
+  "config.avisos": { time: false, lider: true },
+  "avisos.ler": { time: true, lider: true },
 };
 
 const comPerfis = (...perfis: PerfilDoEventos[]) => ({ perfis });

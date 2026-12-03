@@ -1,5 +1,6 @@
 import type { StatusConvocacao, StatusEscala } from "../domain/convite";
 import type { Deslocamento } from "../domain/schemas";
+import type { PrazosDasTrilhas, StatusDaTrilha, TipoDaTrilha } from "../domain/trilha";
 
 // O que a montagem, a aprovação e a resposta do staff precisam do banco. Tudo roda no executor da transação
 // do fluxo; as leituras "travar…" usam FOR UPDATE. Ordem das travas: evento → linha → convocação.
@@ -9,6 +10,8 @@ export type EventoTravado = {
   codigo: string | null;
   status: string;
   statusEscala: StatusEscala;
+  /** Masterclass não passa pela aprovação da líder. */
+  masterclass: boolean;
   regraVagas: unknown;
   expectativaPublico: number | null;
   pessoasNaFila: number | null;
@@ -30,7 +33,17 @@ export type LinhaTravada = {
   ativas: number;
 };
 
-export type ConvocacaoTravada = { id: string; escalaId: string; eventoId: string; pessoaId: string; nome: string; status: StatusConvocacao; principal: boolean };
+export type ConvocacaoTravada = {
+  id: string;
+  escalaId: string;
+  eventoId: string;
+  pessoaId: string;
+  nome: string;
+  status: StatusConvocacao;
+  principal: boolean;
+  /** Já soube que está na escala: recebeu alguma copy ou tem resposta registrada. */
+  avisada: boolean;
+};
 
 /**
  * A principal da pessoa no evento mudou de convocação. Quem guarda dados por convocação fora da escala (quarto,
@@ -39,7 +52,7 @@ export type ConvocacaoTravada = { id: string; escalaId: string; eventoId: string
 export type AoTrocarPrincipal = (troca: { de: string; para: string }) => Promise<void>;
 
 export type EntradaDoHistorico = {
-  entidade: "ESCALA_DO_EVENTO" | "CONVOCACAO" | "VAGA";
+  entidade: "ESCALA_DO_EVENTO" | "TRILHA_ESCALA" | "CONVOCACAO" | "VAGA";
   entidadeId: string;
   eventoId: string;
   acao: string;
@@ -79,7 +92,9 @@ export type RepositorioMontagem = {
   conflitosDeAgenda(eventoId: string, pessoaId: string): Promise<string[]>;
   /** `principal`: falso quando a pessoa já tem outra função ativa neste evento. */
   inserirConvocacao(entrada: { escalaId: string; pessoaId: string; usuarioId: string; sugestaoScore: number | null; principal: boolean; instante: Date }): Promise<string>;
-  /** CANCELADA/RECUSADA → SUGERIDA na mesma linha (limpa convite e resposta). false = o status mudou. */
+  /** O deslocamento da pessoa no evento (o da convocação principal ativa). Nulo: a pessoa não está na escala do evento. */
+  deslocamentoDaPessoa(eventoId: string, pessoaId: string): Promise<{ deslocamento: Deslocamento | null } | null>;
+  /** CANCELADA/RECUSADA → ACEITA na mesma linha (limpa convite e resposta). false = o status mudou. */
   reativarConvocacao(
     convocacaoId: string,
     entrada: { de: StatusConvocacao; usuarioId: string; sugestaoScore: number | null; principal: boolean; instante: Date },
@@ -89,23 +104,42 @@ export type RepositorioMontagem = {
   outraAtivaMaisAntiga(eventoId: string, pessoaId: string, excetoConvocacaoId: string): Promise<string | null>;
   /** A convocação principal ativa da pessoa no evento. */
   principalDaPessoa(eventoId: string, pessoaId: string): Promise<string | null>;
-  /** `para` vira a principal e recebe deslocamento, carona, distância e tempo de `de`, que deixa de ser. */
+  /** `para` vira a principal e recebe deslocamento, carona, hotel, distância e tempo de `de`, que deixa de ser. */
   passarPrincipal(de: string, para: string, instante: Date): Promise<void>;
   apagarConvocacao(convocacaoId: string, de: StatusConvocacao): Promise<boolean>;
   mudarConvocacao(
     convocacaoId: string,
     entrada: { de: StatusConvocacao; para: StatusConvocacao; instante: Date; resposta?: { motivoRecusa: string | null; registradoPor: string } },
   ): Promise<boolean>;
-  /** Grava só os campos informados (deslocamento, montagem, observação). */
+  /** Grava só os campos informados (deslocamento, montagem, hotel). */
   atualizarConvocacao(
     convocacaoId: string,
-    campos: { deslocamento?: Deslocamento | null; montagem?: boolean; observacao?: string | null },
+    campos: { deslocamento?: Deslocamento | null; montagem?: boolean; precisaHotel?: boolean },
     instante: Date,
   ): Promise<void>;
-  /** Compare-and-set do status. `aprovadoPor` grava aprovado_por/em; `limparAprovacao` zera os dois. */
+  /**
+   * A pessoa desta convocação ocupa um quarto no evento e a escala é a ÚNICA origem do hotel dela (sem pedido de voo
+   * "também precisa de hotel" nem acréscimo direto na Hospedagem). Só leitura: o quarto é da logística.
+   */
+  noQuartoSoPelaEscala(convocacaoId: string): Promise<boolean>;
+  /** Compare-and-set do status. `aprovacao` grava aprovado_por/em; `limparAprovacao` zera os dois. */
   mudarStatusDaEscala(
     eventoId: string,
-    entrada: { de: StatusEscala; para: StatusEscala; instante: Date; aprovadoPor?: string; limparAprovacao?: boolean },
+    entrada: { de: StatusEscala; para: StatusEscala; instante: Date; aprovacao?: { por: string | null; em: Date }; limparAprovacao?: boolean },
   ): Promise<boolean>;
+  /**
+   * Muda as trilhas pedidas (docs/07 §4.9 e §4.10), criando as que faltam. Devolve cada trilha mudada com o status que
+   * tinha antes. `enviadaPor`/`aprovadaPor` gravam quem e quando; `limparAprovacao` zera a aprovação.
+   */
+  mudarTrilhas(
+    eventoId: string,
+    entrada: { tipos: readonly TipoDaTrilha[]; status: StatusDaTrilha; instante: Date; enviadaPor?: string; aprovadaPor?: string; limparAprovacao?: boolean },
+  ): Promise<{ id: string; tipo: TipoDaTrilha; statusAnterior: StatusDaTrilha }[]>;
+  /** As duas trilhas do evento; quem não tem linha está EM_MONTAGEM. */
+  trilhasDoEvento(eventoId: string): Promise<{ tipo: TipoDaTrilha; status: StatusDaTrilha; aprovadaEm: Date | null; aprovadaPor: string | null }[]>;
+  /** Pessoas da escala por trilha (convocação principal ativa); `semClassificacao`: sem deslocamento informado. */
+  pessoasPorTrilha(eventoId: string): Promise<Record<TipoDaTrilha, number> & { semClassificacao: number }>;
+  /** Os dias dos marcos das trilhas (eventos.configuracao, com o padrão no que faltar). */
+  prazosDasTrilhas(): Promise<PrazosDasTrilhas>;
   registrar(entrada: EntradaDoHistorico): Promise<void>;
 };

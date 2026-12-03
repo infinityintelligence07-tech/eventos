@@ -1,9 +1,31 @@
 export { dataEmSaoPaulo, diasEntre, somarDias } from "./domain/datas";
-export { DIAS_ABRE_A_JANELA, DIAS_ATRASADO, type JanelaDeCompra, janelaDeCompra, precisaPedir } from "./domain/janela";
 export {
+  CHAVE_DIAS_DO_AVISO_DE_VOOS,
+  DIAS_ABRE_A_JANELA,
+  DIAS_ATRASADO,
+  DIAS_DO_AVISO_MAXIMO,
+  DIAS_DO_AVISO_MINIMO,
+  diasDoAtraso,
+  diasDoAvisoConfigurado,
+  type EventoSemPedidoDeVoo,
+  eventoDeCasa,
+  eventosSemPedidoDeVoo,
+  type JanelaDeCompra,
+  janelaDeCompra,
+  precisaPedir,
+  textoDosDiasQueFaltam,
+} from "./domain/janela";
+export { agruparPorMesEEvento, type GrupoDoMes, rotuloDoMes, rotuloDoTrajeto, type Trajeto, trajetoDosTrechos } from "./domain/planilha-de-voos";
+export {
+  aeroportosDoTrecho,
   aguardandoSdc,
+  cidadeComUf,
+  cidadesDoTrecho,
   pedidoAtivo,
+  type PontasDoTrecho,
   type PreferenciaDeHorario,
+  rotaDoTrecho,
+  rotaPorExtenso,
   rotuloDaPreferencia,
   rotuloDaSituacaoDoVoo,
   rotuloDoSentido,
@@ -22,6 +44,7 @@ export {
   type Periodo,
   periodoProprio,
   podeOcupar,
+  podeTrocar,
   type QuartoDoRooming,
   rotuloDaCapacidade,
   rotuloDoSexoDoQuarto,
@@ -31,22 +54,65 @@ export {
   textoDoRooming,
 } from "./domain/rooming";
 export { lugaresLivres } from "./domain/caronas";
+export {
+  type CompraDoPedido,
+  efeitoNaAprovacao,
+  podeAprovarPagamento,
+  podeDesfazerAprovacao,
+  rotuloDoPagamento,
+  type SituacaoDoPagamento,
+  situacaoDoPagamento,
+  type TotaisDoPagamento,
+  totaisDoPagamento,
+} from "./domain/pagamento";
+export { type AcessoDaSdc, criarRepositorioAcessoSdc } from "./repository/acesso-sdc-repository";
+export { criarRepositorioDaSdc, type EventoParaASdc, type HospedagemParaASdc, type TrechoParaASdc, type VooParaASdc } from "./repository/sdc-repository";
 export { ErroDaLogistica, LogisticaMudouError } from "./domain/erros";
 export {
   type AdicionarQuarto,
   adicionarQuartoSchema,
   type AlterarHospedagem,
   type AlterarPedido,
+  type AprovarPagamento,
+  aprovarPagamentoSchema,
+  type DefinirHotelDoVoo,
+  definirHotelDoVooSchema,
+  type HospedeDoEvento,
+  hospedeDoEventoSchema,
+  type DefinirAcessoDaSdc,
+  definirAcessoDaSdcSchema,
+  desfazerAprovacaoSchema,
+  type IncluirAcessoDaSdc,
+  incluirAcessoDaSdcSchema,
+  type RegistrarCompraDeVooPelaSdc,
+  COMPANHIAS_DA_SDC,
+  companhiaNoFormulario,
+  OUTRA_COMPANHIA,
+  registrarCompraDeVooPelaSdcSchema,
+  type RegistrarReservaPelaSdc,
+  registrarReservaPelaSdcSchema,
   type CancelarPedido,
   type CriarCarona,
   type CriarHospedagem,
   type DefinirCarona,
   type DefinirPeriodoDoOcupante,
+  type DispensarLogisticaDoEvento,
+  dispensarLogisticaDoEventoSchema,
+  FORMA_DE_PAGAMENTO_PADRAO,
+  type ItemDispensavel,
+  NOVO_HOTEL,
+  type NovoHotel,
+  removerHospedagemSchema,
+  destinoDaTroca,
+  destinoNoQuarto,
+  type MoverDeQuarto,
+  moverDeQuartoSchema,
   type PorNoQuarto,
   type RegistrarPedidoDeHospedagem,
   type RegistrarPedidoDeVoo,
   type RegistrarRetornoDeHospedagem,
   type RegistrarRetornoDeVoo,
+  type SalvarAvisoDeVoos,
   alterarHospedagemSchema,
   alterarPedidoSchema,
   aplicarRoomingSugeridoSchema,
@@ -63,17 +129,43 @@ export {
   registrarRetornoDeVooSchema,
   removerCaronaSchema,
   removerQuartoSchema,
+  salvarAvisoDeVoosSchema,
   SENTIDOS,
   tirarDaCaronaSchema,
   tirarDoQuartoSchema,
+  type TrocarDeQuarto,
+  trocarDeQuartoSchema,
+  ANDAMENTOS,
+  type InformarAndamento,
+  type InformarAndamentoPelaSdc,
+  informarAndamentoPelaSdcSchema,
+  informarAndamentoSchema,
+  type RemoverVooPrevisto,
+  removerVooPrevistoSchema,
+  type SalvarVooPrevisto,
+  salvarVooPrevistoSchema,
 } from "./domain/schemas";
 export * as servicoDePedidos from "./service/pedidos";
+export * as servicoDeVoosPrevistos from "./service/voos-previstos";
+export { criarRepositorioVoosPrevistos, type RepositorioVoosPrevistos } from "./repository/voos-previstos-repository";
+export {
+  type AndamentoDoPedido,
+  type LogisticaDoEvento,
+  logisticaConcluida,
+  rotuloDoAndamento,
+  type SituacaoDoVooDaPessoa,
+  situacaoDoVooDaPessoa,
+  type VooDaPessoa,
+  type VooPrevisto,
+  vooSugerido,
+} from "./domain/voo-previsto";
 export * as servicoDeHospedagem from "./service/hospedagem";
 export * as servicoDeCaronas from "./service/caronas";
 export { type ContextoDaAcao } from "./service/pedidos";
 export {
   criarRepositorioPedidos,
   type EventoDaLogistica,
+  type EventoFuturo,
   type PassageiroDeVoo,
   type PedidoDaSdc,
   type TrechoDoPedido,
@@ -83,8 +175,23 @@ export {
   type HospedagemDoEvento,
   type LocalDeHospedagem,
   type OcupanteDoQuarto,
-  type PessoaDaEquipe,
+  type PessoaParaHospedar,
   type QuartoDaHospedagem,
 } from "./repository/hospedagem-repository";
 export { type CaronaDoEvento, criarRepositorioCaronas, type PessoaDaCarona } from "./repository/caronas-repository";
-export { transferirLogisticaDaConvocacao } from "./repository/comum";
+export { transferirLogisticaDaConvocacao, vincularPedidosDeVooDaPessoa } from "./repository/comum";
+export { manterNoQuartoSemOrigem, origensDoHotel, vincularHotelDaPessoa } from "./repository/hospedagem-repository";
+export {
+  dataRealDoLancamento,
+  type EventoDaTurne,
+  localDaPalestra,
+  mensagemDaRecusaDaTurne,
+  noRecorte,
+  type RecorteDaLogistica,
+  recorteDaLogistica,
+  RECORTES_DA_LOGISTICA,
+  validarTurne,
+} from "./domain/turne";
+export { ORIGENS_DO_HOTEL, type OrigemDoHotel, podeTirarOrigem, precisaManterComoAvulsa, rotuloDaOrigemDoHotel } from "./domain/hotel";
+export { compraSuspensa, detalheDaDataAlterada, explicacaoDaRevisao, type MotivoDeRevisao, MOTIVOS_DE_REVISAO, type RevisaoDoPedido, rotuloDaRevisao } from "./domain/revisao";
+export { type ManterPedido, manterPedidoSchema } from "./domain/schemas";

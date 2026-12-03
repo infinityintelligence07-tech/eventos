@@ -128,12 +128,13 @@ O import do cliente do banco continua **sob demanda** (`await import("@/core/db/
 
 | Módulo | Escreve | Lê de outros (só consulta) |
 |---|---|---|
-| `eventos` (existe) | `evento` (dados: `expectativa_publico`, `pessoas_na_fila`, `local_id`, sincronização), `local`, `tipo_evento` (menos `regra_vagas`) | — |
+| `eventos` (existe) | `evento` (dados: `expectativa_publico`, `pessoas_na_fila`, `local_id`, sincronização, e os marcadores `sem_voo` / `sem_hospedagem` da 0015, decididos na logística), `local`, `tipo_evento` (menos `regra_vagas`) | — |
 | `escala` (existe) | `escala`, `convocacao` (menos `carona_id`), `evento.status_escala` / `aprovado_por` / `aprovado_em`, `tipo_evento.regra_vagas` | `pessoa_evento`, `pessoa_funcao`, `disponibilidade`, `local`, `mensagem` (para COMUNICADA) |
 | `comunicacao` (existe) | `mensagem`, `modelo_copy` | `convocacao`, `escala`, `evento`, `local`, `core.pessoa`, `pessoa_evento`, `hospedagem`, `quarto*`, `trecho_voo` |
 | `disponibilidade` (novo) | `enquete`, `enquete_evento`, `disponibilidade` | `evento`, `core.pessoa`, `pessoa_evento` |
 | `pessoas` (novo) | `pessoa_evento`, `pessoa_funcao`, `pessoa_veiculo` | `core.pessoa`, `convocacao` (histórico) |
-| `logistica` (novo) | `pedido_sdc`, `trecho_voo`, `hospedagem`, `quarto`, `quarto_ocupante`, `carona`, `convocacao.carona_id` | `convocacao`, `evento`, `local`, `pessoa_evento` |
+| `logistica` (novo) | `pedido_sdc`, `trecho_voo`, `hospedagem`, `quarto`, `quarto_ocupante`, `hospedagem_pessoa` (0017), `carona`, `convocacao.carona_id`; e, quando a pessoa entra na escala já na lista de hotel, `convocacao.precisa_hotel` (`vincularHotelDaPessoa`, chamado pelo fluxo da escala) | `convocacao`, `evento`, `local`, `pessoa_evento` |
+| `logistica` — acesso da SDC (0016) | `acesso_sdc` (a lista de e-mails da agência, pelo fluxo `@/fluxos/sdc`; só a líder); a SDC, na área dela, escreve em `pedido_sdc`, `trecho_voo`, `hospedagem` e cria `local` do tipo `HOTEL`, sempre pelo mesmo serviço do retorno | só `pedido_sdc`, `trecho_voo`, `hospedagem`, `quarto*`, `evento`, `local` e os **nomes** de `core.pessoa` (consultas próprias, docs/09 §15.4) |
 | `custos` (novo) | `regra_custo`, `solicitacao_custo`, `deslocamento`, `custo_item`, `rota_cache`, `protocolo_sequencia` (pela função `eventos.proximo_protocolo()`) | `convocacao`, `evento`, `pessoa_veiculo`, `tipo_evento` |
 | `src/core/db/registro-acao.ts` (infra) | `registro_acao` (chamado pelos repositórios de cada módulo, dentro da mesma transação) | — |
 
@@ -360,7 +361,17 @@ stateDiagram-v2
 ### 4.5 Pedido à SDC — voo e hospedagem (módulo `logistica`)
 
 Valores novos (`pedido_sdc_situacao_check`): `PEDIDO`, `EMITIDO`, `ALTERADO`, `CANCELADO`.
-"A pedir" (doc 08) **não é gravado**: é a convocação ativa com `deslocamento = 'VOO'` sem pedido ativo.
+"A pedir" (doc 08) **não é gravado**: é só um lembrete de quem está na escala com `deslocamento = 'VOO'` e sem pedido ativo.
+
+**Nós solicitamos, a SDC compra (24/11/2026, migration 0015).** O pedido de voo é da **pessoa no evento** (`evento_id` +
+`pessoa_id`) e não depende da escala, porque o voo é pedido até 3 meses antes, em geral antes de ela existir:
+`registrarPedidoDeVoo({ eventoId, pessoaId, trechos, outraCompra? })` aceita qualquer evento futuro não cancelado e
+qualquer pessoa ativa do staff (`core.pessoa.ativo` com `pessoa_evento`), sem exigir convocação nem deslocamento "Avião".
+`convocacao_id` é um vínculo opcional: preenchido na hora se a pessoa já está na escala e, se ela entrar depois, por
+`vincularPedidosDeVooDaPessoa` (chamado pelo fluxo `porNaVaga`, na mesma transação). A pessoa pode ter **mais de um
+pedido ativo no mesmo evento** (o índice único `pedido_sdc_voo_ativo_unique` saiu): o serviço recusa o segundo com a
+explicação, a não ser que venha `outraCompra` (a caixa "É outra compra para a mesma pessoa" do formulário).
+Na hospedagem a ordem é a mesma: o time monta os quartos e pede; **o hotel entra no retorno da SDC** (§5.3).
 
 ```mermaid
 stateDiagram-v2
@@ -376,9 +387,535 @@ stateDiagram-v2
 
 - `EMITIDO` exige, no serviço: voo com `localizador`, `companhia`, `numero_voo`, `partida_em` e `chegada_em` em cada
   trecho; hospedagem com `numero_reserva`. O banco garante `emitido_em` (ver §5.3).
-- Janela de compra **D-90**: função pura `janelaDeCompra(dataDoEvento, hoje)` → `FORA_DA_JANELA | NA_JANELA | ATRASADO`
-  (atrasado = menos de 60 dias, a confirmar). Alimenta Logística › Voos e o Início.
+- Janela de compra **D-90 por padrão, configurável** (24/11/2026): função pura
+  `janelaDeCompra(dataDoEvento, hoje, diasDoAviso = 90)` → `FORA_DA_JANELA | NA_JANELA | ATRASADO`. Os dias do aviso vêm
+  de `eventos.configuracao` (chave `dias_aviso_voos`, inteiro de 7 a 365; vazio ou inválido = 90) e são lidos pelo
+  **fluxo** (`src/fluxos/logistica/aviso.ts`), que os passa ao domínio por parâmetro. O "atrasado" acompanha o aviso:
+  `diasDoAtraso(diasDoAviso) = min(60, ⌊2/3 · diasDoAviso⌋)` (90 ou mais → 60; 45 → 30), para sempre sobrar um trecho
+  "na janela". O aviso da tela é **por evento** (`eventosSemPedidoDeVoo`): evento que entrou no prazo, fora as
+  Masterclasses, sem nenhum pedido de voo ativo e que o time não marcou como "não precisa de voo" (`evento.sem_voo`).
+  Alimenta Voos e o Início. O marcador (e o `evento.sem_hospedagem`, o "Sem hospedagem" da planilha) é gravado pelo
+  repositório do módulo `eventos`, dono da tabela, a partir do fluxo `dispensarLogisticaDoEvento`, com `registro_acao`
+  (`SEM_VOO_MARCADO` / `SEM_VOO_DESFEITO` / `SEM_HOSPEDAGEM_MARCADO` / `SEM_HOSPEDAGEM_DESFEITO`); registrar o primeiro
+  pedido de voo ou abrir a hospedagem do evento desfaz o marcador correspondente.
 - Cancelar não apaga: o pedido continua na lista da SDC e na conciliação futura da fatura.
+
+**Compra pela SDC e aprovação do pagamento (25/11/2026, migration 0016; docs/09 §15).** O fluxo da planilha: o time
+solicita, a SDC registra a compra e o valor, o time aprova depois dizendo que usou.
+
+- **Quem registra o retorno:** o time, em nome da SDC (como antes), ou a própria SDC na área `/sdc`
+  (`registrarRetornoDeVooPelaSdc`, `registrarRetornoDeHospedagemPelaSdc`, mesmo serviço e mesmas validações). O serviço
+  recebe `{ autor: { usuarioId } | { acessoSdcId }, instante }`; o pedido guarda `retorno_registrado_por` **ou**
+  `retorno_registrado_pela_sdc`.
+- **Corrigir a compra:** `EMITIDO` + registrar retorno continua `EMITIDO` (antes era recusado). Vale para a SDC enquanto
+  o pagamento não foi aprovado e para o time sempre.
+- **Pagamento** é um estado derivado (função pura `situacaoDoPagamento`, `domain/pagamento.ts`), não uma coluna:
+
+```mermaid
+stateDiagram-v2
+  SEM_COMPRA --> A_APROVAR: compra registrada com valor (pedido EMITIDO)
+  A_APROVAR --> A_APROVAR: SDC ou time corrige a compra
+  A_APROVAR --> APROVADO: time aprova ("usamos, pode pagar")
+  APROVADO --> A_APROVAR: time desfaz a aprovação ou corrige a compra
+  APROVADO --> SEM_COMPRA: time altera o pedido (volta para a SDC comprar)
+  A_APROVAR --> SEM_COMPRA: time altera o pedido
+  SEM_COMPRA --> CANCELADO: cancelar
+  A_APROVAR --> CANCELADO: cancelar
+  APROVADO --> CANCELADO: cancelar (a aprovação cai)
+```
+
+- `podeAprovarPagamento`: só `A_APROVAR` (recusas `SEM_COMPRA`, `CANCELADO`, `JA_APROVADO`). `efeitoNaAprovacao(pedido,
+  "TIME" | "SDC")`: com o pagamento aprovado a SDC não mexe; quando o time mexe, a aprovação cai e o serviço grava
+  `APROVACAO_DESFEITA` além do registro da própria mudança. `aprovarPagamento` grava `PAGAMENTO_APROVADO`.
+- `aprovacaoValeParaACompra(pedido, visto)`: a aprovação só vale para o valor e a versão (`atualizado_em`) que o
+  aprovador viu; senão, "A compra mudou depois que você abriu a tela. Confira de novo."
+- A SDC tem schemas próprios (`registrarCompraDeVooPelaSdcSchema`, `registrarReservaPelaSdcSchema`): lista fechada de
+  campos, sem `cartaoEmbarqueUrl`, companhia de lista curta, textos sem link nem quebra de linha (docs/09 §15.4).
+- `totaisDoPagamento`: quantidade e soma "a aprovar" e "aprovado" (Voos do time, área da SDC).
+
+### 4.6 Quem precisa de hotel — sem depender da escala (25/11/2026, migration 0017)
+
+"Precisamos que os hotéis também possam ser pedidos juntos com os voos, não apenas na escala." O hotel é pedido à SDC
+até 3 meses antes do evento, quando a escala ainda não existe. Por isso "precisa de hotel" deixou de ser só da escala.
+
+**Três origens, uma lista.** A lista de quem precisa de hotel num evento é a **união** (uma linha por pessoa, com as
+origens que ela tem; funções puras em `domain/hotel.ts`, leitura em `precisamDeHotel` / `origensDoHotel`):
+
+| Origem | Onde fica | Como entra | Na tela |
+|---|---|---|---|
+| `ESCALA` | `convocacao.precisa_hotel` (convocação principal ativa) | a caixa "Hotel" na linha da pessoa na escala, como antes | "da escala" |
+| `VOO` | `pedido_sdc.precisa_hotel` (pedido de voo não cancelado) | "Também precisa de hotel" no Novo pedido de voo (marcada por padrão) ou no painel do pedido | "do pedido de voo" |
+| `AVULSA` | `hospedagem_pessoa` | "Acrescentar pessoa" na tela de Hospedagem | "acrescentada aqui" |
+
+Vale a mesma regra do pedido de voo para acrescentar: qualquer pessoa ativa do cadastro de staff, qualquer evento futuro
+não cancelado. **Só quem está na lista entra em quarto**; a escala não é exigida.
+
+**Regras de conflito entre origens** (uma regra só: *ninguém sai de um quarto sem alguém tirar*):
+
+1. **Tirar uma origem à mão** (desmarcar "Hotel" na escala, desmarcar "Também precisa de hotel" no voo, "Tirar da lista"
+   na Hospedagem) — `podeTirarOrigem`:
+   - a pessoa tem outra origem → passa; ela continua na lista (e no quarto) pela outra;
+   - era a única origem e ela **não** está num quarto → passa; ela sai da lista;
+   - era a única origem e ela **está num quarto** → **recusado** ("…já está num quarto. Tire a pessoa do quarto em
+     Hospedagem antes…"). É a recusa que já existia na escala, agora só quando a escala é a única origem.
+2. **Origem que some por consequência** (a pessoa sai da escala — removida, cancelada ou recusou; o pedido de voo é
+   cancelado) — `precisaManterComoAvulsa` / `manterNoQuartoSemOrigem`: se ela está num quarto e ficou sem nenhuma
+   origem, **continua no quarto** e passa a constar como acrescentada na Hospedagem (`hospedagem_pessoa` + registro
+   `HOSPEDE_MANTIDO_NO_QUARTO` com o motivo). A mensagem da ação avisa o time, que decide na Hospedagem se tira. Fora de
+   quarto, ela só sai da lista. (Antes da 0017, apagar a convocação apagava o ocupante junto, em silêncio.)
+3. **Entrar na escala depois** (`porNaVaga` → `vincularHotelDaPessoa`, na mesma transação, como os pedidos de voo): o
+   quarto que a pessoa já tinha se liga à convocação principal (`quarto_ocupante.convocacao_id`) e, se ela já estava na
+   lista por outra origem, a caixa "Hotel" da escala **nasce marcada**, para a escala mostrar o que já vale. O período
+   próprio e o quarto não mudam.
+4. **Segunda função / troca de principal:** o quarto é da pessoa no evento; `transferirLogisticaDaConvocacao` só troca o
+   vínculo.
+
+**Consumidores do ocupante** (todos por pessoa no evento): rooming list e texto do pedido de hospedagem, "Distribuir
+por sexo", "Mover para…" e troca de lugar, período próprio, a copy de hospedagem (`comunicacao-repository.hospedagens`
+casa a convocação com o quarto pela pessoa e pelo evento, e os colegas de quarto são todos os ocupantes) e a área
+`/sdc` (nomes na lista de quartos; nenhum campo novo). Registros: `OCUPANTE_*` passam a levar `pessoaId`;
+`HOSPEDE_ACRESCENTADO` / `HOSPEDE_RETIRADO` / `HOSPEDE_MANTIDO_NO_QUARTO` são do evento (entidade `EVENTO`, com a
+pessoa em `em_nome_de_pessoa_id`); `HOTEL_MARCADO` / `HOTEL_DESMARCADO` são do pedido de voo.
+
+### 4.7 Masterclass (turnê) e data real da solicitação e da compra (25/11/2026, migration 0019)
+
+A planilha do time tem abas próprias para Masterclass (VOOS MASTERCLASS e HOSPEDAGEM MASTERCLASS). Masterclass é evento do
+tipo `MC` (uma palestra); o que muda é o voo.
+
+**Turnê: o menor modelo.** Na Masterclass a pessoa vai para a **primeira** palestra e volta da **última**, passando por
+várias no meio. O pedido de voo **continua sendo de um evento** — a primeira palestra (`pedido_sdc.evento_id`, onde a ida
+chega) — e ganha um **evento da volta opcional** (`pedido_sdc.evento_volta_id`, a última palestra, de onde a volta sai).
+Uma palestra só (ou a mesma na ida e na volta) = sem evento da volta. As palestras do meio não entram no pedido. Tudo o
+mais (trechos, situação, compra, aprovação, "também precisa de hotel", que vale para a primeira palestra) é igual ao voo
+de evento. Função pura `validarTurne` (`domain/turne.ts`): com volta por outra palestra, as duas pontas são Masterclass,
+a última não vem antes da primeira e não está cancelada. O banco reforça: evento da volta só em pedido de voo e
+diferente do evento do pedido (`pedido_sdc_evento_volta_check`). `alterarPedido` não troca a última palestra (para
+isso, cancela-se e pede-se de novo).
+
+- **Recorte "Eventos | Masterclass"** (`recorteDaLogistica`, `?recorte=masterclass`; `EventoDaLogistica.masterclass`):
+  Voos, Hospedagem e as duas telas da SDC separam os dois lados, como as abas da planilha. Com um evento escolhido,
+  vale o recorte dele. Em Voos, o recorte de Masterclass mostra uma tabela por mês (pela data da primeira palestra) com
+  "Local 1ª palestra" e "Local última palestra" no lugar da escala/evento e a coluna "Pagamento".
+- **Período:** na turnê vale a data da **última** palestra: o pedido fica nas listas (do time e da SDC) e aceita a
+  compra da SDC até ela passar. Filtrando por evento, a turnê aparece na primeira e na última palestra.
+- **Aviso de voos por evento:** continua sem as Masterclasses (nada mudou).
+- **Hospedagem de Masterclass:** já funcionava com o que existe desde a 0017 e continua sem modelo próprio — uma
+  hospedagem por palestra (datas de entrada e saída), quem dorme entra pela lista de hotel sem escala ("Acrescentar
+  pessoa" ou "Também precisa de hotel" no voo), pedido à SDC e retorno com hotel, valor e forma de pagamento. O
+  palestrante precisa estar no cadastro de staff (a mesma regra do voo). A **"pré-reserva"** da planilha é a situação
+  `PEDIDO` (pedido feito à SDC, ainda sem emissão): não há situação nova.
+
+**Data real.** "Solicitação" e "Compra" eram sempre a hora do lançamento. Agora cada pedido tem `data_solicitacao`
+(dia em que foi feito à SDC) e `data_compra` (dia em que ela comprou), informados por quem lança, para compras antigas
+(da planilha) e compras feitas fora do sistema. `dataRealDoLancamento` (pura): sem data informada vale hoje (fuso de São
+Paulo); **não aceita data futura**; a **compra não pode ser antes da solicitação** (também `CHECK` no banco). O time
+informa as duas; a SDC, só a da compra. `solicitado_em`, `emitido_em` e o `registro_acao` continuam com a hora real do
+lançamento (a data informada vai em `dados.dataSolicitacao` / `dados.dataCompra`). Corrigir a compra regrava a data;
+pedido `ALTERADO` guarda a data da compra anterior (como o `emitido_em`), e a SDC a vê vazia.
+
+**Forma de pagamento também no voo** (a planilha anota "Faturado SDC" por voo): `pedido_sdc.forma_pagamento` passa a
+ser gravada no retorno de voo (opcional; obrigatória só na hospedagem), pelo time e pela SDC, com a mesma validação de
+texto (uma linha, sem link).
+
+### 4.8 Pedido de voo sem aeroporto (26/11/2026, migration 0020)
+
+"Pedido de voo: tirar qual aeroporto." O time deixa de informar aeroporto. **Pede por cidade:** de onde a pessoa sai e
+a cidade do evento, em texto ("Porto Alegre (RS)"). **Quem escolhe o aeroporto é a SDC**, que informa o código (3
+letras, opcional) ao registrar ou corrigir a compra; o time, registrando em nome dela, informa do mesmo jeito.
+
+- **Modelo:** `trecho_voo.origem_cidade` e `destino_cidade` (texto); `origem_iata` e `destino_iata` passam a ser
+  opcionais. Cada ponta do trecho tem a cidade ou o aeroporto (`trecho_voo_pontas_check`). Pedido novo nasce com as
+  cidades e sem aeroporto. **Pedido anterior à 0020 fica como está** (só aeroporto, sem cidade): a migration não mexe em
+  nenhuma linha, e as telas mostram o aeroporto quando não há cidade.
+- **Sugestões do formulário:** a cidade de origem vem do cadastro da pessoa (`pessoa_evento.cidade` e `uf`) e a do
+  evento, do local do evento; as duas são editáveis e obrigatórias (2 a 80 caracteres, uma linha, sem link: a cidade
+  vai para a SDC e pode ir para a copy do staff). Na ida, origem = cidade da pessoa e destino = cidade do evento; a
+  volta inverte. Na **turnê de Masterclass** a volta sai da cidade da **última** palestra, que tem um campo próprio.
+  Origem e destino de um trecho não podem ser a mesma cidade (`mesmaCidade`: sem maiúsculas, acentos e pontuação).
+- **O que aparece** (`domain/pedido.ts`): `rotaDoTrecho` dá, em cada ponta, o aeroporto quando há e a cidade quando
+  não ("Porto Alegre (RS) → Manaus (AM)" e, depois da compra, "POA → MAO"); é o que vai na tabela de Voos e na copy do
+  staff. `rotaPorExtenso` (texto de "Copiar pedido") diz as cidades e, quando já há, os aeroportos. O painel do pedido
+  e a área da SDC mostram as cidades e, numa linha própria, os aeroportos.
+- **O aeroporto ao longo do pedido** (funções puras): na compra, vale o que foi informado; em branco, a ponta fica sem
+  aeroporto, a não ser que o trecho não tenha cidade (pedido antigo), em que fica o que ele já tinha
+  (`aeroportoAoRegistrar`). Ao alterar o pedido, o aeroporto de uma ponta continua se a cidade dela não mudou (ou se o
+  trecho ainda não tinha cidade) e sai se mudou (`aeroportoAoAlterar`). Dois aeroportos iguais num trecho são
+  recusados pelo schema, pelo serviço e pelo `CHECK`.
+- **Turnê e outras regras:** `validarTurne` e as demais regras de `domain/turne.ts` nunca compararam aeroportos
+  (comparam eventos e datas): não mudaram. A única comparação de aeroporto era "origem diferente do destino", que agora
+  vale para as cidades no pedido e para os aeroportos na compra.
+- **SDC:** o que ela recebe ganhou `origemCidade` e `destinoCidade` de cada trecho (a cidade do trecho, nunca o
+  endereço da pessoa); o que ela grava ganhou `origemIata` e `destinoIata` (docs/09 §15.4).
+
+### 4.9 Trilhas da escala e prazos (30/11/2026, migration 0023)
+
+O evento passa a ter **até duas trilhas**, cada uma com os seus prazos. Os marcos são contados do **começo do evento**,
+em dias corridos, no dia de São Paulo (o prazo vale até o fim do dia):
+
+| Trilha | Quem | Liberação | Envio (quem monta) | Aprovação (a líder) |
+|---|---|---|---|---|
+| `COM_VOO` | quem vai de avião | D-100 | D-95 | D-90 |
+| `SEM_VOO` | os demais | D-40 | D-37 | D-35 |
+
+- **Decisões do Vitor (30/11/2026):** vale esta leitura dos marcos (D-100 é a liberação, não o prazo de quem monta);
+  **Masterclass fica fora** (não tem trilha, prazo nem aprovação: segue a §4.1); o pedido de voo continua podendo ser
+  feito antes da escala (§4.5), e a aprovação da trilha com voo passará a gerar os pedidos que faltam; os indicadores de
+  prazo vão para abas por perfil na Dashboard. O prazo da agência ainda não foi definido.
+- **Modelo:** `eventos.trilha_escala` (`evento_id`, `tipo`, `status`, `enviada_em/por`, `aprovada_em/por`; uma linha por
+  evento e tipo). Status: `EM_MONTAGEM`, `AGUARDANDO_APROVACAO`, `DEVOLVIDA`, `APROVADA`. **Trilha sem linha está em
+  montagem**: a linha nasce quando a escala é enviada pela primeira vez. As datas dos marcos **não são gravadas**:
+  saem de `evento.inicio` e dos dias configurados, então mudar a data do evento muda os marcos sem migração de dado.
+- **Dias configuráveis:** chaves em `eventos.configuracao` (`prazo_com_voo_liberacao`, `prazo_com_voo_envio`,
+  `prazo_com_voo_aprovacao`, as três de `prazo_sem_voo_*` e `prazo_dias_de_atencao`). Sem valor vale o padrão do código.
+  Os três marcos de uma trilha valem juntos: faltando um, ou fora de ordem, a trilha inteira fica no padrão
+  (`prazosConfigurados`). Ainda não há tela para editar.
+- **De quem é cada trilha:** pelo deslocamento da convocação **principal** da pessoa no evento. `VOO` → com voo; outro
+  deslocamento → sem voo; **sem deslocamento informado não é "sem voo"**: fica sem classificação e aparece como
+  pendência (`semClassificacao`), contando por enquanto na trilha sem voo.
+- **Quando a trilha existe** (`trilhaAplicavel`): a sem voo, sempre. A com voo, quando alguém da escala vai de avião ou
+  quando o evento ainda pode precisar de voo (não está marcado "não precisa de voo" e não é do polo de casa, como no
+  aviso de voos). Trilha que não se aplica não gera pendência.
+- **Estado e prazo são coisas separadas** (`situacaoDaTrilha`). Estado: não se aplica, aguardando liberação, pendente
+  de criação (liberada, sem ninguém), em preenchimento, aguardando aprovação, não aprovada, aprovada. Situação de
+  prazo da etapa que falta: no prazo (faltam mais de 2 dias), atenção (de 2 a 0) e atrasado. Uma trilha pode estar
+  aguardando aprovação **e** atrasada. Antes da liberação não há pendência. A devolução **não reinicia** o prazo: volta
+  para quem monta com o prazo de envio original. Evento cadastrado depois de um marco já nasce liberado e atrasado
+  pelos dias reais. Evento cancelado ou terminado fica sem pendência.
+- **Nesta fase a escala continua sendo enviada e aprovada por inteiro.** `evento.status_escala` segue valendo para as
+  telas, e cada ação do evento (enviar, aprovar, não aprovar, reabrir) é levada para as duas trilhas na mesma transação
+  (`service/aprovacao.ts`, `levarParaAsTrilhas`). `COMUNICADA` é do evento: para a trilha, continua aprovada.
+- **Histórico:** cada trilha ganha a sua linha em `registro_acao` (entidade `TRILHA_ESCALA`). Quando a ação conclui uma
+  etapa, `dados` guarda `etapa`, `prazo`, `noPrazo` e `diasDeAtraso` **do dia em que aconteceu**: o atraso continua
+  visível depois de resolvido, mesmo que a data do evento ou os dias configurados mudem depois.
+- **Carga da 0023:** escalas que já saíram da montagem ganham as duas trilhas no status do evento, com a aprovação do
+  evento e o último envio do histórico. Em montagem, Masterclass e evento apagado ficam sem linha.
+- **Leitura:** `carregarTrilhasDoEvento(eventoId, agora)` em `@/fluxos/escalas`. Nenhuma tela usa ainda.
+- **Próximas fases:** montar, enviar e aprovar por trilha (com `status_escala` virando resumo); aprovação da trilha
+  liberando voo e hotel para a agência e o estado "escala e logística concluídas"; Painel de controle e Dashboard por
+  prazo; notificações; mudança de data, cancelamento e troca de pessoa depois da aprovação.
+
+### 4.10 Enviar, aprovar e reabrir por trilha (30/11/2026, sem migration)
+
+A fase 2 das trilhas: cada trilha anda sozinha e `evento.status_escala` vira o **resumo** delas.
+
+- **Ações por trilha** (`service/aprovacao.ts`): `enviarTrilha`, `aprovarTrilha`, `devolverTrilha` (o **motivo é
+  obrigatório**) e `reabrirTrilha`. Transições em `transicaoDaTrilha`: em montagem ou não aprovada → com a líder →
+  aprovada ou não aprovada; aprovada → em montagem (reabrir). Não aprovar não reinicia o prazo de envio.
+- **Resumo do evento** (`statusDoEvento`): não aprovada se alguma trilha voltou; com a líder se alguma espera; aprovada
+  só com **todas as que contam** aprovadas (comunicada continua comunicada); senão, em montagem. A aprovação do evento
+  (`aprovado_por/em`) é a da última trilha aprovada e é limpa quando a escala deixa de estar aprovada. Como as copys só
+  saem com a escala aprovada, **a comunicação espera as duas trilhas**.
+- **Qual trilha conta** (`trilhaContaNoEvento`): a sem voo, sempre. A com voo, quando alguém da escala vai de avião ou
+  quando ela já saiu da montagem. Evento em que ninguém voa não fica preso esperando uma trilha vazia: o prazo dela
+  continua como pendência na tela (até marcarem "não precisa de voo"), mas não impede a aprovação. Por isso entrar ou
+  sair gente de avião refaz o resumo (`recalcularStatusDoEvento`, registrado como `STATUS_RECALCULADO`).
+- **Ações "da escala"** (sem trilha: `enviarParaAprovacao`, `aprovarEscala`...): continuam existindo e valem para todas
+  as trilhas que podem fazer aquela transição. Masterclass segue sem trilha, com a escala inteira.
+- **Trava por trilha na montagem** (`service/montar-escala.ts`): as vagas mudam enquanto **alguma** trilha está em
+  montagem; pôr ou tirar alguém exige a trilha daquela pessoa em montagem ou não aprovada. Trocar o deslocamento de ou
+  para Avião muda a pessoa de trilha, então as **duas** precisam estar em montagem. Montagem e hotel continuam livres,
+  menos com a trilha da pessoa na mão da líder. Quem entra pelo bloco com voo já entra marcado como Avião
+  (`porNaVaga` com `deslocamento: "VOO"`); quem volta para a escala não herda o deslocamento antigo.
+- **Envio:** as conferências de vagas são as da escala inteira; a trilha precisa ter ao menos uma pessoa. Vaga aberta
+  e gente sem deslocamento não impedem (a tela pede confirmação).
+- **Histórico:** cada ação grava a linha da escala do evento (com `dados.trilhas`) e uma linha por trilha
+  (`TRILHA_ESCALA`), como na §4.9.
+- **Leituras:** `carregarTrilhasDoEvento` (estado, marcos, etapas feitas e motivo da devolução de cada trilha),
+  `equipePorTrilha` (a equipe em dois blocos, por função) e `carregarAprovacaoPorTrilha` (a fila da líder e as trilhas
+  com gente que ainda não foram enviadas e já estão com o envio vencendo).
+- **Ainda não faz** (fase 3): aprovar a trilha não gera pedido de voo nem libera hotel para a agência.
+
+### 4.11 Liberação para a agência: voo previsto, andamento e evento concluído (30/11/2026, migration 0024)
+
+A fase 3 das trilhas. Decisões do Vitor (30/11/2026): **quem monta preenche o voo antes** e a aprovação manda para a
+agência; no hotel a aprovação **só sinaliza** (pedir a hospedagem continua livre, como na §4.6); a agência informa
+**andamento e impedimento**; e o evento fica **concluído** com trilhas aprovadas, voos emitidos e hotel reservado.
+
+- **Voo previsto** (`eventos.voo_previsto`, um por pessoa no evento): cidade de saída e de chegada, ida, volta
+  (opcional), preferência de horário e observação. **Não é pedido e a agência não vê.** Só para quem está na escala
+  como Avião, sem pedido de voo ativo, e com a trilha com voo em montagem ou não aprovada
+  (`fluxos/logistica/voos-previstos.ts`). O formulário sugere ida na véspera, volta no último dia e a cidade do
+  cadastro (`vooSugerido`).
+- **Envio:** a trilha com voo só é enviada com o voo de todo mundo preenchido, previsto ou já pedido
+  (`quemEstaSemDadosDeVoo`): "Preencha o voo de … antes de enviar a trilha com voo." A ação da escala inteira
+  (`enviarParaAprovacao`) não faz essa conferência.
+- **Aprovação:** aprovar a trilha com voo (ou a escala inteira) chama `liberarVoosDaTrilha` na mesma transação: o voo
+  previsto de quem não tem pedido vira `pedido_sdc` pelo serviço de sempre (`registrarPedidoDeVoo`), com a data da
+  aprovação, e a linha de `voo_previsto` é apagada. Quem já tinha pedido (feito por fora da escala) fica com ele.
+  **Repetir não duplica:** depois da primeira vez não há mais voo previsto, e quem tem pedido é pulado.
+- **Andamento na agência** (`pedido_sdc.andamento`, `andamento_em`, `andamento_motivo`): `EM_ANDAMENTO` ("estou
+  cuidando") ou `IMPEDIDO` (com motivo obrigatório, de 3 a 500 caracteres). Só enquanto o pedido espera a compra
+  (`PEDIDO` ou `ALTERADO`; o banco garante). A agência informa pela área dela (`fluxos/sdc`, pela referência do
+  pedido) e o time pode informar em nome dela. **Qualquer mudança do pedido limpa o andamento** (alterar, registrar a
+  compra, cancelar: `mudarPedido`). Histórico: `ANDAMENTO_INFORMADO`, `IMPEDIMENTO_INFORMADO` (o motivo vai no
+  comentário) e `ANDAMENTO_LIMPO`. As listas de pedidos do time e da agência passam a trazer os dois campos.
+- **Evento concluído** (`carregarConclusaoDoEvento`, `logisticaConcluida`): todas as trilhas que contam aprovadas
+  (Masterclass: a escala concluída), todo mundo de avião com todos os pedidos emitidos e, se alguém precisa de hotel
+  (as três origens da §4.6) e o evento não está marcado como sem hospedagem, cada pessoa num quarto de hospedagem com a
+  reserva registrada pela agência. É calculado na hora, não é coluna. Evento cancelado nunca está concluído.
+- **Telas** (aprovadas pelo Vitor em 30/11/2026, docs/08 §4, §5, §6.2, §6.3, §10.1, §10.2 e §10.5): o voo na Montar
+  escala (`salvarVooPrevisto`, `removerVooPrevisto`, permissão `escala.montar`), "Ao aprovar, vai para a agência" na
+  fila da líder (`carregarAprovacaoPorTrilha().paraAAgencia`; por isso "voo sem pedido" deixou de ser ponto de atenção
+  da fila), os botões da agência (`informarAndamentoAcao`), o bloco "Escala e logística" no Resumo, o impedimento no
+  Painel de controle (item `pedidos-com-impedimento` de `resumoParaInicio`) e o selo da trilha na Hospedagem
+  (`carregarHospedagem().trilhaDe`, só aviso).
+
+### 4.12 Quadro das trilhas: Painel de controle e Dashboard por prazo (30/11/2026, sem migration)
+
+A fase 4 das trilhas (docs/08 §4 e §4.3 a §4.6). Não cria estado nem tabela: é leitura sobre o que as fases 1 a 3
+já gravam. Uma leitura só alimenta o Painel de controle e o Dashboard, para os dois mostrarem os mesmos números.
+
+- **Quadro** (`criarRepositorioTrilhas().quadro`, `montarQuadro`, `carregarQuadroDasTrilhas` em `fluxos/escalas`):
+  os eventos que ainda não terminaram, fora Masterclass, cancelados e concluídos, com as duas trilhas, as pessoas de
+  cada uma (quem não tem deslocamento informado conta na sem voo), os voos que faltam preencher, os emitidos, o hotel
+  e os pedidos abertos. Cada trilha que se aplica sai com o estado (§4.9) e o prazo da etapa que falta. Evento sem
+  código entra (o Início é que tira as linhas dele).
+- **Operacional** (`numerosDoOperacional`, `trilhasDoOperacional`): os estados não se sobrepõem (para criar, em
+  preenchimento, não aprovada, aguardando liberação) e o prazo de envio é outro recorte das mesmas trilhas.
+- **Tático** (`numerosDoTatico`, `trilhasDoTatico`): aguardando aprovação pelo prazo da líder e, à parte, **em risco**
+  (`emRisco`): trilha editável, que conta para a aprovação do evento, ainda não enviada, com o prazo da líder em
+  atenção ou vencido.
+- **Gestão** (`gestaoDosEventos`, `eventoConcluido`): eventos distintos com escala pendente, com escala atrasada, com
+  logística pendente e concluídos. `eventoConcluido` repete, sobre a linha do quadro, a regra de
+  `carregarConclusaoDoEvento` (§4.11); mudar uma pede mudar a outra.
+- **Histórico** (`criarRepositorioTrilhas().etapasFeitas`, `cumprimentoDosPrazos`): vem de `registro_acao` com
+  entidade `TRILHA_ESCALA` (ações `ENVIADA_APROVACAO`, `APROVADA`, `DEVOLVIDA`), que desde a §4.10 guarda em `dados` a
+  etapa, o prazo que valia e se foi cumprido. O período é o dia em que a etapa foi feita (`criado_em`, São Paulo), não
+  a data do evento. Cada trilha conta uma vez por ação no período (a primeira). Registro sem prazo conta no total, mas
+  não no percentual; sem nada para medir, `percentualNoPrazo` devolve nulo ("sem dados").
+- **Agência** (`criarConsultaIndicadores().pedidosDaAgencia`, `montarIndicadoresDaAgencia`, em `modules/indicadores`):
+  pedidos não cancelados dos eventos que ainda vão acontecer. Sem prazo da agência definido, mede só o tempo em aberto.
+- **Painel de controle** (`fluxos/escalas/inicio.ts`): os itens `trilhas-a-enviar` e `trilhas-a-aprovar` trazem uma
+  `LinhaDaFila` por trilha, com `trilha: { tipo, etapa }` e `tom` (a cor pela regra dos prazos: o dia do prazo é
+  atenção, não atraso). `trilhas-liberam-em-breve` não é pendência (quantidade 0, só `agenda`). A logística entrega
+  `pedidos-com-a-agencia` (só o número do topo). `montarInicio` tira da fila as trilhas de evento sem código e a linha
+  "sem pedido de voo" de quem já tem a trilha com voo pendente.
+
+### 4.13 Avisos dentro do sistema (01/12/2026, migration 0025)
+
+A fase 5 das trilhas (docs/08 §4.7). Decisões do Vitor (01/12/2026): os avisos ficam **dentro do sistema** (sino; e-mail
+e WhatsApp ficam para depois); os de quem monta vão para **todo o time** e os de aprovação para a líder (não há
+responsável por evento); cada prazo tem **três lembretes** (faltando os dias de atenção, no dia e no dia seguinte) e para.
+
+- **Um aviso por público, lido por pessoa.** `eventos.aviso` guarda o aviso uma vez, com a audiência (`TIME`, `LIDER`,
+  `TIME_E_LIDER` ou `AGENCIA`); `eventos.aviso_lido` guarda quem leu (alguém do time ou da agência). É assim porque o
+  worker, que gera os avisos de prazo, não enxerga a lista de usuários (só lê `core.polo`). Quem lê é resolvido na
+  consulta: os perfis de quem entrou dizem quais audiências ele vê (`audienciasDoLeitor`).
+- **Sem repetição:** `chave` é única. Os de prazo levam o prazo na chave (`prazo:<evento>:<trilha>:<etapa>:<data>:<marco>`):
+  se a data do evento mudar, o prazo novo tem os lembretes dele. Os de ação levam o instante: reenviar avisa de novo.
+- **Quem fez não recebe:** `autor_usuario_id` tira o aviso da lista de quem fez a ação.
+- **Avisos de ação** (`fluxos/avisos/emitir.ts`), gravados na mesma transação da ação: trilha enviada (líder), aprovada
+  e não aprovada (time), pedidos liberados para a agência (os voos da trilha aprovada, voo ou hospedagem pedidos à
+  parte) e impedimento informado pela agência (time e líder). As ações da escala inteira avisam só das trilhas que
+  mudaram (`comAvisoDasTrilhas`).
+- **Avisos do dia** (`jobs/avisos-do-dia`, todo dia às 6h de São Paulo, `gerarAvisosDoDia`): trilha que liberou (no dia
+  ou no seguinte; o que já estava liberado antes não gera aviso atrasado), os três lembretes de cada prazo e evento que
+  ficou concluído. Lê o quadro das trilhas (§4.12) com `semNomes`, que é o que o papel do worker enxerga.
+- **Ligar e desligar:** `eventos.configuracao`, chave `aviso_<tipo>` com o valor `nao` (sem a chave, ligado). Desligar
+  vale dali em diante; o que já saiu continua no sino.
+- **Guarda:** avisos com mais de 90 dias são apagados pelo job, com as marcas de lido. Aviso não é histórico: o que
+  aconteceu continua em `registro_acao`.
+- **Marcar como lido não entra no histórico** (exceção registrada na docs/09 §7.2): passa pelas travas de escrita
+  (`bancoParaEscrita`), mas fora de `transacao`. Com a escrita desligada o aviso abre do mesmo jeito, só não fica lido.
+- **Privilégios (0025):** o app grava e apaga avisos e marcas de lido; a leitura só lê; o worker grava e apaga avisos e
+  passa a ler `trilha_escala`, `pedido_sdc`, `voo_previsto`, `hospedagem`, `hospedagem_pessoa`, `quarto`,
+  `quarto_ocupante` e `configuracao`. Não escreve em nenhuma delas e continua sem ler o core.
+
+### 4.14 Exceções: reabrir, pedidos para revisar, data alterada e evento cancelado (01/12/2026, migration 0026)
+
+A fase 6 das trilhas (docs/08 §6.2, §10.6 e §5). Decisões do Vitor (01/12/2026): trocar gente depois da aprovação é
+**reabrir a trilha** (com motivo); pedido à agência que deixa de valer é **só sinalizado** (nada é cancelado sozinho);
+quando a data do evento muda, **a aprovação continua valendo**.
+
+- **Reabrir pede o motivo.** `reabrirTrilha` e `reabrirEscala` recusam sem motivo ("Escreva o motivo para reabrir.",
+  mínimo de 3 letras), no serviço e no schema da ação. O motivo vai para o `registro_acao` e para o aviso
+  `TRILHA_REABERTA` (time). `detalhes()` das trilhas devolve `reabertura {em, motivo, por}` enquanto a trilha não é
+  aprovada de novo: é o que acende "Alterada depois da aprovação" na tela. O prazo de envio não recomeça.
+- **A marca "Revisar"** são três colunas em `eventos.pedido_sdc`: `revisar_motivo` (`SAIU_DA_ESCALA`, `DEIXOU_DE_VOAR`,
+  `DATA_DO_EVENTO_MUDOU`, `EVENTO_CANCELADO`), `revisar_detalhe` (o que mudou, até 300 letras) e `revisar_em`. O CHECK
+  `pedido_sdc_revisar_check` exige motivo e data juntos, motivo da lista e nenhuma marca em pedido cancelado. A marca
+  não muda a situação nem a versão (`atualizado_em`) do pedido.
+- **Quem marca:** tirar a pessoa da escala (`tirarDaVaga`, quando ela não fica em outra função do evento) e trocar o
+  deslocamento de avião para outro (`atualizarConvocacao`) marcam os pedidos de voo ativos dela, na mesma transação, e
+  devolvem `pedidosParaRevisar` (as referências) para a tela avisar. A sincronização marca os do evento inteiro quando
+  a data muda ou o evento é cancelado (abaixo).
+- **Quem tira a marca:** o time, de três jeitos: **alterar** o pedido, **cancelar** o pedido ou **manter como está**
+  (`manterPedido`, justificativa obrigatória, registro `REVISAO_MANTIDA`). Alterar e cancelar passam a avisar a agência
+  no sino (`PEDIDO_ALTERADO`, `PEDIDO_CANCELADO`). Evento que deixa de estar cancelado perde sozinho a marca
+  `EVENTO_CANCELADO`. A marca entra no histórico como `REVISAO_PEDIDA`.
+- **O que a agência vê:** `revisarMotivo` e `revisarDetalhe` entram na lista fechada do que ela recebe (docs/09 §15):
+  um aviso no cartão do pedido. Só no `EVENTO_CANCELADO` a compra fica **suspensa** (`compraSuspensa`): o serviço recusa
+  o registro da compra e da reserva feito por ela ("a compra está suspensa até o time de eventos decidir"). Nos outros
+  motivos ela vê o aviso e pode comprar.
+- **Sincronização com o IAM Control** (`jobs/excecoes-do-evento.ts`): `salvarEventoDaTurma` compara o que tinha com o
+  que chegou e devolve `excecao {data: {de, para} | null, cancelou, voltou}` (dias em São Paulo; mudar só a hora não
+  conta). O job passa `aoMudar`, que roda **na mesma transação que grava o evento**: se a marca ou o aviso falhar, a
+  mudança do evento também não é gravada, a turma entra em `falhas` e a próxima rodada encontra a exceção de novo.
+  - **Data alterada:** registro `DATA_ALTERADA` no evento (origem SISTEMA, com `de` e `para`; antes a data era trocada
+    sem registro), marca `DATA_DO_EVENTO_MUDOU` em todos os pedidos ativos do evento, com "Era de 10/04 a 12/04, agora
+    é de 17/04 a 19/04.", e aviso `DATA_DO_EVENTO_MUDOU` (time). As trilhas não mudam de estado; os prazos das etapas
+    que faltam saem da data nova (são calculados na leitura) e os lembretes do prazo novo têm chave própria (§4.13).
+  - **Cancelado:** registro `EVENTO_CANCELADO`, marca `EVENTO_CANCELADO` nos pedidos ativos (vale sobre a marca da
+    data), aviso `EVENTO_CANCELADO` para a agência (só se ela tem pedido do evento) e `PEDIDO_PARA_REVISAR` para o time.
+  - **Voltou a valer:** registro `EVENTO_REATIVADO` e a marca `EVENTO_CANCELADO` sai.
+- **Leituras:** `carregarPedidosParaRevisar({eventoId?})` (Voos, Hospedagem, Resumo do evento e bloco da trilha),
+  `carregarExcecoesDoEvento` (a faixa do Resumo: a última mudança de data, com os prazos antes e depois, enquanto houver
+  pedido para revisar por causa dela ou por 30 dias) e a linha `pedidos-para-revisar` do Painel de controle (uma por
+  evento, em Voos, sempre em "Hoje").
+- **Privilégios (0026):** o worker ganha `UPDATE` só nas três colunas da marca (`GRANT UPDATE (revisar_motivo,
+  revisar_detalhe, revisar_em)`), com a política `app_eventos_worker_revisar`. Não muda situação, valor nem versão do
+  pedido, e continua sem apagar.
+
+### 4.15 Turma de controle e turma de mentoria não são eventos (01/12/2026, sem migration)
+
+A sincronização ignora, com o motivo `TURMA_DE_CONTROLE` (`modules/eventos/domain/turma.ts`), a turma do IAM Control que
+não é evento:
+
+- edição `CANCELADA`, `SEM_TURMA`, `INADIMPLENTE` ou `JURIDICO` (onde ficam os alunos fora de turma);
+- **início ou fim** em 2900 ou depois. O fim entrou em 01/12/2026: a turma de **mentoria** do Liberty (turma 193) começa
+  numa data normal e "termina" em 31/12/2999, porque cada mentorado tem o próprio período. Só com o início na regra, ela
+  virou um evento "em andamento" até 2999 e ocupou todas as semanas do Calendário. A API do IAM Control não diz se a
+  turma é de mentoria (manda `tipo_evento` e `tipo_palestra`), e a mentoria e os encontros dela usam o mesmo
+  treinamento. Os encontros são outras turmas, com data de verdade, e continuam virando evento.
+
+**Evento que já existia.** No fim de cada rodada, `removerEventosDeTurmasDeControle` olha as turmas de controle da
+rodada: a que já tinha virado evento sai das telas (`deleted_at`, código liberado), com o registro `EVENTO_REMOVIDO`
+(origem SISTEMA, com o motivo, a turma e as datas que estavam gravadas). Só sai o evento em que ninguém trabalhou: sem
+escala começada, sem pessoa escalada, sem pedido à agência, sem voo previsto e sem hospedagem. O que o time já usou fica
+como está e aparece no resumo (`eventosDeControle.comTrabalho`) e no log, para alguém decidir. Uma falha aqui entra em
+`falhas` e não derruba a rodada.
+
+**Limite conhecido:** evento removido assim não volta sozinho se a turma ganhar uma data de verdade depois (a
+sincronização não recria evento com `deleted_at`, §6.1). Para trazer de volta, limpa-se o `deleted_at` do evento.
+
+### 4.16 Filas do worker: as opções valem também para a fila que já existe (01/12/2026, sem migration)
+
+Os três jobs (`sincronizar-turmas`, `sincronizar-colaboradores`, `avisos-do-dia`) registram a fila por `garantirFila`
+(`jobs/fila.ts`): cria a fila e, em seguida, aplica as opções com `updateQueue`. Só `createQueue` não basta, porque ele
+não altera uma fila que já existe. Foi assim que a fila da sincronização de turmas ficou em produção com o limite de
+10 minutos com que foi criada em 09/11, mesmo depois de o código pedir 25: como a rodada leva uns 17 minutos, toda
+tentativa era marcada como falha aos 10 ("handler execution exceeded 600s"), o job tentava 3 vezes por hora e a
+tentativa seguinte começava com a anterior ainda rodando. Os eventos eram gravados mesmo assim; o que ficava errado era
+o job sempre falho e as rodadas encavaladas. A política da fila (`exclusive`) não muda depois de criada.
+
+### 4.17 Vagas de conexão: cada pool tem limite (01/12/2026, sem migration)
+
+Em produção o site, o worker e o passo de migrations do deploy entram pelo pooler do Supabase em **modo sessão**, que
+tem 15 vagas no total (painel do projeto: Database › Connection pooling) e **recusa** a conexão seguinte, em vez de
+enfileirar. Sem limite nos pools, o site podia abrir 23 conexões (o padrão do `pg` é 10 por pool) e o worker 6. Em
+01/12/2026 as vagas esgotaram: páginas respondiam "Não foi possível carregar", o worker não conectava (nem para anotar a
+versão, e por isso o deploy era dado como falho) e o deploy seguinte parava em "Aplicar migrations pendentes".
+
+`core/db/vagas.ts` é o orçamento, e todo pool de produção é criado com o limite dele:
+
+| Pool | Quem usa | Limite |
+|---|---|---|
+| `eventos-web-leitura` | leituras das telas | 4 |
+| `eventos-web-escrita` | ações do time | 2 |
+| `eventos-web` | saúde, versão do worker e a sincronização de colaboradores (no worker) | 2 |
+| `eventos-worker` | jobs com o papel do worker | 2 |
+| `eventos-worker` (pg-boss) | a fila | 2 |
+
+Pior caso: site 8 + worker 6 = 14, com uma vaga para as migrations. O que passa do limite de um pool espera na fila do
+próprio pool, em vez de falhar. No banco local não há pooler e o pool do ambiente fica com 10. O teste
+`core/db/__tests__/vagas.test.ts` trava a soma e a lista de quem abre pool. **Limite conhecido:** na troca de versão o
+processo antigo e o novo ficam no ar juntos por instantes, e as conexões paradas do antigo só fecham quando ele sai; com
+o site em uso nessa hora ainda pode faltar vaga. Aumentar o pool no Supabase dá essa folga, e aí os números de
+`vagas.ts` podem subir junto.
+
+**Conexões aquecidas (02/12/2026).** O pool fecha a conexão que fica 5 minutos parada, e reabrir custa ~700 ms (o
+servidor do app fica longe do banco): era o que pesava no primeiro clique depois de uma pausa. `core/db/aquecimento.ts`
+manda um `select 1` a cada 4 minutos em 2 conexões do pool de leitura (`AQUECIMENTO` em `vagas.ts`), que por isso não
+fecham. Elas contam dentro das 4 de leitura: o pior caso não muda. Duas regras protegem as vagas: nada é aberto antes
+do primeiro uso de verdade (processo que acabou de subir no deploy não ocupa vaga sozinho) e, depois de 2 horas sem
+ninguém usar o site, o aquecimento para e o pool esvazia. Só o pool de leitura é aquecido; escrita, ambiente e worker
+seguem como antes.
+
+**Consulta única por renderização (02/12/2026).** Uma tela é montada por vários fluxos (layout, página, trilha,
+caronas, voos), e cada um relê o que precisa: na Escala do evento, 12 das 31 consultas de um clique eram repetição
+exata de outra. `core/db/consulta-unica.ts` fica na frente do pool de leitura (`bancoParaLeitura()`): mesmo texto,
+mesmos parâmetros e mesmo formato de linha = uma ida ao banco, inclusive para quem pede com a primeira ainda a
+caminho; cada leitora recebe a própria cópia das linhas. A memória é da renderização (o `cache()` do React em
+`leitura.ts`): nada passa de uma requisição para outra, e numa server action, num job ou num teste não há memória e
+tudo vai direto ao banco. `bancoParaEscrita()` desliga a memória da renderização em curso antes de entregar o banco de
+escrita. Transação (`connect`) passa direto. Falha não fica guardada.
+
+**Leituras em paralelo, não em fila.** Como cada ida ao banco custa ~115 ms a partir do servidor, leitura que não
+depende de outra não espera por ela: `Promise.all`, ou encadeada só no que precisa (`aTrilha.then(...)`). Vale para as
+telas do evento (Resumo, Escala, Comunicação, Logística), para `carregarTrilhasDoEvento`, `carregarConclusaoDoEvento`,
+`carregarEtapasDoEvento` e para as copys (`gerarCopysDaEquipe`). Para poderem ser chamadas junto com a leitura que
+confere o evento, `carregarTrilhasDoEvento` e `carregarConclusaoDoEvento` devolvem nulo para id que não é uuid. Na
+Escala e na Logística do evento, o endereço sem `?etapa=` só redireciona para a etapa do evento: essa decisão sai
+antes das outras leituras da tela (antes a tela era montada inteira duas vezes). O teto agora é o pool de 4 conexões:
+com mais de 4 leituras ao mesmo tempo, as outras esperam vaga.
+
+**Cadastros lembrados por 30 segundos (02/12/2026).** Polos, tipos de evento, funções, modelos de copy, regras de
+custo e a configuração mudam raramente e eram relidos a cada clique (2 ou 3 das 5 a 7 consultas de um clique no
+Calendário, em Escalas ou em Pessoas). `core/db/cadastros-lembrados.ts` guarda a resposta por 30 s entre uma
+requisição e outra, só para a consulta que lê **uma** tabela da lista `CADASTROS_LEMBRADOS.tabelas`, com esquema, sem
+junção, subconsulta, CTE nem função que muda com o tempo (`ehLeituraDeCadastro`); todo o resto vai ao banco como
+sempre. Só vale dentro de uma renderização: server action e job leem direto. O que pode ficar velho: (1) gravação
+pelo site: `bancoParaEscrita()` apaga a memória e nada é guardado nos 10 s seguintes, então a tela redesenhada depois
+da ação já lê do banco; (2) gravação por fora do processo do site (worker, sincronização, SQL na mão, outra réplica
+do site se um dia houver): as telas veem em até 30 s. A memória é uma só por processo, no `globalThis`: o Next
+empacota telas e server actions em camadas separadas, cada uma com a própria cópia do módulo, e com uma variável
+comum a action apagaria uma cópia e a tela leria a outra. Nos testes (`NODE_ENV=test`) fica desligado. Tabela nova de
+cadastro entra na lista só se ninguém a grava fora de `bancoParaEscrita()` ou se 30 s de atraso não fazem diferença.
+
+**Lista de Escalas: uma espera só e link direto para a etapa (02/12/2026).** `listarEscalas` lê os eventos aguardando
+aprovação junto com as outras leituras da lista (antes vinha depois, numa segunda espera). Cada evento da lista leva
+`trilha.abertas` (a etapa atual e as que andam em paralelo), e o link da linha já aponta para a etapa da tela de
+Escala (`hrefDaEscalaDoEvento`, em `eventos/[eventoId]/_etapas/rotas.ts`): o clique monta a tela uma vez, sem passar
+pelo redirecionamento de `/escala` sem `?etapa=`. A página da Escala usa a mesma função para redirecionar, então o
+destino do link e o do redirecionamento não divergem. Os links do Painel, do Dashboard e da Aprovação ainda passam
+pelo redirecionamento. Busca e filtros seguem no servidor, pela URL (doc 08 §3.7).
+
+### 4.18 Trilha em etapas do evento (02/12/2026, sem migration)
+
+Decisões do Vitor (01 e 02/12/2026). O evento anda uma etapa de cada vez e a etapa só abre quando a anterior está
+concluída. Evento do polo de casa: **Vagas → Escala → Aprovação → Comunicação → Logística**. Com gente de avião: depois
+de Vagas, a frente do avião (**Escala de avião → Aprovação do avião → Voos**) anda em paralelo com a local (**Escala →
+Aprovação**); depois das duas vêm **Comunicação** e **Logística**. Masterclass não tem trilha.
+
+- **Nada é gravado.** `modules/escala/domain/etapas.ts` (`etapasDoEvento`) calcula a trilha do que o sistema já guarda,
+  e `fluxos/escalas/etapas.ts` (`carregarEtapasDoEvento`) junta os dados. No código, "etapas" é esta trilha; "trilha"
+  (`trilha.ts`, tabela `trilha_escala`) continua sendo a frente com voo ou sem voo da escala.
+- **De onde vem o check de cada etapa:**
+
+  | Etapa | Concluída quando | Como |
+  |---|---|---|
+  | Vagas | todas as funções com número confirmado (a mesma conferência do envio) | sozinha |
+  | Escala de avião / Escala | a frente foi enviada para a líder | clique de enviar |
+  | Aprovação do avião / Aprovação | a frente foi aprovada | clique da líder |
+  | Voos | todo mundo de avião com o voo emitido | sozinha |
+  | Comunicação | todo mundo recebeu a copy de escalação (`status_escala = COMUNICADA`) | sozinha |
+  | Logística | quem precisa de hotel tem reserva registrada, ou ninguém precisa | sozinha |
+
+- **Travada** é a etapa que ainda não foi feita e espera outra. O que foi enviado ou aprovado continua com o check mesmo
+  que uma etapa anterior reabra (alguém mudou o número de vagas depois). Nas etapas de check automático, o check só vale
+  com as anteriores concluídas (sem isso, um evento em que ninguém precisa de hotel nasceria com a Logística feita).
+- **Um voo travado na agência não segura a frente local.** A Comunicação abre com as duas aprovações, com os voos ainda
+  abertos; o evento só fica concluído com todas as etapas, Voos inclusive. A "etapa atual" é a aberta que depende do
+  time (a frente que já liberou e, entre elas, o prazo mais apertado); as outras abertas são as "em paralelo".
+- **Vaga aberta e pessoa sem deslocamento não impedem concluir a Escala**, como antes: aparecem na conferência, com ok.
+- **Trava nova no servidor:** `porNaVaga` recusa enquanto as vagas não estão confirmadas ("A etapa Escala abre quando as
+  vagas estiverem confirmadas. …"). Tirar gente e mudar deslocamento continuam livres. As outras travas já existiam:
+  aprovar só o que foi enviado, comunicar só com tudo aprovado.
+- **Continua livre de propósito:** pedido de voo e hotel fora da etapa (a compra antecipada). A data de liberação de
+  cada frente continua sendo só informação: dá para montar antes.
+- **Lista de Escalas:** `etapasDoEventoDoQuadro(evento, contexto)` (`quadro.ts`) monta a mesma trilha com o que o
+  quadro traz de todos os eventos numa consulta só (o quadro ganhou `vagasSemConfirmar` e `comunicada`). Uma diferença,
+  de propósito: na lista a etapa Vagas olha só o número confirmado; função esperando dado para calcular (fila, público)
+  aparece na tela do evento. `listarEscalas` devolve `trilha` por evento (nulo na Masterclass).
+- **Vocabulário na tela (o código não mudou de nome):** "trilha" passou a ser o caminho de etapas do evento. As duas
+  frentes que o código chama de trilha `COM_VOO` e `SEM_VOO` aparecem como **"escala de avião"** e **"escala"**
+  (`nomeDaTrilha`), em blocos, toasts, erros, avisos, Painel de controle e Dashboard. Os tipos de aviso (`TRILHA_*`), a
+  tabela `trilha_escala` e o parâmetro `?trilha=` do Dashboard continuam com o nome antigo. "Evento marcado como sem voo"
+  continua: é o evento em que ninguém voa, não o nome de uma frente.
+- **Evento concluído:** `eventoConcluido` (Dashboard · Geral e o aviso "Evento concluído") é a trilha inteira com o
+  check: vagas confirmadas, frentes aprovadas, voos emitidos, **escala comunicada** e hotel reservado. Antes não pedia
+  a Comunicação. Um teste garante que dá o mesmo resultado que `etapasDoEventoDoQuadro(...).concluido`. A Masterclass
+  não entra no quadro; o cartão "Escala e logística" dela segue pela regra antiga (`carregarConclusaoDoEvento`).
 
 ---
 
@@ -438,7 +975,7 @@ erDiagram
   pedido_sdc |o--o| hospedagem : "reserva pela SDC"
   hospedagem ||--|{ quarto : ""
   quarto ||--o{ quarto_ocupante : ""
-  convocacao ||--o| quarto_ocupante : ""
+  convocacao |o--o| quarto_ocupante : "vínculo opcional (0017)"
 ```
 
 Referência única: sequência `eventos.pedido_sdc_referencia_seq`, formato **`SDC-000001`** (uma numeração para voo e
@@ -453,7 +990,7 @@ hotel, que a fatura da SDC vai citar). Formato a confirmar (§11).
 | `tipo` | text not null | `CHECK IN ('VOO','HOSPEDAGEM')` |
 | `evento_id` | uuid not null → `evento` ON DELETE RESTRICT | |
 | `pessoa_id` | uuid → `core.pessoa` ON DELETE RESTRICT | `CHECK ((tipo = 'VOO') = (pessoa_id IS NOT NULL))` |
-| `convocacao_id` | uuid → `convocacao` ON DELETE SET NULL | de qual escala nasceu |
+| `convocacao_id` | uuid → `convocacao` ON DELETE SET NULL | vínculo opcional com a escala (o pedido vale sem ele; 0015) |
 | `situacao` | text not null default `'PEDIDO'` | `CHECK IN ('PEDIDO','EMITIDO','ALTERADO','CANCELADO')` |
 | `valor_centavos` | integer | `CHECK (valor_centavos IS NULL OR valor_centavos >= 0)`; informado pela SDC |
 | `observacao_time` | text | o que a IAM pediu (horário preferido, bagagem) |
@@ -465,11 +1002,24 @@ hotel, que a fatura da SDC vai citar). Formato a confirmar (§11).
 | `cancelado_em` | timestamptz | `CHECK ((situacao = 'CANCELADO') = (cancelado_em IS NOT NULL))` |
 | `cancelado_por` | uuid → `core.usuario` ON DELETE SET NULL | |
 | `motivo_cancelamento` | text | |
+| `forma_pagamento` | text | 0015. Informada no retorno da SDC (ex.: "Faturado SDC"); `CHECK` de 1 a 60 caracteres. Obrigatória na hospedagem; no voo, opcional desde a 0019 |
+| `evento_volta_id` | uuid → `evento` ON DELETE RESTRICT | 0019. Só no voo de Masterclass em turnê: a última palestra (a volta sai de lá). `CHECK`: nulo, ou pedido de voo e diferente de `evento_id`. Índice |
+| `data_solicitacao` | date not null default hoje (São Paulo) | 0019. Dia em que o pedido foi feito à SDC, informado por quem lança |
+| `data_compra` | date | 0019. Dia em que a SDC comprou. `CHECK`: nula ou `>= data_solicitacao` |
+| `retorno_registrado_pela_sdc` | uuid → `acesso_sdc` ON DELETE RESTRICT | 0016. Quem da SDC lançou a compra; vazio quando foi o time (`retorno_registrado_por`). `CHECK pedido_sdc_retorno_autor_check`: nunca os dois preenchidos |
+| `aprovado_em` | timestamptz | 0016. Preenchido = pagamento aprovado pelo time. `CHECK`: só com `situacao = 'EMITIDO'` e `valor_centavos` preenchido |
+| `aprovado_por` | uuid → `core.usuario` ON DELETE SET NULL | 0016 |
+| `observacao_aprovacao` | text | 0016. Até 500 caracteres, só junto da aprovação |
 | `criado_em`, `atualizado_em` | timestamptz not null default now() | |
 
 Índices: `evento_id`, `pessoa_id`, `convocacao_id`, `solicitado_por`, `retorno_registrado_por`, `cancelado_por`,
-`situacao`; único parcial `pedido_sdc_voo_ativo_unique (evento_id, pessoa_id) WHERE tipo = 'VOO' AND situacao <> 'CANCELADO'`
-(um pedido de voo ativo por pessoa por evento).
+`situacao`. O único parcial `pedido_sdc_voo_ativo_unique` (um pedido de voo ativo por pessoa por evento) **saiu na 0015**:
+a planilha do time tem mais de uma compra da mesma pessoa no mesmo evento.
+
+**`eventos.acesso_sdc` (0016):** `id`, `email` (único; `CHECK` minúsculas, sem espaços, formato e até 254), `nome` (2 a 120),
+`ativo` (default true), `criado_por` → `core.usuario` (SET NULL), `criado_em`, `atualizado_em`. RLS e privilégios em
+docs/09 §15.7. **`eventos.registro_acao` (0016):** coluna `acesso_sdc_id` → `acesso_sdc` (RESTRICT), origem `'SDC'` e
+`CHECK` de autoria `(origem = 'USUARIO') = (usuario_id IS NOT NULL) AND (origem = 'SDC') = (acesso_sdc_id IS NOT NULL)`.
 
 **`eventos.trecho_voo`** — ida e volta de um pedido de voo.
 
@@ -478,7 +1028,8 @@ hotel, que a fatura da SDC vai citar). Formato a confirmar (§11).
 | `id` | uuid PK | |
 | `pedido_id` | uuid not null → `pedido_sdc` ON DELETE CASCADE | `UNIQUE (pedido_id, sentido)` (cobre o índice da FK) |
 | `sentido` | text not null | `CHECK IN ('IDA','VOLTA')` |
-| `origem_iata`, `destino_iata` | text not null | `CHECK (origem_iata ~ '^[A-Z]{3}$' AND destino_iata ~ '^[A-Z]{3}$' AND origem_iata <> destino_iata)` |
+| `origem_cidade`, `destino_cidade` | text | 0020. O que o time pede: de que cidade a pessoa sai e a que cidade chega ("Porto Alegre (RS)"). Nulas nos trechos anteriores à 0020. `CHECK` de 2 a 80 caracteres |
+| `origem_iata`, `destino_iata` | text | Opcionais desde a 0020: o aeroporto que a SDC informa na compra (ou o do pedido antigo). `CHECK`: cada um nulo ou `~ '^[A-Z]{3}$'`, e diferentes quando vêm os dois. `trecho_voo_pontas_check`: cada ponta tem a cidade ou o aeroporto |
 | `data_desejada` | date not null | |
 | `preferencia_horario` | text | `CHECK IN ('MANHA','TARDE','NOITE','QUALQUER')` ou nulo |
 | `companhia` | text | preenchido pela SDC |
@@ -488,13 +1039,14 @@ hotel, que a fatura da SDC vai citar). Formato a confirmar (§11).
 | `cartao_embarque_url` | text | `CHECK (cartao_embarque_url IS NULL OR cartao_embarque_url ~ '^https://')` (upload fica para depois) |
 | `criado_em`, `atualizado_em` | timestamptz | |
 
-**`eventos.hospedagem`** — onde a equipe dorme num evento (hotel pela SDC ou apartamento da IAM, sem pedido).
+**`eventos.hospedagem`** — onde a equipe dorme num evento. O time monta os quartos e a SDC escolhe o hotel: a
+hospedagem nasce sem hotel e ele entra no retorno do pedido. Apartamento da IAM é o caminho sem pedido.
 
 | Coluna | Tipo | Regra |
 |---|---|---|
 | `id` | uuid PK | |
 | `evento_id` | uuid not null → `evento` ON DELETE RESTRICT | índice |
-| `local_id` | uuid not null → `local` ON DELETE RESTRICT | índice; o serviço exige `local.tipo IN ('HOTEL','APARTAMENTO')` |
+| `local_id` | uuid → `local` ON DELETE RESTRICT | índice. **Opcional desde a 0015**: vazio = hotel a definir pela SDC, preenchido em `registrarRetornoDeHospedagem` (hotel já cadastrado ou criado na hora em `eventos.local`). Quando preenchido, o serviço exige `local.tipo IN ('HOTEL','APARTAMENTO')` |
 | `pedido_id` | uuid → `pedido_sdc` ON DELETE RESTRICT, **unique** | nulo = sem SDC (AP IAM); o serviço exige `pedido_sdc.tipo = 'HOSPEDAGEM'` e o mesmo `evento_id` |
 | `check_in`, `check_out` | date not null | `CHECK (check_out > check_in)` |
 | `numero_reserva` | text | confirmação da SDC/hotel |
@@ -514,16 +1066,25 @@ hotel, que a fatura da SDC vai citar). Formato a confirmar (§11).
 | `valor_diaria_centavos` | integer | `CHECK (valor_diaria_centavos IS NULL OR valor_diaria_centavos >= 0)` |
 | `criado_em`, `atualizado_em` | timestamptz | |
 
-**`eventos.quarto_ocupante`**
+**`eventos.quarto_ocupante`** (desde a 0017 o ocupante é a **pessoa no evento**; a convocação é só um vínculo)
 
 | Coluna | Tipo | Regra |
 |---|---|---|
-| `quarto_id` | uuid not null → `quarto` ON DELETE CASCADE | PK `(quarto_id, convocacao_id)` |
-| `convocacao_id` | uuid not null → `convocacao` ON DELETE CASCADE | **unique** (uma cama por convocação; cobre o índice da FK) |
+| `quarto_id` | uuid not null → `quarto` ON DELETE CASCADE | PK `(quarto_id, pessoa_id)` |
+| `evento_id` | uuid not null → `evento` ON DELETE RESTRICT | 0017. Repete o evento do quarto (quarto → hospedagem) para o banco garantir **`UNIQUE (evento_id, pessoa_id)`**: uma cama por pessoa no evento |
+| `pessoa_id` | uuid not null → `core.pessoa` ON DELETE RESTRICT | 0017. Quem ocupa a cama |
+| `convocacao_id` | uuid → `convocacao` ON DELETE **SET NULL** | opcional desde a 0017 (era obrigatória, com CASCADE); **unique**. Preenchido quando a pessoa está na escala; sair da escala não tira do quarto |
+| `check_in`, `check_out` | date | período próprio do ocupante (0007); nulos = o da hospedagem |
 | `criado_em` | timestamptz not null default now() | |
 
-Regras no serviço (com `FOR UPDATE` no quarto): ocupantes < `capacidade`; sexo da pessoa igual ao do quarto quando o
-quarto tem sexo; convocação ativa e do mesmo evento da hospedagem.
+**`eventos.hospedagem_pessoa`** (0017): quem foi acrescentado à lista de hotel direto na Hospedagem. `evento_id` → `evento`
+(RESTRICT), `pessoa_id` → `core.pessoa` (RESTRICT), PK `(evento_id, pessoa_id)`, `criado_por` → `core.usuario` (SET NULL),
+`criado_em`. RLS ligada; `app_eventos`: `SELECT, INSERT, DELETE`; `app_eventos_leitura`: `SELECT`; cópia e worker: nada.
+
+**`eventos.pedido_sdc.precisa_hotel`** (0017): boolean not null default false. Só vale no voo: "também precisa de hotel".
+
+Regras no serviço (com `FOR UPDATE` no quarto e na `pessoa_evento` da pessoa): ocupantes < `capacidade`; sexo da pessoa
+igual ao do quarto quando o quarto tem sexo; pessoa na lista de quem precisa de hotel do evento (§4.6).
 
 Fora desta migration: **créditos de hotel** e **fatura da SDC** (aba "Créditos de hotel" fica "em breve"; ver §11).
 
@@ -580,12 +1141,12 @@ Server actions (Zod):
 | `adicionarVagaManual` / `removerVagaManual` | `{ eventoId, funcaoId, quantidade }` / `{ escalaId }` (origem `MANUAL`, já confirmada) |
 | `porNaVaga` | `{ escalaId, pessoaId, sugestaoScore?: number }` |
 | `tirarDaVaga` | `{ convocacaoId }` |
-| `atualizarConvocacao` | `{ convocacaoId, campo: deslocamento \| montagem \| observacao, deslocamento?: enum do CHECK (inclui MOTO e A_PE desde a 0007), montagem?: "sim", observacao?: string ≤ 500 }` — um campo por envio; os outros não mudam |
+| `atualizarConvocacao` | `{ convocacaoId, campo: deslocamento \| montagem \| hotel, deslocamento?: enum do CHECK (carro próprio, carona, carro da IAM, Uber, ônibus e voo; Moto, A pé e Não se aplica saíram na 0013), montagem?: "sim", hotel?: "sim" }` — um campo por envio; os outros não mudam. `hotel` grava `convocacao.precisa_hotel` (quem a Hospedagem aloca). A observação saiu da tela na 0013 (a coluna fica) |
 | `enviarParaAprovacao` | `{ eventoId, statusEsperado: 'RASCUNHO' \| 'DEVOLVIDA' }` |
 | `aprovarEscala` | `{ eventoId }` (esperado `AGUARDANDO_APROVACAO`) |
 | `devolverEscala` | `{ eventoId, comentario?: string ≤ 1000 }` |
 | `reabrirEscala` | `{ eventoId, motivo?: string ≤ 1000 }` |
-| `registrarRespostaDoStaff` | `{ convocacaoId, resposta: 'ACEITA' \| 'RECUSADA', motivoRecusa?: string ≤ 500 }` |
+| `registrarRespostaDoStaff` | `{ convocacaoId, resposta: 'ACEITA' \| 'RECUSADA', motivoRecusa?: string ≤ 500 }` — sem tela nem server action desde a 0013 (quem entra na escala já entra `ACEITA`); o fluxo ficou no código |
 
 **Sugestão de pessoas** (`escala/domain/sugestao.ts`, pura). Entrada por candidato: disponibilidade para o evento
 (`PODE`, `SEM_RESPOSTA`, `NAO_PODE`), nível na função (`HABILITADO`, `TRAINEE`, sem a função), distância em km até o
@@ -613,8 +1174,9 @@ pedido, pessoas sem resposta na enquete. "Sem PIX" fica fora (dado em `sensivel`
 | Server action (Zod) | `marcarCopyComoEnviada` ← `{ convocacaoId: uuid, modeloId: uuid, dadosHash: string(64) }` |
 
 - "Copiar" é só no navegador (`navigator.clipboard`), sem gravar. Não existe "marcar todas".
-- `{{link_custos}}`: o staff ainda não tem portal. Enquanto isso o valor vem de configuração (link do formulário de hoje)
-  ou a copy de escalação fica sempre bloqueada (decisão em §11).
+- `{{link_custos}}`: o valor vem de configuração (decisão em §11); vazio, a copy de escalação fica bloqueada. Desde 24/11/2026 o
+  sistema tem o formulário próprio (`/solicitar-custo`, doc 08 §11.4): a líder copia o endereço em Configurações › Modelos de copy
+  e salva no campo. Nenhuma migration muda o valor configurado.
 - Alerta "falta dado" no Início e na lista: contagem de convocações ativas com situação `FALTA_DADO`.
 
 ### 6.4 Disponibilidade — `/disponibilidade`, `/disponibilidade/nova`, `/disponibilidade/[enqueteId]`
@@ -658,36 +1220,42 @@ Endereço, CPF e PIX ficam no `sensivel` (GH) e não aparecem nesta rodada.
 
 | | |
 |---|---|
-| Rotas | `logistica/voos` (pedidos entre eventos + "a pedir" na janela D-90; painel do pedido `?ref=SDC-…`), `logistica/hospedagem` (rooming por evento), `logistica/caronas` (onda 2), `logistica/creditos` ("em breve"), `eventos/[eventoId]/logistica` (o mesmo, filtrado) |
-| Lê | convocações ativas com deslocamento, pedidos e trechos, hospedagens, quartos e ocupantes, locais `HOTEL`/`APARTAMENTO`, caronas |
-| Escreve | `pedido_sdc`, `trecho_voo`, `hospedagem`, `quarto`, `quarto_ocupante`, `carona`, `convocacao.carona_id`, `registro_acao` |
+| Rotas | `logistica/voos` (pedidos agrupados por mês e por evento, como na planilha + aviso por evento no prazo configurado, padrão D-90; painel do pedido `?ref=SDC-…`; novo pedido com `?novo=1&evento=…&pessoa=…`), `logistica/hospedagem` (rooming e, logo abaixo, as caronas do mesmo evento), `logistica/caronas` (redireciona para a hospedagem, na seção de caronas), `logistica/creditos` ("em breve"), `eventos/[eventoId]/logistica` (o mesmo, filtrado), `configuracoes/voos` (dias do aviso). No menu são dois itens, Voos (`voos`) e Hospedagem (`hospedagem` com quartos e caronas, `creditos`); a escala do evento tem o atalho "Montar quartos e caronas" |
+| Lê | eventos futuros (com ou sem escala), staff ativo, convocações ativas com deslocamento, pedidos e trechos, hospedagens, quartos e ocupantes, locais `HOTEL`/`APARTAMENTO`, caronas |
+| Escreve | `pedido_sdc`, `trecho_voo`, `hospedagem`, `quarto`, `quarto_ocupante`, `carona`, `convocacao.carona_id`, `registro_acao`; pelo repositório do módulo `eventos`: `evento.sem_voo` / `evento.sem_hospedagem` e o hotel novo em `local` (retorno da SDC) |
 | Módulo | `logistica` (novo) |
-| Fluxos | `carregarVoos(filtros, agora)`, `carregarPedido(referencia)`, `registrarPedidoDeVoo`, `alterarPedido`, `cancelarPedido`, `registrarRetornoDaSdc`, `carregarHospedagem(eventoId)`, `criarHospedagem`, `alterarHospedagem`, `registrarPedidoDeHospedagem`, `adicionarQuarto`, `removerQuarto`, `porNoQuarto`, `tirarDoQuarto`; onda 2: `sugerirRooming`, `criarCarona`, `definirCarona` |
-| Domínio | `pedido.ts` (§4.5), `janela.ts` (D-90), `rooming.ts` (sugestão por sexo, pura), `schemas.ts` |
+| Fluxos | `carregarVoos(filtros, agora)`, `carregarPedido(referencia)`, `registrarPedidoDeVoo`, `alterarPedido`, `cancelarPedido`, `registrarRetornoDaSdc`, `carregarHospedagem(eventoId)`, `criarHospedagem`, `alterarHospedagem`, `registrarPedidoDeHospedagem`, `adicionarQuarto`, `removerQuarto`, `porNoQuarto`, `trocarDeQuarto` (duas pessoas trocam de lugar em um passo), `tirarDoQuarto`, `removerHospedagem`, `registrarRetornoDeHospedagem` (hotel cadastrado ou novo, reserva, valor e forma de pagamento), `dispensarLogisticaDoEvento` ("não precisa de voo" / "sem hospedagem", com desfazer), `carregarAvisoDeVoos`, `salvarAvisoDeVoos` (grava em `configuracao` pelo repositório da Comunicação, dono da tabela); onda 2: `sugerirRooming`, `criarCarona`, `definirCarona` |
+| Domínio | `pedido.ts` (§4.5), `janela.ts` (janela do aviso, padrão D-90, atrasado e aviso por evento), `planilha-de-voos.ts` (trajeto e agrupamento mês → evento), `rooming.ts` (sugestão por sexo e `podeTrocar`, puras), `schemas.ts` |
 | Repository | `pedidos-repository.ts`, `hospedagem-repository.ts`, `caronas-repository.ts` |
 
 Server actions (Zod):
 
 | Action | Schema |
 |---|---|
-| `registrarPedidoDeVoo` | `{ convocacaoId, trechos: [{ sentido: 'IDA'\|'VOLTA', origemIata: /^[A-Z]{3}$/, destinoIata, dataDesejada: date, preferenciaHorario? }] 1..2 (sem sentido repetido), observacaoTime? }` |
+| `registrarPedidoDeVoo` | `{ convocacaoId, trechos: [{ sentido: 'IDA'\|'VOLTA', origemCidade: 2..80, destinoCidade: 2..80 (cidades diferentes), dataDesejada: date, preferenciaHorario? }] 1..2 (sem sentido repetido), observacaoTime? }` (até a 0020 o trecho levava `origemIata` e `destinoIata`) |
 | `alterarPedido` | `{ pedidoId, trechos?, observacaoTime?, atualizadoEm }` (EMITIDO → ALTERADO) |
 | `cancelarPedido` | `{ pedidoId, motivo: 3..500 }` |
 | `registrarRetornoDaSdc` | voo: `{ pedidoId, valorCentavos ≥ 0, observacaoSdc?, trechos: [{ sentido, companhia, numeroVoo, localizador, partidaEm, chegadaEm, cartaoEmbarqueUrl? }] }`; hotel: `{ pedidoId, valorCentavos, numeroReserva }` |
+| (desde a 0019) | `registrarPedidoDeVoo` aceita `eventoVoltaId?` (última palestra da turnê) e `dataSolicitacao?`; `registrarPedidoDeHospedagem` aceita `dataSolicitacao?`; os retornos de voo e de hospedagem aceitam `dataCompra?`, e o de voo, `formaPagamento?`. Os schemas da SDC têm `dataCompra?` e `formaPagamento` (sem `dataSolicitacao` nem `eventoVoltaId`). |
+| (desde a 0020) | Os trechos do retorno de voo, do time e da SDC, aceitam `origemIata?` e `destinoIata?` (3 letras, diferentes quando vêm os dois): é na compra que o aeroporto entra. |
 | `criarHospedagem` / `alterarHospedagem` | `{ eventoId, localId, checkIn, checkOut, observacao? }` |
 | `registrarPedidoDeHospedagem` | `{ hospedagemId, observacaoTime? }` (cria `pedido_sdc` tipo HOSPEDAGEM e liga) |
 | `adicionarQuarto` / `removerQuarto` | `{ hospedagemId, nome, capacidade: 1..4, sexo?, valorDiariaCentavos? }` / `{ quartoId }` (só vazio) |
 | `porNoQuarto` / `tirarDoQuarto` | `{ quartoId, convocacaoId }` / `{ quartoId, convocacaoId }` |
 
-A SDC ainda não tem portal: depois de registrar o pedido, a tela oferece "Copiar pedido" (texto pronto para o canal de
-hoje). Toda mudança de voo/quarto muda o `dados_hash` da copy de hospedagem → a Comunicação mostra "Desatualizada".
+**Desde 25/11/2026 a SDC tem uma área própria** (`/sdc/voos`, `/sdc/hospedagem`, fora de `(time)`; fluxos em
+`@/fluxos/sdc`: `carregarVoosDaSdc`, `carregarHospedagensDaSdc`, `registrarCompraDeVoo`, `registrarReservaDeHospedagem`,
+`listarAcessoDaSdc`, `incluirAcessoDaSdc`, `definirAcessoDaSdc`; repositórios `sdc-repository.ts` e
+`acesso-sdc-repository.ts`). A SDC identifica o pedido pela referência `SDC-…`, nunca por id. No time, as actions novas
+são `aprovarPagamentoAcao` (`{ pedidoId, valorCentavos, atualizadoEm, confirmo: true, observacao? }`: o valor e a versão que a tela mostrou entram no compare-and-set) e `desfazerAprovacaoAcao` (`{ pedidoId }`).
+"Copiar pedido" (texto pronto para o canal de hoje) continua, para quando a agência preferir receber por fora. Toda mudança de voo/quarto muda o `dados_hash` da copy de hospedagem → a Comunicação mostra "Desatualizada".
 
 ### 6.7 Custos — `/custos`, `/custos/nova`, `/eventos/[eventoId]/custos`
 
 | | |
 |---|---|
 | Rotas | `custos/page.tsx` (fila de auditoria, filtros evento/situação/alerta; painel lateral `?protocolo=STF-…`), `custos/nova/page.tsx` (registrar em nome do staff, `?evento=&pessoa=`), `eventos/[eventoId]/custos` (o mesmo, filtrado) |
-| Lê | solicitações com deslocamentos, itens, alertas, regras de custo vigentes, convocações do evento, veículo da pessoa |
+| Lê | solicitações com deslocamentos, itens, alertas, regras de custo vigentes, convocações do evento, veículo da pessoa; `core.pessoa.telefone` só para o link do WhatsApp da mensagem de aprovado (doc 08 §11.2) |
 | Escreve | `solicitacao_custo` (+ `registrado_por`), `deslocamento`, `custo_item`, `registro_acao` |
 | Módulo | `custos` (novo) |
 | Fluxos | `carregarFilaDeAuditoria(filtros)`, `carregarSolicitacao(protocolo)`, `prepararSolicitacao(eventoId, pessoaId)` (pré-cálculo pela regra), `registrarSolicitacao`, `corrigirSolicitacao`, `aprovarSolicitacao`, `reprovarSolicitacao`, `reabrirAuditoria` |
@@ -704,6 +1272,20 @@ navegador); `corrigirSolicitacao` ← o mesmo + `solicitacaoId` (só `REPROVADO`
   `COMBUSTIVEL` por UF. Consumo vem de `pessoa_veiculo`, editável.
 - Remuneração e alimentação vêm pré-preenchidas da `regra_custo` do tipo do evento.
 - `UNIQUE (evento_id, pessoa_id)`: uma solicitação por pessoa por evento; "Registrar" vira "Abrir" quando já existe.
+- **Formulário do próprio staff** (`src/app/solicitar-custo`, fora do `(time)`; doc 08 §11.4): `carregarCustosDoStaff(pessoaId)`,
+  `carregarFormularioDoStaff(eventoId, pessoaId)`, `solicitarCusto` e `corrigirMeuCusto` (em `src/fluxos/custos/staff.ts`). Usa o mesmo
+  serviço de registro, com `propria: true` no contexto: grava sem `registrado_por`, o `registro_acao` leva `propria: true` e vale o
+  prazo de `domain/prazo.ts` (do primeiro dia do evento até 5 dias depois do último, em São Paulo). As despesas do staff viram
+  `custo_item` "OUTRO"; a pessoa não escolhe categoria. Remuneração e alimentação fixas entram sozinhas, por
+  `itensFixosDasRegras` (`domain/regras.ts`), a mesma função que sugere os itens no registro do time.
+- **Comprovantes** (migration 0014, doc 08 §11.4): tabela `eventos.comprovante_custo` (anexo da solicitação; antes de ela existir,
+  da pessoa no evento) e arquivo no armazenamento. `src/core/integrations/armazenamento`: uma interface (`guardar`,
+  `linkTemporario`, `ler`, `apagar`) e três implementações — S3 do Storage do Supabase com AWS Signature V4 em `node:crypto`
+  (`sigv4.ts`, sem dependência nova), disco em `.banco-local/comprovantes` (só `EVENTOS_MODO=local`) e memória (testes). Sem as
+  variáveis `COMPROVANTES_S3_*` (`src/core/config/comprovantes.ts`) o anexo fica desligado. Envio por route handler, um arquivo
+  por pedido (`/solicitar-custo/[eventoId]/comprovantes`): server action tem limite de 1 MB e o corpo que passa pelo middleware
+  é cortado em 10 MB. Fluxos em `src/fluxos/custos/comprovantes.ts`; histórico com a entidade `COMPROVANTE_CUSTO`.
+- **Mensagem de custo aprovado:** `domain/mensagens.ts` (`mensagemDeCustoAprovado`), copiada pelo time no painel da solicitação aprovada.
 
 ### 6.8 Configurações — `/configuracoes/regras-de-custo`, `/vagas`, `/modelos-de-copy`, `/locais`
 
@@ -714,14 +1296,86 @@ Cada sub-tela é do módulo dono do dado (e da frente dona desse módulo). O `la
 | Regras de custo | `custos` | `regra_custo` | `listarRegrasDeCusto`; `criarVigenciaDeRegra` ← `{ regraId, valorCentavos?, parametros?, vigenteDesde: date }` (nova linha; nunca edita a antiga, porque solicitações apontam para ela); `desativarRegra` ← `{ regraId }` |
 | Regras de vagas | `escala` | `tipo_evento.regra_vagas` | `listarRegrasDeVagas`; `salvarRegraDeVagas` ← `{ tipoEventoId, funcoes: [{ funcao, formula? \| fixo? \| digitado? }] }` (validado por `compilarRegraVagas`; prévia com público de exemplo); `recalcularVagasDoTipo` ← `{ tipoEventoId }` (chama `gerarVagasDoEvento` nos eventos futuros em `SEM_ESCALA`/`RASCUNHO`/`DEVOLVIDA`; linhas confirmadas não mudam) |
 | Modelos de copy | `comunicacao` | `modelo_copy` | `listarModelos`; `salvarModelo` ← `{ modeloId?, tipo: enum do CHECK, nome, corpo }` (recusa se `validarModelo` devolver erro); `ativarModelo`/`desativarModelo` ← `{ modeloId }`. Mudar o texto não deixa copy enviada "desatualizada" (o hash é dos dados) |
-| Locais e hotéis | `eventos` | `local` | `listarLocais`; `salvarLocal` ← `{ localId?, nome, tipo: 'EVENTO'\|'HOTEL'\|'APARTAMENTO', endereço…, cidade, uf: /^[A-Z]{2}$/, lat?, lng?, capacidade? }`; `arquivarLocal` ← `{ localId }` (`deleted_at`) |
+| Locais e hotéis | `eventos` | `local` | `listarLocais` ← `{ tipo?, origem?, busca? }`; `salvarLocal` ← `{ localId?, nome, tipo: 'EVENTO'\|'HOTEL'\|'APARTAMENTO', endereço…, cidade, uf: /^[A-Z]{2}$/, lat?, lng?, capacidade? }` (só cadastro do Eventos); `ajustarLocalDoIamControl` ← `{ localId, tipo: 'EVENTO'\|'HOTEL', complemento?, lat?, lng?, capacidade? }` (só local vindo do IAM Control); `arquivarLocal` ← `{ localId }` (`deleted_at`) |
+
+#### 6.8.1 Locais e hotéis vindos do IAM Control (25/11/2026, migration 0018)
+
+Pedido do Vitor: "locais e hotéis devem pegar de IAM Control". A base do cadastro passa a vir de lá; o time só cadastra
+à mão o que não existe lá (hotéis que a SDC reserva fora do local do evento, apartamentos da IAM).
+
+**O que o IAM Control tem e o que ele expõe** (IAM-Control-Backend, `origin/main` em 25/11/2026):
+
+- Uma entidade só, `endereco_eventos` (`src/modules/config/entities/enderecoEventos.entity.ts`): `id`, `id_polo`,
+  `local_evento` (o nome: "P7 Eventos", "Hotel Sibara"), `logradouro`, `numero`, `bairro`, `cidade`, `estado`, `cep`,
+  `capacidade` (lugares da sala). Lá não existe "hotel de hospedagem" separado de "local do evento": o que a tela
+  chama de hotel é o local onde a turma acontece. Não há complemento, tipo nem latitude/longitude.
+- A turma aponta para o local por `turmas.id_endereco_evento` (opcional) e tem um endereço próprio digitado.
+- A rota de cadastro, `GET /api/endereco-eventos` (`src/modules/api/endereco-eventos`), exige login de usuário
+  (`JwtAuthGuard` + permissão `enderecosEventos.view`). **O token do Eventos não a alcança.**
+- O token do Eventos (`IntegracaoEventosTokenGuard`, env `EVENTOS_WEBHOOK_TOKENS`) só abre duas rotas, em
+  `src/modules/api/integracao-eventos`: `GET /api/webhooks/eventos/turmas` e `GET /api/webhooks/eventos/colaboradores`.
+- Na turma, o local chega **embutido**, em `local: { nome, logradouro, numero, complemento, bairro, cidade, estado, cep }`
+  (`IntegracaoEventosService.mapTurma`): do `endereco_eventos` quando a turma tem um, senão do endereço digitado na
+  turma (com `nome: null`). **Não vêm o `id` nem a `capacidade` do local**; vem a `capacidade` da turma, que o IAM
+  Control preenche com a do local quando o hotel é escolhido na agenda.
+
+**Desenho adotado** (não há rota de locais, então o Eventos aproveita o que já chega na turma):
+
+- `eventos.local` ganha `origem` (`EVENTOS` | `IAM_CONTROL`) e `iam_control_endereco_id` (o `endereco_eventos.id`;
+  fica vazio até o IAM Control mandar o id na turma, e o cliente já aceita `local.id` e `local.capacidade` opcionais).
+- **Sincronização** (o mesmo job das turmas, `src/jobs/sincronizar-turmas.ts`): antes de gravar o evento, cada local
+  da rodada é gravado **uma vez** por `salvarLocalDoIamControl` (`sincronizacao-repository.ts`). A identidade é o id do
+  IAM Control quando vier; hoje é a chave nome + cidade + UF comparada sem maiúsculas, acentos e espaços repetidos
+  (`chaveDoLocal`, a mesma regra do hotel informado pela SDC). O resumo da rodada conta `locais: { criados,
+  vinculados, atualizados }`.
+- **Ligar em vez de duplicar** (`correspondentesDoIamControl`): se já existe cadastro ativo com a mesma chave, de tipo
+  local de evento **ou hotel**, ele passa a `IAM_CONTROL` (histórico `LOCAL_VINCULADO`, origem `SISTEMA`, com o de/para)
+  e recebe nome e endereço de lá. O evento usa o local de evento, se houver; senão, o hotel. Só nasce cadastro novo
+  (tipo local de evento) quando nenhum corresponde. Apartamento da IAM nunca corresponde.
+- **De quem é cada campo:** do IAM Control: nome, logradouro, número, bairro, cidade, UF e CEP
+  (`CAMPOS_DO_IAM_CONTROL`). Do Eventos, editáveis na tela: **tipo** (local de evento ou hotel), **complemento**,
+  **capacidade** e **latitude/longitude**. A capacidade é sugerida uma vez (lugares da turma, só em local de evento e
+  só enquanto está vazia); depois é do time.
+- **Tipo é do Eventos:** o local chega como "local de evento". Para hospedar o staff nele, o time muda o tipo para
+  Hotel (um cadastro só serve ao evento e à hospedagem). No "Registrar reserva" feito pelo time, informar um hotel que
+  já veio do IAM Control como local de evento usa esse cadastro e o marca como hotel. Com hospedagem, o tipo não muda.
+- **Endereço digitado na turma** (sem local cadastrado lá): vira local `IAM_CONTROL` com o nome montado pelo Eventos
+  ("Rua X, Cidade" ou "Local a definir — Cidade"); só casa com local de evento e não é regravado a cada rodada.
+- **Nunca apaga:** a sincronização não apaga nem arquiva local. O que deixa de vir nas turmas continua no cadastro
+  (com os eventos antigos e as hospedagens); o time arquiva o que não está em uso. Local arquivado não é reaproveitado.
+- **SDC** (docs/09 §15.4): nada muda no que ela vê e faz. O hotel que ela informa é reaproveitado pelo nome ou nasce
+  como cadastro do Eventos; se corresponder a um local do IAM Control, a rodada seguinte o liga, e a partir daí ela
+  não o corrige mais (corrigir a reserva com outro nome cria outro hotel).
+- **Banco:** o papel do app não tem `UPDATE` em `origem` nem em `iam_control_endereco_id` (privilégio por coluna da
+  0005): só a sincronização (`app_eventos_worker`) liga um cadastro ao IAM Control.
+
+**Migration 0018 sobre os dados existentes:** acrescenta as duas colunas (`origem` nasce `EVENTOS` em toda linha), os
+dois `CHECK`s e um índice. Marca como `IAM_CONTROL` os locais (de evento ou hotel) apontados por evento que veio de
+turma, que é onde a sincronização já os punha. Não apaga linha, não muda nome, tipo, endereço nem `atualizado_em`. Os
+hotéis cadastrados à mão com o mesmo nome de um local do IAM Control são ligados pela primeira sincronização depois do
+deploy. O `.down.sql` só remove as colunas.
+
+**Limites de hoje e o que pedir ao time do IAM Control:**
+
+1. **`id` e `capacidade` do local dentro da turma** (`mapTurma`, em `integracao-eventos.service.ts`):
+   `local.id = endereco.id` e `local.capacidade = endereco.capacidade` (nulos quando a turma não tem
+   `id_endereco_evento`). Sem o id, local renomeado no IAM Control vira cadastro novo no Eventos (o antigo fica, sem
+   uso, e o que o time preencheu nele não acompanha) e dois locais de lá com o mesmo nome na mesma cidade viram um só.
+2. **Rota de locais para o token do Eventos**: `GET /api/webhooks/eventos/locais`, com o mesmo guard das turmas,
+   devolvendo todos os `endereco_eventos` (inclusive excluídos): `{ total, locais: [{ id, nome, logradouro, numero,
+   bairro, cidade, estado, cep, capacidade, polo: { id, sigla } | null, atualizado_em, excluido_em }] }`. Sem ela, o
+   Eventos só conhece os locais usados por turmas presenciais que viram evento e que terminam de 30 dias atrás em
+   diante, e não fica sabendo de local excluído lá.
+
+Nada disso exige mudança de banco no Eventos: o cliente e a sincronização já tratam o id e a capacidade quando vierem
+(testado com dublê). A rota de locais, quando existir, pede um método novo no cliente e um passo a mais no job.
 
 ### 6.9 Início — `/inicio`
 
 | | |
 |---|---|
 | Rota | `inicio/page.tsx`; `src/app/page.tsx` passa a redirecionar para `/inicio` |
-| Lê | escalas a montar (30 dias), aguardando aprovação, devolvidas, Confronto sem fila, eventos sem código, convocações sem resposta há mais de 2 dias, copys bloqueadas e desatualizadas, voos na janela D-90 sem pedido, custos para auditar (com críticos) |
+| Lê | trilhas a enviar e a aprovar, pelo prazo de cada etapa (§4.12; até a fase 4 eram escalas a montar em 30 dias, aguardando aprovação e devolvidas), Masterclasses a montar (30 dias), eventos sem código ("Confronto sem fila" saiu do Início em 24/11/2026), copys bloqueadas e desatualizadas, voos na janela D-90 sem pedido, custos para auditar (com críticos) |
 | Escreve | nada |
 | Fluxo | `carregarInicio(agora)` combina os `resumoParaInicio(agora)` de cada fluxo (contrato em §7.1) |
 
@@ -783,10 +1437,12 @@ type ItemDoInicio = { chave: string; titulo: string; quantidade: number; href: s
 
 | Fluxo | Itens |
 |---|---|
-| `escalas` (B) | escalas a montar (30 dias), aguardando aprovação, devolvidas, sem resposta há mais de 2 dias |
-| `eventos` (B) | Confronto sem fila, eventos sem código (reaproveita `pendenciasDosEventos`) |
+| `escalas` (B) | desde a fase 4 das trilhas (§4.12): `trilhas-a-enviar` e `trilhas-a-aprovar` (uma linha por trilha e etapa, no prazo dela), `escalas-a-montar-masterclass` (30 dias, por semana) e `trilhas-liberam-em-breve` (só agenda). Antes: escalas a montar (30 dias), aguardando aprovação e devolvidas, por evento |
+| `logistica` (D), desde a fase 4 | `pedidos-com-a-agencia`: quantos pedidos a agência ainda não confirmou (só o número do topo) |
+| `eventos` (B) | eventos sem código (reaproveita `pendenciasDosEventos`). "Confronto sem fila" saiu do Início em 24/11/2026; a falta da fila aparece só na escala do evento |
 | `comunicacao` (C) | copys com falta de dado, copys desatualizadas |
-| `logistica` (D) | voos a pedir na janela D-90, pedidos alterados sem novo retorno da SDC |
+| `logistica` (D) | eventos no prazo do aviso (padrão D-90, configurável) ainda sem nenhum pedido de voo, fora os marcados como "não precisa de voo" e as Masterclasses: por evento, dias que faltam; pedidos alterados sem novo retorno da SDC |
+| `logistica` (D), desde 25/11/2026 | "Compras da SDC a aprovar" (`compras-a-aprovar`): pedidos de voo e de hospedagem com compra registrada e pagamento ainda não aprovado, inclusive de eventos que já passaram: referência, passageiro (ou "Hospedagem"), evento e valor |
 | `custos` (D) | solicitações para auditar (destaque para as críticas) |
 | `disponibilidade` (A) | enquetes que fecham em até 3 dias |
 
@@ -913,9 +1569,10 @@ transferência é API do navegador).
 3. Evento (Confronto): informar a fila → vagas de pai/mãe aparecem; digitar o número de Staff; confirmar todas as funções.
 4. Montar escala: sugestões ordenadas por disponibilidade; pôr pessoas; tentar passar do número de vagas (recusa).
 5. Enviar para aprovação → Aprovação: devolver com comentário → corrigir → reenviar → aprovar.
-6. Comunicação: uma pessoa sem sexo aparece "Falta dado"; corrigir em Pessoas; copiar e marcar como enviada; a pessoa
-   vira "Aguardando resposta"; ao enviar a última, a escala fica "Comunicada".
-7. Escala: registrar "Confirmou" e "Não pode"; reabrir para trocar quem não pode; aprovar de novo; comunicar o substituto.
+6. Comunicação: uma pessoa sem sexo aparece "Falta dado"; corrigir em Pessoas; copiar e marcar como enviada; ao enviar
+   a última, a escala fica "Comunicada". (Desde a 0013 quem está na escala já conta como confirmado: não há mais
+   "Aguardando resposta".)
+7. Escala: reabrir para trocar quem avisou que não pode (lixeira na linha da pessoa); aprovar de novo; comunicar o substituto.
 8. Logística: registrar pedido de voo (ida e volta) → registrar retorno da SDC → copy de hospedagem fica "Desatualizada".
    Montar quartos por sexo e alocar.
 9. Custos: registrar solicitação em nome do staff (alerta de consumo aparece); reprovar com motivo; corrigir; aprovar.
@@ -969,6 +1626,15 @@ Onde a doc 08 diverge, vale o que está aqui.
 | Escala comunicada | Passa a `COMUNICADA` sozinha quando todas as copys de escalação forem marcadas como enviadas. |
 | Aprovação sem login | Registra data/hora e o usuário de teste. |
 | Motivo em custos | Obrigatório para reprovar e para aprovar com alerta crítico; opcional no resto. |
+| Item 7, janela de voo (24/11/2026) | O D-90 virou configurável em Configurações › Aviso de voos (7 a 365 dias, padrão 90). O "atrasado" deixou de ser 60 fixo: é dois terços do aviso, no máximo 60 (§4.5). O aviso é só na tela, para a líder e o time. |
+| Voos e hotel pela SDC (24/11/2026, migration 0015) | "Nós solicitamos e eles compram." Voo: pedido por evento + pessoa do staff, sem depender da escala; mais de um pedido ativo por pessoa no evento, com confirmação; tela agrupada por mês e evento como a planilha; aviso por evento, com "não precisa de voo". Hospedagem: o time monta os quartos sem hotel, pede à SDC e registra no retorno o hotel, a reserva, o valor e a forma de pagamento; apartamento da IAM continua sem pedido; "sem hospedagem" por evento. Datas de solicitação e de compra são as do registro no sistema. Sem login nem perfil para a SDC (não decidido). |
+| Acesso da SDC e aprovação do pagamento (25/11/2026, migration 0016) | "Time solicita, SDC coloca o valor e nosso time aprova falando que usamos." A SDC entra pelo Google com um e-mail da lista mantida pela líder (nada no cadastro do GH), vê só pedidos de voo e de hospedagem e registra tudo da compra. O time aprova **depois** da compra; a aprovação cai se a compra mudar. Detalhes e riscos em docs/09 §15. |
+| Hotel sem depender da escala (25/11/2026, migration 0017) | "Precisamos que os hotéis também possam ser pedidos juntos com os voos, não apenas na escala." Quem precisa de hotel é a união de três origens (escala, "Também precisa de hotel" no pedido de voo, acrescentada na Hospedagem); o ocupante do quarto passou a ser a pessoa no evento, com a convocação opcional. Regras de conflito e consumidores em §4.6. |
+| Masterclass e data real (25/11/2026, migration 0019) | O voo de Masterclass é uma turnê: o pedido é da primeira palestra e guarda a última como "evento da volta". Voos e Hospedagem (e a SDC) ganham o recorte Eventos \| Masterclass. A hospedagem de Masterclass usa o que já existia; "pré-reserva" = pedido feito e não emitido. Solicitação e compra têm data real, informada por quem lança (não futura; compra não antes da solicitação); o histórico guarda a hora do lançamento. Forma de pagamento também no voo. Detalhes em §4.7. |
+| Pedido de voo sem aeroporto (26/11/2026, migration 0020) | "Pedido de voo: tirar qual aeroporto." O time pede por cidade (a de origem, sugerida pelo cadastro da pessoa, e a do evento, sugerida pelo local); a SDC escolhe o aeroporto e informa o código na compra, se quiser. Pedido antigo continua só com o aeroporto. Detalhes em §4.8. |
+| Formulário de custo do staff (24/11/2026) | `/solicitar-custo` substitui o Google Forms: aberto do primeiro dia do evento até 5 dias depois do último (inclusive, fuso de São Paulo); fora do prazo, só o time registra. A pessoa informa só deslocamento e despesas; remuneração e alimentação são fixas e entram sozinhas pela regra (quantidade 1, como a tela do time sugere). Tipo de combustível e data do evento ficam de fora. Correção pelo staff só da reprovada, até 5 dias depois da reprovação. Detalhe na doc 08 §11.4. |
+| Comprovante do custo (24/11/2026) | Anexo no formulário do staff: até 3 arquivos de 8 MB (JPEG, PNG, WebP ou PDF, conferidos pelos bytes), obrigatório quando há deslocamento ou despesa. Storage do Supabase, bucket privado `eventos-comprovantes`, pelo protocolo S3 com chave de acesso S3 (nunca a `service_role`); leitura por rota autenticada que redireciona para URL pré-assinada de 5 minutos. Sem as variáveis, o anexo fica desligado e o formulário funciona sem o campo. |
+| Custo aprovado (24/11/2026) | Mensagem pronta para copiar e mandar no WhatsApp (primeiro nome, evento, protocolo, valor). O sistema não envia. **Construção futura:** envio automático pelo WhatsApp. |
 | Pessoa nova | Sem botão "Nova pessoa" (cadastro é do GH); no local, usar as 60 pessoas semeadas. |
 | WhatsApp | Só copiar e marcar como enviada; botão do WhatsApp inativo com "em breve". |
 | Permissões por papel | Fora desta rodada (sem login). |
@@ -984,7 +1650,7 @@ Onde a doc 08 diverge, vale o que está aqui.
 | Conflito de agenda | Recusa incluir a pessoa (§4.2). Validar com a Patricia se há casos legítimos (ex.: Masterclass e evento no mesmo dia). |
 | "Desfazer" ao aprovar | Não nesta rodada; o caminho é reabrir e aprovar de novo. |
 | Trocar o tipo de um modelo ativo | Recusado ("desative antes"). |
-| Local com nome repetido | Recusado no mesmo tipo, cidade e UF (sem diferenciar maiúsculas), a chave que a sincronização usa. |
+| Local com nome repetido | Recusado no mesmo tipo, cidade e UF (sem diferenciar maiúsculas). Desde a 0018, também é recusado cadastrar à mão (como local de evento ou hotel) um lugar que já veio do IAM Control, comparando sem maiúsculas, acentos e espaços repetidos (§6.8.1). |
 | Masterclasses nas listas | Escalas abre escondendo Masterclasses; o Início agrupa ("+N Masterclasses"). |
 | Alerta de custo por km | Texto "acima do limite de R$ 0,95" (sem arredondamento enganoso); o modal de aprovar com crítico lista todos os alertas. |
 | Lugares do veículo | `pessoa_veiculo.lugares` = lugares para passageiros (sem o motorista). |

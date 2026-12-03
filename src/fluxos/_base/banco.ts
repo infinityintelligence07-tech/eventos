@@ -10,10 +10,11 @@ import {
   verificarAtor,
   verificarServidor,
 } from "@/core/ambiente";
-import type { AtorDaEscrita } from "@/core/autorizacao";
+import type { QuemEscreve } from "@/core/autorizacao";
 import { criarDb, type Db, type Executor } from "@/core/db/database";
-import { bancoDoAmbiente, bancoParaLeitura } from "@/core/db/leitura";
+import { bancoDoAmbiente, bancoParaLeitura, esquecerLeituras } from "@/core/db/leitura";
 import { contandoRegistros } from "@/core/db/registro-acao";
+import { VAGAS } from "@/core/db/vagas";
 
 import { AcaoSemRegistroError, EscritaDesligadaError } from "./erros";
 
@@ -27,7 +28,7 @@ async function bancoDeEscrita(modo: ModoDeEscrita): Promise<Db> {
     case "PRODUCAO": {
       const url = urlDeEscritaDeProducao();
       if (!url) throw new EscritaDesligadaError("Sem DATABASE_URL_ESCRITA.");
-      escritaDeProducao ??= criarDb(url, "eventos-web-escrita", { max: 3 }).db;
+      escritaDeProducao ??= criarDb(url, "eventos-web-escrita", { max: VAGAS.escrita }).db;
       return escritaDeProducao;
     }
     default: {
@@ -99,8 +100,8 @@ export type DependenciasDaGuarda = {
 
 export type GuardaDeEscrita = {
   /** Sem `ator` (undefined), confere só as travas 1 a 3: é o que o cabeçalho mostra. */
-  situacao(ator?: AtorDaEscrita | null): Promise<SituacaoDaEscrita>;
-  bancoParaEscrita(ator: AtorDaEscrita | null): Promise<Db>;
+  situacao(ator?: QuemEscreve | null): Promise<SituacaoDaEscrita>;
+  bancoParaEscrita(ator: QuemEscreve | null): Promise<Db>;
 };
 
 /**
@@ -124,7 +125,7 @@ export function criarGuardaDeEscrita(dependencias: DependenciasDaGuarda): Guarda
     }
   }
 
-  async function situacao(ator?: AtorDaEscrita | null): Promise<SituacaoDaEscrita> {
+  async function situacao(ator?: QuemEscreve | null): Promise<SituacaoDaEscrita> {
     const atual = await travasDoAmbienteEDoServidor();
     if (!atual.liberada || ator === undefined) return atual;
     return verificarAtor(atual.modo, ator);
@@ -155,7 +156,9 @@ export async function lerEmTransacao<T>(trabalho: (tx: Executor) => Promise<T>):
 }
 
 /** O único caminho para escrever: as quatro travas; lança EscritaDesligadaError se alguma estiver fechada. */
-export function bancoParaEscrita(ator: AtorDaEscrita): Promise<Db> {
+export function bancoParaEscrita(ator: QuemEscreve): Promise<Db> {
+  // Quem escreve não pode reler o que já estava lembrado (os cadastros e, no meio de uma renderização, o que ela leu).
+  esquecerLeituras();
   return guarda.bancoParaEscrita(ator);
 }
 
@@ -180,6 +183,6 @@ export async function transacaoNoBanco<T>(db: Db, trabalho: (tx: Executor) => Pr
 }
 
 /** Transação de escrita do caso de uso (docs/09 §5.2): passa pelas quatro travas. Tudo usa o `tx` recebido. */
-export async function transacao<T>(ator: AtorDaEscrita, trabalho: (tx: Executor) => Promise<T>): Promise<T> {
+export async function transacao<T>(ator: QuemEscreve, trabalho: (tx: Executor) => Promise<T>): Promise<T> {
   return transacaoNoBanco(await bancoParaEscrita(ator), trabalho);
 }

@@ -38,8 +38,14 @@ export const evento = eventosSchema.table(
     iamControlTurmaId: bigint("iam_control_turma_id", { mode: "number" }).unique(),
     localId: uuid("local_id").references(() => local.id, { onDelete: "set null" }),
     expectativaPublico: integer("expectativa_publico"),
+    // Alunos confirmados na turma, contados pelo IAM Control. Nulo enquanto ele não informa.
+    alunosConfirmados: integer("alunos_confirmados"),
     // Confronto: base do cálculo de pai/mãe (fila ÷ 15).
     pessoasNaFila: integer("pessoas_na_fila"),
+    // Marcadores da logística (o time decide por evento; dá para desfazer): o evento não precisa de voo (sai do aviso de
+    // voos) e o evento não tem hospedagem (como o "Sem hospedagem" da planilha). Quem e quando ficam no registro_acao.
+    semVoo: boolean("sem_voo").notNull().default(false),
+    semHospedagem: boolean("sem_hospedagem").notNull().default(false),
     statusEscala: text("status_escala").notNull().default("SEM_ESCALA"),
     aprovadoPor: uuid("aprovado_por").references((): AnyPgColumn => usuario.id, {
       onDelete: "set null",
@@ -118,7 +124,8 @@ export const convocacao = eventosSchema.table(
       .notNull()
       .references(() => pessoa.id, { onDelete: "cascade" }),
     // GH usa ACEITA/RECUSADA; o Eventos acrescenta SUGERIDA, CONVIDADA e CANCELADA.
-    // Ativa (ocupa a vaga): SUGERIDA, CONVIDADA, ACEITA.
+    // Ativa (ocupa a vaga): SUGERIDA, CONVIDADA, ACEITA. Desde a 0013 quem entra na escala já entra ACEITA (a tela não
+    // pede mais situação); SUGERIDA e CONVIDADA continuam aceitas pelo CHECK, mas o Eventos não grava mais.
     status: text("status").notNull(),
     respondidaEm: timestamp("respondida_em", { withTimezone: true }),
     convidadaEm: timestamp("convidada_em", { withTimezone: true }),
@@ -128,6 +135,9 @@ export const convocacao = eventosSchema.table(
     distanciaKm: numeric("distancia_km", { precision: 7, scale: 1 }),
     tempoTrajetoMin: integer("tempo_trajeto_min"),
     montagem: boolean("montagem").notNull().default(false),
+    // Marcado pelo time ao montar a escala: a pessoa vai precisar de hotel. É a lista de quem a Hospedagem aloca em quarto.
+    // Vale para a pessoa no evento: fica na convocação principal.
+    precisaHotel: boolean("precisa_hotel").notNull().default(false),
     // Uma pessoa pode ter mais de uma função no evento. A convocação principal é a única que carrega o que é da pessoa
     // no evento (deslocamento, carona, quarto, voo, custo, copy). Entre as ativas da pessoa no evento, só uma é principal.
     principal: boolean("principal").notNull().default(true),
@@ -150,7 +160,7 @@ export const convocacao = eventosSchema.table(
     index("convocacao_registrado_por_idx").on(table.registradoPor),
     check(
       "convocacao_deslocamento_check",
-      sql`${table.deslocamento} IS NULL OR ${table.deslocamento} IN ('CARRO_PROPRIO', 'CARONA', 'CARRO_IAM', 'UBER', 'ONIBUS', 'VOO', 'MOTO', 'A_PE', 'NAO_SE_APLICA')`,
+      sql`${table.deslocamento} IS NULL OR ${table.deslocamento} IN ('CARRO_PROPRIO', 'CARONA', 'CARRO_IAM', 'UBER', 'ONIBUS', 'VOO')`,
     ),
     check(
       "convocacao_status_check",

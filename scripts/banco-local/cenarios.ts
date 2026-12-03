@@ -187,7 +187,8 @@ export async function semearCenarios(banco: Banco, pessoas: Pessoa[], aleatorio:
           [
             vaga.id,
             pessoa.id,
-            status,
+            // Desde a 0013 quem está na escala já conta como confirmada; a data do aviso continua dizendo quem recebeu copy.
+            status === "SUGERIDA" || status === "CONVIDADA" ? "ACEITA" : status,
             AVISADA.has(status),
             horasAvisada,
             RESPONDIDA.has(status),
@@ -274,15 +275,34 @@ export async function semearCenarios(banco: Banco, pessoas: Pessoa[], aleatorio:
     await convocar(rascunho, { preencher: 0.4, statusDe: () => "SUGERIDA" });
   }
 
+  // Trilhas (0023): os cenários gravam o status direto no evento, sem passar pelo fluxo; as duas trilhas de cada um
+  // acompanham, como na carga da migration (aprovada, aguardando e devolvida; quem está em montagem não tem linha).
+  await db.query(
+    `INSERT INTO eventos.trilha_escala (evento_id, tipo, status, enviada_em, enviada_por, aprovada_em, aprovada_por)
+     SELECT e.id, t.tipo, CASE e.status_escala WHEN 'COMUNICADA' THEN 'APROVADA' ELSE e.status_escala END,
+            envio.criado_em, envio.usuario_id, e.aprovado_em, e.aprovado_por
+       FROM eventos.evento e
+      CROSS JOIN (VALUES ('COM_VOO'), ('SEM_VOO')) AS t(tipo)
+       LEFT JOIN LATERAL (
+              SELECT r.criado_em, r.usuario_id FROM eventos.registro_acao r
+               WHERE r.entidade = 'ESCALA_DO_EVENTO' AND r.entidade_id = e.id AND r.acao = 'ENVIADA_APROVACAO'
+               ORDER BY r.criado_em DESC LIMIT 1) envio ON true
+      WHERE e.id = ANY($1::uuid[])
+     ON CONFLICT DO NOTHING`,
+    [[aprovada, aguardando, devolvida].flatMap((evento) => (evento ? [evento.id] : []))],
+  );
+
   for (const [nome, evento] of Object.entries({ aprovada, aguardando, devolvida, rascunho })) {
     if (!evento) console.warn(`  aviso: sem evento futuro com vagas para o cenário "${nome}"`);
   }
 }
 
 // Pedidos à SDC: EMITIDO, ALTERADO, CANCELADO + PEDIDO de novo, e uma pessoa "a pedir" (VOO sem pedido).
+// O time pede por cidade e a SDC informa o aeroporto na compra (0020): o emitido tem as duas coisas, o que ainda
+// aguarda a SDC só tem as cidades, e o alterado é um pedido antigo, só com os aeroportos.
 // Hospedagem no hotel (com pedido EMITIDO) e no apartamento da IAM (sem pedido), com quartos e ocupantes.
 async function semearLogistica(db: Executor, evento: EventoCenario, voando: Convocada[], registrar: Registrar): Promise<void> {
-  const destino = CIDADES[evento.polo]?.iata ?? "VCP";
+  const destino = { cidade: `${evento.cidade} (${evento.uf})`, iata: CIDADES[evento.polo]?.iata ?? "VCP" };
   const ida = somarDias(evento.inicio, -1);
   const volta = evento.fim;
 
@@ -290,13 +310,15 @@ async function semearLogistica(db: Executor, evento: EventoCenario, voando: Conv
     const r = await db.query<{ id: string; referencia: string }>(
       `INSERT INTO eventos.pedido_sdc
          (tipo, evento_id, pessoa_id, convocacao_id, situacao, valor_centavos, observacao_time, observacao_sdc, solicitado_por, solicitado_em,
-          emitido_em, retorno_registrado_por, cancelado_em, cancelado_por, motivo_cancelamento)
+          emitido_em, retorno_registrado_por, cancelado_em, cancelado_por, motivo_cancelamento, data_solicitacao, data_compra)
        VALUES ('VOO', $1, $2, $3, $4, $5, 'Prefere voo pela manhã na ida (dado fictício)', $6, $7, now() - interval '96 hours',
           CASE WHEN $8::boolean THEN now() - interval '60 hours' END,
           CASE WHEN $8::boolean THEN $7::uuid END,
           CASE WHEN $4 = 'CANCELADO' THEN now() - interval '50 hours' END,
           CASE WHEN $4 = 'CANCELADO' THEN $7::uuid END,
-          CASE WHEN $4 = 'CANCELADO' THEN 'Pessoa vai de carro com outra equipe (dado fictício)' END)
+          CASE WHEN $4 = 'CANCELADO' THEN 'Pessoa vai de carro com outra equipe (dado fictício)' END,
+          ((now() - interval '96 hours') at time zone 'America/Sao_Paulo')::date,
+          CASE WHEN $8::boolean THEN ((now() - interval '60 hours') at time zone 'America/Sao_Paulo')::date END)
        RETURNING id, referencia`,
       [
         evento.id, c.pessoa.id, c.id, situacao, emissao?.valor ?? null,
@@ -304,17 +326,22 @@ async function semearLogistica(db: Executor, evento: EventoCenario, voando: Conv
       ],
     );
     const pedidoId = r.rows[0]?.id as string;
-    const origem = CIDADES[c.pessoa.poloCodigo]?.iata ?? "GRU";
+    const polo = CIDADES[c.pessoa.poloCodigo];
+    const origem = { cidade: polo ? `${polo.nome} (${polo.uf})` : "São Paulo (SP)", iata: polo?.iata ?? "GRU" };
+    // Pedido antigo (ALTERADO): só aeroporto. Os demais: cidades, e o aeroporto só depois da compra.
+    const antigo = situacao === "ALTERADO";
+    const comAeroporto = antigo || Boolean(emissao);
     for (const [sentido, de, para, data, saida, chegada, numero] of [
       ["IDA", origem, destino, ida, "08:10", "09:55", emissao?.voos[0]],
       ["VOLTA", destino, origem, volta, "19:20", "21:05", emissao?.voos[1]],
     ] as const) {
       await db.query(
         `INSERT INTO eventos.trecho_voo
-           (pedido_id, sentido, origem_iata, destino_iata, data_desejada, preferencia_horario, companhia, numero_voo, localizador, partida_em, chegada_em)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+           (pedido_id, sentido, origem_cidade, destino_cidade, origem_iata, destino_iata, data_desejada, preferencia_horario, companhia, numero_voo, localizador, partida_em, chegada_em)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
         [
-          pedidoId, sentido, de, para, data, sentido === "IDA" ? "MANHA" : "NOITE",
+          pedidoId, sentido, antigo ? null : de.cidade, antigo ? null : para.cidade, comAeroporto ? de.iata : null, comAeroporto ? para.iata : null,
+          data, sentido === "IDA" ? "MANHA" : "NOITE",
           emissao?.companhia ?? null, numero ?? null, emissao?.localizador ?? null,
           emissao ? `${data}T${saida}:00-03:00` : null, emissao ? `${data}T${chegada}:00-03:00` : null,
         ],
@@ -349,8 +376,9 @@ async function semearLogistica(db: Executor, evento: EventoCenario, voando: Conv
 
   const pedidoHotel = (
     await db.query<{ id: string }>(
-      `INSERT INTO eventos.pedido_sdc (tipo, evento_id, situacao, valor_centavos, observacao_time, solicitado_por, solicitado_em, emitido_em, retorno_registrado_por)
-       VALUES ('HOSPEDAGEM', $1, 'EMITIDO', 240000, 'Quartos duplos por sexo (dado fictício)', $2, now() - interval '96 hours', now() - interval '72 hours', $2)
+      `INSERT INTO eventos.pedido_sdc (tipo, evento_id, situacao, valor_centavos, observacao_time, solicitado_por, solicitado_em, emitido_em, retorno_registrado_por, data_solicitacao, data_compra)
+       VALUES ('HOSPEDAGEM', $1, 'EMITIDO', 240000, 'Quartos duplos por sexo (dado fictício)', $2, now() - interval '96 hours', now() - interval '72 hours', $2,
+         ((now() - interval '96 hours') at time zone 'America/Sao_Paulo')::date, ((now() - interval '72 hours') at time zone 'America/Sao_Paulo')::date)
        RETURNING id`,
       [evento.id, USUARIO_TESTE_ID],
     )
@@ -389,7 +417,13 @@ async function semearLogistica(db: Executor, evento: EventoCenario, voando: Conv
     const quarto = quartos.find((q) => q.vagas > 0 && q.sexo === c.pessoa.sexo) ?? quartos.find((q) => q.vagas > 0 && q.sexo === null);
     if (!quarto) continue;
     quarto.vagas -= 1;
-    await db.query(`INSERT INTO eventos.quarto_ocupante (quarto_id, convocacao_id) VALUES ($1, $2)`, [quarto.id, c.id]);
+    // O ocupante é a pessoa no evento; a convocação é só o vínculo com a escala.
+    await db.query(
+      `INSERT INTO eventos.quarto_ocupante (quarto_id, evento_id, pessoa_id, convocacao_id) SELECT $1, $2, c.pessoa_id, c.id FROM eventos.convocacao c WHERE c.id = $3`,
+      [quarto.id, evento.id, c.id],
+    );
+    // Uma das origens de "precisa de hotel": a caixa Hotel da escala.
+    await db.query(`UPDATE eventos.convocacao SET precisa_hotel = true WHERE id = $1`, [c.id]);
   }
 }
 

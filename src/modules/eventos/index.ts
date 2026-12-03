@@ -4,8 +4,12 @@ export {
   ehMasterclass,
   escalaEmMontagem,
   type EventoNoCalendario,
+  type FaixaDaSemana,
+  faixasDaSemana,
   type Pendencias,
   pendenciasDosEventos,
+  RECORTE_PADRAO,
+  type RecorteDoCalendario,
   somarDias,
   type SituacaoNoCalendario,
   situacaoNoCalendario,
@@ -41,7 +45,11 @@ export { repositorioCalendario } from "./repository/padrao";
 export {
   type AcaoSincronizacao,
   criarRepositorioSincronizacao,
+  type AoMudarOEvento,
   type EventoSalvo,
+  type EventosDeControleRemovidos,
+  type ExcecaoDoEvento,
+  type LocalSalvo,
   type RepositorioSincronizacao,
 } from "./repository/sincronizacao-repository";
 export {
@@ -49,19 +57,32 @@ export {
   carregarCalendario,
   type DiaDoCalendario,
   type PedidoDoCalendario,
+  type SemanaDoCalendario,
 } from "./service/calendario";
 export { type SalvarDadosDoEvento, salvarDadosDoEventoSchema } from "./domain/schemas";
-export { criarRepositorioEvento, type EventoDoResumo, type RepositorioEvento } from "./repository/evento-repository";
+export { criarRepositorioEvento, type EventoDoResumo, type MarcadorDaLogistica, type RepositorioEvento } from "./repository/evento-repository";
 export { dadosEditados, SIGLA_CONFRONTO, usaFila } from "./domain/resumo";
 export {
+  type AjustarLocalDoIamControl,
+  ajustarLocalDoIamControlSchema,
   arquivarLocalSchema,
+  CAMPOS_DO_IAM_CONTROL,
+  chaveDoLocal,
+  correspondentesDoIamControl,
+  type LocalParaCorresponder,
   motivoParaNaoArquivar,
   mudancasDoLocal,
+  mudancasVindasDoIamControl,
+  type OrigemDoLocal,
+  ORIGENS_DO_LOCAL,
+  rotuloDaOrigemDoLocal,
   rotuloDoTipoDeLocal,
   type SalvarLocal,
   salvarLocalSchema,
+  textoParaComparar,
   type TipoDeLocal,
   TIPOS_DE_LOCAL,
+  TIPOS_DE_LOCAL_DO_IAM_CONTROL,
   type UsoDoLocal,
 } from "./domain/local";
 export { criarRepositorioLocal, type DadosDoLocal, type LocalCadastrado, type RepositorioLocal } from "./repository/local-repository";

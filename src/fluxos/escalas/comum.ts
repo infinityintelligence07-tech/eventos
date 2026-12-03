@@ -1,4 +1,4 @@
-import { type AtorDaEscrita, ConflitoDeVersaoError, type Executor, RegraDeNegocioError, transacao } from "@/fluxos/_base";
+import { type AtorDaEscrita, ConflitoDeVersaoError, type Executor, type LinhaDaFila, RegraDeNegocioError, transacao } from "@/fluxos/_base";
 import { ErroDaEscala, EscalaMudouError, RegraVagasInvalidaError } from "@/modules/escala";
 
 /** Mesmo formato em todos os fluxos (docs/07 §7.3). */
@@ -8,6 +8,16 @@ export type ItemDoInicio = {
   quantidade: number;
   href: string;
   exemplos: { rotulo: string; detalhe?: string; href: string }[];
+  /** Só alimenta um número do topo; não vira cartão. */
+  semCartao?: boolean;
+  /** Os exemplos já são a lista inteira (as situações, com os totais): o cartão não mostra "e mais N". */
+  listaCompleta?: boolean;
+  /** Linhas da fila "Precisa de ação" do Painel de controle. */
+  fila?: LinhaDaFila[];
+  /** Dia (AAAA-MM-DD) de cada pendência, quando ela não vira linha da fila (Masterclasses por semana). */
+  datas?: string[];
+  /** O que vem pela frente e ainda não é pendência (trilhas que liberam em breve). */
+  agenda?: { dia: string; rotulo: string; detalhe: string; href: string }[];
 };
 
 export const EXEMPLOS_NO_INICIO = 6;

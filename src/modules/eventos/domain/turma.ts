@@ -12,9 +12,12 @@ export type TurmaIamControl = {
   meta: number | null;
   capacidade: number | null;
   inscritos_ativos: number;
+  confirmados?: number | null;
   treinamento: { nome: string | null; sigla: string | null; tipo_palestra: boolean };
   polo: { sigla: string; nome: string; cidade: string; estado: string } | null;
   local: {
+    id?: number | null;
+    capacidade?: number | null;
     nome: string | null;
     logradouro: string | null;
     numero: string | null;
@@ -38,6 +41,12 @@ export type LocalDaTurma = {
   cidade: string;
   uf: string;
   cep: string | null;
+  /** id do local no IAM Control (endereco_eventos). Nulo enquanto a rota de turmas não manda, ou sem local cadastrado. */
+  iamControlEnderecoId: number | null;
+  /** Local cadastrado no IAM Control (tem nome ou id). Falso = endereço digitado na turma, ou só a cidade do polo. */
+  cadastrado: boolean;
+  /** Lugares: os do local, se o IAM Control mandar; senão a capacidade da turma. Só para local cadastrado. */
+  capacidade: number | null;
 };
 
 export type EventoDaTurma = {
@@ -54,6 +63,8 @@ export type EventoDaTurma = {
   status: StatusEvento;
   /** Sugestão de público: o maior entre a meta e os inscritos ativos. O time pode ajustar. */
   expectativaPublico: number | null;
+  /** Alunos confirmados na turma. Nulo quando o IAM Control não informa. */
+  alunosConfirmados: number | null;
   poloSigla: string | null;
   local: LocalDaTurma | null;
 };
@@ -62,12 +73,15 @@ export type MotivoTurmaIgnorada = "TIPO_NAO_RECONHECIDO" | "SEM_DATA" | "TURMA_D
 
 // O IAM Control guarda alunos fora de turma (cancelados, inadimplentes, no jurídico...) em turmas
 // com essas edições e data 31/12/2999. Não são eventos.
+// A turma de mentoria (Liberty) também não é: começa numa data normal e "termina" em 31/12/2999, porque cada
+// mentorado tem o próprio período. Os encontros da mentoria são outras turmas, com data de verdade. Por isso a data
+// final também conta: sem isso a mentoria virava um evento de séculos, em todas as semanas do calendário (01/12/2026).
 const EDICOES_DE_CONTROLE = new Set(["CANCELADA", "SEM_TURMA", "INADIMPLENTE", "JURIDICO"]);
 const ANO_DE_CONTROLE = "2900";
 
-function turmaDeControle(edicao: string | null, dataInicio: string): boolean {
+function turmaDeControle(edicao: string | null, dataInicio: string, dataFinal: string): boolean {
   const edicaoNormalizada = normalizar(edicao).replace(/ /g, "_").toUpperCase();
-  return EDICOES_DE_CONTROLE.has(edicaoNormalizada) || dataInicio.slice(0, 4) >= ANO_DE_CONTROLE;
+  return EDICOES_DE_CONTROLE.has(edicaoNormalizada) || dataInicio.slice(0, 4) >= ANO_DE_CONTROLE || dataFinal.slice(0, 4) >= ANO_DE_CONTROLE;
 }
 
 export type TurmaConvertida =
@@ -149,8 +163,12 @@ function localDaTurma(turma: TurmaIamControl): LocalDaTurma | null {
   if (!cidade || !uf) return null;
 
   const logradouro = textoOuNulo(turma.local.logradouro);
+  const nome = textoOuNulo(turma.local.nome);
+  const enderecoId = turma.local.id ?? null;
+  const cadastrado = nome !== null || enderecoId !== null;
+  const lugares = turma.local.capacidade ?? turma.capacidade;
   return {
-    nome: textoOuNulo(turma.local.nome) ?? (logradouro ? `${logradouro}, ${cidade}` : `Local a definir — ${cidade}`),
+    nome: nome ?? (logradouro ? `${logradouro}, ${cidade}` : `Local a definir — ${cidade}`),
     logradouro,
     numero: textoOuNulo(turma.local.numero),
     complemento: textoOuNulo(turma.local.complemento),
@@ -158,6 +176,9 @@ function localDaTurma(turma: TurmaIamControl): LocalDaTurma | null {
     cidade,
     uf,
     cep: textoOuNulo(turma.local.cep)?.replace(/\D/g, "") || null,
+    iamControlEnderecoId: enderecoId,
+    cadastrado,
+    capacidade: cadastrado && lugares && lugares > 0 ? lugares : null,
   };
 }
 
@@ -202,7 +223,7 @@ export function eventoDaTurma(
   if (!DATA.test(dataInicio) || !DATA.test(dataFinal)) {
     return { ok: false, iamControlTurmaId: turma.id, motivo: "SEM_DATA", treinamento: turma.treinamento.nome };
   }
-  if (turmaDeControle(turma.edicao, dataInicio)) {
+  if (turmaDeControle(turma.edicao, dataInicio, dataFinal)) {
     return { ok: false, iamControlTurmaId: turma.id, motivo: "TURMA_DE_CONTROLE", treinamento: turma.treinamento.nome };
   }
 
@@ -242,6 +263,7 @@ export function eventoDaTurma(
       dataFim,
       status: statusDoEvento(turma, dataInicio, dataFim, hoje),
       expectativaPublico: publico > 0 ? publico : null,
+      alunosConfirmados: turma.confirmados ?? null,
       poloSigla,
       local,
     },
