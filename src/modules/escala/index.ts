@@ -187,7 +187,6 @@ export {
   type EtapasDoEvento,
   etapasDoEvento,
   type FrenteDaEscala,
-  type FrenteDaEtapa,
   type ItemDaEtapa,
   NOME_DA_ETAPA,
 } from "./domain/etapas";

@@ -1,6 +1,6 @@
 "use client";
 
-import { Info, Lock, PlaneTakeoff, RotateCcw, TriangleAlert, UserPlus } from "lucide-react";
+import { ArrowRight, Info, Lock, Plane, PlaneTakeoff, RotateCcw, TriangleAlert, UserPlus } from "lucide-react";
 import Link from "next/link";
 
 import type { GrupoDaTrilha, TrilhaDoEvento } from "@/fluxos/escalas";
@@ -72,6 +72,7 @@ export function EquipeDaTrilha({
   voos = [],
   paraRevisar = [],
   eventoDoVoo,
+  deAviao,
 }: {
   eventoId: string;
   codigo: string;
@@ -97,6 +98,12 @@ export function EquipeDaTrilha({
   eventoDoVoo?: { rotulo: string; cidade: string | null; dataIda: string; dataVolta: string };
   /** Só no bloco com voo: pedidos de voo marcados "Revisar" porque a pessoa saiu da escala ou deixou de ir de avião. */
   paraRevisar?: PedidoParaRevisar[];
+  /**
+   * Só no bloco da Escala: quem vai de avião aparece junto, na função dela, com o selo "De avião" (decisão de
+   * 03/12/2026: ninguém sai desta tela por ir de avião). O envio e a aprovação dessas pessoas continuam na Escala de
+   * avião, e é a trava de lá que vale para elas.
+   */
+  deAviao?: { trilha: TrilhaDoEvento; grupos: GrupoDaTrilha[]; href: string };
 }) {
   const { tipo, estado } = trilha;
   const comVoo = tipo === "COM_VOO";
@@ -106,11 +113,17 @@ export function EquipeDaTrilha({
   // Dados de logística (deslocamento, montagem, hotel) só ficam travados com a trilha na mão da líder.
   const logisticaEditavel = escreve && trilha.status !== "AGUARDANDO_APROVACAO";
   const colunas = comVoo ? 8 : 7;
-  const comGente = grupos.filter((grupo) => grupo.pessoas.length > 0);
+  const deAviaoNaFuncao = new Map((deAviao?.grupos ?? []).map((grupo) => [grupo.escalaId, grupo.pessoas] as const));
+  const voam = (escalaId: string) => deAviaoNaFuncao.get(escalaId) ?? [];
+  const quantosVoam = deAviao?.trilha.pessoas ?? 0;
+  const comGente = grupos.filter((grupo) => grupo.pessoas.length + voam(grupo.escalaId).length > 0);
   // Com voo: só as funções que têm alguém de avião; as vagas abertas viram atalhos embaixo da tabela.
   const visiveis = editavel && !comVoo ? grupos : comGente;
   const comVaga = grupos.filter((grupo) => grupo.abertas > 0);
-  const pessoas = trilha.pessoas === 1 ? "1 pessoa" : `${trilha.pessoas} pessoas`;
+  const total = trilha.pessoas + quantosVoam;
+  const pessoas = total === 1 ? "1 pessoa" : `${total} pessoas`;
+  const aviaoEditavel = escreve && Boolean(deAviao?.trilha.editavel);
+  const aviaoLogisticaEditavel = escreve && deAviao?.trilha.status !== "AGUARDANDO_APROVACAO";
   const adicionar = (escalaId: string) => `${caminho}${caminho.includes("?") ? "&" : "?"}vaga=${escalaId}${comVoo ? "&aviao=sim" : ""}`;
 
   // O que já foi para a agência: o diálogo de reabrir mostra antes, porque reabrir não cancela nenhum pedido.
@@ -140,6 +153,11 @@ export function EquipeDaTrilha({
         <h3 id={idDoTitulo} className="text-[16px] font-bold">
           {nome} · {pessoas}
         </h3>
+        {quantosVoam > 0 && (
+          <Chip tom="informacao" icone={<Plane size={14} aria-hidden />}>
+            {quantosVoam} de avião
+          </Chip>
+        )}
         <ChipDoEstado estado={estado} />
         {trilha.pendencia && <ChipDoPrazo rotulo={`${trilha.pendencia.etapa === "ENVIO" ? "Enviar" : "Aprovar"} até ${dataCurta(trilha.pendencia.prazo)}`} dias={trilha.pendencia.dias} situacao={trilha.pendencia.situacao} />}
         {trilha.status === "APROVADA" && (
@@ -233,7 +251,7 @@ export function EquipeDaTrilha({
           <tbody key={grupo.escalaId}>
             <tr className="border-t border-[var(--ds-separator)] bg-[var(--ds-surface-1)]">
               <th scope="colgroup" colSpan={colunas} className="px-4 py-2 text-left text-[12px] font-semibold text-[var(--ds-label-2)]">
-                {grupo.titulo} · {grupo.pessoas.length === 1 ? "1 pessoa" : `${grupo.pessoas.length} pessoas`}
+                {grupo.titulo} · {grupo.pessoas.length + voam(grupo.escalaId).length === 1 ? "1 pessoa" : `${grupo.pessoas.length + voam(grupo.escalaId).length} pessoas`}
                 {grupo.abertas > 0 ? ` · ${grupo.abertas === 1 ? "1 vaga aberta na função" : `${grupo.abertas} vagas abertas na função`}` : ""}
               </th>
             </tr>
@@ -258,6 +276,20 @@ export function EquipeDaTrilha({
                   ) : undefined
                 }
                 perguntarSeVoa={!comVoo && editavel && pessoa.deslocamento === null}
+              />
+            ))}
+            {voam(grupo.escalaId).map((pessoa) => (
+              <LinhaDaPessoa
+                key={pessoa.id}
+                eventoId={eventoId}
+                pessoa={pessoa}
+                editavel={aviaoEditavel}
+                deslocamentoEditavel={aviaoLogisticaEditavel}
+                marca={
+                  <Chip tom="informacao" icone={<Plane size={13} aria-hidden />}>
+                    De avião
+                  </Chip>
+                }
               />
             ))}
             {editavel && !comVoo && grupo.abertas > 0 && (
@@ -332,6 +364,20 @@ export function EquipeDaTrilha({
           <p>Adicione quem vai de avião nas funções abaixo. Se ninguém for, marque que o evento não precisa de voo e a escala de avião deixa de valer.</p>
           <NaoPrecisaDeVoo eventoId={eventoId} />
         </div>
+      )}
+      {deAviao && quantosVoam > 0 && (
+        <p className="mx-5 mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-[var(--ds-radius-md)] bg-[var(--ds-tint-soft)] px-4 py-3 text-[14px]">
+          <span className="inline-flex items-start gap-2">
+            <Plane size={16} aria-hidden className="mt-0.5 shrink-0 text-[var(--ds-tint-text)]" />
+            <span>
+              {quantosVoam === 1 ? "1 pessoa vai de avião e continua" : `${quantosVoam} pessoas vão de avião e continuam`} nesta lista, com o selo “De avião”. O voo de cada uma é preenchido na etapa Escala de
+              avião, que a líder aprova à parte.
+            </span>
+          </span>
+          <Link href={deAviao.href} className="inline-flex items-center gap-1 whitespace-nowrap font-semibold text-[var(--ds-tint-text)] hover:underline">
+            Preencher voos <ArrowRight size={14} aria-hidden />
+          </Link>
+        </p>
       )}
       {trilha.status === "APROVADA" ? (
         <details className="group border-t border-[var(--ds-separator)]">

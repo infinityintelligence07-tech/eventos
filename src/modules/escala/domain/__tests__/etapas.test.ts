@@ -72,27 +72,29 @@ describe("trilha em etapas do evento", () => {
     expect(etapas.atual).toBe("ESCALA");
   });
 
-  it("com gente de avião: oito etapas, as duas frentes abrem juntas depois de Vagas", () => {
+  it("com gente de avião: oito etapas numa linha só; a Escala de avião vem depois da Aprovação, mas abre com as Vagas", () => {
     const etapas = etapasDoEvento(deCasa({ aviao: aviao({ pessoas: 4, semDadosDeVoo: 1 }), voos: { deAviao: 4, emitidos: 0 } }));
     expect(etapas.comAviao).toBe(true);
-    expect(etapas.etapas.map((etapa) => `${etapa.numero} ${etapa.nome} (${etapa.frente}): ${etapa.estado}`)).toEqual([
-      "1 Vagas (INICIO): FEITA",
-      "2 Escala de avião (AVIAO): ABERTA",
-      "3 Aprovação do avião (AVIAO): TRAVADA",
-      "4 Voos (AVIAO): TRAVADA",
-      "5 Escala (LOCAL): ABERTA",
-      "6 Aprovação (LOCAL): TRAVADA",
-      "7 Comunicação (FIM): TRAVADA",
-      "8 Logística (FIM): TRAVADA",
+    expect(etapas.etapas.map((etapa) => `${etapa.numero} ${etapa.nome}: ${etapa.estado}`)).toEqual([
+      "1 Vagas: FEITA",
+      "2 Escala: ABERTA",
+      "3 Aprovação: TRAVADA",
+      "4 Escala de avião: ABERTA",
+      "5 Aprovação do avião: TRAVADA",
+      "6 Voos: TRAVADA",
+      "7 Comunicação: TRAVADA",
+      "8 Logística: TRAVADA",
     ]);
-    expect(etapas.etapas[1]!.itens).toEqual([
+    // A Escala de avião não espera a Escala nem a Aprovação: só as Vagas.
+    expect(etapas.etapas[3]).toMatchObject({ chave: "ESCALA_AVIAO", depoisDe: ["VAGAS"] });
+    expect(etapas.etapas[3]!.itens).toEqual([
       { ok: true, texto: "Quem vai de avião está na escala", detalhe: "4 pessoas de avião." },
       { ok: false, texto: "Voo de todos preenchido", detalhe: "Falta o voo de 1 pessoa." },
     ]);
     expect(etapas.etapas[6]).toMatchObject({ legenda: "Abre com as duas aprovações", depoisDe: ["APROVACAO_AVIAO", "APROVACAO"] });
   });
 
-  it("um voo travado na agência não segura a frente local", () => {
+  it("um voo travado na agência não segura a Escala nem a Comunicação", () => {
     const entrada = deCasa({
       aviao: aviao({ pessoas: 4, status: "APROVADA", enviadaNoDia: "2026-12-01", aprovadaNoDia: "2026-12-05" }),
       voos: { deAviao: 4, emitidos: 3 },
@@ -100,18 +102,20 @@ describe("trilha em etapas do evento", () => {
     });
     const etapas = etapasDoEvento(entrada);
     expect(resumo(entrada).slice(1, 6)).toEqual([
-      "2 Escala de avião: FEITA · Concluída em 01/12",
-      "3 Aprovação do avião: FEITA · Aprovada em 05/12",
-      "4 Voos: ABERTA · 3 de 4 emitidos",
-      "5 Escala: ABERTA · Em andamento",
-      "6 Aprovação: TRAVADA · Abre depois de Escala",
+      "2 Escala: ABERTA · Em andamento",
+      "3 Aprovação: TRAVADA · Abre depois de Escala",
+      "4 Escala de avião: FEITA · Concluída em 01/12",
+      "5 Aprovação do avião: FEITA · Aprovada em 05/12",
+      "6 Voos: ABERTA · 3 de 4 emitidos",
     ]);
-    // A etapa do time é a atual; a que depende da agência aparece como "em paralelo".
+    // A etapa do time é a atual; a que depende da agência aparece como "também aberta".
     expect(etapas).toMatchObject({ atual: "ESCALA", emParalelo: ["VOOS"], concluido: false });
-    expect(etapas.etapas[4]!.prazo).toEqual({ prazo: "2027-01-30", dias: 1, situacao: "ATENCAO" });
+    expect(etapas.etapas[1]!.prazo).toEqual({ prazo: "2027-01-30", dias: 1, situacao: "ATENCAO" });
     // Vaga aberta não impede concluir a Escala: o item aparece, mas com ok.
-    expect(etapas.etapas[4]!.itens.every((item) => item.ok)).toBe(true);
-    expect(etapas.etapas[4]!.itens[1]!.detalhe).toBe("2 vagas abertas: não impede o envio, a líder vê o aviso.");
+    expect(etapas.etapas[1]!.itens.every((item) => item.ok)).toBe(true);
+    // A Escala mostra todo mundo: a conferência conta quem vai de avião junto.
+    expect(etapas.etapas[1]!.itens[0]!.detalhe).toBe("21 pessoas, 4 de avião.");
+    expect(etapas.etapas[1]!.itens[1]!.detalhe).toBe("2 vagas abertas: não impede o envio, a líder vê o aviso.");
 
     // A Comunicação só abre com as duas aprovações; os voos ainda abertos não seguram.
     const aprovadas = etapasDoEvento({ ...entrada, local: local({ pessoas: 19, status: "APROVADA" }) });
@@ -123,12 +127,17 @@ describe("trilha em etapas do evento", () => {
     expect(etapasDoEvento({ ...entrada, voos: { deAviao: 4, emitidos: 4 }, local: local({ pessoas: 19, status: "APROVADA" }), comunicada: true })).toMatchObject({ concluido: true, feitas: 8 });
   });
 
-  it("entre as duas frentes abertas, a atual é a que já liberou; se as duas liberaram, a do prazo mais apertado", () => {
+  it("com a Escala e a Escala de avião abertas, a atual é a que já liberou; se as duas liberaram, a do prazo mais apertado", () => {
     const base = deCasa({ aviao: aviao({ pessoas: 2 }), voos: { deAviao: 2, emitidos: 0 } });
     expect(etapasDoEvento({ ...base, local: local({ liberada: false, liberacao: "2027-02-28" }) })).toMatchObject({ atual: "ESCALA_AVIAO", emParalelo: ["ESCALA"] });
     const prazo = (dias: number) => ({ etapa: "ENVIO" as const, responsavel: "OPERACIONAL" as const, prazo: "2027-01-10", dias, situacao: "NO_PRAZO" as const });
     expect(etapasDoEvento({ ...base, aviao: aviao({ pessoas: 2, pendencia: prazo(9) }), local: local({ pessoas: 3, pendencia: prazo(2) }) }).atual).toBe("ESCALA");
     expect(etapasDoEvento({ ...base, aviao: aviao({ pessoas: 2, pendencia: prazo(1) }), local: local({ pessoas: 3, pendencia: prazo(2) }) }).atual).toBe("ESCALA_AVIAO");
+  });
+
+  it("só gente de avião na escala: a conferência da Escala diz que falta quem não vai de avião", () => {
+    const etapas = etapasDoEvento(deCasa({ aviao: aviao({ pessoas: 2 }), voos: { deAviao: 2, emitidos: 0 }, local: local({ pessoas: 0 }) }));
+    expect(etapas.etapas[1]!.itens[0]).toEqual({ ok: false, texto: "Tem gente na escala", detalhe: "Só quem vai de avião até agora (2). Adicione quem não vai de avião para enviar." });
   });
 
   it("o que já tem o check não some se as vagas voltarem a ficar abertas; só o que falta fazer trava", () => {
@@ -141,11 +150,12 @@ describe("trilha em etapas do evento", () => {
     const etapas = etapasDoEvento(entrada);
     expect(resumo(entrada).slice(0, 5)).toEqual([
       "1 Vagas: ABERTA · Falta confirmar",
-      "2 Escala de avião: FEITA · Concluída",
-      "3 Aprovação do avião: FEITA · Aprovada",
-      "4 Voos: ABERTA · 1 de 4 emitidos",
-      "5 Escala: TRAVADA · Abre depois de Vagas",
+      "2 Escala: TRAVADA · Abre depois de Vagas",
+      "3 Aprovação: TRAVADA · Abre depois de Escala",
+      "4 Escala de avião: FEITA · Concluída",
+      "5 Aprovação do avião: FEITA · Aprovada",
     ]);
+    expect(resumo(entrada)[5]).toBe("6 Voos: ABERTA · 1 de 4 emitidos");
     expect(etapas.atual).toBe("VAGAS");
     expect(etapaAberta(etapas, "ESCALA")).toBe(false);
     expect(etapaAberta(etapas, "ESCALA_AVIAO")).toBe(true);

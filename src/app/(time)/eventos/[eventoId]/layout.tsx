@@ -93,8 +93,7 @@ export default async function LayoutDoEvento({ params, children }: Parametros & 
         <Suspense fallback={null}>
           <PassoAPasso
             eventoId={evento.id}
-            comAviao={etapas.comAviao}
-            etapas={etapas.etapas.map(({ chave, nome, numero, estado, legenda, destaque, frente }) => ({ chave, nome, numero, estado, legenda, destaque, frente }))}
+            etapas={etapas.etapas.map(({ chave, nome, numero, estado, legenda, destaque }) => ({ chave, nome, numero, estado, legenda, destaque }))}
           />
         </Suspense>
       ) : (

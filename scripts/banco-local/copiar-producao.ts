@@ -123,6 +123,20 @@ function assinatura(linha: Record<string, unknown>, chaves: string[]): string {
 
 export type Divergencia = { tabela: string; semente: number; producao: number; diferentes: number };
 
+/** Colunas da tabela que apontam (chave estrangeira de uma coluna, que aceita nulo) para uma tabela que não é copiada. */
+async function referenciasParaForaDaCopia(local: ClientBase, tabela: Tabela): Promise<string[]> {
+  const r = await local.query<{ coluna: string; schema: string; nome: string }>(
+    `SELECT a.attname AS coluna, n.nspname AS schema, alvo.relname AS nome
+       FROM pg_constraint c
+       JOIN pg_class alvo ON alvo.oid = c.confrelid
+       JOIN pg_namespace n ON n.oid = alvo.relnamespace
+       JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = c.conkey[1]
+      WHERE c.contype = 'f' AND c.conrelid = $1::regclass AND array_length(c.conkey, 1) = 1 AND NOT a.attnotnull`,
+    [nomeQualificado(tabela)],
+  );
+  return r.rows.filter((fk) => !TABELAS_COPIADAS.some((copiada) => copiada.schema === fk.schema && copiada.nome === fk.nome)).map((fk) => fk.coluna);
+}
+
 /** Grava a cópia no banco local (dentro da transação do chamador). */
 export async function gravarCopia(local: ClientBase, copia: Copia): Promise<Divergencia[]> {
   const divergencias: Divergencia[] = [];
@@ -144,10 +158,14 @@ export async function gravarCopia(local: ClientBase, copia: Copia): Promise<Dive
 
   for (const { tabela, colunas, linhas } of copia) {
     if (linhas.length === 0) continue;
+    // Quem aprovou o evento ou confirmou a vaga na produção é um usuário de lá, e usuários e pessoas não são copiados:
+    // a referência fica vazia, senão a chave estrangeira recusa a cópia inteira.
+    const soltas = (await referenciasParaForaDaCopia(local, tabela)).filter((coluna) => colunas.includes(coluna));
+    const paraGravar = soltas.length === 0 ? linhas : linhas.map((linha) => ({ ...linha, ...Object.fromEntries(soltas.map((coluna) => [coluna, null])) }));
     const lista = colunas.map((c) => `"${c}"`).join(", ");
     await local.query(
       `INSERT INTO ${nomeQualificado(tabela)} (${lista}) SELECT ${lista} FROM json_populate_recordset(NULL::${nomeQualificado(tabela)}, $1::json)`,
-      [JSON.stringify(linhas)],
+      [JSON.stringify(paraGravar)],
     );
   }
   return divergencias;

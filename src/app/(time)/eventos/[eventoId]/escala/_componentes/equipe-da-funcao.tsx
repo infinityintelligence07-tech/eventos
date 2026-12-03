@@ -95,6 +95,7 @@ export function LinhaDaPessoa({
   editavel,
   deslocamentoEditavel,
   voo,
+  marca,
   perguntarSeVoa = false,
 }: {
   eventoId: string;
@@ -103,6 +104,8 @@ export function LinhaDaPessoa({
   deslocamentoEditavel: boolean;
   /** Bloco da trilha com voo: a célula "Voo" da pessoa (falta, previsto, na agência, emitido). */
   voo?: ReactNode;
+  /** Um selo ao lado do nome (na Escala, quem vai de avião). */
+  marca?: ReactNode;
   /** Sem deslocamento informado, numa trilha em montagem: a linha fica em destaque e oferece "Vai de avião". */
   perguntarSeVoa?: boolean;
 }) {
@@ -118,6 +121,7 @@ export function LinhaDaPessoa({
           {pessoa.nome}
           <ExternalLink size={14} aria-hidden />
         </Link>
+        {marca && <span className="ml-2 inline-flex align-middle font-normal">{marca}</span>}
         {pessoa.nivel === "TRAINEE" && (
           <span className="ml-2 rounded-full bg-[var(--ds-fill-4)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--ds-label-2)]">Trainee</span>
         )}

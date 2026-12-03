@@ -813,11 +813,18 @@ Masterclass continua com as abas.
 - **O passo a passo fica no lugar das abas**, no alto de todas as telas do evento: uma bolinha por etapa, com o check
   nas concluídas, o número na que está aberta (laranja quando depende da agência ou de corrigir algo) e o cadeado nas
   que ainda não abriram. Embaixo de cada uma, o nome e uma linha: "Concluída em 05/01", "Em andamento", "Com a líder",
-  "3 de 4 emitidos", "Libera em 19/01", "Abre depois de Escala". Com gente de avião, as duas frentes aparecem lado a
-  lado (Avião em cima, Local embaixo) e se juntam antes de Comunicação.
+  "3 de 4 emitidos", "Libera em 19/01", "Abre depois de Escala". **Sempre numa linha só (03/12/2026, pedido do Vitor
+  olhando a produção):** com gente de avião são oito bolinhas, Vagas, Escala, Aprovação, Escala de avião, Aprovação do
+  avião, Voos, Comunicação e Logística. O desenho com as duas frentes lado a lado (Avião em cima, Local embaixo) saiu.
+- **Quem vai de avião não sai da tela da Escala (03/12/2026).** O bloco da equipe da etapa Escala lista todo mundo,
+  por função; quem vai de avião aparece com o selo **"De avião"**, e o título soma as duas partes ("Escala · 21
+  pessoas" e o chip "4 de avião"). Uma faixa no bloco explica: "4 pessoas vão de avião e continuam nesta lista, com o
+  selo “De avião”. O voo de cada uma é preenchido na etapa Escala de avião, que a líder aprova à parte." com o link
+  **"Preencher voos"**. Tirar a pessoa e mudar o deslocamento dela seguem a trava da escala de avião. A etapa **Escala
+  de avião** é onde se preenche o voo e se envia para a líder; ela tem prazo próprio e não espera a Escala.
 - **Resumo do evento** e **Custos** viram dois botões no canto do cabeçalho. No Resumo, o cartão "Andamento" e o
-  "Escala e logística" dão lugar a "Trilha do evento": quantas etapas concluídas, a etapa atual, o que anda em
-  paralelo e o botão "Ir para a etapa …".
+  "Escala e logística" dão lugar a "Trilha do evento": quantas etapas concluídas, a etapa atual, as outras
+  etapas abertas e o botão "Ir para a etapa …".
 - **Cada etapa é uma tela**, nas rotas de sempre com `?etapa=`: Vagas, Escala de avião, Aprovação do avião, Escala e
   Aprovação em `/escala`; Voos e Logística em `/logistica`; Comunicação em `/comunicacao`. Abrir a rota sem etapa leva
   para a etapa em que o evento está. A tela mostra só o que é da etapa (as vagas; a equipe daquela frente; os voos; o
@@ -830,9 +837,9 @@ Masterclass continua com as abas.
 - **No fim da etapa:** "Etapa anterior: …" e "Próxima etapa: …"; se a próxima ainda não abriu, a frase com o cadeado.
 - **Lista de Escalas (§6.1):** duas colunas novas antes de Vagas. **Trilha**: as etapas em bolinhas (feita = cheia com
   check, aberta = contorno com ponto, travada = contorno apagado; laranja se em atenção, vermelha se atrasada), com
-  "N de M concluídas" embaixo; evento com avião mostra as duas frentes em duas linhas, como na tela do evento.
+  "N de M concluídas" embaixo; evento com avião mostra as oito etapas na mesma linha, como na tela do evento.
   **Etapa atual**: o nome da etapa e o prazo ("até 03/12 · amanhã", "era até 01/12 · atrasado há 1 dia", "libera em
-  12/12") e, se houver, "Voos em paralelo"; "Concluído" em verde quando tudo tem check. Masterclass e evento cancelado
+  12/12") e, se houver, "também aberta: Voos"; "Concluído" em verde quando tudo tem check. Masterclass e evento cancelado
   mostram "—".
 - **Nomes na tela:** "trilha" é só o caminho de etapas do evento. Onde antes se lia "trilha com voo" e "trilha sem voo"
   (ou "Com voo" / "Sem voo") agora se lê **"escala de avião"** e **"escala"**: títulos dos blocos, botões ("Aprovar

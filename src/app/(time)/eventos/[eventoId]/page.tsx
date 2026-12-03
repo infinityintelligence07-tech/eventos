@@ -133,7 +133,7 @@ export default async function PaginaResumoDoEvento({ params }: { params: Promise
                 {atual && (
                   <>
                     Etapa atual: <span className="sem-caixa-alta font-semibold">{atual.nome}</span> ({atual.legenda.toLowerCase()})
-                    {etapas.emParalelo.length > 0 && <>, com {etapas.emParalelo.map((chave) => etapaDa(etapas, chave)?.nome).join(" e ")} em paralelo</>}.
+                    {etapas.emParalelo.length > 0 && <>. Também {etapas.emParalelo.length === 1 ? "aberta" : "abertas"}: {etapas.emParalelo.map((chave) => etapaDa(etapas, chave)?.nome).join(" e ")}</>}.
                   </>
                 )}
               </>
