@@ -7,13 +7,14 @@ import {
   Aviso,
   Botao,
   CaixaDeMarcar,
+  caminhoDoCampo,
+  CAMPO,
   CampoDeSelecao,
   CampoDeTexto,
-  CAMPO,
-  caminhoDoCampo,
   CARTAO,
   ResumoDeErros,
   TITULO_DE_CARTAO,
+  useAtividade,
   useToastDoResultado,
 } from "@/app/(time)/_componentes/ui";
 import type { CampoDoModelo, EditorDeModelo, PreviaNaTela } from "@/fluxos/comunicacao";
@@ -54,6 +55,7 @@ export function EditorDoModelo({
   const { modelo, exemplos, campos, escritaLiberada } = editor;
   const [resultado, salvar, salvando] = useActionState(salvarModeloAcao, ACAO_NAO_EXECUTADA);
   const [resultadoAtivo, alternar, alternando] = useActionState(definirModeloAtivoAcao, ACAO_NAO_EXECUTADA);
+  useAtividade("salvando", salvando || alternando);
   useToastDoResultado(resultado);
   useToastDoResultado(resultadoAtivo);
 

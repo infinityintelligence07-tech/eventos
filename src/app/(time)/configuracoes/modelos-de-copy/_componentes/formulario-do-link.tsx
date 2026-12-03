@@ -3,7 +3,7 @@
 import { Save } from "lucide-react";
 import { useActionState } from "react";
 
-import { Botao, CampoDeTexto, caminhoDoCampo, useToastDoResultado } from "@/app/(time)/_componentes/ui";
+import { Botao, caminhoDoCampo, CampoDeTexto, useAtividade, useToastDoResultado } from "@/app/(time)/_componentes/ui";
 
 import { salvarLinkDeCustosAcao } from "../acoes";
 import { enviarSemLimpar } from "./enviar-sem-limpar";
@@ -12,6 +12,7 @@ const ACAO_NAO_EXECUTADA = { ok: true } as const;
 
 export function FormularioDoLink({ linkCustos, escritaLiberada }: { linkCustos: string | null; escritaLiberada: boolean }) {
   const [resultado, acao, salvando] = useActionState(salvarLinkDeCustosAcao, ACAO_NAO_EXECUTADA);
+  useAtividade("salvando", salvando);
   useToastDoResultado(resultado);
   const erros = resultado.ok ? undefined : resultado.campos?.[caminhoDoCampo("linkCustos")];
 

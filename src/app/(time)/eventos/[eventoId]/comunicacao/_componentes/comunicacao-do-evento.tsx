@@ -4,7 +4,7 @@ import { Check, CheckCheck, Copy, MessageCircle } from "lucide-react";
 import Link from "next/link";
 import { type KeyboardEvent, useEffect, useRef, useState, useTransition } from "react";
 
-import { Aviso, Botao, Chip, CARTAO, formatar, TITULO_DE_SECAO, useToast } from "@/app/(time)/_componentes/ui";
+import { Aviso, Botao, CARTAO, Chip, formatar, TITULO_DE_SECAO, useAtividade, useToast } from "@/app/(time)/_componentes/ui";
 import type { CopyNaTela, FaltaNaCopy } from "@/fluxos/comunicacao";
 import type { OndePreencher } from "@/modules/comunicacao";
 
@@ -80,6 +80,7 @@ export function ComunicacaoDoEvento({
   const [copiada, setCopiada] = useState<string | null>(null);
   const [focarCopiar, setFocarCopiar] = useState(false);
   const [enviando, iniciarEnvio] = useTransition();
+  useAtividade("salvando", enviando);
   const textoRef = useRef<HTMLDivElement>(null);
 
   const selecionada = pessoas.find((pessoa) => pessoa.convocacaoId === selecionadaId) ?? pessoas[0] ?? null;

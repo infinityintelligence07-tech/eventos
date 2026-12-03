@@ -5,16 +5,17 @@ import { type FormEvent, type ReactNode, startTransition, useActionState, useEff
 
 import {
   Botao,
-  Cartao,
+  caminhoDoCampo,
   CampoDeSelecao,
   CampoDeTexto,
-  caminhoDoCampo,
+  Cartao,
   Chip,
   Confirmacao,
   EstadoVazio,
   PainelLateral,
   ResumoDeErros,
   SomenteLeitura,
+  useAtividade,
   useToastDoResultado,
 } from "@/app/(time)/_componentes/ui";
 import { CabecaDaTabela, CelulaDaTabela, ColunaDaTabela, LinhaDaTabela, Tabela } from "@/app/(time)/_componentes/ui/tabela";
@@ -57,6 +58,7 @@ const decimal = (valor: number | null) => (valor === null ? "" : String(valor).r
 
 function FormularioDoLocal({ local, tipos, aoSalvar }: { local: LocalNaTela | null; tipos: Opcao[]; aoSalvar: () => void }) {
   const [resultado, acao, salvando] = useActionState(salvarLocalAcao, ACAO_NAO_EXECUTADA);
+  useAtividade("salvando", salvando);
   useToastDoResultado(resultado);
   useEffect(() => {
     if (resultado.ok && resultado.mensagem) aoSalvar();
@@ -121,6 +123,7 @@ const enderecoDoLocal = (local: LocalNaTela) => [[local.logradouro, local.numero
 /** Local vindo do IAM Control: nome e endereço aparecem só para leitura; o formulário leva o que é do Eventos. */
 function FormularioDoLocalDoIamControl({ local, tipos, aoSalvar }: { local: LocalNaTela; tipos: Opcao[]; aoSalvar: () => void }) {
   const [resultado, acao, salvando] = useActionState(ajustarLocalDoIamControlAcao, ACAO_NAO_EXECUTADA);
+  useAtividade("salvando", salvando);
   useToastDoResultado(resultado);
   useEffect(() => {
     if (resultado.ok && resultado.mensagem) aoSalvar();
@@ -220,6 +223,7 @@ export function LocaisCadastrados({
   const [aberturas, setAberturas] = useState(0);
   const [arquivando, setArquivando] = useState<LocalNaTela | null>(null);
   const [resultadoDoArquivo, arquivar, arquivandoAgora] = useActionState(arquivarLocalAcao, ACAO_NAO_EXECUTADA);
+  useAtividade("salvando", arquivandoAgora);
   useToastDoResultado(resultadoDoArquivo);
   useEffect(() => {
     if (resultadoDoArquivo !== ACAO_NAO_EXECUTADA) setArquivando(null);

@@ -1,9 +1,8 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useId, useMemo, useState } from "react";
 
-import { Aviso, Botao, CampoDeSelecao, FaixaEmNomeDe, PainelLateral, useAcao } from "@/app/(time)/_componentes/ui";
+import { Aviso, Botao, CampoDeSelecao, FaixaEmNomeDe, PainelLateral, useAcao, useRoteador } from "@/app/(time)/_componentes/ui";
 import type { Resposta } from "@/modules/disponibilidade";
 
 import { registrarRespostaAcao } from "../acoes";
@@ -38,7 +37,7 @@ export function PainelDeResposta({
   foraDoPrazo: boolean;
   hrefFechar: string;
 }) {
-  const router = useRouter();
+  const router = useRoteador();
   const idDoFormulario = useId();
   const { estado, despachar, pendente } = useAcao(registrarRespostaAcao, () => router.replace(hrefFechar, { scroll: false }));
   const [pessoaId, setPessoaId] = useState(pessoaInicial ?? "");

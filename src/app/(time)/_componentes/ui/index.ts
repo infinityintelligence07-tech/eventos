@@ -1,4 +1,5 @@
 export { type AbaDaPagina, AbasDaPagina, abaAtiva, MigalhaDaSecao } from "./abas-da-pagina";
+export { IndicadorDeAtividade, useAtividade, useRoteador } from "./atividade";
 export { type AcaoDoFormulario, ErroDoFormulario, type ErrosDoCampo, FormularioDeAcao, type OpcoesDaAcao, useAcao } from "./acao";
 export { Aviso, FaixaEmNomeDe, FaixaSomenteLeitura, MENSAGEM_SOMENTE_LEITURA, type TomDoAviso } from "./aviso";
 export {

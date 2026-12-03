@@ -32,6 +32,7 @@ import { sair } from "../_servidor/sessao";
 import { abrirAvisoAcao, marcarTodosComoLidosAcao } from "../avisos/acoes";
 import { SinoDeAvisos, type SinoNaTela } from "./avisos/sino";
 import { type ContadoresDoMenu, GRUPOS_DO_MENU, type ItemDoMenu, itemAtivoDoMenu, ROTAS_DO_MENU, rotasDoMenu } from "./menu";
+import { IndicadorDeAtividade } from "./ui/atividade";
 import { ProvedorDeToast } from "./ui/toast";
 
 const ICONES: Record<ItemDoMenu, LucideIcon> = {
@@ -318,6 +319,7 @@ export function Painel({ ambiente, children }: { ambiente: AmbienteDoPainel; chi
         Pular para o conteúdo
       </a>
       {/* O provedor envolve também o menu: o sino mostra toast ("3 avisos marcados como lidos"). */}
+      <IndicadorDeAtividade />
       <ProvedorDeToast>
       <BarraLateral aberta={menuAberto} aoFechar={() => setMenuAberto(false)} rotas={ambiente.usuario ? rotasDoMenu(ambiente.usuario) : ROTAS_DO_MENU} ambiente={ambiente} />
       {menuAberto && (

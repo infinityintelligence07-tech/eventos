@@ -1,12 +1,11 @@
 "use client";
 
 import { Check, CircleX, Minus, Search, TriangleAlert } from "lucide-react";
-import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useMemo, useOptimistic, useState } from "react";
 
 import type { CandidatoSugerido, SugestoesDaVaga } from "@/fluxos/escalas";
 
-import { useAcao } from "@/app/(time)/_componentes/ui";
+import { useAcao, useRoteador } from "@/app/(time)/_componentes/ui";
 import { Botao } from "../../../../_componentes/ui/botao";
 import { CaixaDeMarcar } from "../../../../_componentes/ui/campo";
 import { Confirmacao, PainelLateral } from "../../../../_componentes/ui/dialogo";
@@ -171,8 +170,10 @@ export function PainelDeSugestoes({
   /** Aberto pelo bloco da trilha com voo: quem for adicionado entra já marcado como Avião. */
   deAviao?: boolean;
 }) {
-  const router = useRouter();
-  const [adicionando, setAdicionando] = useState<string | null>(null);
+  const router = useRoteador();
+  // useOptimistic, e não useState: dentro da ação o useState só valeria quando ela terminasse, e o botão clicado
+  // nunca mostrava que estava carregando.
+  const [adicionando, setAdicionando] = useOptimistic<string | null>(null);
   // O toast fica no painel: o item some da lista assim que a pessoa entra na vaga.
   const { despachar, pendente } = useAcao(porNaVaga, { toastDeCampo: true });
   const adicionar = (form: FormData) => {

@@ -4,6 +4,7 @@ import { LoaderCircle } from "lucide-react";
 import { type ButtonHTMLAttributes, type MouseEvent, type ReactNode, useId } from "react";
 import { useFormStatus } from "react-dom";
 
+import { useAtividade } from "./atividade";
 import { classesDoBotao, type TamanhoDoBotao, type VarianteDoBotao } from "./classes";
 
 export type PropsDoBotao = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "disabled"> & {
@@ -78,5 +79,6 @@ export function Botao({
 /** Botão de envio de `<form action={…}>`: mostra "carregando" sozinho enquanto a server action roda. */
 export function BotaoDeEnvio({ variante = "primario", ...props }: Omit<PropsDoBotao, "type" | "carregando">) {
   const { pending } = useFormStatus();
+  useAtividade("salvando", pending);
   return <Botao {...props} variante={variante} type="submit" carregando={pending} />;
 }
