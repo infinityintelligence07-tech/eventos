@@ -3,6 +3,7 @@
 import { type KeyboardEvent, useActionState, useEffect, useRef, useState } from "react";
 
 import type { ResultadoAcao } from "../../../_servidor/formulario";
+import { useAtividade } from "../../../_componentes/ui/atividade";
 import { CampoDeTexto } from "../../../_componentes/ui/campo";
 import { type EstadoDoSalvamento, IndicadorDeSalvamento } from "../../../_componentes/ui/indicador-de-salvamento";
 import { useToastDoResultado } from "../../../_componentes/ui/toast";
@@ -30,6 +31,7 @@ export function PublicoEFila({
   editavel: boolean;
 }) {
   const [estado, despachar, pendente] = useActionState(acao, { ok: true } as ResultadoAcao);
+  useAtividade("salvando", pendente);
   useToastDoResultado(estado);
   const formulario = useRef<HTMLFormElement>(null);
   const [salvamento, setSalvamento] = useState<EstadoDoSalvamento>({ situacao: "ocioso" });

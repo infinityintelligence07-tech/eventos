@@ -10,6 +10,7 @@ import {
   useRef,
 } from "react";
 
+import { useAtividade } from "./atividade";
 import { ACAO_NAO_EXECUTADA, errosDoCampo, type ResultadoAcao, temErroDeCampo } from "./resultado-acao";
 import { useToast } from "./toast";
 
@@ -54,6 +55,9 @@ export function useAcao(acao: AcaoDoFormulario, opcoes: OpcoesDaAcao | (() => vo
     [acao, toast, toastDeCampo],
   );
   const [estado, despachar, pendente] = useActionState(comRetorno, ACAO_NAO_EXECUTADA);
+  // Toda ação avisa a tela inteira que está gravando, mesmo quando o controle clicado não tem como mostrar (seletor,
+  // caixa de marcar) ou some com o painel.
+  useAtividade("salvando", pendente);
 
   const erros: ErrosDoCampo = (caminho) => errosDoCampo(estado, caminho);
 

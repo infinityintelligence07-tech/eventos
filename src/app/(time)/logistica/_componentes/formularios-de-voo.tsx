@@ -1,9 +1,8 @@
 "use client";
 
 import { Ban, BadgeCheck, PlaneTakeoff, Send } from "lucide-react";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { type AcaoDoFormulario, ErroDoFormulario, type ErrosDoCampo, useAcao } from "@/app/(time)/_componentes/ui";
+import { type AcaoDoFormulario, ErroDoFormulario, type ErrosDoCampo, useAcao, useRoteador } from "@/app/(time)/_componentes/ui";
 
 import { Aviso } from "../../_componentes/ui/aviso";
 import { Botao, BotaoDeEnvio } from "../../_componentes/ui/botao";
@@ -362,7 +361,7 @@ export function FormularioAlterarPedido({
   observacaoTime: string | null;
   aoConcluirIrPara: string;
 }) {
-  const router = useRouter();
+  const router = useRoteador();
   const { despachar, erros, estado } = useAcao(acao, () => router.push(aoConcluirIrPara, { scroll: false }));
   return (
     <form action={despachar} aria-label="Alterar pedido">
@@ -421,7 +420,7 @@ export function FormularioRegistrarVoo({
   dataSolicitacao: string;
   hoje: string;
 }) {
-  const router = useRouter();
+  const router = useRoteador();
   const { despachar, erros, estado } = useAcao(acao, () => router.push(aoConcluirIrPara, { scroll: false }));
   return (
     <form action={despachar} aria-label="Registrar voo informado pela SDC">
@@ -527,7 +526,7 @@ export function BotaoCancelarPedido({
   descricao?: string;
   tamanho?: "normal" | "pequeno";
 }) {
-  const router = useRouter();
+  const router = useRoteador();
   const [aberto, setAberto] = useState(false);
   const { despachar, erros, pendente } = useAcao(acao, () => {
     setAberto(false);

@@ -1,9 +1,8 @@
 "use client";
 
 import { Calculator, Plus, Trash2 } from "lucide-react";
-import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
-import { type AcaoDoFormulario, ErroDoFormulario, useAcao } from "@/app/(time)/_componentes/ui";
+import { type AcaoDoFormulario, ErroDoFormulario, useAcao, useRoteador } from "@/app/(time)/_componentes/ui";
 
 import { Aviso } from "../../_componentes/ui/aviso";
 import { Botao, BotaoDeEnvio } from "../../_componentes/ui/botao";
@@ -44,7 +43,7 @@ export function FormularioDeSolicitacao({
   itensIniciais: LinhaDeItem[];
   linhaNova: LinhaDeDeslocamento;
 }) {
-  const router = useRouter();
+  const router = useRoteador();
   const { despachar, erros, estado } = useAcao(acao);
   const proximaChave = useRef(1);
   const comChave = <T,>(linha: T): ComChave<T> => ({ ...linha, chave: proximaChave.current++ });

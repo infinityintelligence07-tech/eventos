@@ -1,8 +1,8 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import type { ReactNode } from "react";
 
+import { useRoteador } from "./atividade";
 import { PainelLateral } from "./dialogo";
 
 /** Painel lateral aberto por parâmetro na URL (?ref=, ?novo=1, ?protocolo=). Fechar volta para `aoFecharIrPara`. */
@@ -23,7 +23,7 @@ export function PainelPelaUrl({
   alteracoesNaoSalvas?: boolean;
   children: ReactNode;
 }) {
-  const router = useRouter();
+  const router = useRoteador();
   return (
     <PainelLateral
       aberto

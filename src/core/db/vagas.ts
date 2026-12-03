@@ -26,12 +26,14 @@ export const VAGAS = {
 } as const;
 
 /**
- * Conexões de leitura que ficam abertas enquanto o site está em uso (aquecimento.ts), para o clique depois de uma
- * pausa não pagar a reabertura. Contam dentro de VAGAS.leitura: o pior caso do orçamento não muda. O que muda é o
+ * Conexões que ficam abertas enquanto o site está em uso (aquecimento.ts), para o clique depois de uma pausa não
+ * pagar a reabertura. Contam dentro de VAGAS.leitura e VAGAS.escrita: o pior caso do orçamento não muda. O que muda é o
  * piso: com alguém usando o site (ou até AQUECIMENTO.janelaDeUsoMs depois), estas vagas ficam ocupadas.
  */
 export const AQUECIMENTO = {
   leitura: 2,
+  /** Uma conexão de escrita pronta: sem ela, o primeiro "salvar" depois de 5 minutos parado pagava a reabertura (~700 ms). */
+  escrita: 1,
   /** Menor que CONEXAO_PARADA_MS (database.ts), senão a conexão fecha antes da batida. */
   intervaloMs: 4 * 60 * 1000,
   /** Cobre o almoço; à noite e no fim de semana o pool esvazia e as vagas voltam. */

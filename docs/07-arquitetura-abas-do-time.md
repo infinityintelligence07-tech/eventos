@@ -828,8 +828,16 @@ servidor do app fica longe do banco): era o que pesava no primeiro clique depois
 manda um `select 1` a cada 4 minutos em 2 conexões do pool de leitura (`AQUECIMENTO` em `vagas.ts`), que por isso não
 fecham. Elas contam dentro das 4 de leitura: o pior caso não muda. Duas regras protegem as vagas: nada é aberto antes
 do primeiro uso de verdade (processo que acabou de subir no deploy não ocupa vaga sozinho) e, depois de 2 horas sem
-ninguém usar o site, o aquecimento para e o pool esvazia. Só o pool de leitura é aquecido; escrita, ambiente e worker
-seguem como antes.
+ninguém usar o site, o aquecimento para e o pool esvazia. Desde 03/12/2026 o pool de escrita também mantém **1**
+conexão aquecida (`AQUECIMENTO.escrita`), pelas mesmas regras: o primeiro "salvar" depois de uma pausa não paga a
+reabertura. Ambiente e worker seguem como antes.
+
+**Quanto custa um clique que grava (medido em 03/12/2026).** Adicionar uma pessoa na escala faz 2 idas ao banco para
+identificar quem clicou, 27 em fila dentro da transação (`begin`, limite, 24 leituras e gravações, `commit`) e cerca
+de 50 para redesenhar a tela, que com 4 conexões de leitura viram pelo menos 13 esperas. A ~115 ms por ida (o
+servidor do app está na Hostinger dos EUA e o banco em São Paulo), dá de 4 a 5 segundos. O banco responde cada
+consulta em menos de 1 ms: quase todo o tempo é a distância. Por isso a tela mostra na hora que o clique foi recebido
+(doc 08 §3.12), e o que resolve de vez é pôr o servidor do app perto do banco.
 
 **Consulta única por renderização (02/12/2026).** Uma tela é montada por vários fluxos (layout, página, trilha,
 caronas, voos), e cada um relê o que precisa: na Escala do evento, 12 das 31 consultas de um clique eram repetição

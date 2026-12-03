@@ -451,6 +451,18 @@ Dois tipos: **vazio de verdade** (ainda não existe nada: explica e oferece a pr
 - Esqueleto com a forma do conteúdo final (cartões de número, linhas de tabela): `rounded-[var(--ds-radius-sm)] bg-[var(--ds-fill-4)] animate-pulse motion-reduce:animate-none`.
 - A região que carrega tem `aria-busy="true"` e um texto `sr-only` "Carregando…". Nada de spinner na tela inteira.
 
+**Clique recebido — `IndicadorDeAtividade`** (03/12/2026; `ui/atividade.tsx`, no layout do time)
+- Todo clique que faz o servidor trabalhar responde na hora, em qualquer tela: barra azul de 4 px no topo, cursor de
+  espera e, se passar de 250 ms, o aviso "Salvando…" (ação gravando) ou "Carregando…" (tela a caminho) no alto, ao
+  centro. Fica na camada do topo do navegador (`popover`), por cima do painel lateral. O texto também vai para um
+  `role="status"` `sr-only`.
+- Quem liga: `useAcao` e `BotaoDeEnvio` (toda server action), clique em link para outra tela do app, e `useRoteador()`
+  no lugar de `useRouter()` para trocar de tela por código (fechar painel, filtro, "Voltar"). Quem dispara trabalho
+  por conta própria (`useTransition`, `useActionState` direto) chama `useAtividade(tipo, pendente)`.
+- Não substitui o estado do próprio controle: o botão clicado continua girando (`carregando`). Dentro de uma ação,
+  o "qual item foi clicado" é `useOptimistic`, não `useState` (o `useState` só vale quando a ação termina).
+- Não é spinner de tela inteira: a tela continua visível e utilizável.
+
 **Erro ao carregar — `error.tsx` por rota** (padrão de `calendario/error.tsx`)
 - Título: "Não foi possível carregar [a tela]". Texto: "Tente de novo. Se continuar, o banco de dados pode estar fora do ar." Botão primário "Tentar de novo".
 

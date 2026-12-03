@@ -4,6 +4,8 @@ import { LayoutGrid, List } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useOptimistic, useTransition } from "react";
 
+import { useAtividade } from "@/app/(time)/_componentes/ui";
+
 import { COOKIE_DA_VISAO, type Visao } from "./visao";
 
 const OPCOES = [
@@ -22,6 +24,7 @@ export function AlternarVisao({ visao }: { visao: Visao }) {
   // O botão marca na hora; os eventos na outra forma chegam logo depois.
   const [escolhida, setEscolhida] = useOptimistic(visao);
   const [trocando, trocar] = useTransition();
+  useAtividade("carregando", trocando);
 
   function escolher(nova: Visao) {
     if (nova === escolhida) return;

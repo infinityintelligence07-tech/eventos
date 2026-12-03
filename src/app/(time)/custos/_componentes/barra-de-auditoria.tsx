@@ -2,9 +2,8 @@
 
 import { CircleCheck, CircleX } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { type AcaoDoFormulario, useAcao } from "@/app/(time)/_componentes/ui";
+import { type AcaoDoFormulario, useAcao, useRoteador } from "@/app/(time)/_componentes/ui";
 
 import { Botao, BotaoDeEnvio } from "../../_componentes/ui/botao";
 import { CampoDeTextoLongo } from "../../_componentes/ui/campo";
@@ -47,7 +46,7 @@ export function BarraDeAuditoria({
   aprovar: AcaoDoFormulario;
   reprovar: AcaoDoFormulario;
 }) {
-  const router = useRouter();
+  const router = useRoteador();
   const [confirmando, setConfirmando] = useState<"aprovar" | "reprovar" | null>(null);
   const irDepois = (href: string) => () => {
     setConfirmando(null);

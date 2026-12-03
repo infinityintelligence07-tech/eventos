@@ -290,6 +290,71 @@ a[class*="situacao-"]:hover {
   }
 }
 
+/* Indicador de atividade (ui/atividade.tsx): barra no topo enquanto uma ação grava ou uma tela carrega. */
+.camada-de-atividade {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  width: auto;
+  height: auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: visible;
+  background: transparent;
+  color: inherit;
+  pointer-events: none;
+}
+.barra-de-atividade {
+  position: fixed;
+  inset: 0 0 auto 0;
+  height: 4px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--ds-brand) 22%, transparent);
+  pointer-events: none;
+}
+.barra-de-atividade::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 40%;
+  border-radius: 999px;
+  background: var(--ds-brand);
+  animation: barra-de-atividade 1.1s ease-in-out infinite;
+}
+@keyframes barra-de-atividade {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
+}
+.aviso-de-atividade {
+  animation: aviso-de-atividade var(--ds-dur-2) var(--ds-ease-out);
+}
+@keyframes aviso-de-atividade {
+  from {
+    transform: translateY(-8px);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .barra-de-atividade::after {
+    width: 100%;
+    animation: none;
+  }
+  .aviso-de-atividade {
+    animation: none;
+  }
+}
+/* O cursor também responde: vale para a página inteira enquanto o clique é processado. */
+html[data-ocupado],
+html[data-ocupado] a,
+html[data-ocupado] button {
+  cursor: progress;
+}
+
 /* Entrada (login, "Entrar como" e Sem acesso): mesmo visual do IAM Control (IAM-Control-Frontend/src/app/globals.css). */
 .google-login {
   --lg-blue: #0034b8;

@@ -2,9 +2,10 @@
 
 import { Search } from "lucide-react";
 import Link from "next/link";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { type ReactNode, useEffect, useId, useMemo, useOptimistic, useState, useTransition } from "react";
 
+import { useRoteador } from "./atividade";
 import { Seletor } from "./seletor";
 import type { OpcaoDoSeletor } from "./seletor-logica";
 
@@ -53,7 +54,7 @@ export function SeletorDeFiltro({
   valor?: string | null;
   busca?: boolean;
 }) {
-  const router = useRouter();
+  const router = useRoteador();
   const endereco = useEnderecoComFiltro();
   const id = useId();
   const naUrl = (valor === undefined ? endereco.atual(nome) : valor) ?? "";
@@ -84,7 +85,7 @@ export function SeletorDeFiltro({
 
 /** Busca que aplica 300 ms depois de parar de digitar (troca a URL sem empilhar histórico). */
 export function BuscaDeFiltro({ nome = "busca", rotulo, placeholder }: { nome?: string; rotulo: string; placeholder?: string }) {
-  const router = useRouter();
+  const router = useRoteador();
   const endereco = useEnderecoComFiltro();
   const naUrl = endereco.atual(nome) ?? "";
   const [texto, setTexto] = useState(naUrl);

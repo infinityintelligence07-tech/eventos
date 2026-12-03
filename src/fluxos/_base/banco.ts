@@ -11,14 +11,15 @@ import {
   verificarServidor,
 } from "@/core/ambiente";
 import type { QuemEscreve } from "@/core/autorizacao";
+import { type Aquecimento, manterAquecido } from "@/core/db/aquecimento";
 import { criarDb, type Db, type Executor } from "@/core/db/database";
 import { bancoDoAmbiente, bancoParaLeitura, esquecerLeituras } from "@/core/db/leitura";
 import { contandoRegistros } from "@/core/db/registro-acao";
-import { VAGAS } from "@/core/db/vagas";
+import { AQUECIMENTO, VAGAS } from "@/core/db/vagas";
 
 import { AcaoSemRegistroError, EscritaDesligadaError } from "./erros";
 
-let escritaDeProducao: Db | undefined;
+let escritaDeProducao: { db: Db; aquecimento: Aquecimento } | undefined;
 
 async function bancoDeEscrita(modo: ModoDeEscrita): Promise<Db> {
   switch (modo) {
@@ -28,8 +29,14 @@ async function bancoDeEscrita(modo: ModoDeEscrita): Promise<Db> {
     case "PRODUCAO": {
       const url = urlDeEscritaDeProducao();
       if (!url) throw new EscritaDesligadaError("Sem DATABASE_URL_ESCRITA.");
-      escritaDeProducao ??= criarDb(url, "eventos-web-escrita", { max: VAGAS.escrita }).db;
-      return escritaDeProducao;
+      if (!escritaDeProducao) {
+        const { db, pool } = criarDb(url, "eventos-web-escrita", { max: VAGAS.escrita });
+        // Só começa depois da primeira escrita de verdade e para sozinho sem uso (aquecimento.ts).
+        const aquecimento = manterAquecido(pool, { conexoes: AQUECIMENTO.escrita, intervaloMs: AQUECIMENTO.intervaloMs, janelaDeUsoMs: AQUECIMENTO.janelaDeUsoMs });
+        escritaDeProducao = { db, aquecimento };
+      }
+      escritaDeProducao.aquecimento.usado();
+      return escritaDeProducao.db;
     }
     default: {
       const desconhecido: never = modo;
