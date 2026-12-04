@@ -719,12 +719,12 @@ a contar só pedidos cujo evento **começa** nesse intervalo (`evento.dataInicio
 `>= inicio` e `<` o dia seguinte ao fim. Data inexistente, início depois do fim, só um dos lados, ou ano fora de
 2020 até dois anos à frente de hoje: a tela avisa e fica no padrão, sem consultar um intervalo inventado.
 
-**Precedência com o mês/ano** (`periodo` e `ref`, o filtro da §4.1, que esta aba não desenha mas a URL pode trazer):
-datas explícitas vencem, mesmo inválidas (não caem no mês); sem datas, `periodo=mes|ano` ou `ref` `AAAA`/`AAAA-MM`
-viram o mesmo intervalo de `lerPeriodo`; sem nenhum dos dois, não há período. A aba Geral não lê `inicio`/`fim`.
-Custos e Voos reutilizarão o mesmo seletor filtrando pela **data do pedido** (`dataSolicitacao`). O repositório já
-recebe o campo; esta tela manda `dataInicio`. Não há consulta a mais: o período entra no `WHERE` de `pedidosDaAgencia`,
-e os números saem das mesmas linhas.
+**Mês/ano nesta aba.** `periodo` e `ref` (o filtro da §4.1) não filtram a agência. Um link só com eles se comporta
+como sem datas: eventos que ainda não terminaram. O único período daqui é `inicio` e `fim`. `lerIntervalo` recebe
+`mesAno: false`. Custos e Voos, quando reutilizarem o seletor, podem passar `mesAno: true` para cair no mês/ano na
+falta das duas datas; o filtro deles será pela **data do pedido** (`dataSolicitacao`). O repositório já recebe o
+campo; esta tela manda `dataInicio`. "Limpar filtros" tira polo, tipo, início e fim. Não há consulta a mais: o
+período entra no `WHERE` de `pedidosDaAgencia`, e os números saem das mesmas linhas. A aba Geral não lê `inicio`/`fim`.
 
 - Faixa fixa no topo: "O prazo da agência ainda não foi definido. Por enquanto a tela mostra há quanto tempo cada
   pedido está aberto, sem marcar atraso." Quando o prazo existir, entram os avisos de atenção e de atraso.

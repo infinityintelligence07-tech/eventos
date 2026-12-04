@@ -5,8 +5,8 @@ import { lerPeriodo } from "./periodo";
 
 // Intervalo livre (início e fim, inclusivos) para a Dashboard da agência e, depois, Custos e Voos.
 // O mês/ano da aba Geral continua em `lerPeriodo` e não lê `inicio`/`fim`.
-// Precedência aqui: datas explícitas (mesmo inválidas) vencem `periodo`/`ref`; sem nenhuma das duas, a leitura é
-// "ausente" e a tela mantém o próprio padrão (na agência, eventos que ainda não terminaram).
+// Datas explícitas, mesmo inválidas, não caem no mês/ano. Sem as duas datas, o padrão é "ausente"
+// (na agência, eventos que ainda não terminaram). `mesAno: true` é que lê `periodo`/`ref`; a agência passa false.
 
 /** Fuso civil das datas do seletor. A consulta converte o instante do evento para este fuso antes de comparar o dia. */
 export const FUSO_DO_INTERVALO = "America/Sao_Paulo" as const;
@@ -38,6 +38,14 @@ export type IntervaloDeDatas = {
 export type OrigemDoIntervalo = "intervalo" | "mes-ano";
 
 export type LeituraDoIntervalo = { ok: true; origem: "ausente" } | { ok: true; origem: OrigemDoIntervalo; intervalo: IntervaloDeDatas } | { ok: false; motivo: string };
+
+export type OpcoesDaLeituraDoIntervalo = {
+  /**
+   * Sem início e fim, lê `periodo`/`ref` como `lerPeriodo`. A agência passa `false`: mês/ano na URL não filtra.
+   * Custos e Voos podem passar `true`.
+   */
+  mesAno: boolean;
+};
 
 type CampoLido = { tipo: "ausente" } | { tipo: "texto"; texto: string } | { tipo: "invalido" };
 
@@ -83,10 +91,14 @@ function dentroDoAlcance(inicio: string, fim: string, hoje: string): boolean {
 }
 
 /**
- * Lê `inicio` e `fim` (AAAA-MM-DD, inclusivos) e, na falta dos dois, `periodo`/`ref` do mês/ano.
- * Não lê o relógio: `hoje` chega pronto, no fuso de São Paulo.
+ * Lê `inicio` e `fim` (AAAA-MM-DD, inclusivos). Com `mesAno: true` e sem as duas datas, lê `periodo`/`ref`.
+ * Não lê o relógio: `hoje` chega pronto, no fuso de São Paulo. O padrão de `mesAno` é false.
  */
-export function lerIntervalo(pedido: { inicio?: unknown; fim?: unknown; periodo?: unknown; ref?: unknown }, hoje: string): LeituraDoIntervalo {
+export function lerIntervalo(
+  pedido: { inicio?: unknown; fim?: unknown; periodo?: unknown; ref?: unknown },
+  hoje: string,
+  opcoes: OpcoesDaLeituraDoIntervalo = { mesAno: false },
+): LeituraDoIntervalo {
   if (!diaDeCalendario(hoje)) throw new Error("hoje precisa ser uma data AAAA-MM-DD.");
 
   const inicio = lerCampo(pedido.inicio);
@@ -100,6 +112,8 @@ export function lerIntervalo(pedido: { inicio?: unknown; fim?: unknown; periodo?
     if (!dentroDoAlcance(lido.data.inicio, lido.data.fim, hoje)) return { ok: false, motivo: mensagemDoAlcance(hoje) };
     return { ok: true, origem: "intervalo", intervalo: montarIntervalo(lido.data.inicio, lido.data.fim) };
   }
+
+  if (!opcoes.mesAno) return { ok: true, origem: "ausente" };
 
   const periodo = textoCurto(pedido.periodo, 3);
   const ref = textoCurto(pedido.ref, 7);

@@ -20,11 +20,23 @@ describe("validação Zod do intervalo", () => {
 });
 
 describe("leitura do período na URL", () => {
-  it("sem datas e sem mês/ano não inventa intervalo: a tela é que escolhe o padrão", () => {
+  it("sem datas não inventa intervalo: a tela é que escolhe o padrão", () => {
     expect(lerIntervalo({}, HOJE)).toEqual({ ok: true, origem: "ausente" });
     expect(lerIntervalo({ inicio: "  ", fim: "" }, HOJE)).toEqual({ ok: true, origem: "ausente" });
     // O `periodo` do staff não é mês/ano. Não pode virar o mês de hoje.
-    expect(lerIntervalo({ periodo: "12-meses" }, HOJE)).toEqual({ ok: true, origem: "ausente" });
+    expect(lerIntervalo({ periodo: "12-meses" }, HOJE, { mesAno: true })).toEqual({ ok: true, origem: "ausente" });
+  });
+
+  it("sem `mesAno`, `periodo` e `ref` não filtram: é o contrato da dashboard da agência", () => {
+    expect(lerIntervalo({ periodo: "mes", ref: "2026-11" }, HOJE)).toEqual({ ok: true, origem: "ausente" });
+    expect(lerIntervalo({ periodo: "ano", ref: "2025" }, HOJE, { mesAno: false })).toEqual({ ok: true, origem: "ausente" });
+    expect(lerIntervalo({ ref: "2026-12" }, HOJE, { mesAno: false })).toEqual({ ok: true, origem: "ausente" });
+    // Datas explícitas continuam valendo com o fallback desligado.
+    expect(lerIntervalo({ inicio: "2026-03-01", fim: "2026-03-10", periodo: "ano", ref: "2025" }, HOJE, { mesAno: false })).toMatchObject({
+      ok: true,
+      origem: "intervalo",
+      intervalo: { inicio: "2026-03-01", fim: "2026-03-10" },
+    });
   });
 
   it("datas explícitas valem, com fuso de São Paulo e `ate` no dia seguinte ao fim", () => {
@@ -70,7 +82,7 @@ describe("leitura do período na URL", () => {
     expect(lerPeriodo(pedido, HOJE)).toMatchObject({ referencia: "2026-11", de: "2026-11-01", ate: "2026-12-01" });
 
     const mes = lerPeriodo({ ref: "2026-12" }, HOJE);
-    expect(lerIntervalo({ ref: "2026-12" }, HOJE)).toEqual({
+    expect(lerIntervalo({ ref: "2026-12" }, HOJE, { mesAno: true })).toEqual({
       ok: true,
       origem: "mes-ano",
       intervalo: {
@@ -83,7 +95,7 @@ describe("leitura do período na URL", () => {
       },
     });
     const ano = lerPeriodo({ periodo: "ano", ref: "2025" }, HOJE);
-    expect(lerIntervalo({ periodo: "ano", ref: "2025" }, HOJE)).toMatchObject({
+    expect(lerIntervalo({ periodo: "ano", ref: "2025" }, HOJE, { mesAno: true })).toMatchObject({
       ok: true,
       origem: "mes-ano",
       intervalo: { de: ano.de, ate: ano.ate, inicio: "2025-01-01", fim: "2025-12-31" },

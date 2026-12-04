@@ -84,8 +84,8 @@ Telas: [docs/08-telas-do-time.md](docs/08-telas-do-time.md).
 
 O seletor de período (início e fim, fuso `America/Sao_Paulo`) fica em `modules/indicadores/domain/intervalo.ts`
 e no componente `SeletorDePeriodo`. A dashboard da agência aplica o intervalo no `WHERE` da consulta de pedidos
-que já existia (pelo início do evento). O mês/ano da aba Geral (`lerPeriodo`) não lê `inicio`/`fim`.
-Quando os dois aparecem na mesma URL, as datas explícitas vencem (docs/08 §4.5).
+que já existia (pelo início do evento) e ignora `periodo`/`ref` (`lerIntervalo` com `mesAno: false`).
+O mês/ano da aba Geral (`lerPeriodo`) não lê `inicio`/`fim`. Custos e Voos podem ligar `mesAno: true` (docs/08 §4.5).
 
 ## Turmas do IAM Control → eventos → vagas
 

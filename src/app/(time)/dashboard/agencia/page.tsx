@@ -76,7 +76,8 @@ export default async function PaginaDaDashboardDaAgencia({ searchParams }: { sea
   const parametros = await searchParams;
   const agora = new Date();
   // Borda: a URL passa pelo Zod em `lerIntervalo` antes de qualquer consulta. Datas inválidas não viram filtro.
-  const leitura = lerIntervalo({ inicio: parametros.inicio, fim: parametros.fim, periodo: parametros.periodo, ref: parametros.ref }, dataEmSaoPaulo(agora));
+  // `mesAno: false`: `periodo` e `ref` não filtram esta aba. Só início e fim explícitos.
+  const leitura = lerIntervalo({ inicio: parametros.inicio, fim: parametros.fim, periodo: parametros.periodo, ref: parametros.ref }, dataEmSaoPaulo(agora), { mesAno: false });
   const intervalo = leitura.ok && leitura.origem !== "ausente" ? leitura.intervalo : null;
   const dashboard = await carregarDashboardAgencia({ polo: texto(parametros.polo), tipo: texto(parametros.tipo), ver: texto(parametros.ver), intervalo }, agora);
   const { indicadores, ver, filtros, opcoes } = dashboard;
@@ -97,7 +98,7 @@ export default async function PaginaDaDashboardDaAgencia({ searchParams }: { sea
       />
       <AbasDaDashboard />
 
-      <BarraDeFiltros nomes={["polo", "tipo", "inicio", "fim", "periodo", "ref"]} resultado={`${indicadores.pedidosPendentes} ${pedidos(indicadores.pedidosPendentes)} com a agência${resumoDoPeriodo}`}>
+      <BarraDeFiltros nomes={["polo", "tipo", "inicio", "fim"]} resultado={`${indicadores.pedidosPendentes} ${pedidos(indicadores.pedidosPendentes)} com a agência${resumoDoPeriodo}`}>
         <SeletorDePeriodo
           inicio={intervalo?.inicio ?? textoDaUrl(parametros.inicio)}
           fim={intervalo?.fim ?? textoDaUrl(parametros.fim)}

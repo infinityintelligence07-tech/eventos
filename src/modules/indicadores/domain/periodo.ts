@@ -3,7 +3,8 @@ import { primeiroDiaDoMes, somarDias } from "./datas";
 // Período da Dashboard (doc 08 §4.1): um mês ou um ano inteiro, sempre pelo dia em que o evento começa.
 // `ate` é exclusivo (o primeiro dia depois do período), para a consulta usar `>= de and < ate`.
 // O intervalo livre (início e fim na URL) fica em ./intervalo.ts. Esta função não lê `inicio`/`fim`:
-// a aba Geral continua só com mês/ano. Quem precisa dos dois usa `lerIntervalo`, onde as datas explícitas vencem.
+// a aba Geral continua só com mês/ano. `lerIntervalo` só lê `periodo`/`ref` com `mesAno: true`.
+// A dashboard da agência chama com `mesAno: false`.
 
 export const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"] as const;
 export const MESES_CURTOS = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"] as const;
