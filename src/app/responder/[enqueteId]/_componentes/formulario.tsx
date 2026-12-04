@@ -4,6 +4,7 @@ import { CircleCheck } from "lucide-react";
 import { type MouseEvent, useActionState, useEffect, useId, useRef } from "react";
 
 import { responderEnqueteAcao, type ResultadoDaRespostaDaEnquete } from "../acoes";
+import { ErroDoFormulario } from "./alerta-para-recarregar";
 import { avisoDaResposta, RESPOSTA_GRAVADA } from "./aviso";
 
 export type EventoDoFormulario = { id: string; nome: string; quando: string; onde: string | null; marcado: boolean };
@@ -56,11 +57,7 @@ export function FormularioDaResposta({ enqueteId, eventos, jaRespondeu }: { enqu
 
         {/* Na gravação quem anuncia é o pop-up; o resumo fica na tela sem repetir o anúncio. */}
         {aviso.tipo === "gravada" && <p className="cadastro-ok">{aviso.resumo}</p>}
-        {aviso.tipo === "erro" && (
-          <p className="login-error" role="alert">
-            {aviso.mensagem}
-          </p>
-        )}
+        {aviso.tipo === "erro" && <ErroDoFormulario mensagem={aviso.mensagem} />}
         <button ref={botaoDeEnviar} type="submit" className="login-submit" disabled={enviando}>
           {enviando ? "Enviando..." : jaRespondeu ? "Atualizar minha resposta" : "Enviar minha resposta"}
         </button>

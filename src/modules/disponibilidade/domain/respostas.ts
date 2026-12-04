@@ -1,3 +1,5 @@
+import { eventoCancelado } from "./enquete";
+
 // Respostas da enquete: matriz pessoa × evento (doc 08 §8.3) e o plano do "Registrar resposta" em nome da pessoa.
 // A chave de disponibilidade é (evento, pessoa): um evento em duas enquetes tem uma resposta só.
 
@@ -183,11 +185,44 @@ export function planoDoRegistro({
   return mudancas;
 }
 
+export type EventoComStatus = { id: string; status: string };
+
+/**
+ * Plano da resposta da própria pessoa. Evento cancelado é recusado (nada é gravado).
+ * Os demais marcados viram "pode"; os outros que ainda aceitam resposta, "não pode".
+ * O cancelado não entra no plano: a resposta antiga permanece.
+ */
+export function planoDaRespostaDaPessoa(eventos: EventoComStatus[], marcados: string[]): { eventoId: string; resposta: "PODE" | "NAO_PODE" }[] {
+  const daEnquete = new Set(eventos.map((evento) => evento.id));
+  const fora = [...new Set(marcados.filter((id) => !daEnquete.has(id)))];
+  if (fora.length > 0) throw new EventoForaDaEnqueteError(fora);
+  recusarEventoCancelado(eventos, marcados);
+  const escolhidos = new Set(marcados);
+  return eventos
+    .filter((evento) => !eventoCancelado(evento.status))
+    .map((evento) => ({ eventoId: evento.id, resposta: escolhidos.has(evento.id) ? "PODE" : "NAO_PODE" }));
+}
+
+/** O pedido inclui evento cancelado. A resposta inteira é recusada; nada é apagado. */
+export function recusarEventoCancelado(eventos: EventoComStatus[], pedidos: string[]): void {
+  const cancelados = new Set(eventos.filter((evento) => eventoCancelado(evento.status)).map((evento) => evento.id));
+  const recusados = [...new Set(pedidos.filter((id) => cancelados.has(id)))];
+  if (recusados.length > 0) throw new EventoCanceladoError(recusados);
+}
+
 /** Evento pedido que não faz parte da enquete. */
 export class EventoForaDaEnqueteError extends Error {
   constructor(readonly eventoIds: string[]) {
     super(`eventos fora da enquete: ${eventoIds.join(", ")}`);
     this.name = "EventoForaDaEnqueteError";
+  }
+}
+
+/** Evento cancelado não aceita disponibilidade nova. */
+export class EventoCanceladoError extends Error {
+  constructor(readonly eventoIds: string[]) {
+    super(`eventos cancelados: ${eventoIds.join(", ")}`);
+    this.name = "EventoCanceladoError";
   }
 }
 

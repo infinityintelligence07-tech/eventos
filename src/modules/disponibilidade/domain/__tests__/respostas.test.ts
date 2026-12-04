@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
 
+import { eventoCancelado } from "../enquete";
 import {
+  EventoCanceladoError,
   EventoForaDaEnqueteError,
   filtrarLinhas,
   ordenarPorQuemPode,
   montarMatriz,
   type PessoaDaEnquete,
+  planoDaRespostaDaPessoa,
   planoDoRegistro,
   type Resposta,
   type RespostaAtual,
@@ -121,5 +124,36 @@ describe("plano do registro em nome da pessoa", () => {
 
   it("evento fora da enquete é recusado", () => {
     expect(() => plano([{ eventoId: "e9", resposta: "PODE" }])).toThrow(EventoForaDaEnqueteError);
+  });
+});
+
+describe("evento cancelado na resposta da enquete", () => {
+  const eventos = [
+    { id: "vivo", status: "PLANEJADO" },
+    { id: "caiu", status: "CANCELADO" },
+    { id: "feito", status: "CONCLUIDO" },
+  ];
+
+  it("só o cancelado sai da enquete", () => {
+    expect(eventos.filter((evento) => eventoCancelado(evento.status)).map((evento) => evento.id)).toEqual(["caiu"]);
+    expect(eventoCancelado("PLANEJADO")).toBe(false);
+    expect(eventoCancelado("CONCLUIDO")).toBe(false);
+  });
+
+  it("recusa marcar o cancelado e não mexe nos outros", () => {
+    expect(() => planoDaRespostaDaPessoa(eventos, ["caiu"])).toThrow(EventoCanceladoError);
+    expect(() => planoDaRespostaDaPessoa(eventos, ["vivo", "caiu"])).toThrow(EventoCanceladoError);
+    expect(() => planoDaRespostaDaPessoa(eventos, ["outro"])).toThrow(EventoForaDaEnqueteError);
+  });
+
+  it("caso feliz: só os eventos que ainda aceitam resposta entram no plano", () => {
+    expect(planoDaRespostaDaPessoa(eventos, ["vivo"])).toEqual([
+      { eventoId: "vivo", resposta: "PODE" },
+      { eventoId: "feito", resposta: "NAO_PODE" },
+    ]);
+    expect(planoDaRespostaDaPessoa(eventos, [])).toEqual([
+      { eventoId: "vivo", resposta: "NAO_PODE" },
+      { eventoId: "feito", resposta: "NAO_PODE" },
+    ]);
   });
 });

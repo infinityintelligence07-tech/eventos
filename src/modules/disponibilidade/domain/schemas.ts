@@ -63,7 +63,7 @@ export const registrarDisponibilidadeSchema = z.object({
 
 export type RegistrarDisponibilidade = z.output<typeof registrarDisponibilidadeSchema>;
 
-/** Resposta da própria pessoa: os eventos marcados são "pode"; os outros da enquete, "não pode". Quem é sai da sessão. */
+/** Resposta da própria pessoa: os marcados são "pode"; os outros que ainda aceitam resposta, "não pode". Evento cancelado é recusado no caso de uso. Quem é sai da sessão. */
 export const responderEnqueteSchema = z.object({
   enqueteId: z.uuid(),
   eventoIds: z.preprocess(

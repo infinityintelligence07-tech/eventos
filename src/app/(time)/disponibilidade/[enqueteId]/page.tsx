@@ -11,6 +11,7 @@ import { diaEHora, type EventoDaEnquete, periodoCurto, type RecorteDasRespostas,
 import { ChipDaEnquete } from "../_componentes/chip-da-enquete";
 import { AcoesDaEnquete } from "./_componentes/acoes-da-enquete";
 import { PainelDeResposta } from "./_componentes/painel-de-resposta";
+import { CabecalhoDaEnqueteSemEventos } from "./_componentes/sem-eventos";
 import { enderecoDoSite } from "@/app/(time)/_servidor/endereco-do-site";
 import { exigirAtor } from "@/app/(time)/_servidor/usuario-atual";
 
@@ -85,6 +86,10 @@ export default async function PaginaEnquete({ params, searchParams }: { params: 
     situacaoDaEscrita(),
   ]);
   if (!enquete) notFound();
+
+  if (enquete.eventos.length === 0) {
+    return <CabecalhoDaEnqueteSemEventos titulo={enquete.titulo} situacao={enquete.situacao} descricaoDoFechamento={enquete.descricaoDoFechamento} />;
+  }
 
   const base = `/disponibilidade/${enquete.id}`;
   const semCriada = { ...parametros, criada: undefined };

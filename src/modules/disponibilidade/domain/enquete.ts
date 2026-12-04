@@ -2,6 +2,18 @@ import { dataHoraLocal, diaEHora, diaEmSaoPaulo, periodoCurto, somarDias } from 
 
 // Enquete de disponibilidade (docs/07 §6.4, doc 08 §8). Aberta = fecha_em no futuro; não há coluna de status.
 // Depois de encerrada o time ainda pode registrar respostas (ficam marcadas como fora do prazo).
+// Evento cancelado sai da enquete e do link. A resposta já gravada fica no histórico.
+
+/** Status do evento (IAM Control) que a enquete e o link deixam de mostrar. */
+export const STATUS_EVENTO_CANCELADO = "CANCELADO";
+
+/** O staff vê isto quando manda um evento que já saiu, ou quando não resta evento ativo. */
+export const MENSAGEM_DE_EVENTO_CANCELADO =
+  "Um evento desta enquete foi cancelado e saiu da lista. Recarregue a página para ver só os que ainda aceitam resposta.";
+
+export function eventoCancelado(status: string): boolean {
+  return status === STATUS_EVENTO_CANCELADO;
+}
 
 export type SituacaoDaEnquete = "ABERTA" | "ENCERRADA";
 
