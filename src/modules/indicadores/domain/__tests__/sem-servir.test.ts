@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import {
   type EventoDaSequencia,
+  ordenarSemServir,
   type PessoaDaSequencia,
+  type PessoaSemServir,
   quemEstaHaEventosSeguidosSemServir,
   semServirNoRecorte,
   type ServicoNaSequencia,
@@ -148,13 +150,36 @@ describe("sequência de eventos do polo sem servir", () => {
     ]);
   });
 
-  it("ordena pela sequência maior e, no empate, pelo nome em português", () => {
+  it("a sequência calculada sai na ordem de ordenarSemServir", () => {
     const eventos = [evento("um", "2026-08-01T15:00:00.000Z"), evento("dois", "2026-09-01T15:00:00.000Z"), evento("tres", "2026-10-01T15:00:00.000Z")];
     const pessoas = [pessoa("Érica"), pessoa("Ana"), pessoa("Bruno")];
     const servicos = [serviu("Ana", "um"), serviu("Érica", "um")];
 
-    // Bruno nunca serviu (3). Ana e Érica serviram o mais antigo e faltaram os dois seguintes.
+    // Bruno nunca serviu (3). Ana e Érica serviram o mais antigo e faltaram os dois seguintes: mesma data, nome decide.
     expect(quemEstaHaEventosSeguidosSemServir(pessoas, eventos, servicos, AGORA).map((item) => item.nome)).toEqual(["Bruno", "Ana", "Érica"]);
+  });
+});
+
+describe("ordem do bloco sem servir", () => {
+  const linha = (nome: string, eventosSemServir: number, ultimoServico: string | null): PessoaSemServir => ({
+    pessoaId: nome,
+    nome,
+    eventosSemServir,
+    ultimoServico,
+  });
+
+  it("maior sequência primeiro; no empate, o último serviço mais antigo, e quem nunca serviu vem antes", () => {
+    const lista = [
+      linha("Érica", 2, "2026-06-01"),
+      linha("Caio", 2, "2026-01-01"),
+      linha("Ana", 2, "2026-01-01"),
+      linha("Davi", 2, null),
+      linha("Bruno", 4, "2026-11-01"),
+    ];
+
+    // Bruno tem 4, mesmo com serviço recente. Davi nunca serviu: é o mais antigo do empate em 2.
+    // Janeiro vem antes de junho. Ana e Caio têm a mesma data: o nome em pt-BR fecha.
+    expect(ordenarSemServir(lista).map((item) => item.nome)).toEqual(["Bruno", "Davi", "Ana", "Caio", "Érica"]);
   });
 });
 
@@ -186,11 +211,11 @@ describe("recorte do bloco na dash", () => {
     staff("Bia", "bia", { poloCodigo: "POA", poloNome: "Porto Alegre", funcoes: [{ codigo: "DJ", nome: "DJ" }] }),
   ];
 
-  it("polo e função limitam o bloco; quem não está no staff ativo fica de fora, na ordem recebida", () => {
+  it("polo e função limitam no servidor; a linha que sai não leva polo nem função", () => {
     expect(semServirNoRecorte(lista, pessoas, { polo: null, funcao: null }).map((item) => item.nome)).toEqual(["Ana", "Bia"]);
-    expect(semServirNoRecorte(lista, pessoas, { polo: "POA", funcao: null })).toEqual([
-      { pessoaId: "bia", nome: "Bia", eventosSemServir: 2, ultimoServico: "2026-01-01", poloNome: "Porto Alegre", funcoes: [{ codigo: "DJ", nome: "DJ" }] },
-    ]);
+    const doPolo = semServirNoRecorte(lista, pessoas, { polo: "POA", funcao: null });
+    expect(doPolo).toEqual([{ pessoaId: "bia", nome: "Bia", eventosSemServir: 2, ultimoServico: "2026-01-01" }]);
+    expect(Object.keys(doPolo[0]!).sort()).toEqual(["eventosSemServir", "nome", "pessoaId", "ultimoServico"]);
     expect(semServirNoRecorte(lista, pessoas, { polo: null, funcao: "DJ" }).map((item) => item.pessoaId)).toEqual(["bia"]);
     expect(semServirNoRecorte(lista, pessoas, { polo: "AM", funcao: "DJ" })).toEqual([]);
   });

@@ -664,12 +664,14 @@ polo). Polo e função filtram números, destaques e tabela; a busca filtra só 
   não: nem soma, nem quebra. Evento apagado não entra na leitura. A sequência é a atual, do evento mais recente
   para trás, até um em que a pessoa serviu (ocupa vaga: sugerida, convidada ou aceita). Um buraco antigo, antes
   de um serviço, não entra. Quem nunca serviu no polo acumula todos os já ocorridos; a tela diz "Nunca serviu".
-  Servir em outro polo não conta. Entram na lista só quem está em 2 ou mais. No mesmo instante, o id maior é o
-  mais recente. Polo e função da tela filtram o bloco; a busca por nome e o período não.
+  Servir em outro polo não conta. Entram na lista só quem está em 2 ou mais, sem teto. A maior sequência vem
+  primeiro; no empate, o último serviço mais antigo (quem nunca serviu vem antes); o nome fecha. No mesmo instante,
+  o id maior é o mais recente. Polo e função da tela filtram o bloco no servidor e não aparecem na linha; a busca
+  por nome e o período não filtram o bloco.
 
 **Layout:** quatro números no topo; quatro blocos de destaque com os cinco primeiros de cada lista (o "Ver todos"
-leva à tabela já na ordem do bloco); o bloco "Há 2 ou mais eventos seguidos sem servir" (nome, quantos eventos
-na sequência e a data do último em que serviu, ou "Nunca serviu"); a tabela "Todos os staffs", em blocos por polo
+leva à tabela já na ordem do bloco); o bloco "Há 2 ou mais eventos seguidos sem servir", só com nome, quantos eventos
+na sequência e a data do último em que serviu, ou "Nunca serviu"; a tabela "Todos os staffs", em blocos por polo
 (ou todos juntos), com as colunas de número ordenáveis pelo título e 50 linhas por vez; e o aviso da próxima etapa
 (sugestão de staff na escala).
 

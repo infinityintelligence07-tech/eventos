@@ -7,7 +7,7 @@ import { AtalhosDeFiltro, BarraDeFiltros, BotaoLink, BuscaDeFiltro, CabecalhoDaP
 import { CabecaDaTabela, CelulaDaTabela, ColunaDaTabela, LinhaDaTabela, RodapeDaTabela, Tabela } from "@/app/(time)/_componentes/ui/tabela";
 import { exigirAtor } from "@/app/(time)/_servidor/usuario-atual";
 import { carregarDashboardDoStaff } from "@/fluxos/dashboard";
-import { agruparPorPolo, limiteDoStaff, MINIMO_DE_EVENTOS_SEM_SERVIR, nuncaRespondeu, type OrdemDoStaff, PAGINA_DO_STAFF, PERIODOS_DO_STAFF, type PessoaSemServirNoRecorte, rotuloDoPeriodoDoStaff, type StaffDosIndicadores } from "@/modules/indicadores";
+import { agruparPorPolo, limiteDoStaff, MINIMO_DE_EVENTOS_SEM_SERVIR, nuncaRespondeu, type OrdemDoStaff, PAGINA_DO_STAFF, PERIODOS_DO_STAFF, type PessoaSemServir, rotuloDoPeriodoDoStaff, type StaffDosIndicadores } from "@/modules/indicadores";
 
 import { AbasDaDashboard, BarraDeProporcao, enderecoCom, LinkDoCartao, NumeroDaDashboard, type Parametros, texto } from "../_componentes/comum";
 
@@ -96,7 +96,7 @@ function BlocoDeDestaque({ destaque, parametros }: { destaque: Destaque; paramet
   );
 }
 
-function BlocoSemServir({ pessoas, vazio }: { pessoas: PessoaSemServirNoRecorte[]; vazio: string }) {
+function BlocoSemServir({ pessoas, vazio }: { pessoas: PessoaSemServir[]; vazio: string }) {
   return (
     <section aria-labelledby="sem-servir-titulo" className={`${CARTAO} mt-4 p-5`}>
       <div className="flex items-start gap-3">
@@ -129,7 +129,6 @@ function BlocoSemServir({ pessoas, vazio }: { pessoas: PessoaSemServirNoRecorte[
                 <Link href={`/pessoas/${pessoa.pessoaId}`} className="text-[14px] font-medium text-[var(--ds-label)] hover:text-[var(--ds-tint-text)] hover:underline">
                   {pessoa.nome}
                 </Link>
-                <span className="block text-[12px] text-[var(--ds-label-2)]">{poloEFuncao(pessoa)}</span>
               </span>
               <span className="shrink-0 text-right">
                 <span className="block text-[13px] font-medium tabular-nums">{plural(pessoa.eventosSemServir, "evento seguido", "eventos seguidos")}</span>

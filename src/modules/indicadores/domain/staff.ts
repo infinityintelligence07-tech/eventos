@@ -199,11 +199,13 @@ export function agruparPorPolo(pessoas: StaffDosIndicadores[], porPolo: boolean,
 // A sequência atual é a do fim da linha do tempo, do mais recente para trás, até um evento em que a pessoa serviu.
 // Um buraco antigo, anterior a um serviço, não entra. Quem nunca serviu no polo acumula todos os já ocorridos.
 // No mesmo instante, o id maior é o mais recente. "Serviu" chega pronto: convocação que ocupa vaga, decidida na leitura.
+// A lista não tem teto: maior sequência primeiro; no empate, o último serviço mais antigo (quem nunca serviu é o mais
+// antigo e vem na frente); o nome em pt-BR fecha.
 
 /** A partir deste tamanho a pessoa aparece no bloco. */
 export const MINIMO_DE_EVENTOS_SEM_SERVIR = 2;
 
-/** Staff ativo. Sem e-mail, telefone ou CPF: o bloco só precisa do nome e dos dois polos. */
+/** Staff ativo, só para calcular. Os ids de polo não vão para a tela. Sem e-mail, telefone ou CPF. */
 export type PessoaDaSequencia = {
   pessoaId: string;
   nome: string;
@@ -230,6 +232,7 @@ export type BaseDaSequenciaSemServir = {
   serviram: ServicoNaSequencia[];
 };
 
+/** O que a tela recebe: nome, tamanho da sequência e a data do último serviço. O id só existe para o link. */
 export type PessoaSemServir = {
   pessoaId: string;
   nome: string;
@@ -239,10 +242,25 @@ export type PessoaSemServir = {
   ultimoServico: string | null;
 };
 
-export type PessoaSemServirNoRecorte = PessoaSemServir & {
-  poloNome: string | null;
-  funcoes: { codigo: string; nome: string }[];
-};
+/**
+ * Maior sequência primeiro. No empate, o último serviço mais antigo; quem nunca serviu (`null`) é o caso mais antigo
+ * e vem antes. O nome em pt-BR fecha; o id só separa homônimos.
+ */
+export function ordenarSemServir(lista: readonly PessoaSemServir[]): PessoaSemServir[] {
+  return [...lista].sort(compararSemServir);
+}
+
+function compararSemServir(a: PessoaSemServir, b: PessoaSemServir): number {
+  return b.eventosSemServir - a.eventosSemServir || compararUltimoServico(a.ultimoServico, b.ultimoServico) || a.nome.localeCompare(b.nome, "pt-BR") || a.pessoaId.localeCompare(b.pessoaId);
+}
+
+/** `null` (nunca serviu) é anterior a qualquer data. As datas são AAAA-MM-DD. */
+function compararUltimoServico(a: string | null, b: string | null): number {
+  if (a === b) return 0;
+  if (a === null) return -1;
+  if (b === null) return 1;
+  return a < b ? -1 : 1;
+}
 
 const chaveDoServico = (pessoaId: string, eventoId: string) => `${pessoaId}\0${eventoId}`;
 
@@ -253,7 +271,7 @@ function jaOcorreu(inicio: string, agoraMs: number): boolean {
 
 /**
  * Quem está na sequência atual de pelo menos `MINIMO_DE_EVENTOS_SEM_SERVIR` eventos do polo sem servir.
- * A maior sequência vem primeiro; no empate, o nome em pt-BR.
+ * A ordem é a de `ordenarSemServir`.
  */
 export function quemEstaHaEventosSeguidosSemServir(
   pessoas: readonly PessoaDaSequencia[],
@@ -302,22 +320,21 @@ export function quemEstaHaEventosSeguidosSemServir(
       resultado.push({ pessoaId: pessoa.pessoaId, nome: pessoa.nome, eventosSemServir, ultimoServico });
     }
   }
-  resultado.sort((a, b) => b.eventosSemServir - a.eventosSemServir || a.nome.localeCompare(b.nome, "pt-BR") || a.pessoaId.localeCompare(b.pessoaId));
-  return resultado;
+  return ordenarSemServir(resultado);
 }
 
-/** O bloco segue o polo e a função da dash. Quem não está no staff ativo (a lista já filtrada na leitura) fica de fora. */
+/**
+ * Polo e função da dash limitam quem entra. O retorno não leva polo nem função: a tela só mostra nome, quantidade e data.
+ * Quem não está no staff ativo (a lista já filtrada na leitura) fica de fora. A ordem recebida se mantém.
+ */
 export function semServirNoRecorte(
   lista: readonly PessoaSemServir[],
   staff: readonly StaffDosIndicadores[],
   filtros: Pick<FiltrosDoStaff, "polo" | "funcao">,
-): PessoaSemServirNoRecorte[] {
+): PessoaSemServir[] {
   const porId = new Map(staff.map((pessoa) => [pessoa.pessoaId, pessoa]));
-  const visiveis: PessoaSemServirNoRecorte[] = [];
-  for (const item of lista) {
+  return lista.filter((item) => {
     const pessoa = porId.get(item.pessoaId);
-    if (!pessoa || !noRecorte(pessoa, filtros)) continue;
-    visiveis.push({ ...item, poloNome: pessoa.poloNome, funcoes: pessoa.funcoes });
-  }
-  return visiveis;
+    return pessoa !== undefined && noRecorte(pessoa, filtros);
+  });
 }

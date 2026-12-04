@@ -950,14 +950,15 @@ Bloco da dash do staff (docs/08 §4.2). Não cria tabela nem mexe em vaga ou esc
 - **Sequência atual:** do evento mais recente para trás, até um em que a pessoa serviu. Serviu = convocação que ocupa
   vaga (`SUGERIDA`, `CONVIDADA` ou `ACEITA`) numa escala não apagada, a mesma regra do "serviu" do período. No mesmo
   instante, o id maior é o mais recente. Quem nunca serviu no polo acumula todos os que contam (`ultimoServico` nulo,
-  a tela diz "Nunca serviu"). A lista mostra quem está em 2 ou mais (`MINIMO_DE_EVENTOS_SEM_SERVIR`), a maior
-  sequência primeiro e, no empate, o nome em pt-BR.
-- **Filtros:** polo e função da dash limitam o bloco, como os outros números. O período e a busca por nome não: a
-  sequência é a de agora, com o histórico inteiro do polo.
+  a tela diz "Nunca serviu"). A lista não tem teto (`ordenarSemServir`): a maior sequência primeiro; no empate, o
+  último serviço mais antigo — quem nunca serviu é o mais antigo e vem antes; o nome em pt-BR fecha.
+- **Filtros:** polo e função da dash limitam o bloco no servidor, como os outros números. O período e a busca por nome
+  não: a sequência é a de agora, com o histórico inteiro do polo. Polo e função não vão na linha que a página recebe.
 - **Leitura e dado pessoal:** uma consulta agregada (`sequenciaSemServir`), no mesmo `Promise.all` de `staff` e
-  `opcoes`. Não é uma consulta por pessoa. Voltam nome (social, senão completo), os dois ids de polo, id e início do
-  evento, se está cancelado, e os pares pessoa–evento em que ocupa vaga. Sem e-mail, telefone ou CPF. A página continua
-  exigindo ator no servidor (`exigirAtor`), como o resto da dash.
+  `opcoes`. Não é uma consulta por pessoa. A leitura traz nome (social, senão completo), os dois ids de polo (só para
+  calcular), id e início do evento, se está cancelado, e os pares pessoa–evento em que ocupa vaga. A página recebe
+  nome, quantidade, data do último serviço (ou "Nunca serviu") e o id do link. Sem polo, função, e-mail, telefone ou
+  CPF. A página continua exigindo ator no servidor (`exigirAtor`), como o resto da dash.
 - **Consultas da função da dash** (`carregarDashboardDoStaff`), fora o layout comum do time, que não mudou: antes, 4
   selects em paralelo (o `staff` e, dentro de `opcoes`, polos, tipos e funções). Depois, 5: esses quatro e a agregação
   da sequência, ainda no mesmo `Promise.all`. Nenhuma espera a anterior.

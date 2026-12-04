@@ -9,7 +9,7 @@ import {
   montarIndicadoresDoStaff,
   type OpcoesDosIndicadores,
   type PeriodoDoStaff,
-  type PessoaSemServirNoRecorte,
+  type PessoaSemServir,
   quemEstaHaEventosSeguidosSemServir,
   semServirNoRecorte,
 } from "@/modules/indicadores";
@@ -35,7 +35,7 @@ export type DashboardDoStaff = IndicadoresDoStaff & {
   /** Dia de hoje em São Paulo (AAAA-MM-DD). */
   hoje: string;
   /** Sequência atual de eventos do polo sem servir. Polo e função filtram; período e busca não. */
-  semServir: PessoaSemServirNoRecorte[];
+  semServir: PessoaSemServir[];
 };
 
 export async function carregarDashboardDoStaff(pedido: PedidoDaDashboardDoStaff, agora: Date): Promise<DashboardDoStaff> {

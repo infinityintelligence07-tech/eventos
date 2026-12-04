@@ -94,7 +94,7 @@ describe.skipIf(!TEST_DATABASE_URL)("sequência sem servir na Dashboard do staff
   });
 
   const resumo = (dashboard: Awaited<ReturnType<typeof carregarDashboardDoStaff>>) =>
-    dashboard.semServir.map((pessoa) => [pessoa.nome, pessoa.eventosSemServir, pessoa.ultimoServico, pessoa.poloNome]);
+    dashboard.semServir.map((pessoa) => [pessoa.nome, pessoa.eventosSemServir, pessoa.ultimoServico]);
 
   it("mostra a sequência do polo, ignora cancelado, apagado e futuro, e não segue o período", async () => {
     const dashboard = await carregarDashboardDoStaff({}, agora);
@@ -103,22 +103,22 @@ describe.skipIf(!TEST_DATABASE_URL)("sequência sem servir na Dashboard do staff
     // Bia vale o polo do cadastro (POA), não o do vínculo, e o serviço em Americana não conta.
     // Otto não tem polo no cadastro: vale o do vínculo (POA). O serviço em Americana não vira último serviço.
     expect(resumo(dashboard)).toEqual([
-      ["Lia", 3, null, "Americana"],
-      ["Bia", 2, null, "Porto Alegre"],
-      ["Otto", 2, null, "Porto Alegre"],
+      ["Lia", 3, null],
+      ["Bia", 2, null],
+      ["Otto", 2, null],
     ]);
     expect(dashboard.pessoas.some((pessoa) => pessoa.nome === "Caio")).toBe(true);
     expect(dashboard.pessoas.some((pessoa) => pessoa.nome === "Inativa")).toBe(false);
     expect(dashboard.totalDoStaff).toBe(6);
-    expect(Object.keys(dashboard.semServir[0]!).sort()).toEqual(["eventosSemServir", "funcoes", "nome", "pessoaId", "poloNome", "ultimoServico"]);
+    expect(Object.keys(dashboard.semServir[0]!).sort()).toEqual(["eventosSemServir", "nome", "pessoaId", "ultimoServico"]);
 
     // 2024 está fora de "este ano" e dos últimos 12 meses. A sequência não muda.
     expect(resumo(await carregarDashboardDoStaff({ periodo: "este-ano" }, agora))).toEqual(resumo(dashboard));
     expect(resumo(await carregarDashboardDoStaff({ polo: "POA" }, agora))).toEqual([
-      ["Bia", 2, null, "Porto Alegre"],
-      ["Otto", 2, null, "Porto Alegre"],
+      ["Bia", 2, null],
+      ["Otto", 2, null],
     ]);
-    expect(resumo(await carregarDashboardDoStaff({ funcao: "DJ" }, agora))).toEqual([["Lia", 3, null, "Americana"]]);
+    expect(resumo(await carregarDashboardDoStaff({ funcao: "DJ" }, agora))).toEqual([["Lia", 3, null]]);
     // A busca filtra a tabela, não este bloco.
     expect(resumo(await carregarDashboardDoStaff({ busca: "Lia" }, agora))).toEqual(resumo(dashboard));
   });
