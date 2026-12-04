@@ -14,7 +14,7 @@ Execução do contrato de trabalho ou da prestação de serviço de quem viaja a
 
 ## Dados e titulares
 
-Titulares: pessoas escaladas em evento (staff). No 0007, só quem tem pedido de voo não cancelado, dentro da janela, ativo e não apagado. O schema da tabela de pessoa está **pendente: confirmar no iam-pessoas**. A fixture do Eventos usa `core.pessoa`. O GH-System no commit `406356e8` usa `public.pessoa` e não declara schema `core`. Nenhum dos dois lados vale até essa confirmação. CPF e data de nascimento podem ser nulos: a tela mostra «não informado» e não se inventa valor.
+Titulares: pessoas escaladas em evento (staff). No 0007, só quem tem pedido de voo não cancelado, dentro da janela, ativo e não apagado. A hipótese principal da pessoa é `core.pessoa` (nome civil, nascimento) e `sensivel.pessoa_dado_sensivel.cpf`. O Eventos inteiro aponta para `core`; o doc 10 registra `core.pessoa` no `iam-pessoas`. O `main` do GH-System (`public.pessoa`, commit `406356e8`) fica descartado até o catálogo provar o contrário. A confirmação no catálogo continua pendente. CPF e data de nascimento podem ser nulos: a tela mostra «não informado» e não se inventa valor.
 
 | Tratamento | Dados | Fora |
 |---|---|---|
@@ -34,7 +34,8 @@ Titulares: pessoas escaladas em evento (staff). No 0007, só quem tem pedido de 
 |---|---|
 | Coordenada de residência vazar em URL, log ou APM | Allowlist, access log desligado, redator com `latitude`/`longitude`/`coordenadas`, HMAC no cache, `CHECK` nos textos |
 | CPF lido em massa ou de pessoa antiga, inativa ou apagada | Janela (N **a definir**, recomendação 30 dias), `ativo` e `deleted_at` no schema confirmado, no máximo 50 ids, taxa por acesso da SDC, voo cancelado de fora |
-| Hard delete da pessoa apaga o CPF | No GH-System (`406356e8`), `pessoa_dado_sensivel.pessoa_id` é `ON DELETE CASCADE`. O log do Eventos guarda só `pessoa_id`, sem CPF e sem FK para essa tabela, para o rastro não sumir nem impedir o delete |
+| Hard delete da pessoa apaga o CPF | `pessoa_dado_sensivel.pessoa_id` é `ON DELETE CASCADE` no GH-System (`406356e8`): apagar a pessoa apaga o CPF. O log do Eventos guarda só `pessoa_id`, sem CPF e sem FK para essa tabela, para o rastro não sumir nem impedir o delete |
+| Schema de produção do GH sem fonte no remoto | A branch `feat/banco-iam-pessoas` não foi enviada (ADR 0001). Migrar o `main` atual criaria `public.pessoa` ao lado de `core.pessoa`. Mitigação no GH: subir essa branch, a `gh_0004` e um `schemaFilter` sem `eventos`, e não usar `push` |
 | Rastro da leitura desfeito por `ROLLBACK` | Log de aplicação commitado antes da chamada, sem CPF; pgaudit no papel, se o DevOps ligar a extensão. A tabela interna sozinha não basta |
 | Planilha com fórmula ou dado pessoal | CSV RFC 4180, XLS só `String`/`Number`, lista fechada, hash do arquivo, `Cache-Control: no-store` |
 | Quem exporta além do necessário | **A definir:** só a líder, ou os dois perfis |
@@ -45,4 +46,4 @@ Titulares: pessoas escaladas em evento (staff). No 0007, só quem tem pedido de 
 
 ## O que este rascunho não fecha
 
-Janela de acesso (N dias), retenção do log, necessidade de CPF, nascimento e cidade no bilhete, contrato de operador com a agência, colunas da exportação e quem exporta. Também pendente (ADR 0007): o schema real da pessoa no `iam-pessoas` (`core` ou `public`) e a ciência ao GH sobre as colunas lidas, o `GRANT` e a policy no schema confirmado.
+Janela de acesso (N dias), retenção do log, necessidade de CPF, nascimento e cidade no bilhete, contrato de operador com a agência, colunas da exportação e quem exporta. Também pendente (ADR 0007): a confirmação no catálogo de que a pessoa de produção é `core.pessoa` (hipótese principal; `public.pessoa` só se o catálogo mostrar o contrário) e a ciência ao GH sobre as colunas lidas, o `GRANT`, a policy e a branch `feat/banco-iam-pessoas`.

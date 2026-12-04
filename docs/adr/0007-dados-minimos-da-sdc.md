@@ -8,23 +8,39 @@
 
 O portal `/sdc` usa os mesmos papéis do time: `app_eventos` na escrita e `app_eventos_leitura` na leitura (docs/09 §15.7). Não existe `app_eventos_sdc`. A lista de voos escolhe coluna por coluna em `criarRepositorioDaSdc`. O nome do passageiro hoje é `coalesce(nome_social, nome_completo)`. O teste “não vaza dado” exige que telefone, e-mail, documento e a cidade do cadastro não apareçam. A cidade que a SDC já vê é a do trecho (`origemCidade`), escrita no pedido. Não é a cidade de origem do cadastro.
 
-**Pendência: confirmar schema real no iam-pessoas.** A confirmação está com o usuário. Dados estão levantando de onde a fixture do Eventos tirou `core.pessoa`. Nenhuma das duas versões abaixo é o banco real até essa confirmação. A fixture não resolve o schema.
+**Hipótese principal: `core`.** A confirmar no catálogo do `iam-pessoas`, com as duas consultas da seção do dono. `public.pessoa` fica como alternativa descartada até prova em contrário.
 
-| Dado | Versão da fixture do Eventos (`gh-schema.sql`, `gh-proposta-papeis-do-eventos.sql`) | Versão do GH-System no commit `406356e8` (leitura de Dados) |
+Evidência neste repo, conferida agora:
+
+- O tipo Drizzle da pessoa é `core.pessoa` (`src/core/db/schema/core.ts`, linhas 72–83): `nome_completo`, `nome_social`, `data_nascimento`, `telefone`, `ativo`, `deleted_at`.
+- A migration `0001_fase-1.sql` cria FKs `REFERENCES "core"."pessoa"` desde a linha 285 (`solicitacao_custo`, e as seguintes de disponibilidade, carona, `pessoa_evento`, `pessoa_funcao`, `pessoa_veiculo`).
+- `src/core/auth/ator.ts` lê `core.pessoa` em toda resolução de ator (por volta da linha 126).
+- O ADR 0001 (linhas 18–20 e 89–99) registra que o schema reorganizado, com `core`, foi aplicado no `iam-pessoas` a partir da branch local do GH-System `feat/banco-iam-pessoas`, sem push. Dados consultaram a API: o commit `b5026dd` dessa branch não está no remoto (resposta 422).
+- O doc 10 (linhas 11–28) fala de `core.pessoa` no `iam-pessoas` e da migration `gh_0004_perfis_e_papeis_do_eventos` já registrada em `supabase_migrations`.
+
+O `main` do GH-System no commit `406356e8` declara `public.pessoa` e não tem schema `core`. Isso descreve o remoto atual, não o banco em que o Eventos já aponta. A conclusão de Dados: a evidência aponta `core.*` em produção; o `main` do GH está desatualizado.
+
+| Dado | Hipótese principal (Eventos e o que o ADR 0001 diz ter ido ao banco) | Alternativa descartada até prova (`406356e8`) |
 |---|---|---|
-| Nome civil | `core.pessoa.nome_completo` | `public.pessoa.nome_completo` (text, `NOT NULL`) |
-| Nome de exibição | `core.pessoa.nome_social` (pode ser nulo) | `public.pessoa.nome_social` (nulo) |
-| Nascimento | `core.pessoa.data_nascimento` | `public.pessoa.data_nascimento` (date, nulo) |
-| CPF | `sensivel.pessoa_dado_sensivel.cpf` | `sensivel.pessoa_dado_sensivel.cpf` (text, nulo) |
-| Schemas declarados | A fixture usa `core` e `sensivel` | `public`, `sensivel` e `auditoria`. Esse repo não declara schema `core` |
+| Nome civil | `core.pessoa.nome_completo` | `public.pessoa.nome_completo` |
+| Nome de exibição | `core.pessoa.nome_social` | `public.pessoa.nome_social` |
+| Nascimento | `core.pessoa.data_nascimento` | `public.pessoa.data_nascimento` |
+| CPF | `sensivel.pessoa_dado_sensivel.cpf` | o mesmo objeto, nos dois relatos |
 
-`ativo` e `deleted_at` entram no filtro com o schema confirmado. A fixture do Eventos tem os dois em `core.pessoa` e `deleted_at` em `sensivel.pessoa_dado_sensivel`. A leitura do commit `406356e8` não listou `ativo` nem `deleted_at` em `public.pessoa`. O teste de contrato falha se a tabela confirmada não tiver a coluna que o filtro usa. Telefone, na fixture, é `core.pessoa.telefone`; no commit citado, Dados não listou a coluna. Também fica no contrato, não como nome já resolvido.
+`ativo` e `deleted_at` do filtro são os de `core.pessoa` e de `sensivel.pessoa_dado_sensivel` nessa hipótese. O teste de contrato usa o schema que o catálogo confirmar. Se a confirmação for `core` e a fixture divergir, o teste falha. Se o catálogo mostrar `public` e não `core`, a hipótese cai e a 0029 não segue com `core`.
+
+Riscos dessa hipótese:
+
+- O schema de produção do GH não tem fonte versionada: a branch `feat/banco-iam-pessoas` não está no remoto.
+- Um `db:migrate` do `main` atual do GH contra o `iam-pessoas` criaria `public.pessoa` em paralelo a `core.pessoa`. Mitigação recomendada ao GH, fora deste PR: subir a branch `feat/banco-iam-pessoas` e a migration `gh_0004`, e fixar o `schemaFilter` nos schemas dessa branch, sem `eventos` e sem `push` no banco compartilhado. No drizzle-kit 0.31.10, omitir o filtro olha `public`; um upgrade pode passar a ver `eventos` e propor `DROP`.
+
+Observação, sem tratar neste PR: `sincronizar-colaboradores-job.ts` grava em `core.usuario` e `core.pessoa` pela conexão `db` (`DATABASE_URL`). O comentário do repositório diz que o worker usa o papel dono. O doc 07, linhas 141–142, diz que `core.*` é só leitura e que o app não cria pessoa. As duas frases não cabem juntas. Fica registrada.
 
 Cidade de origem continua em `eventos.pessoa_evento.cidade` (e `uf`), tabela deste repo. O `GRANT` de `app_eventos_leitura` hoje é da tabela inteira (migration 0005).
 
 Pedido de voo: `eventos.pedido_sdc.tipo = 'VOO'` e `situacao` em `PEDIDO`, `EMITIDO`, `ALTERADO`, `CANCELADO`. Compra feita é `EMITIDO`. A data do voo está no trecho: `trecho_voo.data_desejada` (sempre preenchida) e `trecho_voo.partida_em` (a partida comprada, nula enquanto não há compra).
 
-O banco é um só: Postgres do Supabase `iam-pessoas` (`sa-east-1`, ref `rpnyvqinqdvqwripqlxj`). O `drizzle.config.ts` deste repo filtra `schemaFilter: ["eventos"]`. A migration `0012` deste repo qualifica `core.usuario_perfil`. Isso mostra o que o arquivo da migration escreve. Não prova que o `iam-pessoas` tenha schema `core`. Nenhuma migration daqui cria objeto no schema da pessoa nem em `sensivel`.
+O banco é um só: Postgres do Supabase `iam-pessoas` (`sa-east-1`, ref `rpnyvqinqdvqwripqlxj`). O `drizzle.config.ts` deste repo filtra `schemaFilter: ["eventos"]`. A migration `0012` qualifica `core.usuario_perfil`. Nenhuma migration daqui cria objeto em `core` nem em `sensivel`. A 0029 também não cria: só lê, no schema que o catálogo confirmar. A hipótese de trabalho é `core`.
 
 O `CHECK` de `registro_acao.entidade` na migration 0023 tem **19** valores, não 17: `ESCALA_DO_EVENTO`, `CONVOCACAO`, `MENSAGEM`, `DISPONIBILIDADE`, `SOLICITACAO_CUSTO`, `COMPROVANTE_CUSTO`, `PEDIDO_SDC`, `HOSPEDAGEM`, `CARONA`, `REGRA_CUSTO`, `MODELO_COPY`, `TIPO_EVENTO`, `CONFIGURACAO`, `PESSOA`, `LOCAL`, `ENQUETE`, `EVENTO`, `VAGA`, `TRILHA_ESCALA`. Uma leitura tem vários titulares. A tabela não tem IP nem finalidade. Por isso o log de leitura é tabela nova, não uma ampliação desse `CHECK`.
 
@@ -32,13 +48,13 @@ O `CHECK` de `registro_acao.entidade` na migration 0023 tem **19** valores, não
 
 Decisão do usuário, registrada aqui: a leitura restrita está autorizada só para a compra do voo. Não se pede aprovação ao Lucas. O gerente confirmou que voo `CANCELADO` fica de fora.
 
-Pendentes do usuário: **confirmar o schema real da pessoa no `iam-pessoas`** (`core` ou `public`) antes de qualquer 0029; ciência ao GH sobre as colunas que a função lê e sobre o `GRANT` e a policy da opção B; retenção do log; o número N da janela (recomendação 30); se o CPF mascarado com revelação por passageiro entra; 2FA ou reautenticação antes de revelar o CPF (risco aberto, não há segundo fator neste fluxo). A 0029 não sai antes da confirmação do schema.
+Pendentes do usuário: **confirmar no catálogo** que a pessoa de produção é `core.pessoa` (as duas consultas já escritas); ciência ao GH sobre as colunas, o `GRANT` e a policy da opção B, e sobre subir `feat/banco-iam-pessoas` com a `gh_0004`; retenção do log; o número N da janela (recomendação 30); se o CPF mascarado com revelação por passageiro entra; 2FA ou reautenticação antes de revelar o CPF (risco aberto). A 0029 não sai antes dessa confirmação de catálogo.
 
 A migration é a **0029, PR-16**, isolada. A fila é 0027 = PR #59 (TREINADOR, `meta_turma`, `publico_origem`), 0028 = PR-6, 0029 = PR-16, 0030 = PR-15. A 0029 espera a 0027 e a 0028 na fila.
 
 ## Decisão
 
-Função `eventos.ler_dados_de_passageiro` no schema `eventos`. Ela lê a pessoa no **schema confirmado** (`core` ou `public`) e o CPF em `sensivel`. Não se cria objeto no schema da pessoa nem em `sensivel`. O texto da 0029 e o teste de contrato usam só o schema confirmado. Sem essa confirmação a migration não é escrita contra um dos dois lados.
+Função `eventos.ler_dados_de_passageiro` no schema `eventos`. Na hipótese principal ela lê `core.pessoa.nome_completo`, `core.pessoa.data_nascimento` e `sensivel.pessoa_dado_sensivel.cpf`, além de telefone, `ativo` e `deleted_at` em `core.pessoa`. `public.pessoa` só entra se o catálogo mostrar essa tabela e não `core.pessoa`. Não se cria objeto em `core` nem em `sensivel`. O texto da 0029 e o teste de contrato usam o schema confirmado. Sem o catálogo, a migration não é aplicada.
 
 Os cinco campos saem **todos** da função, num único log por chamada: `nome_completo`, `telefone`, `cidade` (e `uf`), `cpf`, `data_nascimento`, mais `pessoa_id`. A consulta antiga da SDC não seleciona mais telefone nem cidade por fora.
 
@@ -59,7 +75,7 @@ Dentro da função, sem confiar na RLS da tabela de pessoa (schema a confirmar):
 
 - `pedido_sdc.tipo = 'VOO'` e `situacao` em `PEDIDO`, `EMITIDO`, `ALTERADO`. `CANCELADO` fica de fora, confirmado pelo gerente. `EMITIDO` cobre a compra e o pagamento já aprovado;
 - a data do voo mais o número N de dias ainda alcança hoje, no fuso de São Paulo. Data do voo = a mais recente entre `data_desejada` e o dia de `partida_em` dos trechos daquele pedido. Voo futuro entra (a compra é antes da partida). Voo cuja data mais N já passou não volta. N está **a definir pelo usuário**; até lá a função usa 30, lido de `eventos.configuracao` na chave `sdc_janela_dias` quando existir, senão 30. Teste: voo fora da janela não retorna;
-- titular vivo e ativo, no schema confirmado: `<schema>.pessoa.deleted_at IS NULL`, `<schema>.pessoa.ativo` verdadeiro, e `sensivel.pessoa_dado_sensivel.deleted_at IS NULL`. `<schema>` é `core` ou `public`, o que o usuário confirmar. Sem linha em `sensivel`, o `LEFT JOIN` deixa `deleted_at` nulo e a pessoa volta com CPF nulo, se passar no resto. Linha sensível apagada não volta. Se a tabela confirmada não tiver `ativo` ou `deleted_at`, o teste de contrato falha e a 0029 não usa um filtro de coluna que não existe.
+- titular vivo e ativo, na hipótese principal: `core.pessoa.deleted_at IS NULL`, `core.pessoa.ativo` verdadeiro, e `sensivel.pessoa_dado_sensivel.deleted_at IS NULL`. `public.pessoa` só substitui `core.pessoa` se o catálogo mostrar essa tabela e não `core`. Sem linha em `sensivel`, o `LEFT JOIN` deixa `deleted_at` nulo e a pessoa volta com CPF nulo, se passar no resto. Linha sensível apagada não volta. Se a tabela confirmada não tiver `ativo` ou `deleted_at`, o teste de contrato falha e a 0029 não usa um filtro de coluna que não existe.
 
 Id que não passa no filtro não volta. O log guarda o que foi pedido e o que voltou.
 
@@ -149,8 +165,8 @@ CREATE FUNCTION eventos.ler_passageiro_colunas(p_pessoa_ids uuid[])
     SELECT p.id, p.nome_completo, p.telefone, pe.cidade, pe.uf,
            CASE WHEN /* modo revelação */ true THEN s.cpf ELSE '***.***.***-**' END,
            p.data_nascimento
-      -- <schema> é o confirmado no iam-pessoas: core ou public. Não é escolha deste arquivo.
-      FROM <schema>.pessoa p
+      -- Hipótese principal: core.pessoa. public.pessoa só se o catálogo não achar core.
+      FROM core.pessoa p
       LEFT JOIN sensivel.pessoa_dado_sensivel s ON s.pessoa_id = p.id
       LEFT JOIN eventos.pessoa_evento pe ON pe.pessoa_id = p.id
      WHERE p.deleted_at IS NULL AND p.ativo
@@ -197,13 +213,13 @@ Além dos testes do filtro, do teto e do `ROLLBACK`: produção não impersona. 
 - (−) A §15.4 e o teste de lista fechada mudam de propósito quando a PR-16 for implementada.
 - (−) Revelar o CPF por passageiro está pendente do usuário. Enquanto isso, a lista mascarada é o único modo desenhado como obrigatório; a revelação não entra no código antes do “sim”.
 - (−) Não há 2FA antes da revelação. Risco aberto.
-- (−) A 0029 não tem schema para qualificar enquanto `core` e `public` não forem desempatados no `iam-pessoas`.
+- (−) A hipótese `core` ainda espera o catálogo. Enquanto isso a 0029 não qualifica tabela no arquivo que vai ao banco.
 - (−) Hard delete da pessoa no GH apaga o CPF (`ON DELETE CASCADE` no relato `406356e8`). O log permanece, sem o documento.
 
 ## Banco compartilhado
 
 - Dependência de coluna: função `plpgsql` não registra dependência de coluna. A leitura fica em `LANGUAGE sql` … `BEGIN ATOMIC`, no schema confirmado. O teste de contrato falha se a fixture divergir desse schema, ou se a coluna confirmada não existir. A fixture sozinha não é o critério de verdade.
-- Push do GH-System: no commit `406356e8` o `drizzle.config` não tem `schemaFilter`. No drizzle-kit 0.31.10 o padrão é `public`, então hoje um generate/push tende a olhar `public` e a não ver `eventos`. Um upgrade do kit pode passar a enxergar os outros schemas e propor `DROP` em `eventos`. Mitigação pedida ao GH: fixar `schemaFilter: ['public', 'sensivel', 'auditoria']` e não rodar `drizzle-kit push` no banco compartilhado. A ciência sobre as colunas lidas continua pendente do usuário. A 0029 não entra na `main` antes do schema confirmado e dessa ciência, se a opção (B) for a que a consulta permitir.
+- Fonte do schema de produção: o ADR 0001 diz que `core` foi aplicado a partir de `feat/banco-iam-pessoas`, branch local, sem push. O commit `b5026dd` não está no remoto. O `main` em `406356e8` ainda modela `public.pessoa`. Um `db:migrate` desse `main` no `iam-pessoas` criaria `public.pessoa` ao lado de `core.pessoa`. Mitigação ao GH: publicar essa branch e a `gh_0004`, fixar `schemaFilter` nos schemas dela (sem `eventos`) e não usar `push`. No drizzle-kit 0.31.10, filtro omitido olha `public`; um upgrade pode ver `eventos` e propor `DROP`. A 0029 não entra na `main` antes do catálogo confirmar `core` e, se a opção (B) for a da consulta, antes da ciência ao GH.
 - Dono: a recomendação condicionada é (B). (A) não é o caminho. A tabela de log tem `FORCE ROW LEVEL SECURITY`. O filtro de voo, janela e `deleted_at` está no SQL da função, não numa policy da tabela de pessoa.
 - Privilégio: sem `GRANT` e com RLS sem policy, o dono da função não lê por um `SELECT` comum. (B) cria o `GRANT` das quatro colunas e a policy no schema confirmado. Se esse `GRANT` não for possível para o papel da migration, a 0029 não aplica. A SDC vê erro, não CPF.
 - Como detectar: teste de contrato no `eventos_local` contra o schema confirmado. Não se sonda o `iam-pessoas` daqui. As duas consultas de catálogo da seção do dono são do usuário ou do DevOps.
