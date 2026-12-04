@@ -43,14 +43,31 @@ export function painelEstaOculto(aberto: boolean): boolean {
   return !aberto;
 }
 
-/** "Histórico (3)", no mesmo padrão de "Disseram que não podem (N)". O número entra no nome do botão. */
+/** "Histórico (3)", no mesmo padrão de "Disseram que não podem (N)". O número entra no nome do botão, em pt-BR. */
 export function tituloComContagem(rotulo: string, quantidade: number): string {
-  return `${rotulo} (${quantidade})`;
+  return `${rotulo} (${quantidade.toLocaleString("pt-BR")})`;
 }
 
-/** "Valores anteriores": só as vigências que não estão ativas. A lista da página já traz `ativo`. */
-export function contagemDeInativas(vigencias: { ativo: boolean }[]): number {
-  return vigencias.filter((vigencia) => !vigencia.ativo).length;
+/**
+ * Vigências que sobram depois de tirar a atual e a próxima.
+ * Quem é a atual e quem é a próxima já veio da tela (`vigenciaNaData` e `proxima` de `listarRegrasDeCusto`).
+ * Criar um valor novo não desativa o anterior: a conta não olha `ativo`.
+ */
+export function valoresAnteriores<T extends { vigenteDesde: string }>(
+  vigencias: T[],
+  excluir: { atual: string; proxima: string | null },
+): T[] {
+  return vigencias.filter((vigencia) => vigencia.vigenteDesde !== excluir.atual && vigencia.vigenteDesde !== excluir.proxima);
+}
+
+/** "Valor atual: R$ 80,00 desde 01/12/2026". Texto e data já formatados (dinheiro e dataCompleta). */
+export function textoDoValorAtual(texto: string, desde: string): string {
+  return `Valor atual: ${texto} desde ${desde}`;
+}
+
+/** "Próximo valor: R$ 90,00 a partir de 01/03/2027". */
+export function textoDoProximoValor(texto: string, aPartirDe: string): string {
+  return `Próximo valor: ${texto} a partir de ${aPartirDe}`;
 }
 
 type AparenciaDoGatilho = "solta" | "cartao";

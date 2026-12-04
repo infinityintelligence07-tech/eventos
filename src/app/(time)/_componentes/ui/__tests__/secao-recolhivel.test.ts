@@ -8,12 +8,14 @@ import {
   atributosDoGatilho,
   classeDoGatilho,
   COMECA_ABERTO,
-  contagemDeInativas,
   idDoPainel,
   idDoTitulo,
   painelEstaOculto,
   teclaAtivaOBotao,
+  textoDoProximoValor,
+  textoDoValorAtual,
   tituloComContagem,
+  valoresAnteriores,
 } from "../secao-recolhivel-logica";
 
 function html(
@@ -93,17 +95,30 @@ describe("seção recolhível · atributos", () => {
 });
 
 describe("seção recolhível · contagem no título", () => {
-  it("monta Histórico (0), Histórico (N) e Histórico da escala (N)", () => {
+  it("monta Histórico (0), Histórico (N) e Histórico da escala (N) em pt-BR", () => {
     expect(tituloComContagem("Histórico", 0)).toBe("Histórico (0)");
     expect(tituloComContagem("Histórico", 12)).toBe("Histórico (12)");
     expect(tituloComContagem("Histórico da escala", 4)).toBe("Histórico da escala (4)");
+    expect(tituloComContagem("Valores anteriores", 1000)).toBe("Valores anteriores (1.000)");
   });
 
-  it("valores anteriores contam só as vigências inativas", () => {
-    expect(contagemDeInativas([])).toBe(0);
-    expect(contagemDeInativas([{ ativo: true }, { ativo: true }])).toBe(0);
-    expect(contagemDeInativas([{ ativo: true }, { ativo: false }, { ativo: false }])).toBe(2);
-    expect(tituloComContagem("Valores anteriores", contagemDeInativas([{ ativo: true }, { ativo: false }]))).toBe("Valores anteriores (1)");
+  it("valores anteriores são todas as vigências menos a atual e menos a próxima", () => {
+    const vigencia = (vigenteDesde: string) => ({ vigenteDesde, ativo: true });
+    expect(valoresAnteriores([vigencia("2026-10-22")], { atual: "2026-10-22", proxima: null })).toEqual([]);
+    expect(
+      valoresAnteriores([vigencia("2026-12-01"), vigencia("2026-10-22"), vigencia("2026-08-01")], { atual: "2026-12-01", proxima: null }).map(
+        (item) => item.vigenteDesde,
+      ),
+    ).toEqual(["2026-10-22", "2026-08-01"]);
+    expect(
+      valoresAnteriores([vigencia("2027-03-01"), vigencia("2026-10-22")], { atual: "2026-10-22", proxima: "2027-03-01" }),
+    ).toEqual([]);
+    expect(tituloComContagem("Valores anteriores", 2)).toBe("Valores anteriores (2)");
+  });
+
+  it("as linhas fixas usam o texto e a data já formatados", () => {
+    expect(textoDoValorAtual("R$ 80,00", "01/12/2026")).toBe("Valor atual: R$ 80,00 desde 01/12/2026");
+    expect(textoDoProximoValor("R$ 90,00", "01/03/2027")).toBe("Próximo valor: R$ 90,00 a partir de 01/03/2027");
   });
 
   it.each([

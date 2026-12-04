@@ -5,10 +5,13 @@ import { type AcaoDoFormulario, ErroDoFormulario, useAcao } from "@/app/(time)/_
 
 import { Aviso } from "../../../_componentes/ui/aviso";
 import { SecaoRecolhivel } from "../../../_componentes/ui/secao-recolhivel";
-import { contagemDeInativas, tituloComContagem } from "../../../_componentes/ui/secao-recolhivel-logica";
+import { textoDoProximoValor, textoDoValorAtual, tituloComContagem, valoresAnteriores } from "../../../_componentes/ui/secao-recolhivel-logica";
 import { Botao, BotaoDeEnvio } from "../../../_componentes/ui/botao";
+import { dataCompleta } from "../../../_componentes/ui/formatos";
 import { CampoDeTexto, CampoDeTextoLongo } from "../../../_componentes/ui/campo";
 import { PainelLateral } from "../../../_componentes/ui/dialogo";
+
+export type VigenciaNoPainel = { vigenteDesde: string; texto: string; ativo: boolean };
 
 export type CamposDaRegra = {
   /** Remuneração, alimentação, adicionais…: o valor em R$. */
@@ -26,6 +29,8 @@ export function EditarRegra({
   nome,
   hoje,
   campos,
+  atual,
+  proxima,
   historico,
 }: {
   acao: AcaoDoFormulario;
@@ -33,10 +38,16 @@ export function EditarRegra({
   nome: string;
   hoje: string;
   campos: CamposDaRegra;
-  historico: { vigenteDesde: string; texto: string; ativo: boolean }[];
+  /** Vigência que a tela já escolheu como a de hoje (`vigenciaNaData` / `atual`). */
+  atual: VigenciaNoPainel;
+  /** A próxima que a tela já escolheu, ou nula. A mesma data da atual não é uma vigência futura à parte. */
+  proxima: VigenciaNoPainel | null;
+  historico: VigenciaNoPainel[];
 }) {
   const [aberto, setAberto] = useState(false);
   const { despachar, erros, estado } = useAcao(acao, () => setAberto(false));
+  const futura = proxima && proxima.vigenteDesde !== atual.vigenteDesde ? proxima : null;
+  const anteriores = valoresAnteriores(historico, { atual: atual.vigenteDesde, proxima: futura?.vigenteDesde ?? null });
   return (
     <>
       <Botao tamanho="pequeno" onClick={() => setAberto(true)} aria-label={`Editar ${nome}`}>
@@ -71,13 +82,15 @@ export function EditarRegra({
             <BotaoDeEnvio textoCarregando="Salvando…">Salvar novo valor</BotaoDeEnvio>
           </div>
         </form>
-        {historico.length > 1 && (
-          <SecaoRecolhivel id={`historico-${regraId}`} titulo={tituloComContagem("Valores anteriores", contagemDeInativas(historico))} className="mt-6">
+        <p className="mt-6 text-[13px]">{textoDoValorAtual(atual.texto, dataCompleta(atual.vigenteDesde))}</p>
+        {futura && <p className="mt-1 text-[13px]">{textoDoProximoValor(futura.texto, dataCompleta(futura.vigenteDesde))}</p>}
+        {anteriores.length > 0 && (
+          <SecaoRecolhivel id={`historico-${regraId}`} titulo={tituloComContagem("Valores anteriores", anteriores.length)} className="mt-4">
             <ul className="flex flex-col gap-1 text-[13px]">
-              {historico.map((vigencia) => (
+              {anteriores.map((vigencia) => (
                 <li key={vigencia.vigenteDesde} className="flex justify-between gap-2">
                   <span>
-                    Desde {vigencia.vigenteDesde.slice(8, 10)}/{vigencia.vigenteDesde.slice(5, 7)}/{vigencia.vigenteDesde.slice(0, 4)}
+                    Desde {dataCompleta(vigencia.vigenteDesde)}
                     {!vigencia.ativo && " (inativa)"}
                   </span>
                   <span className="tabular-nums">{vigencia.texto}</span>

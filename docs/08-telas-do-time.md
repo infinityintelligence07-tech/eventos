@@ -509,7 +509,7 @@ Históricos abrem fechados e expandem no título (`ui/secao-recolhivel.tsx`, 04/
 
 O estado inicial é fechado no servidor e no cliente. Não busca dado ao abrir: o conteúdo já veio na página.
 
-O título leva a contagem, no padrão "Disseram que não podem (N)": "Histórico (N)", "Histórico da escala (N)" e "Valores anteriores (N)" — neste, N é só as vigências inativas. Ficha sem evento: "Histórico (0)". A conta usa a lista que a página já carregou.
+O título leva a contagem em pt-BR, no padrão "Disseram que não podem (N)": "Histórico (N)", "Histórico da escala (N)" e "Valores anteriores (N)". Neste último, N é o tamanho da lista já carregada menos a vigência atual e menos a próxima (`proxima`), as duas já escolhidas por `vigenciaNaData` e por `listarRegrasDeCusto`. Criar um valor novo não desativa o anterior, então a conta não usa `ativo`. A lista aberta mostra exatamente essas N. Ficha sem evento: "Histórico (0)".
 
 Usos: "Histórico da escala" (cartão, no fim de `/eventos/[id]/escala`); "Histórico" no detalhe do custo (`/custos` e `/eventos/[id]/custos`, o mesmo `SecaoDeCustos`); "Histórico" da ficha (`/pessoas/[pessoaId]`, `h2`); "Valores anteriores" no painel de editar regra de custo.
 
@@ -1746,7 +1746,7 @@ Cabeçalho: "Configurações" / "Valores e modelos usados pelo sistema. Mudança
 - Depreciação e limites mostram os parâmetros em texto: "de 100 a 249 km → R$ 80,00"; "Crítico: consumo abaixo de 7,5 km/l".
 - **Editar** (painel): Valor (R$), "Vale a partir de" (data; padrão hoje), Observação. Ajuda: "O valor antigo fica guardado. Solicitações já registradas não mudam."
   Toast: "Novo valor de Alimentação (Confronto) vale a partir de 01/12."
-- Histórico por regra: no painel de editar, "Valores anteriores (N)" abre fechado (§3.14) quando há mais de uma vigência. N conta só as inativas.
+- Histórico por regra: no painel de editar, acima do recolhível, a linha fixa "Valor atual: R$ X desde dd/mm/aaaa". Se já existe vigência futura, outra linha: "Próximo valor: R$ Y a partir de dd/mm/aaaa". "Valores anteriores (N)" abre fechado (§3.14) só quando sobra vigência além da atual e da próxima. A lista aberta é exatamente essas N. Limite de alerta mostra o texto dos parâmetros no lugar do R$.
 
 ### 12.2 Vagas por tipo de evento
 
