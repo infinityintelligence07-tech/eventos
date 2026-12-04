@@ -15,6 +15,7 @@ import { EstadoVazio, SomenteLeitura } from "../../_componentes/ui/estados";
 import { dataEHora, periodo } from "../../_componentes/ui/formatos";
 import { CabecaDaTabela, CelulaDaTabela, ColunaDaTabela, LinhaDaTabela, Tabela } from "../../_componentes/ui/tabela";
 import { EscalaELogistica } from "./_componentes/escala-e-logistica";
+import { RecarregarPagina } from "./_componentes/recarregar-pagina";
 import { ExcecoesNoResumo } from "./_componentes/excecoes-do-evento";
 import { PublicoEFila } from "./_componentes/resumo-publico-e-fila";
 import { salvarDadosDoEvento } from "./acoes";
@@ -250,11 +251,7 @@ export default async function PaginaResumoDoEvento({ params }: { params: Promise
           <Aviso
             tom="atencao"
             className="mb-3"
-            acao={
-              <Link href={`/eventos/${evento.id}`} className="font-medium text-[var(--ds-tint-text)] hover:underline">
-                Recarregar
-              </Link>
-            }
+            acao={<RecarregarPagina />}
           >
             <span aria-live="polite">{textoDaPendencia("FALTA_ESCALADOS")}</span>
           </Aviso>

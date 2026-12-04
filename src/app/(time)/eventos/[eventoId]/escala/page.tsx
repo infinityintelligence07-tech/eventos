@@ -15,6 +15,7 @@ import { TITULO_DE_SECAO } from "../../../_componentes/ui/classes";
 import { EstadoVazio } from "../../../_componentes/ui/estados";
 import { dataCurta, dataEHora, periodo } from "../../../_componentes/ui/formatos";
 import { SecaoDeCaronas } from "../../../logistica/_componentes/secao-de-caronas";
+import { RecarregarPagina } from "../_componentes/recarregar-pagina";
 import { etapasNaTela } from "../_etapas/carregar";
 import { BarraDaEtapa, CabecalhoDaEtapa, ConferenciaDaEtapa, etapaDa, EtapaTravada } from "../_etapas/etapa";
 import { etapaDaUrl, hrefDaEscalaDoEvento, hrefDaEtapa } from "../_etapas/rotas";
@@ -251,11 +252,7 @@ export default async function PaginaEscalaDoEvento({ params, searchParams }: Par
         {mostraVagas && resumo.pendencias.some((pendencia) => pendencia.motivo === "FALTA_ESCALADOS") && (
           <Aviso
             tom="atencao"
-            acao={
-              <Link href={`/eventos/${evento.id}/escala`} className="font-medium text-[var(--ds-tint-text)] hover:underline">
-                Recarregar
-              </Link>
-            }
+            acao={<RecarregarPagina />}
           >
             <span aria-live="polite">{textoDaPendencia("FALTA_ESCALADOS")}</span>
           </Aviso>
