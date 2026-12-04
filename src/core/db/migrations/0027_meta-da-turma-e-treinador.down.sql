@@ -1,5 +1,6 @@
--- Desfaz a 0027. A meta e a origem gravadas depois desta migration se perdem.
--- expectativa_publico e o restante da linha de evento ficam. regra_vagas não é tocada.
+-- Desfaz a 0027. A meta, a origem e o backfill de MANUAL se perdem com as colunas.
+-- expectativa_publico, atualizado_em e o restante da linha de evento ficam. registro_acao não é tocado.
+-- regra_vagas não é tocada.
 -- Treinador só sai se ninguém o usa: escala.funcao_id é ON DELETE SET NULL (a linha ficaria sem função)
 -- e pessoa_funcao é ON DELETE CASCADE (a habilitação se perderia).
 DO $$

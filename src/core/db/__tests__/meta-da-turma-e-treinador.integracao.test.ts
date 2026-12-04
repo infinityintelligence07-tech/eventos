@@ -23,8 +23,21 @@ describe.skipIf(!TEST_DATABASE_URL)("migration 0027 (meta da turma e função Tr
   let outrasFuncoes = 0;
 
   const um = async (texto: string, params: unknown[] = []) => ((await banco.sql(texto, params)) as Record<string, unknown>[])[0]!;
-  const subir = () => banco.sql(readFileSync(path.join(MIGRATIONS, `${ARQUIVO}.sql`), "utf8").replaceAll("--> statement-breakpoint", ""));
+  const textoDaMigration = () => readFileSync(path.join(MIGRATIONS, `${ARQUIVO}.sql`), "utf8").replaceAll("--> statement-breakpoint", "");
+  const subir = () => banco.sql(textoDaMigration());
   const descer = () => banco.sql(readFileSync(path.join(MIGRATIONS, `${ARQUIVO}.down.sql`), "utf8"));
+  const backfillDeNovo = () => {
+    const trecho = textoDaMigration()
+      .split(";")
+      .map((parte) => parte.trim())
+      .find((parte) => parte.includes("SET publico_origem = 'MANUAL'"));
+    if (!trecho) throw new Error("UPDATE do backfill não encontrado na 0027");
+    return banco.sql(trecho);
+  };
+  const origens = () =>
+    banco.sql(
+      `select codigo, expectativa_publico, publico_origem from eventos.evento where codigo like 'ASM_0027%' order by codigo`,
+    );
   const colunas = async () =>
     (await banco.sql(
       `select column_name, data_type, is_nullable, column_default
@@ -85,6 +98,30 @@ describe.skipIf(!TEST_DATABASE_URL)("migration 0027 (meta da turma e função Tr
       )
     ).id as string;
     pessoaId = (await um(`insert into core.pessoa (nome_completo) values ('Pessoa da 0027') returning id`)).id as string;
+    const usuarioId = (await um(`insert into core.usuario (email) values ('editor-0027@exemplo.test') returning id`)).id as string;
+    const comHistorico = async (codigo: string, publico: number, dados: unknown) => {
+      const id = (
+        await um(
+          `insert into eventos.evento (nome, codigo, inicio, fim, status, expectativa_publico)
+           values ($1, $2, '2026-12-10T12:00:00Z', '2026-12-12T22:00:00Z', 'PLANEJADO', $3) returning id`,
+          [codigo, codigo, publico],
+        )
+      ).id as string;
+      await banco.sql(
+        `insert into eventos.registro_acao (entidade, entidade_id, evento_id, acao, usuario_id, dados)
+         values ('EVENTO', $1, $1, 'DADOS_DO_EVENTO_ALTERADOS', $2, $3::jsonb)`,
+        [id, usuarioId, JSON.stringify(dados)],
+      );
+      return id;
+    };
+    await comHistorico("ASM_0027_MANUAL", 100, {
+      de: { expectativaPublico: 100, pessoasNaFila: null },
+      para: { expectativaPublico: 180, pessoasNaFila: null },
+    });
+    await comHistorico("ASM_0027_FILA", 50, {
+      de: { expectativaPublico: 50, pessoasNaFila: 10 },
+      para: { expectativaPublico: 50, pessoasNaFila: 40 },
+    });
     antes = await linhaDoEvento();
     regrasAntes = await banco.sql(`select sigla, regra_vagas from eventos.tipo_evento order by sigla`);
     outrasFuncoes = (await um(`select count(*)::int as n from eventos.funcao`)).n as number;
@@ -96,6 +133,14 @@ describe.skipIf(!TEST_DATABASE_URL)("migration 0027 (meta da turma e função Tr
       meta_turma: null,
       publico_origem: null,
     });
+    const marcados = [
+      { codigo: "ASM_0027", expectativa_publico: 340, publico_origem: null },
+      { codigo: "ASM_0027_FILA", expectativa_publico: 50, publico_origem: null },
+      { codigo: "ASM_0027_MANUAL", expectativa_publico: 100, publico_origem: "MANUAL" },
+    ];
+    expect(await origens()).toEqual(marcados);
+    await backfillDeNovo();
+    expect(await origens()).toEqual(marcados);
     expect(await treinador()).toEqual([{ codigo: "TREINADOR", nome: "Treinador", ativo: true, cargo_do_evento: false }]);
     expect((await um(`select count(*)::int as n from eventos.funcao where codigo <> 'TREINADOR'`)).n).toBe(outrasFuncoes);
     expect(await banco.sql(`select sigla, regra_vagas from eventos.tipo_evento order by sigla`)).toEqual(regrasAntes);
@@ -165,6 +210,11 @@ describe.skipIf(!TEST_DATABASE_URL)("migration 0027 (meta da turma e função Tr
       meta_turma: null,
       publico_origem: null,
     });
+    expect(await origens()).toEqual([
+      { codigo: "ASM_0027", expectativa_publico: 340, publico_origem: null },
+      { codigo: "ASM_0027_FILA", expectativa_publico: 50, publico_origem: null },
+      { codigo: "ASM_0027_MANUAL", expectativa_publico: 100, publico_origem: "MANUAL" },
+    ]);
     expect(await linhaDoEvento()).toEqual(antes);
     expect(await treinador()).toEqual([{ codigo: "TREINADOR", nome: "Treinador", ativo: true, cargo_do_evento: false }]);
     expect(await banco.sql(`select sigla, regra_vagas from eventos.tipo_evento order by sigla`)).toEqual(regrasAntes);
