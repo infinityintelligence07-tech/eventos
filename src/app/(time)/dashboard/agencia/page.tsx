@@ -1,11 +1,11 @@
 import { BedDouble, CircleAlert, Clock, Hourglass, type LucideIcon, Plane, Timer, Users } from "lucide-react";
 import type { Metadata } from "next";
 
-import { Aviso, BarraDeFiltros, CabecalhoDaPagina, CARTAO, Chip, EstadoVazio, formatar, SeletorDeFiltro, SeletorDePeriodo } from "@/app/(time)/_componentes/ui";
+import { Aviso, BarraDeFiltros, BotaoLink, CabecalhoDaPagina, CARTAO, Chip, EstadoVazio, formatar, SeletorDeFiltro, SeletorDePeriodo } from "@/app/(time)/_componentes/ui";
 import { CabecaDaTabela, CelulaDaTabela, ColunaDaTabela, LinhaDaTabela, Tabela } from "@/app/(time)/_componentes/ui/tabela";
 import { exigirAtor } from "@/app/(time)/_servidor/usuario-atual";
 import { carregarDashboardAgencia } from "@/fluxos/dashboard";
-import { dataEmSaoPaulo, lerIntervalo, type PedidoEmAberto, type RecorteDaAgencia } from "@/modules/indicadores";
+import { dataEmSaoPaulo, lerIntervalo, limitesDoIntervalo, type PedidoEmAberto, type RecorteDaAgencia } from "@/modules/indicadores";
 
 import { AbasDaDashboard, BarraDeProporcao, diaPorExtenso, enderecoCom, type Parametros, texto } from "../_componentes/comum";
 import { AcaoDaLinha, ANCORA_DA_LISTA, CabecalhoDaLista, NumeroQueAbreALista, RotuloDeBloco } from "../_componentes/prazos";
@@ -85,6 +85,8 @@ export default async function PaginaDaDashboardDaAgencia({ searchParams }: { sea
   const lista = LISTA[ver ?? "todos"];
   const maior = Math.max(1, ...dashboard.pedidos.map((pedido) => pedido.diasEmAberto));
   const resumoDoPeriodo = intervalo ? ` em eventos de ${intervalo.rotulo}` : "";
+  const limites = limitesDoIntervalo(dashboard.hoje);
+  const erroDoPeriodo = leitura.ok ? null : `${leitura.motivo} A lista mostra os eventos que ainda vão acontecer.`;
 
   return (
     <>
@@ -102,9 +104,13 @@ export default async function PaginaDaDashboardDaAgencia({ searchParams }: { sea
         <SeletorDePeriodo
           inicio={intervalo?.inicio ?? textoDaUrl(parametros.inicio)}
           fim={intervalo?.fim ?? textoDaUrl(parametros.fim)}
+          hoje={dashboard.hoje}
+          min={limites.min}
+          max={limites.max}
           caminho={CAMINHO}
           preservar={{ polo: parametros.polo, tipo: parametros.tipo, ver: parametros.ver }}
-          erro={leitura.ok ? null : leitura.motivo}
+          erro={erroDoPeriodo}
+          ajudaCriterio="Pelo dia em que o evento começa."
         />
         <SeletorDeFiltro nome="polo" rotulo="Polo" todos="Todos os polos" valor={filtros.polo} opcoes={opcoes.polos.map((polo) => ({ valor: polo.codigo, rotulo: polo.nome }))} />
         <SeletorDeFiltro nome="tipo" rotulo="Tipo" todos="Todos os tipos" valor={filtros.tipo} opcoes={opcoes.tipos.map((tipo) => ({ valor: tipo.sigla, rotulo: tipo.nome }))} />
@@ -155,7 +161,13 @@ export default async function PaginaDaDashboardDaAgencia({ searchParams }: { sea
       />
       {dashboard.pedidos.length === 0 ? (
         <section className={CARTAO}>
-          <EstadoVazio titulo={lista.vazio} />
+          {intervalo ? (
+            <EstadoVazio titulo="Nenhum resultado com esses filtros." acao={<BotaoLink href={CAMINHO} variante="texto">Limpar filtros</BotaoLink>}>
+              Não há pedidos em eventos que começam de {intervalo.rotulo}.
+            </EstadoVazio>
+          ) : (
+            <EstadoVazio titulo={lista.vazio} />
+          )}
         </section>
       ) : (
         <Tabela legenda="Pedidos pendentes com a agência" larguraMinima="min-w-[940px]">

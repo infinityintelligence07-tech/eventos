@@ -717,7 +717,10 @@ continua como era: pedidos dos eventos que ainda não terminaram. Com os dois v�
 a contar só pedidos cujo evento **começa** nesse intervalo (`evento.dataInicio`, o dia em São Paulo). O recorte
 "ainda vai acontecer" não se soma ao período, para um intervalo no passado não voltar vazio. A consulta usa
 `>= inicio` e `<` o dia seguinte ao fim. Data inexistente, início depois do fim, só um dos lados, ou ano fora de
-2020 até dois anos à frente de hoje: a tela avisa e fica no padrão, sem consultar um intervalo inventado.
+2020 até 31/12 do ano de hoje + 2: a tela avisa ("Esta data não existe. Use o formato do calendário." quando o dia
+não existe), a lista fica em **AGORA** ("A lista mostra os eventos que ainda vão acontecer.") e o alerta recebe o
+foco. "Aplicar período" troca a URL pelo roteador, sem recarregar o documento (`scroll: false`). O texto visível do
+fuso é "Datas no horário de Brasília."; `America/Sao_Paulo` fica no `title`.
 
 **Mês/ano nesta aba.** `periodo` e `ref` (o filtro da §4.1) não filtram a agência. Um link só com eles se comporta
 como sem datas: eventos que ainda não terminaram. O único período daqui é `inicio` e `fim`. `lerIntervalo` recebe
@@ -734,6 +737,9 @@ período entra no `WHERE` de `pedidosDaAgencia`, e os números saem das mesmas l
   lista usam o mesmo recorte.
 - "Pessoas com pedido pendente" (quem tem voo e hotel conta uma vez; na hospedagem contam os hóspedes dos quartos do
   pedido) e "Tempo em aberto" (média em dias e o mais antigo), contado da data da solicitação.
+- **Lista vazia com período** (também com `ver` ativo): "Nenhum resultado com esses filtros.", "Não há pedidos em
+  eventos que começam de {rótulo}." e "Limpar filtros". Sem período, o vazio continua o do recorte ("Nenhum voo
+  esperando a agência.", etc.).
 - **Lista**, o mais antigo primeiro: pedido (voo ida e volta, só ida, hospedagem), pessoa e rota (com o motivo do
   impedimento), evento, "Pedido em", "Aberto há" (com barra proporcional ao mais antigo), o que a agência disse
   (Aguardando, Em andamento, Com impedimento) e "Abrir pedido". Contas em `modules/indicadores/domain/agencia.ts`.

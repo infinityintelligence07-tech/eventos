@@ -67,13 +67,20 @@ describe("leitura do período na URL", () => {
     expect(lerIntervalo({ inicio: "2026-03-10", fim: "2026-03-01", periodo: "mes", ref: "2026-11" }, HOJE)).toEqual({
       ok: false,
       motivo: "A data de início precisa ser igual ou anterior à data de fim.",
+      campo: "fim",
     });
     expect(lerIntervalo({ inicio: "2026-11-01", periodo: "mes", ref: "2026-11" }, HOJE)).toEqual({
       ok: false,
       motivo: "Informe a data de início e a data de fim.",
+      campo: "fim",
+    });
+    expect(lerIntervalo({ inicio: "2026-02-31", fim: "2026-03-01" }, HOJE)).toEqual({
+      ok: false,
+      motivo: "Esta data não existe. Use o formato do calendário.",
+      campo: "inicio",
     });
     // Lista na URL não vira data, nem cai no mês/ano que veio junto.
-    expect(lerIntervalo({ inicio: ["2026-11-01"], fim: "2026-11-30", ref: "2026-01" }, HOJE)).toEqual({ ok: false, motivo: "Data inválida." });
+    expect(lerIntervalo({ inicio: ["2026-11-01"], fim: "2026-11-30", ref: "2026-01" }, HOJE)).toEqual({ ok: false, motivo: "Data inválida.", campo: "inicio" });
   });
 
   it("sem datas, mês/ano usa o mesmo intervalo de `lerPeriodo` (a aba Geral não muda)", () => {
@@ -103,9 +110,9 @@ describe("leitura do período na URL", () => {
   });
 
   it("recusa ano fora do alcance do mês/ano (2020 até dois anos à frente de hoje)", () => {
-    expect(lerIntervalo({ inicio: "2019-12-31", fim: "2020-01-02" }, HOJE)).toEqual({ ok: false, motivo: "Use datas entre 2020 e 2028." });
+    expect(lerIntervalo({ inicio: "2019-12-31", fim: "2020-01-02" }, HOJE)).toEqual({ ok: false, motivo: "Use datas entre 2020 e 2028.", campo: "inicio" });
     expect(lerIntervalo({ inicio: "2028-12-01", fim: "2028-12-31" }, HOJE).ok).toBe(true);
-    expect(lerIntervalo({ inicio: "2029-01-01", fim: "2029-01-02" }, HOJE)).toEqual({ ok: false, motivo: "Use datas entre 2020 e 2028." });
+    expect(lerIntervalo({ inicio: "2029-01-01", fim: "2029-01-02" }, HOJE)).toEqual({ ok: false, motivo: "Use datas entre 2020 e 2028.", campo: "ambos" });
   });
 
   it("hoje inválido é erro de quem chama, não um período aberto", () => {

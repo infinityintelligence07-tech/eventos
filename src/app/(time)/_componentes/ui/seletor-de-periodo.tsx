@@ -1,44 +1,135 @@
-import type { ReactNode } from "react";
+"use client";
 
-import { CAMPO, classesDoBotao, idDoCampo } from "./classes";
+import { CircleAlert } from "lucide-react";
+import { type FormEvent, useEffect, useId, useRef, useState, useTransition } from "react";
 
-// Seletor de início e fim na URL (GET), para a Dashboard da agência e, depois, Custos e Voos.
-// Não valida: a página confere com `lerIntervalo` antes de consultar. Os outros filtros voltam como campos ocultos.
+import { type CampoDoErroDoIntervalo, FUSO_DO_INTERVALO, lerIntervalo } from "@/modules/indicadores";
 
-export type NomesDoPeriodo = { inicio: string; fim: string };
+import { useRoteador } from "./atividade";
+import { CAMPO, classesDoBotao } from "./classes";
+import { concluirEnvio, NAVEGACAO_DO_PERIODO, tratarEnvio } from "./seletor-de-periodo-logica";
+import { type NomesDoPeriodo, NOMES_PADRAO_DO_PERIODO } from "./seletor-de-periodo-parametros";
+
+export { parametrosOcultosDoSeletor, type NomesDoPeriodo } from "./seletor-de-periodo-parametros";
+
+// Seletor de início e fim na URL, para a Dashboard da agência e, depois, Custos e Voos.
+// O botão navega com o roteador (`scroll: false`). Polo e tipo continuam nos seletores deles.
 
 export type PropsDoSeletorDePeriodo = {
   /** Valor atual do campo (AAAA-MM-DD ou o que a URL trouxe). */
   inicio: string;
   fim: string;
-  /** Caminho do GET, sem a consulta. */
+  /** Dia de hoje (AAAA-MM-DD, São Paulo), para a mesma janela do servidor. */
+  hoje: string;
+  /** Limite inferior do calendário. A agência manda 2020-01-01. */
+  min: string;
+  /** Limite superior do calendário. A agência manda 31/12 do ano de hoje + 2. */
+  max: string;
+  /** Caminho da tela, sem a consulta. */
   caminho: string;
-  /** Parâmetros da URL que o formulário devolve junto (polo, tipo, ver). */
+  /** Parâmetros da URL que a navegação devolve junto (polo, tipo, ver). Não inclui mês/ano na agência. */
   preservar?: Record<string, string | string[] | undefined>;
   nomes?: NomesDoPeriodo;
-  /** Mensagem já decidida pela página, quando a URL não passou na validação. */
+  /** Mensagem da página quando a URL não passou na validação. A lista já está no padrão. */
   erro?: string | null;
-  id?: string;
+  /** O que o intervalo recorta. Na agência: "Pelo dia em que o evento começa." */
+  ajudaCriterio?: string;
 };
 
-const NOMES_PADRAO: NomesDoPeriodo = { inicio: "inicio", fim: "fim" };
-
-/** Só devolve o que cabe num campo oculto: texto curto, chave simples, e nunca as próprias datas (senão duplicam). */
-export function parametrosOcultosDoSeletor(preservar: Record<string, string | string[] | undefined> | undefined, nomes: NomesDoPeriodo): { nome: string; valor: string }[] {
-  if (!preservar) return [];
-  const pulados = new Set([nomes.inicio, nomes.fim]);
-  return Object.entries(preservar).flatMap(([nome, valor]) => {
-    if (pulados.has(nome) || !/^[A-Za-z][A-Za-z0-9_-]{0,40}$/.test(nome)) return [];
-    if (typeof valor !== "string") return [];
-    const texto = valor.trim();
-    if (!texto || texto.length > 80) return [];
-    return [{ nome, valor: texto }];
-  });
+function campoInvalido(campo: CampoDoErroDoIntervalo | undefined, qual: "inicio" | "fim"): boolean {
+  if (!campo) return false;
+  switch (campo) {
+    case "ambos":
+      return true;
+    case "inicio":
+      return qual === "inicio";
+    case "fim":
+      return qual === "fim";
+    default: {
+      const desconhecido: never = campo;
+      return desconhecido;
+    }
+  }
 }
 
-const valorDoInput = (texto: string) => (/^\d{4}-\d{2}-\d{2}$/.test(texto) ? texto : "");
+export function SeletorDePeriodo({ inicio, fim, hoje, min, max, caminho, preservar, nomes = NOMES_PADRAO_DO_PERIODO, erro, ajudaCriterio }: PropsDoSeletorDePeriodo) {
+  const router = useRoteador();
+  const baseId = useId();
+  const inicioId = `${baseId}-inicio`;
+  const fimId = `${baseId}-fim`;
+  const fusoId = `${baseId}-fuso`;
+  const ajudaId = `${baseId}-ajuda`;
+  const erroId = `${baseId}-erro`;
+  const alertaRef = useRef<HTMLParagraphElement>(null);
+  const [erroLocal, setErroLocal] = useState<{ motivo: string; campo: CampoDoErroDoIntervalo } | null>(null);
+  const [pendente, iniciar] = useTransition();
+  const mensagem = erroLocal?.motivo ?? erro ?? null;
+  const leituraDaUrl = !erroLocal && erro ? lerIntervalo({ inicio, fim }, hoje, { mesAno: false }) : null;
+  const campo = erroLocal?.campo ?? (leituraDaUrl && !leituraDaUrl.ok ? leituraDaUrl.campo : undefined);
+  const descritoPor = [ajudaCriterio ? ajudaId : null, fusoId, mensagem ? erroId : null].filter(Boolean).join(" ") || undefined;
 
-function CampoDeData({ id, nome, rotulo, valor, limite, descritoPor, invalido }: { id: string; nome: string; rotulo: string; valor: string; limite: { min?: string; max?: string }; descritoPor?: string; invalido: boolean }) {
+  useEffect(() => {
+    if (mensagem) alertaRef.current?.focus();
+  }, [mensagem]);
+
+  function aoEnviar(evento: FormEvent<HTMLFormElement>) {
+    evento.preventDefault();
+    const dados = new FormData(evento.currentTarget);
+    const decisao = tratarEnvio({
+      inicio: String(dados.get(nomes.inicio) ?? ""),
+      fim: String(dados.get(nomes.fim) ?? ""),
+      caminho,
+      preservar,
+      nomes,
+      hoje,
+    });
+    if (!decisao.ok) setErroLocal({ motivo: decisao.motivo, campo: decisao.campo });
+    else setErroLocal(null);
+    concluirEnvio(decisao, {
+      focar: () => alertaRef.current?.focus(),
+      navegar: (href) => iniciar(() => router.push(href, NAVEGACAO_DO_PERIODO)),
+    });
+  }
+
+  return (
+    <form onSubmit={aoEnviar} aria-busy={pendente || undefined} className="flex flex-wrap items-center gap-2" noValidate>
+      <fieldset className="flex flex-wrap items-center gap-2">
+        <legend className="sr-only">Período</legend>
+        <CampoDeData
+          id={inicioId}
+          nome={nomes.inicio}
+          rotulo="Data de início"
+          valor={inicio}
+          min={min}
+          max={max}
+          descritoPor={descritoPor}
+          invalido={campoInvalido(campo, "inicio")}
+        />
+        <CampoDeData id={fimId} nome={nomes.fim} rotulo="Data de fim" valor={fim} min={min} max={max} descritoPor={descritoPor} invalido={campoInvalido(campo, "fim")} />
+        <button type="submit" className={classesDoBotao({ variante: "secundario", tamanho: "normal" })}>
+          {pendente ? "Aplicando…" : "Aplicar período"}
+        </button>
+        {ajudaCriterio ? (
+          <p id={ajudaId} className="text-[13px] text-[var(--ds-label-2)]">
+            {ajudaCriterio}
+          </p>
+        ) : null}
+        <p id={fusoId} title={FUSO_DO_INTERVALO} className="text-[13px] text-[var(--ds-label-2)]">
+          Datas no horário de Brasília.
+        </p>
+        {mensagem ? (
+          <p id={erroId} ref={alertaRef} role="alert" tabIndex={-1} className="mt-1 flex w-full items-center gap-1 text-[12px] font-medium text-[var(--ds-red-deep)] outline-none">
+            <CircleAlert size={14} aria-hidden className="shrink-0" />
+            {mensagem}
+          </p>
+        ) : null}
+      </fieldset>
+    </form>
+  );
+}
+
+function CampoDeData({ id, nome, rotulo, valor, min, max, descritoPor, invalido }: { id: string; nome: string; rotulo: string; valor: string; min: string; max: string; descritoPor?: string; invalido: boolean }) {
+  const valorDoInput = /^\d{4}-\d{2}-\d{2}$/.test(valor) ? valor : "";
   return (
     <label htmlFor={id} className="flex items-center gap-2 text-[13px] text-[var(--ds-label-2)]">
       {rotulo}
@@ -46,48 +137,13 @@ function CampoDeData({ id, nome, rotulo, valor, limite, descritoPor, invalido }:
         id={id}
         type="date"
         name={nome}
-        defaultValue={valorDoInput(valor)}
-        min={limite.min}
-        max={limite.max}
+        defaultValue={valorDoInput}
+        min={min}
+        max={max}
         aria-invalid={invalido ? true : undefined}
         aria-describedby={descritoPor}
-        className={`${CAMPO} w-[9.5rem]`}
+        className={`${CAMPO} w-[9.5rem] ${invalido ? "border-[var(--ds-red-deep)]" : ""}`}
       />
     </label>
-  );
-}
-
-export function SeletorDePeriodo({ inicio, fim, caminho, preservar, nomes = NOMES_PADRAO, erro, id = "seletor-periodo" }: PropsDoSeletorDePeriodo): ReactNode {
-  const inicioId = idDoCampo(`${id}-${nomes.inicio}`);
-  const fimId = idDoCampo(`${id}-${nomes.fim}`);
-  const fusoId = `${id}-fuso`;
-  const erroId = `${id}-erro`;
-  const descritoPor = [fusoId, erro ? erroId : null].filter(Boolean).join(" ") || undefined;
-  const inicioValor = valorDoInput(inicio);
-  const fimValor = valorDoInput(fim);
-  const ocultos = parametrosOcultosDoSeletor(preservar, nomes);
-
-  return (
-    <form method="get" action={caminho} className="flex flex-wrap items-center gap-2">
-      <fieldset className="flex flex-wrap items-center gap-2">
-        <legend className="sr-only">Período</legend>
-        {ocultos.map((campo) => (
-          <input key={campo.nome} type="hidden" name={campo.nome} value={campo.valor} />
-        ))}
-        <CampoDeData id={inicioId} nome={nomes.inicio} rotulo="Início" valor={inicio} limite={{ max: fimValor || undefined }} descritoPor={descritoPor} invalido={Boolean(erro)} />
-        <CampoDeData id={fimId} nome={nomes.fim} rotulo="Fim" valor={fim} limite={{ min: inicioValor || undefined }} descritoPor={descritoPor} invalido={Boolean(erro)} />
-        <button type="submit" className={classesDoBotao({ variante: "secundario", tamanho: "normal" })}>
-          Aplicar
-        </button>
-        <p id={fusoId} className="text-[12px] text-[var(--ds-label-2)]">
-          Datas em São Paulo (America/Sao_Paulo).
-        </p>
-        {erro ? (
-          <p id={erroId} role="alert" className="w-full text-[12px] font-medium text-[var(--ds-red-deep)]">
-            {erro}
-          </p>
-        ) : null}
-      </fieldset>
-    </form>
   );
 }

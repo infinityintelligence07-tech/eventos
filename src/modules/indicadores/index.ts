@@ -46,7 +46,18 @@ export {
   rotuloDoPeriodoDoStaff,
   type TipoDoPeriodo,
 } from "./domain/periodo";
-export { FUSO_DO_INTERVALO, type IntervaloDeDatas, intervaloExplicitoSchema, type LeituraDoIntervalo, lerIntervalo, type OpcoesDaLeituraDoIntervalo, type OrigemDoIntervalo } from "./domain/intervalo";
+export {
+  type CampoDoErroDoIntervalo,
+  FUSO_DO_INTERVALO,
+  type IntervaloDeDatas,
+  intervaloExplicitoSchema,
+  type LeituraDoIntervalo,
+  lerIntervalo,
+  limitesDoIntervalo,
+  MENSAGEM_DATA_INEXISTENTE,
+  type OpcoesDaLeituraDoIntervalo,
+  type OrigemDoIntervalo,
+} from "./domain/intervalo";
 export {
   agruparPorPolo,
   DESTAQUES_POR_BLOCO,
