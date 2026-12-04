@@ -950,18 +950,22 @@ Bloco da dash do staff (docs/08 §4.2). Não cria tabela nem mexe em vaga ou esc
 - **Sequência atual:** do evento mais recente para trás, até um em que a pessoa serviu. Serviu = convocação que ocupa
   vaga (`SUGERIDA`, `CONVIDADA` ou `ACEITA`) numa escala não apagada, a mesma regra do "serviu" do período. No mesmo
   instante, o id maior é o mais recente. Quem nunca serviu no polo acumula todos os que contam (`ultimoServico` nulo,
-  a tela diz "Nunca serviu"). A lista não tem teto (`ordenarSemServir`): a maior sequência primeiro; no empate, o
-  último serviço mais antigo — quem nunca serviu é o mais antigo e vem antes; o nome em pt-BR fecha.
+  a tela diz "Nunca serviu" ou "serviu em dd/mm/aaaa"). A ordem (`ordenarSemServir`) é a maior sequência primeiro; no
+  empate, o último serviço mais antigo — quem nunca serviu é o mais antigo e vem antes; o nome em pt-BR fecha. A tela
+  corta em 8 (`TETO_DO_BLOCO_SEM_SERVIR`, `cortarSemServir`), depois do filtro de polo e função. `semServir=todos` na
+  URL (`verTodasSemServir`) mostra o recorte inteiro; qualquer outro valor fica no teto. O corte é na página: a
+  consulta continua com o histórico inteiro.
 - **Filtros:** polo e função da dash limitam o bloco no servidor, como os outros números. O período e a busca por nome
   não: a sequência é a de agora, com o histórico inteiro do polo. Polo e função não vão na linha que a página recebe.
-- **Leitura e dado pessoal:** uma consulta agregada (`sequenciaSemServir`), no mesmo `Promise.all` de `staff` e
-  `opcoes`. Não é uma consulta por pessoa. A leitura traz nome (social, senão completo), os dois ids de polo (só para
-  calcular), id e início do evento, se está cancelado, e os pares pessoa–evento em que ocupa vaga. A página recebe
-  nome, quantidade, data do último serviço (ou "Nunca serviu") e o id do link. Sem polo, função, e-mail, telefone ou
-  CPF. A página continua exigindo ator no servidor (`exigirAtor`), como o resto da dash.
-- **Consultas da função da dash** (`carregarDashboardDoStaff`), fora o layout comum do time, que não mudou: antes, 4
-  selects em paralelo (o `staff` e, dentro de `opcoes`, polos, tipos e funções). Depois, 5: esses quatro e a agregação
-  da sequência, ainda no mesmo `Promise.all`. Nenhuma espera a anterior.
+- **Leitura e dado pessoal:** uma sentença (`sequenciaSemServir`), no mesmo `Promise.all` de `staff` e `opcoes`.
+  Ela calcula a sequência e devolve só quem entra: id, nome (social, senão completo), quantidade e a data. O total do
+  recorte vem de `count(*) over ()` na mesma sentença. Polo e função da URL entram nessa sentença (código que não
+  existe não filtra, como o resto da dash). Não saem eventos, pares de convocação, polo, função, e-mail, telefone nem
+  CPF. A função pura `quemEstaHaEventosSeguidosSemServir` continua sendo a especificação: o teste de integração
+  compara o SQL com ela, e `ordenarSemServir` reordena as linhas que a página recebe. A página corta em 8.
+- **Consultas da função da dash** (`carregarDashboardDoStaff`), fora o layout comum do time, que não mudou: antes da
+  feature, 4 selects em paralelo (o `staff` e, dentro de `opcoes`, polos, tipos e funções). Depois, 5: esses quatro e
+  a sentença da sequência, ainda no mesmo `Promise.all`. Nenhuma espera a anterior.
 
 ---
 

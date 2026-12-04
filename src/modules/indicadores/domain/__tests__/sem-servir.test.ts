@@ -1,14 +1,18 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  cortarSemServir,
   type EventoDaSequencia,
   ordenarSemServir,
   type PessoaDaSequencia,
   type PessoaSemServir,
   quemEstaHaEventosSeguidosSemServir,
+  rotuloDoBlocoSemServir,
   semServirNoRecorte,
   type ServicoNaSequencia,
   type StaffDosIndicadores,
+  TETO_DO_BLOCO_SEM_SERVIR,
+  verTodasSemServir,
 } from "../staff";
 
 // 30/11/2026, 12:00 em São Paulo (UTC−3, sem horário de verão).
@@ -216,7 +220,27 @@ describe("recorte do bloco na dash", () => {
     const doPolo = semServirNoRecorte(lista, pessoas, { polo: "POA", funcao: null });
     expect(doPolo).toEqual([{ pessoaId: "bia", nome: "Bia", eventosSemServir: 2, ultimoServico: "2026-01-01" }]);
     expect(Object.keys(doPolo[0]!).sort()).toEqual(["eventosSemServir", "nome", "pessoaId", "ultimoServico"]);
+    expect(doPolo[0]).not.toHaveProperty("poloNome");
+    expect(doPolo[0]).not.toHaveProperty("funcoes");
     expect(semServirNoRecorte(lista, pessoas, { polo: null, funcao: "DJ" }).map((item) => item.pessoaId)).toEqual(["bia"]);
     expect(semServirNoRecorte(lista, pessoas, { polo: "AM", funcao: "DJ" })).toEqual([]);
+  });
+});
+
+describe("teto do bloco sem servir", () => {
+  const linha = (indice: number): PessoaSemServir => ({ pessoaId: `p${indice}`, nome: `Pessoa ${indice}`, eventosSemServir: 2, ultimoServico: null });
+  const doze = Array.from({ length: 12 }, (_, indice) => linha(indice));
+
+  it("mostra 8 e o chip leva o total; semServir=todos abre a lista e outro valor fica no teto", () => {
+    expect(TETO_DO_BLOCO_SEM_SERVIR).toBe(8);
+    const visiveis = cortarSemServir(doze, verTodasSemServir(undefined));
+    expect(visiveis).toHaveLength(8);
+    expect(visiveis.map((item) => item.pessoaId)).toEqual(doze.slice(0, 8).map((item) => item.pessoaId));
+    expect(rotuloDoBlocoSemServir(doze.length)).toBe("12 pessoas");
+    expect(rotuloDoBlocoSemServir(1)).toBe("1 pessoa");
+    expect(cortarSemServir(doze, verTodasSemServir("todos"))).toHaveLength(12);
+    expect(verTodasSemServir("tudo")).toBe(false);
+    expect(verTodasSemServir(["todos"])).toBe(false);
+    expect(cortarSemServir(doze, verTodasSemServir("tudo"))).toHaveLength(8);
   });
 });

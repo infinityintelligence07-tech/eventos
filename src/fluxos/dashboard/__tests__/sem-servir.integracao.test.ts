@@ -3,6 +3,8 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type * as Base from "@/fluxos/_base";
 import { type BancoDeTeste, criarBancoDeTeste, TEST_DATABASE_URL } from "@/test/banco";
 
+import { quemEstaHaEventosSeguidosSemServir, type EventoDaSequencia, type PessoaDaSequencia, type ServicoNaSequencia } from "@/modules/indicadores";
+
 import { carregarDashboardDoStaff } from "..";
 
 const teste = vi.hoisted(() => ({ banco: null as BancoDeTeste | null, comoLeitura: null as Base.Db | null }));
@@ -15,14 +17,22 @@ describe.skipIf(!TEST_DATABASE_URL)("sequência sem servir na Dashboard do staff
   // 30/11/2026, meio-dia em São Paulo. O banco é o do TEST_DATABASE_URL (nesta VM, só o local da porta 55432).
   const agora = new Date("2026-11-30T15:00:00Z");
   const pessoas: Record<string, string> = {};
+  const oraclePessoas: PessoaDaSequencia[] = [];
+  const oracleEventos: EventoDaSequencia[] = [];
+  const oracleServiram: ServicoNaSequencia[] = [];
 
   const um = async (texto: string, params: unknown[] = []) => ((await teste.banco!.sql(texto, params)) as Record<string, string>[])[0]!;
 
-  async function staff(nome: string, { polo, ativo = true, funcao = "STAFF" }: { polo?: string; ativo?: boolean; funcao?: string } = {}): Promise<string> {
-    const { id } = await um(`insert into core.pessoa (nome_completo, ativo) values ($1, $2) returning id`, [nome, ativo]);
+  async function staff(
+    nome: string,
+    { polo, ativo = true, funcao = "STAFF", nomeSocial, nomeCompleto }: { polo?: string; ativo?: boolean; funcao?: string; nomeSocial?: string; nomeCompleto?: string } = {},
+  ): Promise<string> {
+    const completo = nomeCompleto ?? nome;
+    const { id } = await um(`insert into core.pessoa (nome_completo, nome_social, ativo) values ($1, $2, $3) returning id`, [completo, nomeSocial ?? null, ativo]);
     await teste.banco!.sql(`insert into eventos.pessoa_evento (pessoa_id, polo_id) values ($1, $2)`, [id, polo ?? null]);
     await teste.banco!.sql(`insert into eventos.pessoa_funcao (pessoa_id, funcao_id) select $1, id from eventos.funcao where codigo = $2`, [id, funcao]);
     pessoas[nome] = id!;
+    if (ativo) oraclePessoas.push({ pessoaId: id!, nome: nomeSocial?.trim() || completo, poloDoCadastroId: polo ?? null, poloDoVinculoId: null });
     return id!;
   }
 
@@ -49,6 +59,10 @@ describe.skipIf(!TEST_DATABASE_URL)("sequência sem servir na Dashboard do staff
     ).id!;
   }
 
+  function registrarEvento(id: string, inicio: string, polo: string | null, cancelado: boolean, apagado: boolean) {
+    if (!apagado) oracleEventos.push({ id, poloId: polo, inicio, cancelado });
+  }
+
   const convocar = async (eventoId: string, nome: string) => {
     const escalaId = await escala(eventoId);
     await teste.banco!.sql(`insert into eventos.convocacao (escala_id, pessoa_id, status, principal) values ($1, $2, 'ACEITA', true)`, [escalaId, pessoas[nome]]);
@@ -65,28 +79,45 @@ describe.skipIf(!TEST_DATABASE_URL)("sequência sem servir na Dashboard do staff
     await staff("Bia", { polo: portoAlegre });
     await staff("Otto");
     await staff("Sem");
+    await staff("Sol", { polo: americana, nomeCompleto: "Solene Civil", nomeSocial: "Sol Social" });
     await staff("Inativa", { polo: americana, ativo: false });
     await teste.banco.sql(`insert into core.vinculo (pessoa_id, tipo, polo_id, data_inicio, status) values ($1, 'STAFF', $2, '2024-01-01', 'ATIVO')`, [pessoas.Otto, portoAlegre]);
+    oraclePessoas.find((pessoa) => pessoa.pessoaId === pessoas.Otto)!.poloDoVinculoId = portoAlegre;
     // Bia tem polo no cadastro (POA) e outro no vínculo (AM): vale o do cadastro.
     await teste.banco.sql(`insert into core.vinculo (pessoa_id, tipo, polo_id, data_inicio, status) values ($1, 'STAFF', $2, '2024-01-01', 'ATIVO')`, [pessoas.Bia, americana]);
 
-    await evento("AM_VELHO", "2024-06-01T15:00:00Z", { polo: americana });
-    const serviu = await evento("AM_SERVIU", "2026-06-01T15:00:00Z", { polo: americana });
-    const cancelado = await evento("AM_CANCELADO", "2026-07-01T15:00:00Z", { polo: americana, status: "CANCELADO" });
-    const falta = await evento("AM_FALTA", "2026-09-01T15:00:00Z", { polo: americana });
-    const apagado = await evento("AM_APAGADO", "2026-10-01T15:00:00Z", { polo: americana });
-    const futuro = await evento("AM_FUTURO", "2026-12-15T15:00:00Z", { polo: americana });
-    await evento("POA_1", "2026-08-01T15:00:00Z", { polo: portoAlegre });
-    await evento("POA_2", "2026-10-01T15:00:00Z", { polo: portoAlegre });
-    await teste.banco.sql(`update eventos.evento set deleted_at = now() where id = $1`, [apagado]);
+    const registrar = async (codigo: string, inicio: string, polo: string | null, status = "PLANEJADO", apagado = false) => {
+      const id = await evento(codigo, inicio, { polo: polo ?? undefined, status });
+      if (apagado) await teste.banco!.sql(`update eventos.evento set deleted_at = now() where id = $1`, [id]);
+      registrarEvento(id, inicio, polo, status === "CANCELADO", apagado);
+      return id;
+    };
+    await registrar("AM_VELHO", "2024-06-01T15:00:00Z", americana);
+    const serviu = await registrar("AM_SERVIU", "2026-06-01T15:00:00Z", americana);
+    const cancelado = await registrar("AM_CANCELADO", "2026-07-01T15:00:00Z", americana, "CANCELADO");
+    const falta = await registrar("AM_FALTA", "2026-09-01T15:00:00Z", americana);
+    await registrar("AM_APAGADO", "2026-10-01T15:00:00Z", americana, "PLANEJADO", true);
+    const futuro = await registrar("AM_FUTURO", "2026-12-15T15:00:00Z", americana);
+    await registrar("MC_AM", "2025-03-01T15:00:00Z", americana);
+    await teste.banco.sql(`update eventos.evento set tipo_evento_id = (select id from eventos.tipo_evento where sigla = 'MC') where codigo = 'MC_AM'`);
+    await registrar("POA_1", "2026-08-01T15:00:00Z", portoAlegre);
+    await registrar("POA_2", "2026-10-01T15:00:00Z", portoAlegre);
 
+    const marcar = (eventoId: string, nome: string) => oracleServiram.push({ pessoaId: pessoas[nome]!, eventoId });
     await convocar(serviu, "Caio");
+    marcar(serviu, "Caio");
     await convocar(serviu, "Otto");
+    marcar(serviu, "Otto");
     await convocar(cancelado, "Caio");
+    marcar(cancelado, "Caio");
     await convocar(falta, "Nara");
+    marcar(falta, "Nara");
     await convocar(falta, "Bia");
+    marcar(falta, "Bia");
     await convocar(futuro, "Lia");
+    marcar(futuro, "Lia");
     await convocar(futuro, "Caio");
+    marcar(futuro, "Caio");
   }, 60_000);
 
   afterAll(async () => {
@@ -102,14 +133,23 @@ describe.skipIf(!TEST_DATABASE_URL)("sequência sem servir na Dashboard do staff
     // Lia (AM) nunca serviu no que já aconteceu: 2024 + junho + setembro. Cancelado, apagado e futuro ficam de fora.
     // Bia vale o polo do cadastro (POA), não o do vínculo, e o serviço em Americana não conta.
     // Otto não tem polo no cadastro: vale o do vínculo (POA). O serviço em Americana não vira último serviço.
+    const oracle = quemEstaHaEventosSeguidosSemServir(oraclePessoas, oracleEventos, oracleServiram, agora);
+    expect(dashboard.semServir).toEqual(oracle);
+    expect(dashboard.totalSemServir).toBe(oracle.length);
     expect(resumo(dashboard)).toEqual([
-      ["Lia", 3, null],
+      ["Lia", 4, null],
+      ["Sol Social", 4, null],
       ["Bia", 2, null],
       ["Otto", 2, null],
     ]);
+    expect(JSON.stringify(dashboard.semServir)).not.toContain("Solene Civil");
+    expect(JSON.stringify(dashboard.semServir)).not.toContain("poloNome");
+    expect(JSON.stringify(dashboard.semServir)).not.toContain("funcoes");
+    expect(JSON.stringify(dashboard.semServir)).not.toContain("AM_CANCELADO");
+    expect(JSON.stringify(dashboard.semServir)).not.toContain("AM_FUTURO");
     expect(dashboard.pessoas.some((pessoa) => pessoa.nome === "Caio")).toBe(true);
     expect(dashboard.pessoas.some((pessoa) => pessoa.nome === "Inativa")).toBe(false);
-    expect(dashboard.totalDoStaff).toBe(6);
+    expect(dashboard.totalDoStaff).toBe(7);
     expect(Object.keys(dashboard.semServir[0]!).sort()).toEqual(["eventosSemServir", "nome", "pessoaId", "ultimoServico"]);
 
     // 2024 está fora de "este ano" e dos últimos 12 meses. A sequência não muda.
@@ -118,7 +158,7 @@ describe.skipIf(!TEST_DATABASE_URL)("sequência sem servir na Dashboard do staff
       ["Bia", 2, null],
       ["Otto", 2, null],
     ]);
-    expect(resumo(await carregarDashboardDoStaff({ funcao: "DJ" }, agora))).toEqual([["Lia", 3, null]]);
+    expect(resumo(await carregarDashboardDoStaff({ funcao: "DJ" }, agora))).toEqual([["Lia", 4, null]]);
     // A busca filtra a tabela, não este bloco.
     expect(resumo(await carregarDashboardDoStaff({ busca: "Lia" }, agora))).toEqual(resumo(dashboard));
   });
@@ -127,7 +167,7 @@ describe.skipIf(!TEST_DATABASE_URL)("sequência sem servir na Dashboard do staff
     const leitura = teste.banco!.dbComoPapel("app_eventos_leitura");
     teste.comoLeitura = leitura.db;
     try {
-      expect((await carregarDashboardDoStaff({}, agora)).semServir).toHaveLength(3);
+      expect((await carregarDashboardDoStaff({}, agora)).semServir).toHaveLength(4);
     } finally {
       teste.comoLeitura = null;
       await leitura.encerrar();

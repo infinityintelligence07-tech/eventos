@@ -199,11 +199,29 @@ export function agruparPorPolo(pessoas: StaffDosIndicadores[], porPolo: boolean,
 // A sequência atual é a do fim da linha do tempo, do mais recente para trás, até um evento em que a pessoa serviu.
 // Um buraco antigo, anterior a um serviço, não entra. Quem nunca serviu no polo acumula todos os já ocorridos.
 // No mesmo instante, o id maior é o mais recente. "Serviu" chega pronto: convocação que ocupa vaga, decidida na leitura.
-// A lista não tem teto: maior sequência primeiro; no empate, o último serviço mais antigo (quem nunca serviu é o mais
-// antigo e vem na frente); o nome em pt-BR fecha.
+// A ordem é a maior sequência primeiro; no empate, o último serviço mais antigo (quem nunca serviu é o mais antigo e
+// vem na frente); o nome em pt-BR fecha. A tela mostra no máximo TETO_DO_BLOCO_SEM_SERVIR, salvo `semServir=todos`.
 
 /** A partir deste tamanho a pessoa aparece no bloco. */
 export const MINIMO_DE_EVENTOS_SEM_SERVIR = 2;
+
+/** Quantas pessoas o bloco mostra antes de "Ver todas". A consulta não usa este teto. */
+export const TETO_DO_BLOCO_SEM_SERVIR = 8;
+
+/** Só o valor `todos` na URL abre a lista inteira. Qualquer outro texto fica no teto. */
+export function verTodasSemServir(pedido: string | string[] | undefined): boolean {
+  return pedido === "todos";
+}
+
+/** As primeiras pessoas do bloco, ou a lista inteira quando a URL pede `todos`. Não reordena. */
+export function cortarSemServir<T>(lista: readonly T[], verTodas: boolean): T[] {
+  return verTodas ? [...lista] : lista.slice(0, TETO_DO_BLOCO_SEM_SERVIR);
+}
+
+/** Rótulo do chip: o total do recorte, não só as linhas visíveis. */
+export function rotuloDoBlocoSemServir(total: number): string {
+  return `${total.toLocaleString("pt-BR")} ${total === 1 ? "pessoa" : "pessoas"}`;
+}
 
 /** Staff ativo, só para calcular. Os ids de polo não vão para a tela. Sem e-mail, telefone ou CPF. */
 export type PessoaDaSequencia = {

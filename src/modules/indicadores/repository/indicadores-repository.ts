@@ -6,7 +6,7 @@ import { funcao, tipoEvento } from "@/core/db/schema/eventos";
 
 import type { PedidoDaAgencia } from "../domain/agencia";
 import type { EventoDosIndicadores, PedidoDosIndicadores, StatusDaEscala } from "../domain/geral";
-import type { BaseDaSequenciaSemServir, StaffDosIndicadores } from "../domain/staff";
+import { MINIMO_DE_EVENTOS_SEM_SERVIR, type PessoaSemServir, type StaffDosIndicadores } from "../domain/staff";
 
 // Só leitura (docs/07 §7.4). As contas da Dashboard atravessam várias tabelas, então as consultas são SQL direto.
 // Em todas: evento apagado ou cancelado fica de fora, e o dia do evento é o dia em São Paulo.
@@ -34,11 +34,10 @@ export type ConsultaIndicadores = {
   /** Staff ativo com os apontamentos do período. `de` nulo = desde o começo; `ate` é exclusivo. */
   staff(periodo: { de: string | null; ate: string }, agora: Date): Promise<StaffDosIndicadores[]>;
   /**
-   * Uma consulta só, para a dash não esperar outra ida ao banco: staff ativo (nome e os dois polos), eventos não
-   * apagados que têm polo (início e se está cancelado) e os pares em que a pessoa ocupa vaga. Sem e-mail, telefone
-   * ou CPF. Quem entra na sequência é o domínio — aqui não se filtra período, cancelado nem futuro.
+   * Uma consulta só, no mesmo `Promise.all` da dash. Devolve só quem está na sequência (id, nome, quantidade e data),
+   * com o total do recorte. Polo e função da URL entram aqui. A regra é a de `quemEstaHaEventosSeguidosSemServir`.
    */
-  sequenciaSemServir(): Promise<BaseDaSequenciaSemServir>;
+  sequenciaSemServir(filtro: { agora: Date; poloCodigo: string | null; funcaoCodigo: string | null }): Promise<{ pessoas: PessoaSemServir[]; total: number }>;
   opcoes(): Promise<OpcoesDosIndicadores>;
 };
 
@@ -60,19 +59,6 @@ const DE_EVENTO = sql`
   from eventos.evento e
   left join core.polo p on p.id = e.polo_id
   left join eventos.tipo_evento t on t.id = e.tipo_evento_id`;
-
-function listaJson<T>(valor: T[] | string | null | undefined): T[] {
-  if (Array.isArray(valor)) return valor;
-  if (typeof valor !== "string" || valor.length === 0) return [];
-  const lido: unknown = JSON.parse(valor);
-  return Array.isArray(lido) ? (lido as T[]) : [];
-}
-
-/** O json do Postgres manda o instante como texto. O domínio compara o instante, não o formato. */
-function instanteIso(valor: string): string {
-  const data = new Date(valor);
-  return Number.isNaN(data.getTime()) ? valor : data.toISOString();
-}
 
 export function criarConsultaIndicadores(executor: Executor): ConsultaIndicadores {
   return {
@@ -329,65 +315,107 @@ export function criarConsultaIndicadores(executor: Executor): ConsultaIndicadore
       }));
     },
 
-    async sequenciaSemServir() {
+    async sequenciaSemServir({ agora, poloCodigo, funcaoCodigo }) {
+      const instante = agora.toISOString();
+      const polo = poloCodigo ?? null;
+      const funcaoCodigoFiltro = funcaoCodigo ?? null;
       const resultado = await executor.execute<{
-        pessoas: { pessoaId: string; nome: string; poloCadastroId: string | null; poloVinculoId: string | null }[] | string | null;
-        eventos: { id: string; poloId: string; inicio: string; cancelado: boolean }[] | string | null;
-        serviram: { pessoaId: string; eventoId: string }[] | string | null;
+        pessoa_id: string;
+        nome: string;
+        eventos_sem_servir: number;
+        ultimo_servico: string | null;
+        total: number;
       }>(sql`
-        select
-          coalesce((
-            select json_agg(json_build_object(
-              'pessoaId', pes.id,
-              'nome', coalesce(nullif(trim(pes.nome_social), ''), pes.nome_completo),
-              'poloCadastroId', pe.polo_id,
-              'poloVinculoId', vinculo.polo_id
-            ) order by coalesce(nullif(trim(pes.nome_social), ''), pes.nome_completo))
-            from eventos.pessoa_evento pe
-            join core.pessoa pes on pes.id = pe.pessoa_id and pes.deleted_at is null and pes.ativo = true
-            left join lateral (
-              select v.polo_id
-              from core.vinculo v
-              where v.pessoa_id = pes.id and v.status = 'ATIVO' and v.deleted_at is null
-              order by v.data_inicio desc
-              limit 1
-            ) vinculo on true
-          ), '[]'::json) as pessoas,
-          coalesce((
-            select json_agg(json_build_object(
-              'id', e.id,
-              'poloId', e.polo_id,
-              'inicio', to_char(e.inicio at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
-              'cancelado', e.status = 'CANCELADO'
-            ))
-            from eventos.evento e
-            where e.deleted_at is null and e.polo_id is not null
-          ), '[]'::json) as eventos,
-          coalesce((
-            select json_agg(json_build_object('pessoaId', pares.pessoa_id, 'eventoId', pares.evento_id))
-            from (
-              select distinct c.pessoa_id, s.evento_id
-              from eventos.convocacao c
-              join eventos.escala s on s.id = c.escala_id and s.deleted_at is null
-              join eventos.evento e on e.id = s.evento_id and e.deleted_at is null and e.polo_id is not null
-              where c.status in ${OCUPA_VAGA}
-            ) pares
-          ), '[]'::json) as serviram`);
-      const linha = resultado.rows[0];
-      const pessoas = listaJson<{ pessoaId: string; nome: string; poloCadastroId: string | null; poloVinculoId: string | null }>(linha?.pessoas).map((item) => ({
-        pessoaId: item.pessoaId,
-        nome: item.nome,
-        poloDoCadastroId: item.poloCadastroId,
-        poloDoVinculoId: item.poloVinculoId,
+        with vinculos as (
+          select distinct on (v.pessoa_id) v.pessoa_id, v.polo_id
+          from core.vinculo v
+          where v.status = 'ATIVO' and v.deleted_at is null and v.polo_id is not null
+          order by v.pessoa_id, v.data_inicio desc
+        ),
+        pessoas as (
+          select pes.id as pessoa_id,
+                 coalesce(nullif(trim(pes.nome_social), ''), pes.nome_completo) as nome,
+                 coalesce(pe.polo_id, vinculos.polo_id) as polo_id
+          from eventos.pessoa_evento pe
+          join core.pessoa pes on pes.id = pe.pessoa_id and pes.deleted_at is null and pes.ativo = true
+          left join vinculos on vinculos.pessoa_id = pes.id
+        ),
+        eventos_validos as (
+          select e.id, e.polo_id, e.inicio
+          from eventos.evento e
+          where e.deleted_at is null
+            and e.status <> 'CANCELADO'
+            and e.polo_id is not null
+            and e.inicio <= ${instante}::timestamptz
+        ),
+        serviu as (
+          select distinct c.pessoa_id, s.evento_id
+          from eventos.convocacao c
+          join eventos.escala s on s.id = c.escala_id and s.deleted_at is null
+          where c.status in ${OCUPA_VAGA}
+        ),
+        eventos_da_pessoa as (
+          select p.pessoa_id, p.nome, ev.id as evento_id, ev.inicio, (sv.evento_id is not null) as serviu
+          from pessoas p
+          join eventos_validos ev on ev.polo_id = p.polo_id
+          left join serviu sv on sv.pessoa_id = p.pessoa_id and sv.evento_id = ev.id
+          where p.polo_id is not null
+        ),
+        ultimo as (
+          select distinct on (pessoa_id) pessoa_id, evento_id as ultimo_evento_id, inicio as ultimo_inicio
+          from eventos_da_pessoa
+          where serviu
+          order by pessoa_id, inicio desc, evento_id desc
+        ),
+        contas as (
+          select ep.pessoa_id, ep.nome,
+                 count(*) filter (
+                   where u.pessoa_id is null
+                      or ep.inicio > u.ultimo_inicio
+                      or (ep.inicio = u.ultimo_inicio and ep.evento_id > u.ultimo_evento_id)
+                 )::int as eventos_sem_servir,
+                 to_char(u.ultimo_inicio at time zone 'America/Sao_Paulo', 'YYYY-MM-DD') as ultimo_servico
+          from eventos_da_pessoa ep
+          left join ultimo u on u.pessoa_id = ep.pessoa_id
+          group by ep.pessoa_id, ep.nome, u.ultimo_inicio, u.ultimo_evento_id
+        )
+        select c.pessoa_id, c.nome, c.eventos_sem_servir, c.ultimo_servico, count(*) over ()::int as total
+        from contas c
+        join pessoas p on p.pessoa_id = c.pessoa_id
+        join core.polo po on po.id = p.polo_id
+        where c.eventos_sem_servir >= ${MINIMO_DE_EVENTOS_SEM_SERVIR}
+          and (
+            ${polo}::text is null
+            or not exists (
+              select 1 from core.polo candidato
+              where candidato.codigo = ${polo} and candidato.ativo and candidato.deleted_at is null
+            )
+            or po.codigo = ${polo}
+          )
+          and (
+            ${funcaoCodigoFiltro}::text is null
+            or not exists (
+              select 1 from eventos.funcao candidata
+              where candidata.codigo = ${funcaoCodigoFiltro} and candidata.ativo and candidata.cargo_do_evento = false
+            )
+            or exists (
+              select 1
+              from eventos.pessoa_funcao pf
+              join eventos.funcao f on f.id = pf.funcao_id
+              where pf.pessoa_id = c.pessoa_id
+                and f.codigo = ${funcaoCodigoFiltro}
+                and f.ativo
+                and f.cargo_do_evento = false
+            )
+          )
+        order by c.eventos_sem_servir desc, c.ultimo_servico asc nulls first, c.nome, c.pessoa_id`);
+      const pessoas = resultado.rows.map((linha) => ({
+        pessoaId: linha.pessoa_id,
+        nome: linha.nome,
+        eventosSemServir: linha.eventos_sem_servir,
+        ultimoServico: linha.ultimo_servico,
       }));
-      const eventos = listaJson<{ id: string; poloId: string | null; inicio: string; cancelado: boolean }>(linha?.eventos).map((item) => ({
-        id: item.id,
-        poloId: item.poloId,
-        inicio: instanteIso(item.inicio),
-        cancelado: item.cancelado === true,
-      }));
-      const serviram = listaJson<{ pessoaId: string; eventoId: string }>(linha?.serviram).map((item) => ({ pessoaId: item.pessoaId, eventoId: item.eventoId }));
-      return { pessoas, eventos, serviram };
+      return { pessoas, total: resultado.rows[0]?.total ?? 0 };
     },
 
     async opcoes() {

@@ -45,6 +45,7 @@ export {
 export {
   agruparPorPolo,
   type BaseDaSequenciaSemServir,
+  cortarSemServir,
   DESTAQUES_POR_BLOCO,
   type EventoDaSequencia,
   type FiltrosDoStaff,
@@ -63,8 +64,11 @@ export {
   type PessoaDaSequencia,
   type PessoaSemServir,
   quemEstaHaEventosSeguidosSemServir,
+  rotuloDoBlocoSemServir,
   semServirNoRecorte,
   type ServicoNaSequencia,
   type StaffDosIndicadores,
+  TETO_DO_BLOCO_SEM_SERVIR,
+  verTodasSemServir,
 } from "./domain/staff";
 export { type ConsultaIndicadores, criarConsultaIndicadores, type FiltroDeEventos, type OpcoesDosIndicadores } from "./repository/indicadores-repository";
