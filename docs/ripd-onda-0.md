@@ -1,0 +1,58 @@
+# RIPD — rascunho da onda 0 (ADRs 0006, 0007 e 0008)
+
+Rascunho para o relatório de impacto à proteção de dados. Não substitui o registro oficial. Pontos marcados **a definir** esperam o usuário. Os ADRs são [0006](adr/0006-osrm-hospedagem.md), [0007](adr/0007-dados-minimos-da-sdc.md) e [0008](adr/0008-exportacao-de-custos.md).
+
+## Finalidade
+
+- **0006.** Decidir hospedagem pelo tempo de deslocamento entre a residência de quem está na escala e o local do evento.
+- **0007.** Entregar à agência (SDC), só para comprar o voo, os dados do passageiro que o bilhete pede. Decisão do usuário: essa leitura está autorizada para a compra, sem pedido de aprovação a outra pessoa. Não serve a outra tela.
+- **0008.** Exportar custos do staff para o financeiro, no período pedido.
+
+## Base legal proposta
+
+Execução do contrato de trabalho ou da prestação de serviço de quem viaja a evento da IAM, e o procedimento preparatório dessa compra. A base definitiva fica com o encarregado. **A definir:** se a compra do bilhete exige CPF, data de nascimento e cidade, ou se parte disso pode ficar de fora.
+
+## Dados e titulares
+
+Titulares: pessoas escaladas em evento (staff). No 0007, só quem tem pedido de voo não cancelado, dentro da janela, ativo e não apagado. A hipótese principal da pessoa é `core.pessoa` (nome civil, nascimento) e `sensivel.pessoa_dado_sensivel.cpf`. O Eventos inteiro aponta para `core`; o doc 10 registra `core.pessoa` no `iam-pessoas`. O `main` do GH-System (`public.pessoa`, commit `406356e8`) fica descartado até o catálogo provar o contrário. A confirmação no catálogo continua pendente. CPF e data de nascimento podem ser nulos: a tela mostra «não informado» e não se inventa valor.
+
+| Tratamento | Dados | Fora |
+|---|---|---|
+| 0006 | Coordenada de residência (`pessoa_evento.lat/lng`) e do local. Dado pessoal. Sai arredondada, para o OSRM na rede nossa. O cache guarda HMAC, não o número. | Endereço por extenso, nome, CPF |
+| 0007 | Nome completo, telefone, cidade de origem, CPF, data de nascimento. CPF mascarado na lista; revelação é outra chamada, ainda **proposta, pendente do usuário**. | E-mail, rua, PIX, documento de identidade além do CPF, escala, custos |
+| 0008 | Proposta fechada, **decisão final do usuário**: protocolo, função, código do evento, status, nível de exceção, total, `criado_em`, `pago_em`. | CPF, e-mail, telefone, PIX, endereço, nome, parecer |
+
+## Operadores
+
+- IAM, no sistema Eventos (controladora, no que este rascunho alcança).
+- SDC, operadora da compra do voo, só no 0007. **A definir:** contrato de operador com a agência.
+- OSRM: servidor próprio, rede privada. Não é operador externo se não houver terceiro hospedando a máquina. **A definir** se a máquina for de fornecedor.
+
+## Riscos e medidas
+
+| Risco | Medida já desenhada |
+|---|---|
+| Coordenada de residência vazar em URL, log ou APM | Allowlist, access log desligado, redator com `latitude`/`longitude`/`coordenadas`, HMAC no cache, `CHECK` nos textos |
+| CPF lido em massa ou de pessoa antiga, inativa ou apagada | Janela (N **a definir**, recomendação 30 dias), `ativo` e `deleted_at` no schema confirmado, no máximo 50 ids, taxa por acesso da SDC, voo cancelado de fora |
+| Hard delete da pessoa apaga o CPF | `pessoa_dado_sensivel.pessoa_id` é `ON DELETE CASCADE` no GH-System (`406356e8`): apagar a pessoa apaga o CPF. O log do Eventos guarda só `pessoa_id`, sem CPF e sem FK para essa tabela, para o rastro não sumir nem impedir o delete |
+| Schema de produção do GH sem fonte no remoto | A branch `feat/banco-iam-pessoas` não foi enviada (ADR 0001). Migrar o `main` atual criaria `public.pessoa` ao lado de `core.pessoa`. Mitigação no GH: subir essa branch, a `gh_0004` e um `schemaFilter` sem `eventos`, e não usar `push` |
+| Rastro da leitura desfeito por `ROLLBACK` | Log de aplicação commitado antes da chamada, sem CPF; pgaudit no papel, se o DevOps ligar a extensão. A tabela interna sozinha não basta |
+| Planilha com fórmula ou dado pessoal | CSV RFC 4180, XLS só `String`/`Number`, lista fechada, hash do arquivo, `Cache-Control: no-store` |
+| Quem exporta além do necessário | **A definir:** só a líder, ou os dois perfis |
+
+## Retenção
+
+**A definir.** Até a decisão, o log de acesso a dado pessoal e o `registro_acao` da exportação não têm expurgo. O cache de rota expira em 90 dias (ADR 0006).
+
+## Governança ainda pendente
+
+Tudo abaixo está **pendente do usuário**. Este rascunho não decide nenhum item.
+
+- Aviso ao staff de que o CPF (e o nascimento, o telefone e a cidade, quando a leitura existir) vai à agência para a compra do voo.
+- Canal para eliminação e para os outros direitos do titular (LGPD, art. 18): quem recebe o pedido, em que prazo responde, e como o log de acesso entra nessa resposta.
+- Plano de incidente: quem é avisado, em quanto tempo, e o que se faz se o CPF vazou fora da função.
+- Quem decidiu a leitura, quando, e por qual canal. O campo fica vazio até o usuário preencher.
+
+## O que este rascunho não fecha
+
+Janela de acesso (N dias), retenção do log, necessidade de CPF, nascimento e cidade no bilhete, contrato de operador com a agência, colunas da exportação e quem exporta. Também pendente (ADR 0007): a confirmação no catálogo de que a pessoa de produção é `core.pessoa` (hipótese principal; `public.pessoa` só se o catálogo mostrar o contrário) e a ciência ao GH sobre as colunas lidas, o `GRANT`, a policy e a branch `feat/banco-iam-pessoas`.
