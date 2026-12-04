@@ -5,7 +5,7 @@ logística (carona, voo, hotel) e custos. Fase atual: backend e banco.
 
 - Banco: Supabase `iam-pessoas` (sa-east-1), compartilhado com o GH (repo GH-System).
   Este repo só cria migrations do schema `eventos`; `core` e `sensivel` são lidos (ver `src/core/db/schema/core.ts`).
-- Decisões: [docs/adr/0001-banco-pessoas-gh-eventos.md](docs/adr/0001-banco-pessoas-gh-eventos.md)
+- Decisões: [docs/adr/0001-banco-pessoas-gh-eventos.md](docs/adr/0001-banco-pessoas-gh-eventos.md). Onda 0 (propostas): [docs/adr/README.md](docs/adr/README.md)
 - Requisitos: [docs/01-requisitos-e-viabilidade.md](docs/01-requisitos-e-viabilidade.md)
 - Regras de custo: [docs/03-regras-de-custo.md](docs/03-regras-de-custo.md)
 
