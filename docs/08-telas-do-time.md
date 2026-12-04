@@ -1191,7 +1191,7 @@ alimentam a ordem das sugestões na Montar escala. Sem portal do staff, a enquet
 **Rota:** `/disponibilidade`.
 
 **Layout:** cabeçalho "Disponibilidade" / "Pergunte ao staff em quais eventos pode servir." + primário **"Nova enquete"**.
-Tabela: Título (link) | Eventos ("6 eventos") | Fecha em ("15/11 às 23:59") | Respostas ("38 de 120 pessoas") | Situação (chip "Aberta" informação / "Encerrada" neutro).
+Tabela: Título (link) | Eventos ("6 eventos"; cancelado não entra na conta, concluído entra) | Fecha em ("15/11 às 23:59") | Respostas ("38 de 120 pessoas") | Situação (chip "Aberta" informação / "Encerrada" neutro).
 Atalhos: "Abertas | Encerradas | Todas".
 
 **Resposta pelo próprio staff (`/responder/[enqueteId]`):** cada enquete tem um link, copiado pelo botão "Copiar link" e incluído no convite. Fora do `(time)`, como "Meu cadastro": pede login e que o usuário seja staff, sem perfil do Eventos. A pessoa marca os eventos em que pode servir (os sem marcar contam como "não posso") e pode alterar até a enquete fechar; depois do prazo, só o time registra. Quando a resposta grava, abre um pop-up (`<dialog>` modal, um botão "Fechar") com "Tudo certo, sua resposta foi gravada!"; não é pergunta antes do envio, aparece de novo a cada alteração gravada e não aparece em erro nem ao recarregar. Fechado o pop-up, fica abaixo dos eventos o resumo "Sua resposta: você pode em 2 de 5 eventos. Você pode alterar até a enquete fechar.". A resposta grava sem `registrado_por` e o `registro_acao` leva `propria: true`. Evento cancelado some deste link e da enquete do time: o staff não marca disponibilidade para ele, e o servidor recusa mesmo que o identificador ainda vá no formulário. A resposta já gravada não é apagada; continua no histórico (`registro_acao`).

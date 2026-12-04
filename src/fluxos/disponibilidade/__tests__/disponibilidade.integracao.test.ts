@@ -293,6 +293,7 @@ describe.skipIf(!TEST_DATABASE_URL)("fluxos da Disponibilidade no banco", () => 
     expect((await carregarEnqueteParaResponder(enqueteId, ana, agora))!.eventos.map((item) => item.codigo)).toEqual(["ASM_AM_240"]);
     const doTime = (await carregarEnquete(enqueteId, {}, agora))!;
     expect(doTime.eventos.map((item) => item.codigo)).toEqual(["ASM_AM_240"]);
+    expect((await listarEnquetes(null, agora)).enquetes.find((item) => item.id === enqueteId)?.eventos).toBe(doTime.eventos.length);
     expect(doTime.convite).not.toContain("ASM_AM_241");
     expect(doTime.respostasPorPessoa[ana]).toEqual({ [vivo]: "PODE" });
 
@@ -316,5 +317,16 @@ describe.skipIf(!TEST_DATABASE_URL)("fluxos da Disponibilidade no banco", () => 
     await expect(registrarDisponibilidade({ enqueteId, pessoaId: ana, respostas: [{ eventoId: vaiCair, resposta: "SEM_RESPOSTA" }] }, ator(), agora)).rejects.toEqual(recusa);
     expect(await teste.banco!.sql(`select disponivel from eventos.disponibilidade where pessoa_id = $1 and evento_id = $2`, [ana, vaiCair])).toEqual([{ disponivel: true }]);
     expect(await um(`select count(*)::int as n from eventos.registro_acao where evento_id = $1 and acao = 'RESPOSTA_REMOVIDA'`, [vaiCair])).toEqual({ n: 0 });
+  });
+
+  it("a lista conta os mesmos eventos da matriz: sem o cancelado, com o concluído", async () => {
+    const vivo = await evento("ASM na lista", "ASM_AM_242", "2026-12-01T03:00:00Z");
+    const caiu = await evento("ASM fora da lista", "ASM_AM_243", "2026-12-08T03:00:00Z", "CANCELADO");
+    const feito = await evento("ASM concluído", "ASM_AM_244", "2026-12-15T03:00:00Z", "CONCLUIDO");
+    const enqueteId = await abrirEnquete({ titulo: "Contagem", fechaEm: new Date("2026-11-20T02:59:00Z"), eventoIds: [vivo, caiu, feito] }, ator(), agora);
+
+    const naMatriz = (await carregarEnquete(enqueteId, {}, agora))!;
+    expect(naMatriz.eventos.map((item) => item.codigo)).toEqual(["ASM_AM_242", "ASM_AM_244"]);
+    expect((await listarEnquetes(null, agora)).enquetes.find((item) => item.id === enqueteId)?.eventos).toBe(naMatriz.eventos.length);
   });
 });

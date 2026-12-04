@@ -44,6 +44,14 @@ export type ConsultaDisponibilidade = {
 
 const staffAtivoNaPessoa = and(eq(pessoa.ativo, true), isNull(pessoa.deletedAt));
 
+/** Coluna da lista: eventos ainda visíveis na enquete. Correlacionada com `"enquete"."id"`. */
+export const contagemDeEventosDaLista = sql<number>`(
+  select count(*)::int
+    from ${enqueteEvento} ee
+    join ${evento} ev on ev.id = ee.evento_id
+   where ee.enquete_id = "enquete"."id" and ev.status <> ${STATUS_EVENTO_CANCELADO}
+)`;
+
 const COLUNAS_DO_EVENTO = {
   id: evento.id,
   codigo: evento.codigo,
@@ -65,7 +73,8 @@ export function criarConsultaDisponibilidade(executor: Executor): ConsultaDispon
           join ${pessoa} p on p.id = d.pessoa_id
          where ee.enquete_id = "enquete"."id" and p.ativo and p.deleted_at is null
       )`;
-      const eventos = sql<number>`(select count(*)::int from ${enqueteEvento} ee where ee.enquete_id = "enquete"."id")`;
+      // Mesma consulta da lista. O predicado é o de enquete(id): cancelado não entra na conta; concluído continua.
+      const eventos = contagemDeEventosDaLista;
       return executor
         .select({ id: enquete.id, titulo: enquete.titulo, fechaEm: enquete.fechaEm, eventos, responderam })
         .from(enquete)
