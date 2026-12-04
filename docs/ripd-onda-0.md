@@ -14,7 +14,7 @@ Execução do contrato de trabalho ou da prestação de serviço de quem viaja a
 
 ## Dados e titulares
 
-Titulares: pessoas escaladas em evento (staff). No 0007, só quem tem pedido de voo não cancelado, dentro da janela, ativo e não apagado.
+Titulares: pessoas escaladas em evento (staff). No 0007, só quem tem pedido de voo não cancelado, dentro da janela, ativo e não apagado. O schema da tabela de pessoa está **pendente: confirmar no iam-pessoas**. A fixture do Eventos usa `core.pessoa`. O GH-System no commit `406356e8` usa `public.pessoa` e não declara schema `core`. Nenhum dos dois lados vale até essa confirmação. CPF e data de nascimento podem ser nulos: a tela mostra «não informado» e não se inventa valor.
 
 | Tratamento | Dados | Fora |
 |---|---|---|
@@ -33,7 +33,8 @@ Titulares: pessoas escaladas em evento (staff). No 0007, só quem tem pedido de 
 | Risco | Medida já desenhada |
 |---|---|
 | Coordenada de residência vazar em URL, log ou APM | Allowlist, access log desligado, redator com `latitude`/`longitude`/`coordenadas`, HMAC no cache, `CHECK` nos textos |
-| CPF lido em massa ou de pessoa antiga, inativa ou apagada | Janela (N **a definir**, recomendação 30 dias), `ativo` e `deleted_at`, no máximo 50 ids, taxa por acesso da SDC, voo cancelado de fora |
+| CPF lido em massa ou de pessoa antiga, inativa ou apagada | Janela (N **a definir**, recomendação 30 dias), `ativo` e `deleted_at` no schema confirmado, no máximo 50 ids, taxa por acesso da SDC, voo cancelado de fora |
+| Hard delete da pessoa apaga o CPF | No GH-System (`406356e8`), `pessoa_dado_sensivel.pessoa_id` é `ON DELETE CASCADE`. O log do Eventos guarda só `pessoa_id`, sem CPF e sem FK para essa tabela, para o rastro não sumir nem impedir o delete |
 | Rastro da leitura desfeito por `ROLLBACK` | Log de aplicação commitado antes da chamada, sem CPF; pgaudit no papel, se o DevOps ligar a extensão. A tabela interna sozinha não basta |
 | Planilha com fórmula ou dado pessoal | CSV RFC 4180, XLS só `String`/`Number`, lista fechada, hash do arquivo, `Cache-Control: no-store` |
 | Quem exporta além do necessário | **A definir:** só a líder, ou os dois perfis |
@@ -44,4 +45,4 @@ Titulares: pessoas escaladas em evento (staff). No 0007, só quem tem pedido de 
 
 ## O que este rascunho não fecha
 
-Janela de acesso (N dias), retenção do log, necessidade de CPF, nascimento e cidade no bilhete, contrato de operador com a agência, colunas da exportação e quem exporta. Ciência ao GH sobre as colunas de `core` e `sensivel` que a função da SDC lê também está pendente (ADR 0007).
+Janela de acesso (N dias), retenção do log, necessidade de CPF, nascimento e cidade no bilhete, contrato de operador com a agência, colunas da exportação e quem exporta. Também pendente (ADR 0007): o schema real da pessoa no `iam-pessoas` (`core` ou `public`) e a ciência ao GH sobre as colunas lidas, o `GRANT` e a policy no schema confirmado.
