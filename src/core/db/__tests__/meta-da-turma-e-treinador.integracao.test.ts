@@ -246,4 +246,39 @@ describe.skipIf(!TEST_DATABASE_URL)("migration 0027 (meta da turma e função Tr
     expect(await treinador()).toEqual([{ codigo: "TREINADOR", nome: "Treinador", ativo: true, cargo_do_evento: false }]);
     expect(await banco.sql(`select sigla, regra_vagas from eventos.tipo_evento order by sigla`)).toEqual(regrasAntes);
   });
+
+  it("na mesma transação, lock_timeout é 5s durante a 0027 e volta ao padrão antes do commit", async () => {
+    await descer();
+    const credenciais = lerCredenciaisLocais();
+    if (!credenciais) throw new Error("sem credenciais locais");
+    const nome = (await um("select current_database() as nome")).nome as string;
+    const cliente = new Client({ connectionString: urlLocal("postgres", credenciais.postgres, nome) });
+    const partes = readFileSync(path.join(MIGRATIONS, `${ARQUIVO}.sql`), "utf8")
+      .split("--> statement-breakpoint")
+      .map((parte) => parte.trim())
+      .filter((parte) => parte.length > 0);
+    const mostrar = async () => ((await cliente.query("SHOW lock_timeout")).rows[0] as { lock_timeout: string }).lock_timeout;
+    await cliente.connect();
+    let commitou = false;
+    try {
+      await cliente.query("BEGIN");
+      const padrao = await mostrar();
+      let durante: string | undefined;
+      for (const parte of partes) {
+        if (/SET LOCAL lock_timeout = DEFAULT/i.test(parte)) durante = await mostrar();
+        await cliente.query(parte);
+      }
+      const depois = await mostrar();
+      const migrationSeguinte = await mostrar();
+      expect(padrao).not.toBe("5s");
+      expect(durante).toBe("5s");
+      expect(depois).toBe(padrao);
+      expect(migrationSeguinte).toBe(padrao);
+      await cliente.query("COMMIT");
+      commitou = true;
+    } finally {
+      if (!commitou) await cliente.query("ROLLBACK").catch(() => undefined);
+      await cliente.end();
+    }
+  });
 });

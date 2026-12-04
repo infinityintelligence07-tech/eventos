@@ -10,8 +10,8 @@
 -- Cada CHECK entra NOT VALID e é validado em seguida. Isso não solta o ACCESS EXCLUSIVE antes do commit:
 -- o drizzle-orm 0.45 aplica todas as migrations pendentes numa transação só, e o lock do ADD COLUMN dura
 -- até esse COMMIT.
--- lock_timeout de 5s nesta transação: se o lock exclusivo não sair nesse prazo, o lote inteiro desfaz.
--- SET LOCAL vale até o fim da transação, então as migrations seguintes do mesmo lote (0028+) herdam os 5s.
+-- lock_timeout de 5s enquanto esta migration roda: se o lock exclusivo não sair nesse prazo, o lote inteiro desfaz.
+-- A última instrução devolve o padrão da sessão, para as migrations seguintes do mesmo lote não herdarem os 5s.
 SET LOCAL lock_timeout = '5s';--> statement-breakpoint
 -- app_eventos passa a poder gravar publico_origem (a tela, quando o código novo chegar). meta_turma fica com
 -- o worker, que já tem UPDATE na tabela inteira.
@@ -51,4 +51,5 @@ END $$;--> statement-breakpoint
 INSERT INTO eventos.funcao (codigo, nome) VALUES
   ('TREINADOR', 'Treinador')
 ON CONFLICT (codigo) DO NOTHING;--> statement-breakpoint
-GRANT UPDATE (publico_origem) ON eventos.evento TO app_eventos;
+GRANT UPDATE (publico_origem) ON eventos.evento TO app_eventos;--> statement-breakpoint
+SET LOCAL lock_timeout = DEFAULT;
