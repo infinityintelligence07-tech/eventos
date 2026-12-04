@@ -25,5 +25,6 @@ DELETE FROM eventos.funcao WHERE codigo = 'TREINADOR';
 REVOKE UPDATE (publico_origem) ON eventos.evento FROM app_eventos;
 
 ALTER TABLE "eventos"."evento" DROP CONSTRAINT IF EXISTS "evento_publico_origem_check";
+ALTER TABLE "eventos"."evento" DROP CONSTRAINT IF EXISTS "evento_meta_turma_check";
 ALTER TABLE "eventos"."evento" DROP COLUMN IF EXISTS "publico_origem";
 ALTER TABLE "eventos"."evento" DROP COLUMN IF EXISTS "meta_turma";

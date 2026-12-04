@@ -3601,6 +3601,10 @@
           "name": "evento_publico_check",
           "value": "(\"eventos\".\"evento\".\"expectativa_publico\" IS NULL OR \"eventos\".\"evento\".\"expectativa_publico\" >= 0) AND (\"eventos\".\"evento\".\"pessoas_na_fila\" IS NULL OR \"eventos\".\"evento\".\"pessoas_na_fila\" >= 0)"
         },
+        "evento_meta_turma_check": {
+          "name": "evento_meta_turma_check",
+          "value": "\"eventos\".\"evento\".\"meta_turma\" >= 0"
+        },
         "evento_publico_origem_check": {
           "name": "evento_publico_origem_check",
           "value": "\"eventos\".\"evento\".\"publico_origem\" IS NULL OR \"eventos\".\"evento\".\"publico_origem\" IN ('META', 'INSCRITOS', 'MANUAL')"

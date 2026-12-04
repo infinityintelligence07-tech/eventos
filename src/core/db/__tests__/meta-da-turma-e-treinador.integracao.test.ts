@@ -61,7 +61,10 @@ describe.skipIf(!TEST_DATABASE_URL)("migration 0027 (meta da turma e função Tr
       { column_name: "meta_turma", data_type: "integer", is_nullable: "YES", column_default: null },
       { column_name: "publico_origem", data_type: "text", is_nullable: "YES", column_default: null },
     ]);
-    expect(await banco.sql(`select convalidated from pg_constraint where conname = 'evento_publico_origem_check'`)).toEqual([{ convalidated: true }]);
+    expect(await banco.sql(`select conname, convalidated from pg_constraint where conname in ('evento_meta_turma_check', 'evento_publico_origem_check') order by conname`)).toEqual([
+      { conname: "evento_meta_turma_check", convalidated: true },
+      { conname: "evento_publico_origem_check", convalidated: true },
+    ]);
     expect(
       await banco.sql(
         `select count(*)::int as n from eventos.tipo_evento t, jsonb_array_elements(t.regra_vagas -> 'funcoes') linha where linha ->> 'funcao' = 'TREINADOR'`,
@@ -97,7 +100,11 @@ describe.skipIf(!TEST_DATABASE_URL)("migration 0027 (meta da turma e função Tr
     expect((await um(`select count(*)::int as n from eventos.funcao where codigo <> 'TREINADOR'`)).n).toBe(outrasFuncoes);
     expect(await banco.sql(`select sigla, regra_vagas from eventos.tipo_evento order by sigla`)).toEqual(regrasAntes);
 
+    await banco.sql(`update eventos.evento set meta_turma = 0, publico_origem = 'META' where id = $1`, [eventoId]);
+    expect(await um(`select meta_turma from eventos.evento where id = $1`, [eventoId])).toEqual({ meta_turma: 0 });
     await banco.sql(`update eventos.evento set meta_turma = 280, publico_origem = 'META' where id = $1`, [eventoId]);
+    await expect(banco.sql(`update eventos.evento set meta_turma = -1 where id = $1`, [eventoId])).rejects.toThrow(/evento_meta_turma_check/);
+    expect(await um(`select meta_turma from eventos.evento where id = $1`, [eventoId])).toEqual({ meta_turma: 280 });
     await banco.sql(`update eventos.evento set publico_origem = 'INSCRITOS' where id = $1`, [eventoId]);
     await banco.sql(`update eventos.evento set publico_origem = 'MANUAL' where id = $1`, [eventoId]);
     expect(await um(`select meta_turma, publico_origem, expectativa_publico from eventos.evento where id = $1`, [eventoId])).toEqual({

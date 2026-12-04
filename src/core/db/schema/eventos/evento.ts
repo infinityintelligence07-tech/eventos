@@ -80,6 +80,7 @@ export const evento = eventosSchema.table(
       "evento_publico_check",
       sql`(${table.expectativaPublico} IS NULL OR ${table.expectativaPublico} >= 0) AND (${table.pessoasNaFila} IS NULL OR ${table.pessoasNaFila} >= 0)`,
     ),
+    check("evento_meta_turma_check", sql`${table.metaTurma} >= 0`),
     check(
       "evento_publico_origem_check",
       sql`${table.publicoOrigem} IS NULL OR ${table.publicoOrigem} IN ('META', 'INSCRITOS', 'MANUAL')`,
