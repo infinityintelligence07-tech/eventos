@@ -935,6 +935,33 @@ Aprovação → Escala de avião → Aprovação do avião → Voos → Comunica
   a Comunicação. Um teste garante que dá o mesmo resultado que `etapasDoEventoDoQuadro(...).concluido`. A Masterclass
   não entra no quadro; o cartão "Escala e logística" dela segue pela regra antiga (`carregarConclusaoDoEvento`).
 
+### 4.19 Dashboard · Staff: eventos seguidos sem servir (04/12/2026, sem migration)
+
+Bloco da dash do staff (docs/08 §4.2). Não cria tabela nem mexe em vaga ou escala: é leitura. A conta mora em
+`quemEstaHaEventosSeguidosSemServir` (`modules/indicadores/domain/staff.ts`); a tela só mostra o que a função devolve.
+
+- **Polo da pessoa:** `eventos.pessoa_evento.polo_id`. Vazio: o `core.vinculo.polo_id` do vínculo `ATIVO` não apagado
+  com a `data_inicio` mais recente (o mesmo desempate da lista de staff). Com os dois preenchidos, vale o do cadastro.
+  Sem nenhum dos dois, a pessoa não entra. Servir num evento de outro polo não quebra a sequência nem preenche a data.
+- **Evento que conta:** do polo da pessoa, não apagado, não cancelado, com início anterior ou igual a `agora`. O
+  início é um instante (comparado com `agora`), e o dia exibido é esse instante em `America/Sao_Paulo`. Evento futuro
+  — inclusive o que começa mais tarde no mesmo dia — não soma, não quebra e não é "último serviço", mesmo com a pessoa
+  já na escala. Cancelado não soma e não quebra, mesmo que ela estivesse escalada nele. Apagado não sai na consulta.
+- **Sequência atual:** do evento mais recente para trás, até um em que a pessoa serviu. Serviu = convocação que ocupa
+  vaga (`SUGERIDA`, `CONVIDADA` ou `ACEITA`) numa escala não apagada, a mesma regra do "serviu" do período. No mesmo
+  instante, o id maior é o mais recente. Quem nunca serviu no polo acumula todos os que contam (`ultimoServico` nulo,
+  a tela diz "Nunca serviu"). A lista mostra quem está em 2 ou mais (`MINIMO_DE_EVENTOS_SEM_SERVIR`), a maior
+  sequência primeiro e, no empate, o nome em pt-BR.
+- **Filtros:** polo e função da dash limitam o bloco, como os outros números. O período e a busca por nome não: a
+  sequência é a de agora, com o histórico inteiro do polo.
+- **Leitura e dado pessoal:** uma consulta agregada (`sequenciaSemServir`), no mesmo `Promise.all` de `staff` e
+  `opcoes`. Não é uma consulta por pessoa. Voltam nome (social, senão completo), os dois ids de polo, id e início do
+  evento, se está cancelado, e os pares pessoa–evento em que ocupa vaga. Sem e-mail, telefone ou CPF. A página continua
+  exigindo ator no servidor (`exigirAtor`), como o resto da dash.
+- **Consultas da função da dash** (`carregarDashboardDoStaff`), fora o layout comum do time, que não mudou: antes, 4
+  selects em paralelo (o `staff` e, dentro de `opcoes`, polos, tipos e funções). Depois, 5: esses quatro e a agregação
+  da sequência, ainda no mesmo `Promise.all`. Nenhuma espera a anterior.
+
 ---
 
 ## 5. Mudanças de banco (migration 0004, só no banco local)

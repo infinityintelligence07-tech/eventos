@@ -6,7 +6,7 @@ import { funcao, tipoEvento } from "@/core/db/schema/eventos";
 
 import type { PedidoDaAgencia } from "../domain/agencia";
 import type { EventoDosIndicadores, PedidoDosIndicadores, StatusDaEscala } from "../domain/geral";
-import type { StaffDosIndicadores } from "../domain/staff";
+import type { BaseDaSequenciaSemServir, StaffDosIndicadores } from "../domain/staff";
 
 // Só leitura (docs/07 §7.4). As contas da Dashboard atravessam várias tabelas, então as consultas são SQL direto.
 // Em todas: evento apagado ou cancelado fica de fora, e o dia do evento é o dia em São Paulo.
@@ -33,6 +33,12 @@ export type ConsultaIndicadores = {
   pessoasEscaladas(filtro: FiltroDeEventos): Promise<number>;
   /** Staff ativo com os apontamentos do período. `de` nulo = desde o começo; `ate` é exclusivo. */
   staff(periodo: { de: string | null; ate: string }, agora: Date): Promise<StaffDosIndicadores[]>;
+  /**
+   * Uma consulta só, para a dash não esperar outra ida ao banco: staff ativo (nome e os dois polos), eventos não
+   * apagados que têm polo (início e se está cancelado) e os pares em que a pessoa ocupa vaga. Sem e-mail, telefone
+   * ou CPF. Quem entra na sequência é o domínio — aqui não se filtra período, cancelado nem futuro.
+   */
+  sequenciaSemServir(): Promise<BaseDaSequenciaSemServir>;
   opcoes(): Promise<OpcoesDosIndicadores>;
 };
 
@@ -54,6 +60,19 @@ const DE_EVENTO = sql`
   from eventos.evento e
   left join core.polo p on p.id = e.polo_id
   left join eventos.tipo_evento t on t.id = e.tipo_evento_id`;
+
+function listaJson<T>(valor: T[] | string | null | undefined): T[] {
+  if (Array.isArray(valor)) return valor;
+  if (typeof valor !== "string" || valor.length === 0) return [];
+  const lido: unknown = JSON.parse(valor);
+  return Array.isArray(lido) ? (lido as T[]) : [];
+}
+
+/** O json do Postgres manda o instante como texto. O domínio compara o instante, não o formato. */
+function instanteIso(valor: string): string {
+  const data = new Date(valor);
+  return Number.isNaN(data.getTime()) ? valor : data.toISOString();
+}
 
 export function criarConsultaIndicadores(executor: Executor): ConsultaIndicadores {
   return {
@@ -308,6 +327,67 @@ export function criarConsultaIndicadores(executor: Executor): ConsultaIndicadore
         enquetesRespondidas: linha.enquetes_respondidas,
         ultimoEvento: linha.ultimo_nome !== null && linha.ultimo_dia !== null ? { codigo: linha.ultimo_codigo, nome: linha.ultimo_nome, dataInicio: linha.ultimo_dia } : null,
       }));
+    },
+
+    async sequenciaSemServir() {
+      const resultado = await executor.execute<{
+        pessoas: { pessoaId: string; nome: string; poloCadastroId: string | null; poloVinculoId: string | null }[] | string | null;
+        eventos: { id: string; poloId: string; inicio: string; cancelado: boolean }[] | string | null;
+        serviram: { pessoaId: string; eventoId: string }[] | string | null;
+      }>(sql`
+        select
+          coalesce((
+            select json_agg(json_build_object(
+              'pessoaId', pes.id,
+              'nome', coalesce(nullif(trim(pes.nome_social), ''), pes.nome_completo),
+              'poloCadastroId', pe.polo_id,
+              'poloVinculoId', vinculo.polo_id
+            ) order by coalesce(nullif(trim(pes.nome_social), ''), pes.nome_completo))
+            from eventos.pessoa_evento pe
+            join core.pessoa pes on pes.id = pe.pessoa_id and pes.deleted_at is null and pes.ativo = true
+            left join lateral (
+              select v.polo_id
+              from core.vinculo v
+              where v.pessoa_id = pes.id and v.status = 'ATIVO' and v.deleted_at is null
+              order by v.data_inicio desc
+              limit 1
+            ) vinculo on true
+          ), '[]'::json) as pessoas,
+          coalesce((
+            select json_agg(json_build_object(
+              'id', e.id,
+              'poloId', e.polo_id,
+              'inicio', to_char(e.inicio at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
+              'cancelado', e.status = 'CANCELADO'
+            ))
+            from eventos.evento e
+            where e.deleted_at is null and e.polo_id is not null
+          ), '[]'::json) as eventos,
+          coalesce((
+            select json_agg(json_build_object('pessoaId', pares.pessoa_id, 'eventoId', pares.evento_id))
+            from (
+              select distinct c.pessoa_id, s.evento_id
+              from eventos.convocacao c
+              join eventos.escala s on s.id = c.escala_id and s.deleted_at is null
+              join eventos.evento e on e.id = s.evento_id and e.deleted_at is null and e.polo_id is not null
+              where c.status in ${OCUPA_VAGA}
+            ) pares
+          ), '[]'::json) as serviram`);
+      const linha = resultado.rows[0];
+      const pessoas = listaJson<{ pessoaId: string; nome: string; poloCadastroId: string | null; poloVinculoId: string | null }>(linha?.pessoas).map((item) => ({
+        pessoaId: item.pessoaId,
+        nome: item.nome,
+        poloDoCadastroId: item.poloCadastroId,
+        poloDoVinculoId: item.poloVinculoId,
+      }));
+      const eventos = listaJson<{ id: string; poloId: string | null; inicio: string; cancelado: boolean }>(linha?.eventos).map((item) => ({
+        id: item.id,
+        poloId: item.poloId,
+        inicio: instanteIso(item.inicio),
+        cancelado: item.cancelado === true,
+      }));
+      const serviram = listaJson<{ pessoaId: string; eventoId: string }>(linha?.serviram).map((item) => ({ pessoaId: item.pessoaId, eventoId: item.eventoId }));
+      return { pessoas, eventos, serviram };
     },
 
     async opcoes() {

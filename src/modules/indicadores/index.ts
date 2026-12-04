@@ -44,18 +44,27 @@ export {
 } from "./domain/periodo";
 export {
   agruparPorPolo,
+  type BaseDaSequenciaSemServir,
   DESTAQUES_POR_BLOCO,
+  type EventoDaSequencia,
   type FiltrosDoStaff,
   type GrupoDoStaff,
   type IndicadoresDoStaff,
   lerFiltrosDoStaff,
   limiteDoStaff,
+  MINIMO_DE_EVENTOS_SEM_SERVIR,
   montarIndicadoresDoStaff,
   type NumerosDoStaff,
   nuncaRespondeu,
   type OrdemDoStaff,
   ORDENS_DO_STAFF,
   PAGINA_DO_STAFF,
+  type PessoaDaSequencia,
+  type PessoaSemServir,
+  type PessoaSemServirNoRecorte,
+  quemEstaHaEventosSeguidosSemServir,
+  semServirNoRecorte,
+  type ServicoNaSequencia,
   type StaffDosIndicadores,
 } from "./domain/staff";
 export { type ConsultaIndicadores, criarConsultaIndicadores, type FiltroDeEventos, type OpcoesDosIndicadores } from "./repository/indicadores-repository";

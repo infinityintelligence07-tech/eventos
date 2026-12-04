@@ -657,10 +657,21 @@ polo). Polo e função filtram números, destaques e tabela; a busca filtra só 
   outra função do evento. O sistema não guarda se foi a pessoa que pediu ou o time que tirou.
 - **Enquetes:** respondidas sobre recebidas. Toda enquete aberta no período vai para o staff ativo; para quem se
   cadastrou depois, só contam as que ainda estavam abertas. "Nunca responde" = recebeu e não respondeu nenhuma.
+- **Sem servir, em sequência** (fora do período da tela): eventos do polo da pessoa que já começaram. O polo é o do
+  cadastro (`pessoa_evento.polo_id`); se estiver vazio, o do vínculo ativo mais recente (`core.vinculo.polo_id`).
+  "Já começou" é o instante de início, anterior ou igual a agora — não o dia. O dia mostrado é esse início em
+  São Paulo. Evento que ainda não começou não soma, não quebra e não conta como último serviço. Cancelado também
+  não: nem soma, nem quebra. Evento apagado não entra na leitura. A sequência é a atual, do evento mais recente
+  para trás, até um em que a pessoa serviu (ocupa vaga: sugerida, convidada ou aceita). Um buraco antigo, antes
+  de um serviço, não entra. Quem nunca serviu no polo acumula todos os já ocorridos; a tela diz "Nunca serviu".
+  Servir em outro polo não conta. Entram na lista só quem está em 2 ou mais. No mesmo instante, o id maior é o
+  mais recente. Polo e função da tela filtram o bloco; a busca por nome e o período não.
 
 **Layout:** quatro números no topo; quatro blocos de destaque com os cinco primeiros de cada lista (o "Ver todos"
-leva à tabela já na ordem do bloco); a tabela "Todos os staffs", em blocos por polo (ou todos juntos), com as colunas
-de número ordenáveis pelo título e 50 linhas por vez; e o aviso da próxima etapa (sugestão de staff na escala).
+leva à tabela já na ordem do bloco); o bloco "Há 2 ou mais eventos seguidos sem servir" (nome, quantos eventos
+na sequência e a data do último em que serviu, ou "Nunca serviu"); a tabela "Todos os staffs", em blocos por polo
+(ou todos juntos), com as colunas de número ordenáveis pelo título e 50 linhas por vez; e o aviso da próxima etapa
+(sugestão de staff na escala).
 
 ## 4.3 Dashboard · Operacional (fase 4, 30/11/2026)
 

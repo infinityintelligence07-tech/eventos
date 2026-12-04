@@ -1,3 +1,5 @@
+import { dataEmSaoPaulo } from "./datas";
+
 // Dashboard · Staff (doc 08 §4.2): os apontamentos por pessoa num período. Puro: recebe as linhas já contadas.
 //
 // Como cada número é contado (o repositório segue estas definições):
@@ -89,6 +91,11 @@ const normalizar = (texto: string) =>
     .replace(/[̀-ͯ]/g, "")
     .toLowerCase();
 
+/** Polo e função filtram números, destaques, tabela e o bloco sem servir. A busca por nome não entra aqui. */
+function noRecorte(pessoa: StaffDosIndicadores, filtros: Pick<FiltrosDoStaff, "polo" | "funcao">): boolean {
+  return (!filtros.polo || pessoa.poloCodigo === filtros.polo) && (!filtros.funcao || pessoa.funcoes.some((funcao) => funcao.codigo === filtros.funcao));
+}
+
 export function lerFiltrosDoStaff(
   pedido: { polo?: string | null; funcao?: string | null; busca?: string | null; ordem?: string | null; agrupar?: string | null },
   opcoes: { polos: { codigo: string }[]; funcoes: { codigo: string }[] },
@@ -117,9 +124,7 @@ export function nuncaRespondeu(pessoa: StaffDosIndicadores): boolean {
  * a tabela, para os destaques não mudarem a cada letra digitada.
  */
 export function montarIndicadoresDoStaff(staff: StaffDosIndicadores[], filtros: FiltrosDoStaff): IndicadoresDoStaff {
-  const recorte = staff.filter(
-    (pessoa) => (!filtros.polo || pessoa.poloCodigo === filtros.polo) && (!filtros.funcao || pessoa.funcoes.some((funcao) => funcao.codigo === filtros.funcao)),
-  );
+  const recorte = staff.filter((pessoa) => noRecorte(pessoa, filtros));
 
   const serviram = recorte.filter((pessoa) => pessoa.serviu > 0);
   const participacoes = recorte.reduce((soma, pessoa) => soma + pessoa.serviu, 0);
@@ -178,6 +183,141 @@ export function agruparPorPolo(pessoas: StaffDosIndicadores[], porPolo: boolean,
     if (restam <= 0) break;
     visiveis.push({ ...grupo, pessoas: grupo.pessoas.slice(0, restam) });
     restam -= Math.min(restam, grupo.pessoas.length);
+  }
+  return visiveis;
+}
+
+// Quem está há vários eventos seguidos do próprio polo sem servir (doc 08 §4.2, doc 07 §4.19).
+//
+// Conta só evento do polo da pessoa: o polo do cadastro (pessoa_evento.polo_id) e, se estiver vazio, o do vínculo
+// ativo mais recente (core.vinculo.polo_id). Servir em outro polo não quebra a sequência nem vira "último serviço".
+//
+// Evento já ocorrido é aquele cujo início é anterior ou igual a `agora` (instante, não o dia). O dia mostrado é o
+// desse início em America/Sao_Paulo. Evento que ainda não começou não soma, não quebra e não conta como último
+// serviço — mesmo que a pessoa já esteja na escala. Evento cancelado também não: nem soma, nem quebra.
+//
+// A sequência atual é a do fim da linha do tempo, do mais recente para trás, até um evento em que a pessoa serviu.
+// Um buraco antigo, anterior a um serviço, não entra. Quem nunca serviu no polo acumula todos os já ocorridos.
+// No mesmo instante, o id maior é o mais recente. "Serviu" chega pronto: convocação que ocupa vaga, decidida na leitura.
+
+/** A partir deste tamanho a pessoa aparece no bloco. */
+export const MINIMO_DE_EVENTOS_SEM_SERVIR = 2;
+
+/** Staff ativo. Sem e-mail, telefone ou CPF: o bloco só precisa do nome e dos dois polos. */
+export type PessoaDaSequencia = {
+  pessoaId: string;
+  nome: string;
+  /** `eventos.pessoa_evento.polo_id`. Tem prioridade sobre o vínculo. */
+  poloDoCadastroId: string | null;
+  /** `core.vinculo.polo_id` do vínculo ativo mais recente. Só vale quando o cadastro não tem polo. */
+  poloDoVinculoId: string | null;
+};
+
+export type EventoDaSequencia = {
+  id: string;
+  poloId: string | null;
+  /** Início em ISO 8601. A comparação com `agora` é deste instante. */
+  inicio: string;
+  cancelado: boolean;
+};
+
+/** A pessoa ocupa vaga neste evento (a leitura é que decide o que é ocupar vaga). */
+export type ServicoNaSequencia = { pessoaId: string; eventoId: string };
+
+export type BaseDaSequenciaSemServir = {
+  pessoas: PessoaDaSequencia[];
+  eventos: EventoDaSequencia[];
+  serviram: ServicoNaSequencia[];
+};
+
+export type PessoaSemServir = {
+  pessoaId: string;
+  nome: string;
+  /** Tamanho da sequência atual. */
+  eventosSemServir: number;
+  /** Dia (AAAA-MM-DD) em São Paulo do último evento do polo em que serviu. Nulo = nunca serviu nesse polo. */
+  ultimoServico: string | null;
+};
+
+export type PessoaSemServirNoRecorte = PessoaSemServir & {
+  poloNome: string | null;
+  funcoes: { codigo: string; nome: string }[];
+};
+
+const chaveDoServico = (pessoaId: string, eventoId: string) => `${pessoaId}\0${eventoId}`;
+
+function jaOcorreu(inicio: string, agoraMs: number): boolean {
+  const valor = new Date(inicio).getTime();
+  return !Number.isNaN(valor) && valor <= agoraMs;
+}
+
+/**
+ * Quem está na sequência atual de pelo menos `MINIMO_DE_EVENTOS_SEM_SERVIR` eventos do polo sem servir.
+ * A maior sequência vem primeiro; no empate, o nome em pt-BR.
+ */
+export function quemEstaHaEventosSeguidosSemServir(
+  pessoas: readonly PessoaDaSequencia[],
+  eventos: readonly EventoDaSequencia[],
+  serviram: readonly ServicoNaSequencia[],
+  agora: Date,
+): PessoaSemServir[] {
+  const agoraMs = agora.getTime();
+  const serviu = new Set(serviram.map((item) => chaveDoServico(item.pessoaId, item.eventoId)));
+  const vistos = new Set<string>();
+  const porPolo = new Map<string, EventoDaSequencia[]>();
+  for (const evento of eventos) {
+    if (vistos.has(evento.id)) continue;
+    vistos.add(evento.id);
+    if (evento.cancelado || evento.poloId === null || !jaOcorreu(evento.inicio, agoraMs)) continue;
+    const doPolo = porPolo.get(evento.poloId) ?? [];
+    doPolo.push(evento);
+    porPolo.set(evento.poloId, doPolo);
+  }
+  for (const doPolo of porPolo.values()) {
+    doPolo.sort((a, b) => {
+      const porInicio = new Date(b.inicio).getTime() - new Date(a.inicio).getTime();
+      return porInicio !== 0 ? porInicio : b.id.localeCompare(a.id);
+    });
+  }
+
+  const resultado: PessoaSemServir[] = [];
+  const pessoasVistas = new Set<string>();
+  for (const pessoa of pessoas) {
+    if (pessoasVistas.has(pessoa.pessoaId)) continue;
+    pessoasVistas.add(pessoa.pessoaId);
+    const poloId = pessoa.poloDoCadastroId ?? pessoa.poloDoVinculoId;
+    if (!poloId) continue;
+    const doPolo = porPolo.get(poloId);
+    if (!doPolo) continue;
+    let eventosSemServir = 0;
+    let ultimoServico: string | null = null;
+    for (const evento of doPolo) {
+      if (serviu.has(chaveDoServico(pessoa.pessoaId, evento.id))) {
+        ultimoServico = dataEmSaoPaulo(new Date(evento.inicio));
+        break;
+      }
+      eventosSemServir += 1;
+    }
+    if (eventosSemServir >= MINIMO_DE_EVENTOS_SEM_SERVIR) {
+      resultado.push({ pessoaId: pessoa.pessoaId, nome: pessoa.nome, eventosSemServir, ultimoServico });
+    }
+  }
+  resultado.sort((a, b) => b.eventosSemServir - a.eventosSemServir || a.nome.localeCompare(b.nome, "pt-BR") || a.pessoaId.localeCompare(b.pessoaId));
+  return resultado;
+}
+
+/** O bloco segue o polo e a função da dash. Quem não está no staff ativo (a lista já filtrada na leitura) fica de fora. */
+export function semServirNoRecorte(
+  lista: readonly PessoaSemServir[],
+  staff: readonly StaffDosIndicadores[],
+  filtros: Pick<FiltrosDoStaff, "polo" | "funcao">,
+): PessoaSemServirNoRecorte[] {
+  const porId = new Map(staff.map((pessoa) => [pessoa.pessoaId, pessoa]));
+  const visiveis: PessoaSemServirNoRecorte[] = [];
+  for (const item of lista) {
+    const pessoa = porId.get(item.pessoaId);
+    if (!pessoa || !noRecorte(pessoa, filtros)) continue;
+    visiveis.push({ ...item, poloNome: pessoa.poloNome, funcoes: pessoa.funcoes });
   }
   return visiveis;
 }
