@@ -11,6 +11,8 @@ import {
   type PeriodoDoStaff,
   ordenarSemServir,
   type PessoaSemServir,
+  TETO_DO_BLOCO_SEM_SERVIR,
+  verTodasSemServir,
 } from "@/modules/indicadores";
 
 // Dashboard · Staff (docs/08 §4.2): quem mais serve, quem mais desmarca, quem responde, quem nunca responde
@@ -23,6 +25,7 @@ export type PedidoDaDashboardDoStaff = {
   busca?: string | null;
   ordem?: string | null;
   agrupar?: string | null;
+  semServir?: string | string[] | null;
 };
 
 export type DashboardDoStaff = IndicadoresDoStaff & {
@@ -33,7 +36,7 @@ export type DashboardDoStaff = IndicadoresDoStaff & {
   totalDoStaff: number;
   /** Dia de hoje em São Paulo (AAAA-MM-DD). */
   hoje: string;
-  /** Quem entra no bloco, já na ordem. A página corta em 8, salvo `semServir=todos`. */
+  /** Quem entra no bloco, já na ordem. No máximo 8, salvo `semServir=todos`. */
   semServir: PessoaSemServir[];
   /** Total do recorte (polo e função), antes do teto de 8. */
   totalSemServir: number;
@@ -48,7 +51,12 @@ export async function carregarDashboardDoStaff(pedido: PedidoDaDashboardDoStaff,
   const [staff, opcoes, sequencia] = await Promise.all([
     consulta.staff({ de: periodo.de, ate: periodo.ate }, agora),
     consulta.opcoes(),
-    consulta.sequenciaSemServir({ agora, poloCodigo: pedido.polo ?? null, funcaoCodigo: pedido.funcao ?? null }),
+    consulta.sequenciaSemServir({
+      agora,
+      poloCodigo: pedido.polo ?? null,
+      funcaoCodigo: pedido.funcao ?? null,
+      limite: verTodasSemServir(pedido.semServir ?? undefined) ? null : TETO_DO_BLOCO_SEM_SERVIR,
+    }),
   ]);
   const filtros = lerFiltrosDoStaff(pedido, opcoes);
   return {

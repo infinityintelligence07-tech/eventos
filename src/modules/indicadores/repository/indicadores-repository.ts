@@ -35,9 +35,10 @@ export type ConsultaIndicadores = {
   staff(periodo: { de: string | null; ate: string }, agora: Date): Promise<StaffDosIndicadores[]>;
   /**
    * Uma consulta só, no mesmo `Promise.all` da dash. Devolve só quem está na sequência (id, nome, quantidade e data),
-   * com o total do recorte. Polo e função da URL entram aqui. A regra é a de `quemEstaHaEventosSeguidosSemServir`.
+   * com o total do recorte em `count(*) over ()` (a janela vale antes do `limit`). `limite` nulo = lista inteira
+   * (`semServir=todos`); com número, é o teto. Polo e função da URL entram aqui.
    */
-  sequenciaSemServir(filtro: { agora: Date; poloCodigo: string | null; funcaoCodigo: string | null }): Promise<{ pessoas: PessoaSemServir[]; total: number }>;
+  sequenciaSemServir(filtro: { agora: Date; poloCodigo: string | null; funcaoCodigo: string | null; limite: number | null }): Promise<{ pessoas: PessoaSemServir[]; total: number }>;
   opcoes(): Promise<OpcoesDosIndicadores>;
 };
 
@@ -315,10 +316,11 @@ export function criarConsultaIndicadores(executor: Executor): ConsultaIndicadore
       }));
     },
 
-    async sequenciaSemServir({ agora, poloCodigo, funcaoCodigo }) {
+    async sequenciaSemServir({ agora, poloCodigo, funcaoCodigo, limite }) {
       const instante = agora.toISOString();
       const polo = poloCodigo ?? null;
       const funcaoCodigoFiltro = funcaoCodigo ?? null;
+      const teto = limite === null ? sql`` : sql`limit ${limite}`;
       const resultado = await executor.execute<{
         pessoa_id: string;
         nome: string;
@@ -408,7 +410,8 @@ export function criarConsultaIndicadores(executor: Executor): ConsultaIndicadore
                 and f.cargo_do_evento = false
             )
           )
-        order by c.eventos_sem_servir desc, c.ultimo_servico asc nulls first, c.nome, c.pessoa_id`);
+        order by c.eventos_sem_servir desc, c.ultimo_servico asc nulls first, c.nome, c.pessoa_id
+        ${teto}`);
       const pessoas = resultado.rows.map((linha) => ({
         pessoaId: linha.pessoa_id,
         nome: linha.nome,

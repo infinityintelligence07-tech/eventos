@@ -952,9 +952,8 @@ Bloco da dash do staff (docs/08 §4.2). Não cria tabela nem mexe em vaga ou esc
   instante, o id maior é o mais recente. Quem nunca serviu no polo acumula todos os que contam (`ultimoServico` nulo,
   a tela diz "Nunca serviu" ou "serviu em dd/mm/aaaa"). A ordem (`ordenarSemServir`) é a maior sequência primeiro; no
   empate, o último serviço mais antigo — quem nunca serviu é o mais antigo e vem antes; o nome em pt-BR fecha. A tela
-  corta em 8 (`TETO_DO_BLOCO_SEM_SERVIR`, `cortarSemServir`), depois do filtro de polo e função. `semServir=todos` na
-  URL (`verTodasSemServir`) mostra o recorte inteiro; qualquer outro valor fica no teto. O corte é na página: a
-  consulta continua com o histórico inteiro.
+  corta em 8 (`TETO_DO_BLOCO_SEM_SERVIR`). A sentença também aplica `limit` com essa constante, salvo `semServir=todos`.
+  O `count(*) over ()` é calculado antes do limite, então o chip continua com o total do recorte.
 - **Filtros:** polo e função da dash limitam o bloco no servidor, como os outros números. O período e a busca por nome
   não: a sequência é a de agora, com o histórico inteiro do polo. Polo e função não vão na linha que a página recebe.
 - **Leitura e dado pessoal:** uma sentença (`sequenciaSemServir`), no mesmo `Promise.all` de `staff` e `opcoes`.
@@ -962,7 +961,8 @@ Bloco da dash do staff (docs/08 §4.2). Não cria tabela nem mexe em vaga ou esc
   recorte vem de `count(*) over ()` na mesma sentença. Polo e função da URL entram nessa sentença (código que não
   existe não filtra, como o resto da dash). Não saem eventos, pares de convocação, polo, função, e-mail, telefone nem
   CPF. A função pura `quemEstaHaEventosSeguidosSemServir` continua sendo a especificação: o teste de integração
-  compara o SQL com ela, e `ordenarSemServir` reordena as linhas que a página recebe. A página corta em 8.
+  compara o SQL com ela, e `ordenarSemServir` reordena as linhas que a página recebe. Sem `semServir=todos`, a sentença
+  devolve no máximo 8 linhas; o total do chip não muda.
 - **Consultas da função da dash** (`carregarDashboardDoStaff`), fora o layout comum do time, que não mudou: antes da
   feature, 4 selects em paralelo (o `staff` e, dentro de `opcoes`, polos, tipos e funções). Depois, 5: esses quatro e
   a sentença da sequência, ainda no mesmo `Promise.all`. Nenhuma espera a anterior.

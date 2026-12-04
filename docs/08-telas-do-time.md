@@ -668,7 +668,7 @@ polo). Polo e função filtram números, destaques e tabela; a busca filtra só 
   empate, o último serviço mais antigo (quem nunca serviu vem antes); o nome fecha. No mesmo instante, o id maior é o
   mais recente. Polo e função da tela filtram o bloco no servidor e não aparecem na linha; a busca por nome e o
   período não filtram o bloco. A linha diz "serviu em dd/mm/aaaa" ou "Nunca serviu". O bloco mostra 8 pessoas
-  (`TETO_DO_BLOCO_SEM_SERVIR`); o chip traz o total ("1 pessoa" ou "N pessoas"). "Ver todas (N)" põe `semServir=todos`
+  (`TETO_DO_BLOCO_SEM_SERVIR`, também como `limit` da consulta); o chip traz o total ("1 pessoa" ou "N pessoas"). "Ver todas (N)" põe `semServir=todos`
   na URL e abre o restante no mesmo bloco; "Ver menos" tira o parâmetro. Outro valor de `semServir` fica no teto.
   Vazio, sem polo nem função: "Todo o staff deste recorte já serviu recentemente no próprio polo." Com polo ou função:
   "Ninguém com este polo ou função está há 2 ou mais eventos seguidos sem servir." e o link "Limpar polo e função".

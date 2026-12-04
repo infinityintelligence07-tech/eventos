@@ -209,7 +209,7 @@ export const MINIMO_DE_EVENTOS_SEM_SERVIR = 2;
 export const TETO_DO_BLOCO_SEM_SERVIR = 8;
 
 /** Só o valor `todos` na URL abre a lista inteira. Qualquer outro texto fica no teto. */
-export function verTodasSemServir(pedido: string | string[] | undefined): boolean {
+export function verTodasSemServir(pedido: string | string[] | null | undefined): boolean {
   return pedido === "todos";
 }
 

@@ -10,6 +10,7 @@ import { carregarDashboardDoStaff } from "@/fluxos/dashboard";
 import { agruparPorPolo, cortarSemServir, limiteDoStaff, MINIMO_DE_EVENTOS_SEM_SERVIR, nuncaRespondeu, type OrdemDoStaff, PAGINA_DO_STAFF, PERIODOS_DO_STAFF, type PessoaSemServir, rotuloDoBlocoSemServir, rotuloDoPeriodoDoStaff, type StaffDosIndicadores, TETO_DO_BLOCO_SEM_SERVIR, verTodasSemServir } from "@/modules/indicadores";
 
 import { AbasDaDashboard, BarraDeProporcao, enderecoCom, LinkDoCartao, NumeroDaDashboard, type Parametros, texto } from "../_componentes/comum";
+import { linksDoBlocoSemServir } from "./links-do-bloco";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Dashboard do staff" };
@@ -103,6 +104,8 @@ function BlocoSemServir({
   vazio,
   verTodasHref,
   verMenosHref,
+  rotuloVerMenos,
+  scroll,
 }: {
   pessoas: PessoaSemServir[];
   total: number;
@@ -110,6 +113,8 @@ function BlocoSemServir({
   vazio: ReactNode;
   verTodasHref: string;
   verMenosHref: string;
+  rotuloVerMenos: string;
+  scroll: false;
 }) {
   const passaDoTeto = total > TETO_DO_BLOCO_SEM_SERVIR;
   return (
@@ -129,7 +134,14 @@ function BlocoSemServir({
         {total > 0 && (
           <div className="flex shrink-0 flex-col items-end gap-1">
             <Chip tom="neutro">{rotuloDoBlocoSemServir(total)}</Chip>
-            {passaDoTeto && <LinkDoCartao href={verTodas ? verMenosHref : verTodasHref}>{verTodas ? "Ver menos" : `Ver todas (${total.toLocaleString("pt-BR")})`}</LinkDoCartao>}
+            {passaDoTeto &&
+              (verTodas ? (
+                <LinkDoCartao href={verMenosHref} scroll={scroll} aria-label={rotuloVerMenos}>
+                  Ver menos
+                </LinkDoCartao>
+              ) : (
+                <LinkDoCartao href={verTodasHref} scroll={scroll}>{`Ver todas (${total.toLocaleString("pt-BR")})`}</LinkDoCartao>
+              ))}
           </div>
         )}
       </div>
@@ -196,6 +208,7 @@ export default async function PaginaDaDashboardDoStaff({ searchParams }: { searc
       busca: texto(parametros.busca),
       ordem: texto(parametros.ordem),
       agrupar: texto(parametros.agrupar),
+      semServir: parametros.semServir,
     },
     agora,
   );
@@ -208,11 +221,12 @@ export default async function PaginaDaDashboardDoStaff({ searchParams }: { searc
   const ordemDasEnquetes: OrdemDoStaff = filtros.ordem === "nao-responde" ? "nao-responde" : "responde";
   const verTodas = verTodasSemServir(parametros.semServir);
   const semServirVisivel = cortarSemServir(dashboard.semServir, verTodas);
+  const linksDoBloco = linksDoBlocoSemServir(parametros);
   const vazioSemServir =
     filtros.polo || filtros.funcao ? (
       <>
         Ninguém com este polo ou função está há {MINIMO_DE_EVENTOS_SEM_SERVIR} ou mais eventos seguidos sem servir.{" "}
-        <BotaoLink href={enderecoCom(CAMINHO, parametros, { polo: null, funcao: null }, "sem-servir")} variante="texto">
+        <BotaoLink href={linksDoBloco.limparPoloEFuncao.href} scroll={linksDoBloco.limparPoloEFuncao.scroll} variante="texto">
           Limpar polo e função
         </BotaoLink>
       </>
@@ -344,8 +358,10 @@ export default async function PaginaDaDashboardDoStaff({ searchParams }: { searc
             total={dashboard.totalSemServir}
             verTodas={verTodas}
             vazio={vazioSemServir}
-            verTodasHref={enderecoCom(CAMINHO, parametros, { semServir: "todos" }, "sem-servir")}
-            verMenosHref={enderecoCom(CAMINHO, parametros, { semServir: null }, "sem-servir")}
+            verTodasHref={linksDoBloco.verTodas.href}
+            verMenosHref={linksDoBloco.verMenos.href}
+            rotuloVerMenos={linksDoBloco.verMenos["aria-label"]}
+            scroll={linksDoBloco.verTodas.scroll}
           />
 
           <div id="todos-os-staffs" className="mt-6 scroll-mt-4">
