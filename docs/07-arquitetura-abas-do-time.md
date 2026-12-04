@@ -1215,6 +1215,10 @@ Server actions (Zod): `abrirEnquete` ← `{ titulo: 3..120, fechaEm: iso futuro,
 - Quem aparece na enquete: toda pessoa com `pessoa_evento` e `core.pessoa.ativo` (não há lista de convidados).
 - A chave de `disponibilidade` é `(evento_id, pessoa_id)`: se o evento estiver em duas enquetes, a resposta é uma só
   (upsert troca o `enquete_id`). O time pode registrar depois de encerrada (aviso "fora do prazo").
+- Evento `CANCELADO` sai na leitura de `enquete(id)`, no `where` da consulta que já lista os eventos (sem ida a mais ao banco).
+  Não aparece em `/disponibilidade/[enqueteId]`, no convite nem em `/responder/[enqueteId]`.
+- `responderEnquete` e `registrarDisponibilidade` recusam evento cancelado com o status que `travarEnquete` já traz no mesmo
+  `select` dos eventos. A linha de `disponibilidade` e o `registro_acao` já gravados não são apagados nem regravados.
 
 ### 6.5 Pessoas — `/pessoas`, `/pessoas/[pessoaId]`
 

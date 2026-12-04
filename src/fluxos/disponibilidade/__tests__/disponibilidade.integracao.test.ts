@@ -278,4 +278,43 @@ describe.skipIf(!TEST_DATABASE_URL)("fluxos da Disponibilidade no banco", () => 
     expect((await carregarEnqueteParaResponder(enqueteId, ana, fechada))!.situacao).toBe("ENCERRADA");
     expect(await carregarEnqueteParaResponder("nao-e-uuid", ana, agora)).toBeNull();
   });
+
+  it("evento cancelado some da enquete e do link; a resposta antiga fica e uma nova é recusada", async () => {
+    const vivo = await evento("ASM que fica", "ASM_AM_240", "2026-12-01T03:00:00Z");
+    const vaiCair = await evento("ASM que cai", "ASM_AM_241", "2026-12-08T03:00:00Z");
+    const enqueteId = await abrirEnquete({ titulo: "Com cancelado", fechaEm: new Date("2026-11-20T02:59:00Z"), eventoIds: [vivo, vaiCair] }, ator(), agora);
+    const { id: usuarioDaAna } = await um(`insert into core.usuario (email) values ('ana-cancelado@exemplo.test') returning id`);
+    const daAna = { usuarioId: usuarioDaAna!, pessoaId: ana, origem: "LOCAL" as const };
+    const recusa = new RegraDeNegocioError("Algum evento foi cancelado e não aceita mais disponibilidade. Recarregue a página.");
+
+    expect(await responderEnquete({ enqueteId, eventoIds: [vivo, vaiCair] }, daAna, agora)).toEqual({ podem: 2, total: 2, mudou: true });
+    await teste.banco!.sql(`update eventos.evento set status = 'CANCELADO' where id = $1`, [vaiCair]);
+
+    expect((await carregarEnqueteParaResponder(enqueteId, ana, agora))!.eventos.map((item) => item.codigo)).toEqual(["ASM_AM_240"]);
+    const doTime = (await carregarEnquete(enqueteId, {}, agora))!;
+    expect(doTime.eventos.map((item) => item.codigo)).toEqual(["ASM_AM_240"]);
+    expect(doTime.convite).not.toContain("ASM_AM_241");
+    expect(doTime.respostasPorPessoa[ana]).toEqual({ [vivo]: "PODE" });
+
+    expect(await teste.banco!.sql(`select disponivel from eventos.disponibilidade where pessoa_id = $1 and evento_id = $2`, [ana, vaiCair])).toEqual([{ disponivel: true }]);
+    expect(await um(`select count(*)::int as n from eventos.registro_acao where entidade = 'DISPONIBILIDADE' and evento_id = $1`, [vaiCair])).toEqual({ n: 1 });
+
+    await expect(responderEnquete({ enqueteId, eventoIds: [vaiCair] }, daAna, agora)).rejects.toEqual(recusa);
+    await expect(responderEnquete({ enqueteId, eventoIds: [vivo, vaiCair] }, daAna, agora)).rejects.toEqual(recusa);
+    expect(await responderEnquete({ enqueteId, eventoIds: [vivo] }, daAna, agora)).toEqual({ podem: 1, total: 1, mudou: false });
+
+    const gravadas = (await teste.banco!.sql(`select evento_id, disponivel from eventos.disponibilidade where pessoa_id = $1 and evento_id in ($2, $3)`, [ana, vivo, vaiCair])) as {
+      evento_id: string;
+      disponivel: boolean;
+    }[];
+    expect(gravadas).toHaveLength(2);
+    expect(gravadas).toEqual(expect.arrayContaining([
+      { evento_id: vivo, disponivel: true },
+      { evento_id: vaiCair, disponivel: true },
+    ]));
+
+    await expect(registrarDisponibilidade({ enqueteId, pessoaId: ana, respostas: [{ eventoId: vaiCair, resposta: "SEM_RESPOSTA" }] }, ator(), agora)).rejects.toEqual(recusa);
+    expect(await teste.banco!.sql(`select disponivel from eventos.disponibilidade where pessoa_id = $1 and evento_id = $2`, [ana, vaiCair])).toEqual([{ disponivel: true }]);
+    expect(await um(`select count(*)::int as n from eventos.registro_acao where evento_id = $1 and acao = 'RESPOSTA_REMOVIDA'`, [vaiCair])).toEqual({ n: 0 });
+  });
 });

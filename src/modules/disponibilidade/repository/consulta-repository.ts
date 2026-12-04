@@ -1,9 +1,10 @@
-import { and, asc, desc, eq, gt, gte, inArray, isNull, lte, notInArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, inArray, isNull, lte, ne, notInArray, sql } from "drizzle-orm";
 
 import type { Executor } from "@/core/db/database";
 import { pessoa, polo } from "@/core/db/schema/core";
 import { disponibilidade, enquete, enqueteEvento, evento, funcao, pessoaEvento, pessoaFuncao, tipoEvento } from "@/core/db/schema/eventos";
 
+import { STATUS_EVENTO_CANCELADO } from "../domain/enquete";
 import type { PessoaDaEnquete, RespostaGravada } from "../domain/respostas";
 import { diaEmSaoPaulo, nomeDaPessoa, poloDaPessoa } from "./sql";
 
@@ -92,7 +93,8 @@ export function criarConsultaDisponibilidade(executor: Executor): ConsultaDispon
         .innerJoin(evento, eq(evento.id, enqueteEvento.eventoId))
         .leftJoin(polo, eq(polo.id, evento.poloId))
         .leftJoin(tipoEvento, eq(tipoEvento.id, evento.tipoEventoId))
-        .where(eq(enqueteEvento.enqueteId, enqueteId))
+        // Cancelado sai neste where, na consulta que já listava os eventos. Sem outra ida ao banco.
+        .where(and(eq(enqueteEvento.enqueteId, enqueteId), ne(evento.status, STATUS_EVENTO_CANCELADO)))
         .orderBy(asc(evento.inicio), asc(evento.codigo));
       return { ...encontrada, eventos };
     },

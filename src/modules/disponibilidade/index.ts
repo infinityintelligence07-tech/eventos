@@ -19,6 +19,7 @@ export {
   tituloSugerido,
 } from "./domain/enquete";
 export {
+  EventoCanceladoError,
   EventoForaDaEnqueteError,
   filtrarLinhas,
   type FiltrosDaMatriz,
