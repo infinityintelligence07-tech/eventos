@@ -5,6 +5,7 @@ import { notFound, redirect } from "next/navigation";
 import { situacaoDaEscrita } from "@/fluxos/_base";
 import { permissoesDoAtor } from "@/app/(time)/_servidor/usuario-atual";
 import { carregarMontagem, carregarTrilhasDoEvento, equipePorTrilha, type MontagemDaEscala, sugerirPessoas, type TrilhaDoEvento } from "@/fluxos/escalas";
+import { textoDePessoas } from "@/modules/escala";
 import { carregarCaronas, carregarPedidosParaRevisar, carregarVoosDeQuemVaiDeAviao, type PedidoParaRevisar, type VooDeQuemVaiDeAviao } from "@/fluxos/logistica";
 
 import { Aviso, FaixaSomenteLeitura } from "../../../_componentes/ui/aviso";
@@ -93,6 +94,7 @@ function situacaoDaBarra(
 function resumoDaBarra(montagem: MontagemDaEscala): string {
   const { resumo } = montagem;
   const partes = [`${resumo.preenchidas} de ${resumo.vagas} vagas preenchidas`];
+  if (resumo.pessoas !== null) partes.push(textoDePessoas(resumo.pessoas));
   const semConfirmar = montagem.linhas.filter((linha) => !linha.confirmada).length + resumo.pendencias.length;
   if (semConfirmar > 0) partes.push(semConfirmar === 1 ? "1 função sem número confirmado" : `${semConfirmar} funções sem número confirmado`);
   return partes.join(" · ");

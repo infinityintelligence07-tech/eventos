@@ -8,7 +8,7 @@ import { Chip, type TomDoChip } from "@/app/(time)/_componentes/ui/situacao";
 import { CabecaDaTabela, CelulaDaTabela, ColunaDaTabela, LinhaDaTabela, Tabela } from "@/app/(time)/_componentes/ui/tabela";
 import { ChipDaEtapaFeita, ChipDoEstado, SeloDaTrilha } from "@/app/(time)/escalas/_componentes/trilha-visual";
 import type { PrazosDoMes } from "@/fluxos/dashboard";
-import { type EtapaRegistrada, type MedidaDePrazo, percentualNoPrazo, rotuloDoPrazo, type SituacaoDePrazo, type TrilhaDoQuadro } from "@/modules/escala";
+import { type EtapaRegistrada, type MedidaDePrazo, percentualNoPrazo, rotuloDoPrazo, type SituacaoDePrazo, textoDasPessoasNaTrilha, type TrilhaDoQuadro } from "@/modules/escala";
 import { MESES } from "@/modules/indicadores";
 
 // Peças das abas por perfil da Dashboard (doc 08 §4.3 a §4.6): número que abre a lista dos registros que o formam,
@@ -197,8 +197,7 @@ export function AcaoDaLinha({ href, children, sobre }: { href: string; children:
   );
 }
 
-const pessoasDaTrilha = (trilha: TrilhaDoQuadro) =>
-  trilha.tipo === "COM_VOO" ? (trilha.pessoas === 0 ? "Ninguém de avião" : trilha.pessoas === 1 ? "1 de avião" : `${trilha.pessoas} de avião`) : trilha.evento.vagas > 0 ? `${trilha.evento.preenchidas} de ${trilha.evento.vagas} vagas` : "Vagas não definidas";
+const pessoasDaTrilha = (trilha: TrilhaDoQuadro) => textoDasPessoasNaTrilha(trilha);
 
 /**
  * Trilhas por trás de um número. `modo` diz qual prazo a linha mostra: o de quem monta (envio), o da líder

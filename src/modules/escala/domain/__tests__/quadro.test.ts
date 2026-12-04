@@ -15,6 +15,7 @@ import {
   trilhasDoOperacional,
   trilhasDoTatico,
   etapasDoEventoDoQuadro,
+  textoDasPessoasNaTrilha,
 } from "../quadro";
 import type { StatusDaTrilha } from "../trilha";
 
@@ -250,6 +251,17 @@ describe("trilha em etapas a partir do quadro (para as listas)", () => {
       contexto,
     );
     expect(tudo).toMatchObject({ concluido: true, feitas: 8, atual: null });
+  });
+});
+
+describe("texto das pessoas na trilha", () => {
+  it("com voo mostra gente distinta; sem voo mostra gente distinta e as vagas somadas por função", () => {
+    const evento = { vagas: 4, preenchidas: 2 };
+    expect(textoDasPessoasNaTrilha({ tipo: "COM_VOO", pessoas: 0, evento })).toBe("Ninguém de avião");
+    expect(textoDasPessoasNaTrilha({ tipo: "COM_VOO", pessoas: 1, evento })).toBe("1 de avião");
+    expect(textoDasPessoasNaTrilha({ tipo: "COM_VOO", pessoas: 2, evento })).toBe("2 de avião");
+    expect(textoDasPessoasNaTrilha({ tipo: "SEM_VOO", pessoas: 1, evento })).toBe("1 pessoa · 2 de 4 vagas");
+    expect(textoDasPessoasNaTrilha({ tipo: "SEM_VOO", pessoas: 0, evento: { vagas: 0, preenchidas: 0 } })).toBe("Vagas não definidas");
   });
 });
 

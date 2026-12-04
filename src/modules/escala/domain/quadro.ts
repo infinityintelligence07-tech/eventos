@@ -173,6 +173,20 @@ export function rotuloDoPrazo({ dias, situacao }: { dias: number; situacao: Situ
   return situacao === "ATENCAO" ? `Vence em ${dias} dias` : `Em ${dias} dias`;
 }
 
+/**
+ * Coluna Pessoas do quadro. Com voo: gente da trilha (já distinta). Sem voo: a mesma conta de pessoas e, ao lado,
+ * as vagas preenchidas do evento — essas continuam somadas por função.
+ */
+export function textoDasPessoasNaTrilha(trilha: Pick<TrilhaDoQuadro, "tipo" | "pessoas"> & { evento: Pick<EventoDoQuadro, "vagas" | "preenchidas"> }): string {
+  if (trilha.tipo === "COM_VOO") {
+    if (trilha.pessoas === 0) return "Ninguém de avião";
+    return trilha.pessoas === 1 ? "1 de avião" : `${trilha.pessoas} de avião`;
+  }
+  const gente = trilha.pessoas === 0 ? "Ninguém" : trilha.pessoas === 1 ? "1 pessoa" : `${trilha.pessoas} pessoas`;
+  if (trilha.evento.vagas <= 0) return trilha.pessoas === 0 ? "Vagas não definidas" : gente;
+  return `${gente} · ${trilha.evento.preenchidas} de ${trilha.evento.vagas} vagas`;
+}
+
 /** A mais apertada primeiro; sem prazo correndo, pela liberação. */
 function porPrazo(a: TrilhaDoQuadro, b: TrilhaDoQuadro): number {
   const prazoDe = (trilha: TrilhaDoQuadro) => trilha.pendencia?.prazo ?? trilha.marcos.liberacao;

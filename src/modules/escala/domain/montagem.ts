@@ -14,6 +14,11 @@ export type LinhaDaMontagem = {
   origem: "REGRA" | "MANUAL";
   confirmada: boolean;
   ativas: number;
+  /**
+   * Pessoas ativas nesta função. Quem está em duas funções aparece nas duas listas: o total de pessoas
+   * distinto sai de `contarPessoas`. Ausente quando a leitura não trouxe os ids (o total fica nulo).
+   */
+  pessoaIds?: readonly string[];
 };
 
 export type LinhaResumida = LinhaDaMontagem & {
@@ -29,12 +34,25 @@ export type ResumoDaMontagem = {
   /** Linhas confirmadas cujo número ficou diferente da sugestão (o público ou a fila mudou). */
   sugestoesMudadas: { nomeDaFuncao: string; sugerido: number; confirmado: number }[];
   vagas: number;
+  /** Vagas ocupadas, somadas por função. Quem está em duas funções ocupa duas. */
   preenchidas: number;
+  /** Pessoas diferentes na escala. Quem está em duas funções conta uma. Nulo se as linhas não trouxeram os ids. */
+  pessoas: number | null;
   vagasAbertas: number;
   envio: ConferenciaDoEnvio;
   semRegra: boolean;
   regraInvalida: string[] | null;
 };
+
+/** Pessoas diferentes. O mesmo id em duas funções conta uma vez. */
+export function contarPessoas(pessoaIds: readonly string[]): number {
+  return new Set(pessoaIds).size;
+}
+
+/** "1 pessoa" ou "N pessoas". */
+export function textoDePessoas(quantidade: number): string {
+  return quantidade === 1 ? "1 pessoa" : `${quantidade} pessoas`;
+}
 
 function calcular(regra: unknown, dados: DadosDoEvento): { resultado: ResultadoVagas; erros: string[] | null } {
   try {
@@ -77,6 +95,8 @@ export function resumoDaMontagem(
 
   const vagas = linhas.reduce((soma, linha) => soma + linha.quantidade, 0);
   const preenchidas = linhas.reduce((soma, linha) => soma + Math.min(linha.ativas, linha.quantidade), 0);
+  const informouPessoas = linhas.some((linha) => linha.pessoaIds !== undefined);
+  const pessoas = informouPessoas ? contarPessoas(linhas.flatMap((linha) => linha.pessoaIds ?? [])) : null;
 
   return {
     linhas: resumidas,
@@ -84,6 +104,7 @@ export function resumoDaMontagem(
     sugestoesMudadas,
     vagas,
     preenchidas,
+    pessoas,
     vagasAbertas: vagas - preenchidas,
     envio: conferirEnvio(
       linhas.map((linha) => ({ ...linha, funcao: linha.funcao ?? linha.id })),

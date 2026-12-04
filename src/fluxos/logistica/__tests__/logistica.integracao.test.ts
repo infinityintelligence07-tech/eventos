@@ -443,7 +443,9 @@ describe.skipIf(!TEST_DATABASE_URL)("fluxos da logística no banco", () => {
 
     const daIara = <T extends { pessoaId: string }>(lista: T[]) => lista.filter((pessoa) => pessoa.pessoaId === iara.pessoaId);
     const hospedagem = await carregarHospedagem(eventoId, agora);
-    expect(daIara(hospedagem.equipe)).toMatchObject([{ pessoaId: iara.pessoaId, origens: ["ESCALA"], naEscala: true }]);
+    const daIaraNoHotel = daIara(hospedagem.equipe);
+    expect(daIaraNoHotel).toHaveLength(1);
+    expect(daIaraNoHotel).toMatchObject([{ pessoaId: iara.pessoaId, origens: ["ESCALA"], naEscala: true }]);
     const caronas = await carregarCaronas(eventoId, agora);
     expect(daIara([...caronas.semCarona, ...caronas.candidatosAMotorista, ...caronas.candidatosAPassageiro]).every((pessoa) => pessoa.convocacaoId === iara.convocacaoId)).toBe(true);
     const voos = await carregarVoos({ eventoId }, agora);

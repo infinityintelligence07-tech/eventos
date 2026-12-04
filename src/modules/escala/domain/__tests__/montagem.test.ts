@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { type LinhaDaMontagem, resumoDaMontagem } from "../montagem";
+import { contarPessoas, type LinhaDaMontagem, resumoDaMontagem } from "../montagem";
 
 const REGRA = {
   funcoes: [
@@ -64,6 +64,26 @@ describe("resumo da montagem", () => {
     );
     expect(resumo.sugestoesMudadas).toEqual([{ nomeDaFuncao: "Líder", sugerido: 8, confirmado: 7 }]);
     expect(resumo.linhas[1]!.sugerido).toBeNull();
+  });
+
+  it("pessoa em duas funções conta uma vez no total e preenche as duas vagas", () => {
+    const resumo = resumoDaMontagem(
+      REGRA,
+      { expectativa_publico: 180, pessoas_na_fila: 90 },
+      [
+        linha("a", "LIDER", 2, { confirmada: true, ativas: 1, pessoaIds: ["ana"] }),
+        linha("b", "DJ", 1, { confirmada: true, ativas: 1, pessoaIds: ["ana"] }),
+        linha("c", "STAFF", 3, { confirmada: true, ativas: 1, pessoaIds: ["bia"] }),
+      ],
+      nome,
+    );
+    expect(contarPessoas(["ana", "ana", "bia"])).toBe(2);
+    expect(resumo.linhas.map((item) => [item.funcao, Math.min(item.ativas, item.quantidade)])).toEqual([
+      ["LIDER", 1],
+      ["DJ", 1],
+      ["STAFF", 1],
+    ]);
+    expect(resumo).toMatchObject({ vagas: 6, preenchidas: 3, pessoas: 2, vagasAbertas: 3 });
   });
 
   it("tipo sem regra e regra inválida", () => {

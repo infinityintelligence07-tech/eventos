@@ -31,6 +31,13 @@ describe("andamento do evento", () => {
     expect(etapas[1]!.detalhe).toBe("2 de 4 vagas");
   });
 
+  it("com os ids, a etapa da escala separa vagas preenchidas de pessoas", () => {
+    const lider = { ...linha("LIDER", 4, true, 2), pessoaIds: ["ana", "bia"] };
+    const dj = { ...linha("DJ", 1, true, 1), id: "dj", funcao: "DJ", pessoaIds: ["ana"] };
+    const resumo = resumoDaMontagem(REGRA, { expectativa_publico: 100 }, [lider, dj], (codigo) => codigo);
+    expect(andamentoDoEvento("RASCUNHO", resumo, null)[1]!.detalhe).toBe("3 de 5 vagas · 2 pessoas");
+  });
+
   it("aprovada e completa", () => {
     const resumo = resumoDaMontagem(REGRA, { expectativa_publico: 100, pessoas_na_fila: 30 }, [linha("LIDER", 4, true, 4), linha("PAI_MAE", 2, true, 2)], (c) => c);
     const etapas = andamentoDoEvento("APROVADA", resumo, "05/11");

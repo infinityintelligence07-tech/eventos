@@ -1,5 +1,5 @@
 import type { StatusEscala } from "./convite";
-import type { ResumoDaMontagem } from "./montagem";
+import { textoDePessoas, type ResumoDaMontagem } from "./montagem";
 
 // Andamento do evento no Resumo (docs/08 §5): Vagas → Escala → Aprovação → Comunicação → Logística → Custos.
 // Logística e Custos são de outras abas: aqui só aparecem como etapa, sem situação calculada.
@@ -22,8 +22,13 @@ function etapaDasVagas(resumo: ResumoDaMontagem): Etapa {
   return { ...base, situacao: "EM_ANDAMENTO", detalhe: `${faltam} ${faltam === 1 ? "função sem número confirmado" : "funções sem número confirmado"}` };
 }
 
+function detalheDaEscala(resumo: ResumoDaMontagem): string {
+  const vagas = `${resumo.preenchidas} de ${resumo.vagas} vagas`;
+  return resumo.pessoas === null ? vagas : `${vagas} · ${textoDePessoas(resumo.pessoas)}`;
+}
+
 function etapaDaEscala(resumo: ResumoDaMontagem): Etapa {
-  const base = { chave: "escala", nome: "Escala", detalhe: `${resumo.preenchidas} de ${resumo.vagas} vagas` } as const;
+  const base = { chave: "escala", nome: "Escala", detalhe: detalheDaEscala(resumo) } as const;
   if (resumo.vagas === 0) return { ...base, situacao: "NAO_COMECOU" };
   if (resumo.vagasAbertas === 0) return { ...base, situacao: "FEITA" };
   return { ...base, situacao: resumo.preenchidas > 0 ? "EM_ANDAMENTO" : "NAO_COMECOU" };

@@ -181,6 +181,7 @@ const MAXIMO_DE_NAO_ENVIADAS = 20;
 
 function somarPorTrilha(linhas: PessoasDaFuncao[], eventoId: string, tipo: TipoDaTrilha) {
   // Sem deslocamento informado conta na sem voo, como na Montar escala.
+  // Cada linha já é gente diferente: a consulta conta a convocação principal. Somar não duplica quem tem duas funções.
   const daTrilha = linhas.filter((linha) => linha.eventoId === eventoId && (linha.tipo === tipo || (tipo === "SEM_VOO" && linha.tipo === null)));
   const porFuncao = new Map<string, number>();
   for (const linha of daTrilha) porFuncao.set(linha.funcao, (porFuncao.get(linha.funcao) ?? 0) + linha.pessoas);
