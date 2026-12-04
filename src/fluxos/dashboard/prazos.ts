@@ -27,7 +27,9 @@ import {
 import {
   criarConsultaIndicadores,
   dataEmSaoPaulo,
+  filtrarPedidosDaAgencia,
   type IndicadoresDaAgencia,
+  type IntervaloDeDatas,
   montarIndicadoresDaAgencia,
   type OpcoesDosIndicadores,
   type PedidoEmAberto,
@@ -40,8 +42,9 @@ import {
 } from "@/modules/indicadores";
 
 // Dashboard por perfil (docs/08 §4.3 a §4.6): Operacional, Tático e Agência, e o bloco de gestão da aba Geral.
-// Os números de "agora" não têm período: são as trilhas e os pedidos dos eventos que ainda vão acontecer. Os do mês
-// contam pela data em que a etapa foi feita (envio ou decisão), não pela data do evento. Só leitura.
+// Operacional e Tático não têm período nos números de "agora": são as trilhas dos eventos que ainda vão acontecer.
+// A Agência, sem período na URL, continua assim; com período, a mesma SELECT de pedidos corta pelo início do evento.
+// Os do mês contam pela data em que a etapa foi feita (envio ou decisão), não pela data do evento. Só leitura.
 
 export type FiltrosDosPrazos = { polo?: string | null; tipo?: string | null; trilha?: string | null; ver?: string | null };
 
@@ -187,15 +190,32 @@ export type DashboardAgencia = {
   pedidos: PedidoEmAberto[];
 };
 
-export async function carregarDashboardAgencia(pedido: FiltrosDosPrazos, agora: Date): Promise<DashboardAgencia> {
+export type FiltrosDaAgencia = FiltrosDosPrazos & {
+  /** Já validado na borda. Nulo = eventos que ainda não terminaram. */
+  intervalo?: IntervaloDeDatas | null;
+};
+
+/** A dashboard da agência corta pelo início do evento. Custos e Voos passarão `dataSolicitacao` nas consultas deles. */
+const CAMPO_DA_AGENCIA = "dataInicio" as const;
+
+export async function carregarDashboardAgencia(pedido: FiltrosDaAgencia, agora: Date): Promise<DashboardAgencia> {
   const consulta = criarConsultaIndicadores(await bancoParaLeitura());
+  // Duas ondas, as mesmas de antes: opções (polos, tipos e funções em paralelo) e, depois, uma SELECT de pedidos.
+  // O polo precisa ser conferido antes da segunda, senão um código inválido esvaziaria a tela em vez de significar "todos".
   const opcoes = await consulta.opcoes();
   const recorte: Recorte = {
     polo: opcoes.polos.some((opcao) => opcao.codigo === pedido.polo) ? pedido.polo! : null,
     tipo: opcoes.tipos.some((opcao) => opcao.sigla === pedido.tipo) ? pedido.tipo! : null,
   };
   const hoje = dataEmSaoPaulo(agora);
-  const pedidos = await consulta.pedidosDaAgencia({ desde: hoje, poloCodigo: recorte.polo, tipoSigla: recorte.tipo });
+  const intervalo = pedido.intervalo ?? null;
+  const lidos = await consulta.pedidosDaAgencia({
+    desde: hoje,
+    poloCodigo: recorte.polo,
+    tipoSigla: recorte.tipo,
+    intervalo: intervalo ? { de: intervalo.de, ate: intervalo.ate, campo: CAMPO_DA_AGENCIA } : null,
+  });
+  const pedidos = filtrarPedidosDaAgencia(lidos, intervalo, CAMPO_DA_AGENCIA);
   const ver = entre(pedido.ver, RECORTES_DA_AGENCIA);
   return { hoje, filtros: recorte, opcoes: { polos: opcoes.polos, tipos: opcoes.tipos }, indicadores: montarIndicadoresDaAgencia(pedidos, hoje), ver, pedidos: pedidosEmAberto(pedidos, ver, hoje) };
 }

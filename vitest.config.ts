@@ -2,6 +2,8 @@ import path from "node:path";
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
+  // O tsconfig deixa `jsx: preserve` para o Next. Sem isto o Vitest não compila o JSX e o teste do componente não roda.
+  oxc: { jsx: { runtime: "automatic" } },
   test: {
     environment: "node",
     include: ["src/**/*.test.ts"],

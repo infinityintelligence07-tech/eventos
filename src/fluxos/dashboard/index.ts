@@ -8,6 +8,7 @@ export {
   type DashboardOperacional,
   type DashboardTatico,
   type EventoDaGestao,
+  type FiltrosDaAgencia,
   type FiltrosDosPrazos,
   type GestaoDaDashboard,
   type PrazosDoMes,

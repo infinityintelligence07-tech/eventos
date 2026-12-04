@@ -1,11 +1,11 @@
 import { BedDouble, CircleAlert, Clock, Hourglass, type LucideIcon, Plane, Timer, Users } from "lucide-react";
 import type { Metadata } from "next";
 
-import { Aviso, BarraDeFiltros, CabecalhoDaPagina, CARTAO, Chip, EstadoVazio, formatar, SeletorDeFiltro } from "@/app/(time)/_componentes/ui";
+import { Aviso, BarraDeFiltros, CabecalhoDaPagina, CARTAO, Chip, EstadoVazio, formatar, SeletorDeFiltro, SeletorDePeriodo } from "@/app/(time)/_componentes/ui";
 import { CabecaDaTabela, CelulaDaTabela, ColunaDaTabela, LinhaDaTabela, Tabela } from "@/app/(time)/_componentes/ui/tabela";
 import { exigirAtor } from "@/app/(time)/_servidor/usuario-atual";
 import { carregarDashboardAgencia } from "@/fluxos/dashboard";
-import type { PedidoEmAberto, RecorteDaAgencia } from "@/modules/indicadores";
+import { dataEmSaoPaulo, lerIntervalo, type PedidoEmAberto, type RecorteDaAgencia } from "@/modules/indicadores";
 
 import { AbasDaDashboard, BarraDeProporcao, diaPorExtenso, enderecoCom, type Parametros, texto } from "../_componentes/comum";
 import { AcaoDaLinha, ANCORA_DA_LISTA, CabecalhoDaLista, NumeroQueAbreALista, RotuloDeBloco } from "../_componentes/prazos";
@@ -69,21 +69,42 @@ function ChipDaAgencia({ pedido }: { pedido: PedidoEmAberto }) {
 
 const enderecoDoPedido = (pedido: PedidoEmAberto) => (pedido.tipo === "VOO" ? `/logistica/voos?evento=${pedido.evento.id}&ref=${pedido.referencia}` : `/logistica/hospedagem?evento=${pedido.evento.id}`);
 
+const textoDaUrl = (valor: string | string[] | undefined) => (typeof valor === "string" ? valor.trim() : "");
+
 export default async function PaginaDaDashboardDaAgencia({ searchParams }: { searchParams: Promise<Parametros> }) {
   await exigirAtor();
   const parametros = await searchParams;
-  const dashboard = await carregarDashboardAgencia({ polo: texto(parametros.polo), tipo: texto(parametros.tipo), ver: texto(parametros.ver) }, new Date());
+  const agora = new Date();
+  // Borda: a URL passa pelo Zod em `lerIntervalo` antes de qualquer consulta. Datas inválidas não viram filtro.
+  const leitura = lerIntervalo({ inicio: parametros.inicio, fim: parametros.fim, periodo: parametros.periodo, ref: parametros.ref }, dataEmSaoPaulo(agora));
+  const intervalo = leitura.ok && leitura.origem !== "ausente" ? leitura.intervalo : null;
+  const dashboard = await carregarDashboardAgencia({ polo: texto(parametros.polo), tipo: texto(parametros.tipo), ver: texto(parametros.ver), intervalo }, agora);
   const { indicadores, ver, filtros, opcoes } = dashboard;
   const abrir = (recorte: RecorteDaAgencia) => enderecoCom(CAMINHO, parametros, { ver: ver === recorte ? null : recorte }, ANCORA_DA_LISTA);
   const lista = LISTA[ver ?? "todos"];
   const maior = Math.max(1, ...dashboard.pedidos.map((pedido) => pedido.diasEmAberto));
+  const resumoDoPeriodo = intervalo ? ` em eventos de ${intervalo.rotulo}` : "";
 
   return (
     <>
-      <CabecalhoDaPagina titulo="Dashboard" subtitulo={`Pedidos de voo e de hospedagem com a agência · hoje, ${diaPorExtenso(dashboard.hoje)}`} />
+      <CabecalhoDaPagina
+        titulo="Dashboard"
+        subtitulo={
+          intervalo
+            ? `Pedidos de voo e de hospedagem com a agência · eventos que começam de ${intervalo.rotulo}`
+            : `Pedidos de voo e de hospedagem com a agência · hoje, ${diaPorExtenso(dashboard.hoje)}`
+        }
+      />
       <AbasDaDashboard />
 
-      <BarraDeFiltros nomes={["polo", "tipo"]} resultado={`${indicadores.pedidosPendentes} ${pedidos(indicadores.pedidosPendentes)} com a agência`}>
+      <BarraDeFiltros nomes={["polo", "tipo", "inicio", "fim", "periodo", "ref"]} resultado={`${indicadores.pedidosPendentes} ${pedidos(indicadores.pedidosPendentes)} com a agência${resumoDoPeriodo}`}>
+        <SeletorDePeriodo
+          inicio={intervalo?.inicio ?? textoDaUrl(parametros.inicio)}
+          fim={intervalo?.fim ?? textoDaUrl(parametros.fim)}
+          caminho={CAMINHO}
+          preservar={{ polo: parametros.polo, tipo: parametros.tipo, ver: parametros.ver }}
+          erro={leitura.ok ? null : leitura.motivo}
+        />
         <SeletorDeFiltro nome="polo" rotulo="Polo" todos="Todos os polos" valor={filtros.polo} opcoes={opcoes.polos.map((polo) => ({ valor: polo.codigo, rotulo: polo.nome }))} />
         <SeletorDeFiltro nome="tipo" rotulo="Tipo" todos="Todos os tipos" valor={filtros.tipo} opcoes={opcoes.tipos.map((tipo) => ({ valor: tipo.sigla, rotulo: tipo.nome }))} />
       </BarraDeFiltros>
@@ -92,7 +113,7 @@ export default async function PaginaDaDashboardDaAgencia({ searchParams }: { sea
         O prazo da agência ainda não foi definido. Por enquanto a tela mostra há quanto tempo cada pedido está aberto, sem marcar atraso.
       </Aviso>
 
-      <RotuloDeBloco titulo="AGORA">Pedidos dos eventos que ainda vão acontecer.</RotuloDeBloco>
+      <RotuloDeBloco titulo={intervalo ? "NO PERÍODO" : "AGORA"}>{intervalo ? `Pedidos dos eventos que começam de ${intervalo.rotulo}.` : "Pedidos dos eventos que ainda vão acontecer."}</RotuloDeBloco>
       <div className="mb-4 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <NumeroQueAbreALista
           icone={Plane}

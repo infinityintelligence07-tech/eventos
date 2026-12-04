@@ -1,4 +1,8 @@
 export {
+  type CampoDeReferenciaDaAgencia,
+  CAMPOS_DE_REFERENCIA_DA_AGENCIA,
+  dataDeReferenciaDoPedido,
+  filtrarPedidosDaAgencia,
   type IndicadoresDaAgencia,
   montarIndicadoresDaAgencia,
   type PedidoDaAgencia,
@@ -42,6 +46,7 @@ export {
   rotuloDoPeriodoDoStaff,
   type TipoDoPeriodo,
 } from "./domain/periodo";
+export { FUSO_DO_INTERVALO, type IntervaloDeDatas, intervaloExplicitoSchema, type LeituraDoIntervalo, lerIntervalo, type OrigemDoIntervalo } from "./domain/intervalo";
 export {
   agruparPorPolo,
   DESTAQUES_POR_BLOCO,

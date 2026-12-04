@@ -684,7 +684,14 @@ já gravam. Uma leitura só alimenta o Painel de controle e o Dashboard, para os
   a data do evento. Cada trilha conta uma vez por ação no período (a primeira). Registro sem prazo conta no total, mas
   não no percentual; sem nada para medir, `percentualNoPrazo` devolve nulo ("sem dados").
 - **Agência** (`criarConsultaIndicadores().pedidosDaAgencia`, `montarIndicadoresDaAgencia`, em `modules/indicadores`):
-  pedidos não cancelados dos eventos que ainda vão acontecer. Sem prazo da agência definido, mede só o tempo em aberto.
+  pedidos não cancelados. Sem período na URL, dos eventos que ainda vão acontecer (o fim em São Paulo é hoje ou
+  depois; na turnê de Masterclass, a última palestra). Com período (`lerIntervalo`: `inicio`/`fim` inclusivos, ou, se
+  não houver datas, o mês/ano de `periodo`/`ref`), a **mesma** SELECT corta no `WHERE` pela data de referência.
+  Nesta tela o campo é `dataInicio` (início do evento em `America/Sao_Paulo`). `dataSolicitacao` fica no repositório
+  para Custos e Voos, que ainda não usam o seletor. Datas explícitas vencem o mês/ano; inválidas não viram filtro.
+  A carga continua em duas ondas: `opcoes()` (polos, tipos e funções em paralelo) e, depois, uma SELECT de pedidos.
+  Os números saem dessas linhas (`filtrarPedidosDaAgencia` só repete a regra em memória). Sem prazo da agência
+  definido, mede só o tempo em aberto.
 - **Painel de controle** (`fluxos/escalas/inicio.ts`): os itens `trilhas-a-enviar` e `trilhas-a-aprovar` trazem uma
   `LinhaDaFila` por trilha, com `trilha: { tipo, etapa }` e `tom` (a cor pela regra dos prazos: o dia do prazo é
   atenção, não atraso). `trilhas-liberam-em-breve` não é pendência (quantidade 0, só `agenda`). A logística entrega

@@ -614,6 +614,8 @@ quanto custou, por evento e no consolidado. Não é fila de trabalho (isso é o 
 
 **Filtros (na URL):** `periodo` (mês, o padrão, ou `ano`), `ref` (`AAAA-MM` ou `AAAA`; sem ela vale hoje), `polo` e
 `tipo`. As setas ao lado do nome do período andam um mês (ou um ano). Polo e tipo filtram a tela inteira.
+`inicio` e `fim` (o seletor da aba Agência, §4.5) **não entram aqui**: `lerPeriodo` ignora os dois, para um link
+com datas soltas não mudar o mês.
 
 **Como é contado** (regras em `modules/indicadores/domain/geral.ts`):
 
@@ -706,13 +708,30 @@ Masterclass, cancelados e concluídos). As contas ficam em `modules/escala/domai
 ## 4.5 Dashboard · Agência (fase 4, 30/11/2026)
 
 **Objetivo:** os pedidos de voo e de hospedagem com a agência. É uma tela **do time**: a agência continua só com a
-área dela (§10.5) e não vê estes números. **Rota:** `/dashboard/agencia`; filtros `polo`, `tipo` e `ver`.
+área dela (§10.5) e não vê estes números. **Rota:** `/dashboard/agencia`; filtros `polo`, `tipo`, `ver` e o período.
+
+**Período (início e fim).** Dois campos, `inicio` e `fim` (`AAAA-MM-DD`), inclusivos, no fuso `America/Sao_Paulo`.
+O componente é `SeletorDePeriodo` (`app/(time)/_componentes/ui/seletor-de-periodo.tsx`); a validação é
+`lerIntervalo` (`modules/indicadores/domain/intervalo.ts`, Zod na borda da página). Sem os dois campos, a tela
+continua como era: pedidos dos eventos que ainda não terminaram. Com os dois válidos, a lista e os números passam
+a contar só pedidos cujo evento **começa** nesse intervalo (`evento.dataInicio`, o dia em São Paulo). O recorte
+"ainda vai acontecer" não se soma ao período, para um intervalo no passado não voltar vazio. A consulta usa
+`>= inicio` e `<` o dia seguinte ao fim. Data inexistente, início depois do fim, só um dos lados, ou ano fora de
+2020 até dois anos à frente de hoje: a tela avisa e fica no padrão, sem consultar um intervalo inventado.
+
+**Precedência com o mês/ano** (`periodo` e `ref`, o filtro da §4.1, que esta aba não desenha mas a URL pode trazer):
+datas explícitas vencem, mesmo inválidas (não caem no mês); sem datas, `periodo=mes|ano` ou `ref` `AAAA`/`AAAA-MM`
+viram o mesmo intervalo de `lerPeriodo`; sem nenhum dos dois, não há período. A aba Geral não lê `inicio`/`fim`.
+Custos e Voos reutilizarão o mesmo seletor filtrando pela **data do pedido** (`dataSolicitacao`). O repositório já
+recebe o campo; esta tela manda `dataInicio`. Não há consulta a mais: o período entra no `WHERE` de `pedidosDaAgencia`,
+e os números saem das mesmas linhas.
 
 - Faixa fixa no topo: "O prazo da agência ainda não foi definido. Por enquanto a tela mostra há quanto tempo cada
   pedido está aberto, sem marcar atraso." Quando o prazo existir, entram os avisos de atenção e de atraso.
-- **Agora** (eventos que ainda vão acontecer, sem cancelados): "Voos pendentes" (e quantos já emitidos),
-  "Hospedagens pendentes" (e quantas reservadas), "Em andamento" e "Com impedimento". Pendente = pedido, ou alterado
-  depois da emissão, esperando a agência.
+- **Agora** (sem período: eventos que ainda vão acontecer, sem cancelados) ou **No período** (com início e fim):
+  "Voos pendentes" (e quantos já emitidos), "Hospedagens pendentes" (e quantas reservadas), "Em andamento" e
+  "Com impedimento". Pendente = pedido, ou alterado depois da emissão, esperando a agência. Os quatro números e a
+  lista usam o mesmo recorte.
 - "Pessoas com pedido pendente" (quem tem voo e hotel conta uma vez; na hospedagem contam os hóspedes dos quartos do
   pedido) e "Tempo em aberto" (média em dias e o mais antigo), contado da data da solicitação.
 - **Lista**, o mais antigo primeiro: pedido (voo ida e volta, só ida, hospedagem), pessoa e rota (com o motivo do

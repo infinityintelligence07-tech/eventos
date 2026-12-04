@@ -4,7 +4,7 @@ import type { Executor } from "@/core/db/database";
 import { polo } from "@/core/db/schema/core";
 import { funcao, tipoEvento } from "@/core/db/schema/eventos";
 
-import type { PedidoDaAgencia } from "../domain/agencia";
+import type { CampoDeReferenciaDaAgencia, PedidoDaAgencia } from "../domain/agencia";
 import type { EventoDosIndicadores, PedidoDosIndicadores, StatusDaEscala } from "../domain/geral";
 import type { StaffDosIndicadores } from "../domain/staff";
 
@@ -25,10 +25,18 @@ export type ConsultaIndicadores = {
   /** Pedidos à agência (voo e hospedagem) dos eventos do filtro. */
   pedidos(filtro: FiltroDeEventos): Promise<PedidoDosIndicadores[]>;
   /**
-   * Pedidos de voo e de hospedagem (fora os cancelados) dos eventos que terminam de `desde` em diante. Evento cancelado
-   * ou apagado fica de fora; a turnê de Masterclass vale até a última palestra.
+   * Pedidos de voo e de hospedagem (fora os cancelados). Sem `intervalo`, dos eventos que terminam de `desde` em
+   * diante (a turnê de Masterclass vale até a última palestra). Com `intervalo`, essa cláusula sai e entra o período
+   * na mesma SELECT, pela data de referência: `dataInicio` é o início do evento em São Paulo; `dataSolicitacao` é o
+   * dia do pedido (Custos e Voos, ainda não ligados). `de` inclusivo, `ate` exclusivo. Uma consulta só — os números
+   * da tela saem destas linhas, sem agregado à parte.
    */
-  pedidosDaAgencia(filtro: { desde: string; poloCodigo?: string | null; tipoSigla?: string | null }): Promise<PedidoDaAgencia[]>;
+  pedidosDaAgencia(filtro: {
+    desde: string;
+    poloCodigo?: string | null;
+    tipoSigla?: string | null;
+    intervalo?: { de: string; ate: string; campo: CampoDeReferenciaDaAgencia } | null;
+  }): Promise<PedidoDaAgencia[]>;
   /** Pessoas diferentes na escala dos eventos do filtro. */
   pessoasEscaladas(filtro: FiltroDeEventos): Promise<number>;
   /** Staff ativo com os apontamentos do período. `de` nulo = desde o começo; `ate` é exclusivo. */
@@ -39,6 +47,20 @@ export type ConsultaIndicadores = {
 const DIA_DO_EVENTO = sql`(e.inicio at time zone 'America/Sao_Paulo')::date`;
 /** Convocação que ocupa vaga (o mesmo recorte da escala). */
 const OCUPA_VAGA = sql`('SUGERIDA', 'CONVIDADA', 'ACEITA')`;
+
+/** Coluna do período. O nome vem do código (a URL não escolhe), para não interpolar identificador. */
+function expressaoDaReferencia(campo: CampoDeReferenciaDaAgencia) {
+  switch (campo) {
+    case "dataInicio":
+      return sql`(e.inicio at time zone 'America/Sao_Paulo')::date`;
+    case "dataSolicitacao":
+      return sql`ps.data_solicitacao`;
+    default: {
+      const desconhecido: never = campo;
+      throw new Error(`campo de referência desconhecido: ${String(desconhecido)}`);
+    }
+  }
+}
 
 function eventosDoFiltro({ de, ate, poloCodigo, tipoSigla }: FiltroDeEventos) {
   return sql`
@@ -121,7 +143,11 @@ export function criarConsultaIndicadores(executor: Executor): ConsultaIndicadore
       }));
     },
 
-    async pedidosDaAgencia({ desde, poloCodigo, tipoSigla }) {
+    async pedidosDaAgencia({ desde, poloCodigo, tipoSigla, intervalo }) {
+      // Sem período, a cláusula é a de antes (fim do evento >= desde). Com período, ela é substituída — não somada.
+      const recorteDeData = intervalo
+        ? sql`${expressaoDaReferencia(intervalo.campo)} >= ${intervalo.de}::date and ${expressaoDaReferencia(intervalo.campo)} < ${intervalo.ate}::date`
+        : sql`(coalesce(volta.fim, e.fim) at time zone 'America/Sao_Paulo')::date >= ${desde}::date`;
       const resultado = await executor.execute<{
         id: string;
         referencia: string;
@@ -164,7 +190,7 @@ export function criarConsultaIndicadores(executor: Executor): ConsultaIndicadore
           left join eventos.tipo_evento t on t.id = e.tipo_evento_id
           left join core.pessoa pe on pe.id = ps.pessoa_id
          where e.deleted_at is null and e.status <> 'CANCELADO' and ps.situacao <> 'CANCELADO'
-           and (coalesce(volta.fim, e.fim) at time zone 'America/Sao_Paulo')::date >= ${desde}::date
+           and ${recorteDeData}
            and (${poloCodigo ?? null}::text is null or p.codigo = ${poloCodigo ?? null})
            and (${tipoSigla ?? null}::text is null or t.sigla = ${tipoSigla ?? null})
          order by ps.data_solicitacao, ps.referencia`);
