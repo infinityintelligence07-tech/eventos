@@ -94,6 +94,38 @@ describe.skipIf(!TEST_DATABASE_URL)("a tela grava a origem do público só como 
     expect(await estado()).toEqual(antes);
   });
 
+  it("salvar só a fila mantém a origem e a auditoria não registra troca de origem", async () => {
+    ambiente.ator = atorCom("EVENTOS_LIDER");
+    const tipoId = ((await banco.sql(`select id from eventos.tipo_evento where sigla = 'CONF'`)) as [{ id: string }])[0].id;
+    const filaId = ((await banco.sql(
+      `insert into eventos.evento (nome, inicio, fim, status, tipo_evento_id, expectativa_publico, publico_origem, pessoas_na_fila)
+       values ('CONF fila', '2026-12-12T12:00:00Z', '2026-12-14T22:00:00Z', 'PLANEJADO', $1, 20, 'META', 1) returning id`,
+      [tipoId],
+    )) as [{ id: string }])[0].id;
+    const versaoDaFila = ((await banco.sql(
+      `select to_char(atualizado_em at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as versao from eventos.evento where id = $1`,
+      [filaId],
+    )) as { versao: string }[])[0]!.versao;
+
+    const resultado = await salvarDadosDoEvento(
+      { ok: true },
+      formulario({ eventoId: filaId, expectativaPublico: "20", pessoasNaFila: "8", atualizadoEm: versaoDaFila }),
+    );
+    expect(resultado.ok).toBe(true);
+    const gravado = ((await banco.sql(
+      `select expectativa_publico, pessoas_na_fila, publico_origem from eventos.evento where id = $1`,
+      [filaId],
+    )) as { expectativa_publico: number; pessoas_na_fila: number; publico_origem: string }[])[0]!;
+    expect(gravado).toEqual({ expectativa_publico: 20, pessoas_na_fila: 8, publico_origem: "META" });
+    const historico = (await banco.sql(
+      `select dados from eventos.registro_acao where entidade = 'EVENTO' and entidade_id = $1 and acao = 'DADOS_DO_EVENTO_ALTERADOS'`,
+      [filaId],
+    )) as { dados: { de: Record<string, unknown>; para: Record<string, unknown> } }[];
+    expect(historico.at(-1)?.dados.de.publicoOrigem).toBe("META");
+    expect(historico.at(-1)?.dados.para.publicoOrigem).toBe("META");
+    expect(historico.at(-1)?.dados.para.pessoasNaFila).toBe(8);
+  });
+
   it.each(["EVENTOS_TIME", "EVENTOS_LIDER"] as const)("%s grava MANUAL e a origem no registro, sem usar o valor do formulário", async (perfil) => {
     ambiente.ator = atorCom(perfil);
     const antes = await estado();

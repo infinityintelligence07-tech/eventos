@@ -282,8 +282,10 @@ export function criarRepositorioSincronizacao(db: Db): RepositorioSincronizacao 
           const publico = existente.publicoOrigem === "MANUAL" ? {} : { expectativaPublico: sql`coalesce(${evento.expectativaPublico}, ${dados.expectativaPublico})` };
           // Os confirmados mudam a toda hora na semana do evento e são só informativos: gravam sem renovar a versão.
           const confirmadosMudaram = existente.alunosConfirmados !== dados.alunosConfirmados;
-
-          await tx
+          // O ramo que preenche o público recusa a linha que a tela já marcou MANUAL, mesmo que a leitura desta
+          // transação ainda não tivesse visto a marca. IS DISTINCT FROM também vale para NULL.
+          const preenchendoPublico = mudou && existente.publicoOrigem !== "MANUAL";
+          const gravados = await tx
             .update(evento)
             .set(
               mudou
@@ -297,10 +299,17 @@ export function criarRepositorioSincronizacao(db: Db): RepositorioSincronizacao 
                   }
                 : { alunosConfirmados: dados.alunosConfirmados, metaTurma: dados.metaTurma, sincronizadoEm: agora },
             )
-            .where(eq(evento.id, existente.id));
+            .where(
+              preenchendoPublico
+                ? and(eq(evento.id, existente.id), sql`${evento.publicoOrigem} is distinct from 'MANUAL'`)
+                : eq(evento.id, existente.id),
+            )
+            .returning({ id: evento.id });
+          // 0 linhas: o UPDATE não subiu a versão e não há registro SISTEMA. Sem outra consulta.
+          const gravou = gravados.length > 0;
           // A origem não é reclassificada aqui. O registro da sincronização só existe se ela mudar; meta sozinha não gera.
           const origemDepois = existente.publicoOrigem;
-          if (deveRegistrarMudancaDeOrigem(existente.publicoOrigem, origemDepois)) {
+          if (gravou && deveRegistrarMudancaDeOrigem(existente.publicoOrigem, origemDepois)) {
             await registrarAcao(tx, {
               origem: "SISTEMA",
               entidade: "EVENTO",
@@ -317,9 +326,9 @@ export function criarRepositorioSincronizacao(db: Db): RepositorioSincronizacao 
           const cancelou = existente.status !== "CANCELADO" && campos.status === "CANCELADO";
           const voltou = existente.status === "CANCELADO" && campos.status !== "CANCELADO";
           const excecao: ExcecaoDoEvento | null = dataMudou || cancelou || voltou ? { codigo, nome: campos.nome, data: dataMudou ? { de, para } : null, cancelou, voltou } : null;
-          if (excecao && aoMudar) await aoMudar(tx, existente.id, excecao);
+          if (gravou && excecao && aoMudar) await aoMudar(tx, existente.id, excecao);
           return {
-            acao: mudou || confirmadosMudaram || metaMudou ? "ATUALIZADO" : "SEM_MUDANCA",
+            acao: gravou && (mudou || confirmadosMudaram || metaMudou) ? "ATUALIZADO" : "SEM_MUDANCA",
             eventoId: existente.id,
             codigoEmConflito,
             poloNaoEncontrado: !!dados.poloSigla && !poloId,

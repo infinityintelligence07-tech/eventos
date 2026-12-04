@@ -12,7 +12,7 @@ import {
   type ResumoDaMontagem,
   type ResultadoGerarVagas,
 } from "@/modules/escala";
-import { criarRepositorioEvento, dadosEditados, type EventoDoResumo, ORIGEM_DA_EDICAO_HUMANA, usaFila } from "@/modules/eventos";
+import { criarRepositorioEvento, dadosEditados, type EventoDoResumo, origemGravadaPelaTela, usaFila } from "@/modules/eventos";
 
 // Resumo do evento (docs/07 §6.1, docs/08 §5): andamento, dados da turma, público e fila e vagas sugeridas.
 
@@ -74,11 +74,16 @@ export async function salvarDadosDoEvento(
     const atual = await repositorio.dadosDoEvento(entrada.eventoId);
     if (!atual) throw new RegraDeNegocioError("Evento não encontrado.");
     const dados = dadosEditados(atual.tipoSigla, atual, entrada);
-    const gravou = await repositorio.atualizarDadosDoEvento(entrada.eventoId, dados, { versaoEsperada: entrada.atualizadoEm, instante: agora });
+    const publicoOrigem = origemGravadaPelaTela(atual.expectativaPublico, dados.expectativaPublico, atual.publicoOrigem);
+    const gravou = await repositorio.atualizarDadosDoEvento(entrada.eventoId, dados, {
+      versaoEsperada: entrada.atualizadoEm,
+      instante: agora,
+      expectativaJaGravada: atual.expectativaPublico,
+    });
     if (!gravou) throw new ConflitoDeVersaoError("o evento mudou desde que a tela abriu");
     await repositorio.registrarDadosAlterados(entrada.eventoId, {
       de: { expectativaPublico: atual.expectativaPublico, pessoasNaFila: atual.pessoasNaFila, publicoOrigem: atual.publicoOrigem },
-      para: { ...dados, publicoOrigem: ORIGEM_DA_EDICAO_HUMANA },
+      para: { ...dados, publicoOrigem },
       usuarioId: ator.usuarioId,
     });
     const { situacao } = await gerarVagasDoEvento(criarRepositorioVagas(tx, { usuarioId: ator.usuarioId }), entrada.eventoId);

@@ -123,7 +123,7 @@ describe.skipIf(!TEST_DATABASE_URL)("fluxos da escala no banco", () => {
   it("Montar escala: sem Staff digitado e sem confirmar, não vai para a líder", async () => {
     const montagem = (await escalas.carregarMontagem(eventoId))!;
     expect(montagem.editavel).toBe(true);
-    expect(montagem.linhas.map((linha) => linha.funcao)).toEqual(["DJ", "SOCIAL_MEDIA", "FOTOGRAFO", "LIDER", "PAI_MAE", "CAMARIM"]);
+    expect(montagem.linhas.map((linha) => linha.funcao)).toEqual(["LIDER", "DJ", "SOCIAL_MEDIA", "FOTOGRAFO", "PAI_MAE", "CAMARIM"]);
     expect(montagem.resumo.pendencias).toEqual([{ funcao: "STAFF", nomeDaFuncao: "Staff", motivo: "DIGITAR" }]);
     await expect(escalas.enviarParaAprovacao({ eventoId, statusEsperado: "RASCUNHO" }, quem())).rejects.toThrow(/Confirme o número de vagas/);
   });
@@ -199,7 +199,8 @@ describe.skipIf(!TEST_DATABASE_URL)("fluxos da escala no banco", () => {
     };
     expect(indice("PALESTRANTE")).toBeLessThan(indice("COORDENACAO"));
     expect(indice("COORDENACAO")).toBeLessThan(indice("LIDER_EVENTO"));
-    expect(indice("LIDER_EVENTO")).toBeLessThan(indice("DJ"));
+    expect(indice("LIDER_EVENTO")).toBeLessThan(indice("LIDER"));
+    expect(indice("LIDER")).toBeLessThan(indice("DJ"));
     expect(indice("DJ")).toBeLessThan(indice("SOCIAL_MEDIA"));
     expect(indice("SOCIAL_MEDIA")).toBeLessThan(indice("FOTOGRAFO"));
     expect(indice("FOTOGRAFO")).toBeLessThan(indice("STAFF_LIDER"));

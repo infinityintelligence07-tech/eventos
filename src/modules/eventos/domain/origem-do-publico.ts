@@ -18,3 +18,12 @@ export function mensagemDeOrigemProibida(valor: unknown): string | null {
 export function deveRegistrarMudancaDeOrigem(antes: string | null, depois: string | null): boolean {
   return antes !== depois;
 }
+
+/** MANUAL só entra quando o público informado difere do que a leitura do save já trouxe. A fila sozinha não troca a origem. */
+export function origemGravadaPelaTela(
+  expectativaAtual: number | null,
+  expectativaInformada: number | null,
+  origemAtual: string | null,
+): string | null {
+  return expectativaAtual === expectativaInformada ? origemAtual : ORIGEM_DA_EDICAO_HUMANA;
+}

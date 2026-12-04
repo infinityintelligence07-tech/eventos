@@ -6,6 +6,7 @@ export const ORDEM_DAS_FUNCOES = [
   "PALESTRANTE",
   "COORDENACAO",
   "LIDER_EVENTO",
+  "LIDER",
   "DJ",
   "SOCIAL_MEDIA",
   "FOTOGRAFO",
@@ -26,13 +27,15 @@ function posicao(codigo: string | null): number {
   return POSICAO.get(codigo) ?? DEPOIS;
 }
 
+const COMPARACAO_PT = { sensitivity: "base" } as const;
+
 /** Códigos da constante na frente. O resto, sem ordem de negócio, pelo nome em pt-BR e depois pelo código. */
 export function compararFuncoes(a: FuncaoOrdenavel, b: FuncaoOrdenavel): number {
   const porOrdem = posicao(a.codigo) - posicao(b.codigo);
   if (porOrdem !== 0) return porOrdem;
-  const porNome = a.nome.localeCompare(b.nome, "pt-BR");
+  const porNome = a.nome.localeCompare(b.nome, "pt-BR", COMPARACAO_PT);
   if (porNome !== 0) return porNome;
-  return (a.codigo ?? "").localeCompare(b.codigo ?? "", "pt-BR");
+  return (a.codigo ?? "").localeCompare(b.codigo ?? "", "pt-BR", COMPARACAO_PT);
 }
 
 export function ordenarFuncoes<T extends FuncaoOrdenavel>(funcoes: readonly T[]): T[] {
@@ -49,10 +52,14 @@ export function nomesNaOrdem(funcoes: readonly FuncaoOrdenavel[]): string[] {
   return nomes;
 }
 
-/** Texto da copy e da mensagem: "Social media e Fotógrafo". Vazio quando não há função. */
-export function juntarFuncoes(funcoes: readonly FuncaoOrdenavel[]): string | null {
+/**
+ * Texto da copy e da mensagem. `listar` é `listarEmPortugues` ("A, B e C"), passado pelo fluxo:
+ * domain não importa o módulo de comunicação.
+ * Vazio quando não há função.
+ */
+export function juntarFuncoes(funcoes: readonly FuncaoOrdenavel[], listar: (itens: string[]) => string): string | null {
   const nomes = nomesNaOrdem(funcoes);
-  return nomes.length === 0 ? null : nomes.join(" e ");
+  return nomes.length === 0 ? null : listar(nomes);
 }
 
 /**

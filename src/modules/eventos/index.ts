@@ -59,7 +59,7 @@ export {
   type PedidoDoCalendario,
   type SemanaDoCalendario,
 } from "./service/calendario";
-export { deveRegistrarMudancaDeOrigem, mensagemDeOrigemProibida, MENSAGEM_ORIGEM_PROIBIDA, ORIGEM_DA_EDICAO_HUMANA } from "./domain/origem-do-publico";
+export { deveRegistrarMudancaDeOrigem, mensagemDeOrigemProibida, MENSAGEM_ORIGEM_PROIBIDA, ORIGEM_DA_EDICAO_HUMANA, origemGravadaPelaTela } from "./domain/origem-do-publico";
 export { type SalvarDadosDoEvento, salvarDadosDoEventoSchema } from "./domain/schemas";
 export { criarRepositorioEvento, type EventoDoResumo, type MarcadorDaLogistica, type RepositorioEvento } from "./repository/evento-repository";
 export { dadosEditados, SIGLA_CONFRONTO, usaFila } from "./domain/resumo";

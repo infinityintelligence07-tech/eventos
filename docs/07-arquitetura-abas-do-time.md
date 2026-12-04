@@ -1176,9 +1176,9 @@ função quando existir). Exclui quem já está ativo no evento; marca (sem excl
 não existe no schema do Eventos (está no GH): a distância substitui o polo por enquanto.
 
 **Ordem de exibição das funções** (`escala/domain/ordem-das-funcoes.ts`). Onde uma tela, a copy ou a mensagem lista
-funções, a ordem é uma constante por código: `TREINADOR`, `PALESTRANTE`, `COORDENACAO`, `LIDER_EVENTO`, `DJ`,
-`SOCIAL_MEDIA`, `FOTOGRAFO`, `STAFF_LIDER`, `STAFF`. Código fora da constante vai para o fim, por nome em pt-BR e, no
-empate, pelo código. A ordenação é em memória, em cima da consulta que a tela já fazia: nenhuma tela ganha ida ao
+funções, a ordem é uma constante por código: `TREINADOR`, `PALESTRANTE`, `COORDENACAO`, `LIDER_EVENTO` (rótulo do banco: "Líder do evento"), `LIDER`, `DJ`,
+`SOCIAL_MEDIA`, `FOTOGRAFO`, `STAFF_LIDER`, `STAFF`. Código fora da constante vai para o fim, por nome em pt-BR
+(sem distinguir maiúscula nem acento) e, no empate, pelo código. A ordenação é em memória, em cima da consulta que a tela já fazia: nenhuma tela ganha ida ao
 banco para ordenar. A ordem do array `regra_vagas` continua sendo a ordem de cálculo (uma fórmula pode usar a função
 anterior), não a de tela. `TREINADOR` entra na constante antes da linha existir; a linha é migration de dado de outra
 equipe. Sem ela, a função simplesmente não aparece.

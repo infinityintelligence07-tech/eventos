@@ -6,7 +6,7 @@ import { registrarAcao } from "@/core/db/registro-acao";
 import { evento, local, tipoEvento } from "@/core/db/schema/eventos";
 
 import type { StatusEscala } from "../domain/calendario";
-import { ORIGEM_DA_EDICAO_HUMANA } from "../domain/origem-do-publico";
+import { ORIGEM_DA_EDICAO_HUMANA, origemGravadaPelaTela } from "../domain/origem-do-publico";
 import type { StatusEvento } from "../domain/turma";
 
 // Dados do evento que o Resumo mostra e os que o time edita (expectativa de público e fila).
@@ -139,15 +139,16 @@ export function criarRepositorioEvento(executor: Executor) {
     async atualizarDadosDoEvento(
       eventoId: string,
       dados: { expectativaPublico: number | null; pessoasNaFila: number | null },
-      { versaoEsperada, instante }: { versaoEsperada: string; instante: Date },
+      { versaoEsperada, instante, expectativaJaGravada }: { versaoEsperada: string; instante: Date; expectativaJaGravada: number | null },
     ): Promise<boolean> {
-      // A tela não escolhe a origem: META e INSCRITOS ficam só com a sincronização.
+      // A tela não escolhe a origem. MANUAL só entra se o público mudou em relação à leitura deste save.
+      const origem = origemGravadaPelaTela(expectativaJaGravada, dados.expectativaPublico, null);
       const alterados = await executor
         .update(evento)
         .set({
           expectativaPublico: dados.expectativaPublico,
           pessoasNaFila: dados.pessoasNaFila,
-          publicoOrigem: ORIGEM_DA_EDICAO_HUMANA,
+          ...(origem === ORIGEM_DA_EDICAO_HUMANA ? { publicoOrigem: ORIGEM_DA_EDICAO_HUMANA } : {}),
           atualizadoEm: instante,
         })
         .where(and(eq(evento.id, eventoId), isNull(evento.deletedAt), sql`${evento.atualizadoEm} = ${versaoEsperada}::timestamptz`))

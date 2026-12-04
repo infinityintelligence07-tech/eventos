@@ -11,7 +11,8 @@ describe("ordem de exibição das funções", () => {
       funcao("FOTOGRAFO", "Fotógrafo"),
       funcao("TREINADOR", "Treinador"),
       funcao("SOCIAL_MEDIA", "Social media"),
-      funcao("LIDER_EVENTO", "Líder de evento"),
+      funcao("LIDER_EVENTO", "Líder do evento"),
+      funcao("LIDER", "Líder"),
       funcao("DJ", "DJ"),
       funcao("STAFF_LIDER", "Staff líder"),
       funcao("COORDENACAO", "Coordenação"),
@@ -41,17 +42,28 @@ describe("ordem de exibição das funções", () => {
     expect(semTreinador.some((item) => item.codigo === "TREINADOR")).toBe(false);
   });
 
-  it("a copy e a mensagem juntam os nomes com ' e ', na ordem de produto", () => {
+  it("o resto não separa maiúscula nem acento; o código desempata", () => {
+    const resultado = ordenarFuncoes([
+      funcao("TUTOR", "Tutor"),
+      funcao("BETA", "audio"),
+      funcao("ALFA", "Áudio"),
+      funcao("STAFF", "Staff"),
+    ]);
+
+    expect(resultado.map((item) => item.codigo)).toEqual(["STAFF", "ALFA", "BETA", "TUTOR"]);
+  });
+
+  it("a copy recebe a lista já ordenada e quem chama junta no português", () => {
+    const listar = (itens: string[]) => (itens.length <= 1 ? (itens[0] ?? "") : `${itens.slice(0, -1).join(", ")} e ${itens.at(-1)}`);
     expect(
-      juntarFuncoes([
-        funcao("FOTOGRAFO", "Fotógrafo"),
-        funcao("SOCIAL_MEDIA", "Social media"),
-        funcao("STAFF", "Staff"),
-      ]),
-    ).toBe("Social media e Fotógrafo e Staff");
-    expect(juntarFuncoes([funcao("STAFF", "Staff"), funcao("DJ", "DJ")])).toBe("DJ e Staff");
-    expect(juntarFuncoes([])).toBeNull();
-    expect(juntarFuncoes([funcao("STAFF", "Staff"), funcao("STAFF", "Staff")])).toBe("Staff");
+      juntarFuncoes(
+        [funcao("FOTOGRAFO", "Fotógrafo"), funcao("SOCIAL_MEDIA", "Social media"), funcao("STAFF", "Staff")],
+        listar,
+      ),
+    ).toBe("Social media, Fotógrafo e Staff");
+    expect(juntarFuncoes([funcao("STAFF", "Staff"), funcao("DJ", "DJ")], listar)).toBe("DJ e Staff");
+    expect(juntarFuncoes([], listar)).toBeNull();
+    expect(juntarFuncoes([funcao("STAFF", "Staff"), funcao("STAFF", "Staff")], listar)).toBe("Staff");
   });
 
   it("a aprovação não põe a função com mais gente na frente", () => {
