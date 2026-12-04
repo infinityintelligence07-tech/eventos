@@ -198,12 +198,21 @@ export function agruparPorPolo(pessoas: StaffDosIndicadores[], porPolo: boolean,
 //
 // A sequência atual é a do fim da linha do tempo, do mais recente para trás, até um evento em que a pessoa serviu.
 // Um buraco antigo, anterior a um serviço, não entra. Quem nunca serviu no polo acumula todos os já ocorridos.
-// No mesmo instante, o id maior é o mais recente. "Serviu" chega pronto: convocação que ocupa vaga, decidida na leitura.
+// No mesmo instante, o id maior é o mais recente. "Serviu" aqui é só quem aceitou (convocação ACEITA). Sugerida e
+// convidada não contam, nem recusada nem cancelada. Não é presença nem check-in.
 // A ordem é a maior sequência primeiro; no empate, o último serviço mais antigo (quem nunca serviu é o mais antigo e
 // vem na frente); o nome em pt-BR fecha. A tela mostra no máximo TETO_DO_BLOCO_SEM_SERVIR, salvo `semServir=todos`.
 
 /** A partir deste tamanho a pessoa aparece no bloco. */
 export const MINIMO_DE_EVENTOS_SEM_SERVIR = 2;
+
+/** Status de `convocacao.status`. Confirmado na escala = aceitou. Não existe status CONFIRMADA. */
+export const STATUS_DA_CONVOCACAO = ["SUGERIDA", "CONVIDADA", "ACEITA", "RECUSADA", "CANCELADA"] as const;
+
+/** Só ACEITA quebra a sequência e vira data do último serviço. */
+export function contaComoServiu(status: string): boolean {
+  return status === "ACEITA";
+}
 
 /** Quantas pessoas o bloco mostra antes de "Ver todas". A consulta não usa este teto. */
 export const TETO_DO_BLOCO_SEM_SERVIR = 8;

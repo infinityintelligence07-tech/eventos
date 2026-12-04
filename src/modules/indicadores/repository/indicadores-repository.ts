@@ -354,7 +354,7 @@ export function criarConsultaIndicadores(executor: Executor): ConsultaIndicadore
           select distinct c.pessoa_id, s.evento_id
           from eventos.convocacao c
           join eventos.escala s on s.id = c.escala_id and s.deleted_at is null
-          where c.status in ${OCUPA_VAGA}
+          where c.status = ${"ACEITA"}
         ),
         eventos_da_pessoa as (
           select p.pessoa_id, p.nome, ev.id as evento_id, ev.inicio, (sv.evento_id is not null) as serviu

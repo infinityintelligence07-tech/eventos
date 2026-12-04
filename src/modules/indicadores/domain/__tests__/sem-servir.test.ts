@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  contaComoServiu,
+  STATUS_DA_CONVOCACAO,
   cortarSemServir,
   type EventoDaSequencia,
   ordenarSemServir,
@@ -29,6 +31,12 @@ function evento(id: string, inicio: string, extra: Partial<EventoDaSequencia> = 
 }
 
 const serviu = (pessoaId: string, eventoId: string): ServicoNaSequencia => ({ pessoaId, eventoId });
+
+describe("o que conta como serviu na sequência", () => {
+  it("só quem aceitou (ACEITA); sugerida, convidada, recusada e cancelada ficam de fora", () => {
+    expect(STATUS_DA_CONVOCACAO.filter((status) => contaComoServiu(status))).toEqual(["ACEITA"]);
+  });
+});
 
 describe("sequência de eventos do polo sem servir", () => {
   it("entra quem está na sequência atual de 2 ou mais; quem está em 1 fica de fora", () => {

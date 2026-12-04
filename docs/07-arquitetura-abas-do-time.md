@@ -947,8 +947,9 @@ Bloco da dash do staff (docs/08 §4.2). Não cria tabela nem mexe em vaga ou esc
   início é um instante (comparado com `agora`), e o dia exibido é esse instante em `America/Sao_Paulo`. Evento futuro
   — inclusive o que começa mais tarde no mesmo dia — não soma, não quebra e não é "último serviço", mesmo com a pessoa
   já na escala. Cancelado não soma e não quebra, mesmo que ela estivesse escalada nele. Apagado não sai na consulta.
-- **Sequência atual:** do evento mais recente para trás, até um em que a pessoa serviu. Serviu = convocação que ocupa
-  vaga (`SUGERIDA`, `CONVIDADA` ou `ACEITA`) numa escala não apagada, a mesma regra do "serviu" do período. No mesmo
+- **Sequência atual:** do evento mais recente para trás, até um em que a pessoa serviu. Serviu = aceitou (`ACEITA`)
+  numa escala não apagada. `SUGERIDA` e `CONVIDADA` não contam, nem `RECUSADA` nem
+  `CANCELADA`. Não é a presença (`eventos.presenca`). No mesmo
   instante, o id maior é o mais recente. Quem nunca serviu no polo acumula todos os que contam (`ultimoServico` nulo,
   a tela diz "Nunca serviu" ou "serviu em dd/mm/aaaa"). A ordem (`ordenarSemServir`) é a maior sequência primeiro; no
   empate, o último serviço mais antigo — quem nunca serviu é o mais antigo e vem antes; o nome em pt-BR fecha. A tela

@@ -45,6 +45,7 @@ export {
 export {
   agruparPorPolo,
   type BaseDaSequenciaSemServir,
+  contaComoServiu,
   cortarSemServir,
   DESTAQUES_POR_BLOCO,
   type EventoDaSequencia,
@@ -68,6 +69,7 @@ export {
   semServirNoRecorte,
   type ServicoNaSequencia,
   type StaffDosIndicadores,
+  STATUS_DA_CONVOCACAO,
   TETO_DO_BLOCO_SEM_SERVIR,
   verTodasSemServir,
 } from "./domain/staff";

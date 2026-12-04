@@ -63,9 +63,10 @@ describe.skipIf(!TEST_DATABASE_URL)("sequência sem servir na Dashboard do staff
     if (!apagado) oracleEventos.push({ id, poloId: polo, inicio, cancelado });
   }
 
-  const convocar = async (eventoId: string, nome: string) => {
+  const convocar = async (eventoId: string, nome: string, status = "ACEITA") => {
     const escalaId = await escala(eventoId);
-    await teste.banco!.sql(`insert into eventos.convocacao (escala_id, pessoa_id, status, principal) values ($1, $2, 'ACEITA', true)`, [escalaId, pessoas[nome]]);
+    await teste.banco!.sql(`insert into eventos.convocacao (escala_id, pessoa_id, status, principal) values ($1, $2, $3, true)`, [escalaId, pessoas[nome], status]);
+    if (status === "ACEITA") oracleServiram.push({ pessoaId: pessoas[nome]!, eventoId });
   };
 
   beforeAll(async () => {
@@ -80,6 +81,8 @@ describe.skipIf(!TEST_DATABASE_URL)("sequência sem servir na Dashboard do staff
     await staff("Otto");
     await staff("Sem");
     await staff("Sol", { polo: americana, nomeCompleto: "Solene Civil", nomeSocial: "Sol Social" });
+    await staff("Nia", { polo: americana });
+    await staff("Rui", { polo: americana });
     await staff("Inativa", { polo: americana, ativo: false });
     await teste.banco.sql(`insert into core.vinculo (pessoa_id, tipo, polo_id, data_inicio, status) values ($1, 'STAFF', $2, '2024-01-01', 'ATIVO')`, [pessoas.Otto, portoAlegre]);
     oraclePessoas.find((pessoa) => pessoa.pessoaId === pessoas.Otto)!.poloDoVinculoId = portoAlegre;
@@ -92,7 +95,7 @@ describe.skipIf(!TEST_DATABASE_URL)("sequência sem servir na Dashboard do staff
       registrarEvento(id, inicio, polo, status === "CANCELADO", apagado);
       return id;
     };
-    await registrar("AM_VELHO", "2024-06-01T15:00:00Z", americana);
+    const velho = await registrar("AM_VELHO", "2024-06-01T15:00:00Z", americana);
     const serviu = await registrar("AM_SERVIU", "2026-06-01T15:00:00Z", americana);
     const cancelado = await registrar("AM_CANCELADO", "2026-07-01T15:00:00Z", americana, "CANCELADO");
     const falta = await registrar("AM_FALTA", "2026-09-01T15:00:00Z", americana);
@@ -103,21 +106,16 @@ describe.skipIf(!TEST_DATABASE_URL)("sequência sem servir na Dashboard do staff
     await registrar("POA_1", "2026-08-01T15:00:00Z", portoAlegre);
     await registrar("POA_2", "2026-10-01T15:00:00Z", portoAlegre);
 
-    const marcar = (eventoId: string, nome: string) => oracleServiram.push({ pessoaId: pessoas[nome]!, eventoId });
     await convocar(serviu, "Caio");
-    marcar(serviu, "Caio");
     await convocar(serviu, "Otto");
-    marcar(serviu, "Otto");
+    await convocar(serviu, "Nia", "CONVIDADA");
     await convocar(cancelado, "Caio");
-    marcar(cancelado, "Caio");
     await convocar(falta, "Nara");
-    marcar(falta, "Nara");
     await convocar(falta, "Bia");
-    marcar(falta, "Bia");
+    await convocar(falta, "Nia", "SUGERIDA");
+    await convocar(velho, "Rui");
     await convocar(futuro, "Lia");
-    marcar(futuro, "Lia");
     await convocar(futuro, "Caio");
-    marcar(futuro, "Caio");
   }, 60_000);
 
   afterAll(async () => {
@@ -138,7 +136,9 @@ describe.skipIf(!TEST_DATABASE_URL)("sequência sem servir na Dashboard do staff
     expect(dashboard.totalSemServir).toBe(oracle.length);
     expect(resumo(dashboard)).toEqual([
       ["Lia", 4, null],
+      ["Nia", 4, null],
       ["Sol Social", 4, null],
+      ["Rui", 3, "2024-06-01"],
       ["Bia", 2, null],
       ["Otto", 2, null],
     ]);
@@ -149,7 +149,7 @@ describe.skipIf(!TEST_DATABASE_URL)("sequência sem servir na Dashboard do staff
     expect(JSON.stringify(dashboard.semServir)).not.toContain("AM_FUTURO");
     expect(dashboard.pessoas.some((pessoa) => pessoa.nome === "Caio")).toBe(true);
     expect(dashboard.pessoas.some((pessoa) => pessoa.nome === "Inativa")).toBe(false);
-    expect(dashboard.totalDoStaff).toBe(7);
+    expect(dashboard.totalDoStaff).toBe(9);
     expect(Object.keys(dashboard.semServir[0]!).sort()).toEqual(["eventosSemServir", "nome", "pessoaId", "ultimoServico"]);
 
     // 2024 está fora de "este ano" e dos últimos 12 meses. A sequência não muda.
@@ -167,7 +167,7 @@ describe.skipIf(!TEST_DATABASE_URL)("sequência sem servir na Dashboard do staff
     const leitura = teste.banco!.dbComoPapel("app_eventos_leitura");
     teste.comoLeitura = leitura.db;
     try {
-      expect((await carregarDashboardDoStaff({}, agora)).semServir).toHaveLength(4);
+      expect((await carregarDashboardDoStaff({}, agora)).semServir).toHaveLength(6);
     } finally {
       teste.comoLeitura = null;
       await leitura.encerrar();

@@ -662,7 +662,7 @@ polo). Polo e função filtram números, destaques e tabela; a busca filtra só 
   "Já começou" é o instante de início, anterior ou igual a agora — não o dia. O dia mostrado é esse início em
   São Paulo. Evento que ainda não começou não soma, não quebra e não conta como último serviço. Cancelado também
   não: nem soma, nem quebra. Evento apagado não entra na leitura. A sequência é a atual, do evento mais recente
-  para trás, até um em que a pessoa serviu (ocupa vaga: sugerida, convidada ou aceita). Um buraco antigo, antes
+  para trás, até um em que a pessoa serviu (aceitou: convocação `ACEITA`). Sugerida e convidada não contam. Um buraco antigo, antes
   de um serviço, não entra. Quem nunca serviu no polo acumula todos os já ocorridos; a tela diz "Nunca serviu".
   Servir em outro polo não conta. Entram na lista só quem está em 2 ou mais. A maior sequência vem primeiro; no
   empate, o último serviço mais antigo (quem nunca serviu vem antes); o nome fecha. No mesmo instante, o id maior é o
