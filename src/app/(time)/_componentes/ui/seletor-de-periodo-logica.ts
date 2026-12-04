@@ -24,6 +24,17 @@ export function enderecoDoPeriodo(
   return consulta ? `${caminho}?${consulta}` : caminho;
 }
 
+/** max do início é o fim; sem fim, o limite geral. min do fim é o início; sem início, o limite geral. */
+export function limitesCruzados(geral: { min: string; max: string }, inicio: string, fim: string): { inicio: { min: string; max: string }; fim: { min: string; max: string } } {
+  const dia = (texto: string) => (/^\d{4}-\d{2}-\d{2}$/.test(texto) ? texto : "");
+  const inicioDia = dia(inicio);
+  const fimDia = dia(fim);
+  return {
+    inicio: { min: geral.min, max: fimDia || geral.max },
+    fim: { min: inicioDia || geral.min, max: geral.max },
+  };
+}
+
 /** As duas datas vazias limpam o período. Datas inválidas não geram endereço. */
 export function tratarEnvio(entrada: {
   inicio: string;

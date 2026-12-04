@@ -7,7 +7,7 @@ import { type CampoDoErroDoIntervalo, FUSO_DO_INTERVALO, lerIntervalo } from "@/
 
 import { useRoteador } from "./atividade";
 import { CAMPO, classesDoBotao } from "./classes";
-import { concluirEnvio, NAVEGACAO_DO_PERIODO, tratarEnvio } from "./seletor-de-periodo-logica";
+import { concluirEnvio, limitesCruzados, NAVEGACAO_DO_PERIODO, tratarEnvio } from "./seletor-de-periodo-logica";
 import { type NomesDoPeriodo, NOMES_PADRAO_DO_PERIODO } from "./seletor-de-periodo-parametros";
 
 export { parametrosOcultosDoSeletor, type NomesDoPeriodo } from "./seletor-de-periodo-parametros";
@@ -67,10 +67,12 @@ export function SeletorDePeriodo({ inicio, fim, hoje, min, max, caminho, preserv
   const leituraDaUrl = !erroLocal && erro ? lerIntervalo({ inicio, fim }, hoje, { mesAno: false }) : null;
   const campo = erroLocal?.campo ?? (leituraDaUrl && !leituraDaUrl.ok ? leituraDaUrl.campo : undefined);
   const descritoPor = [ajudaCriterio ? ajudaId : null, fusoId, mensagem ? erroId : null].filter(Boolean).join(" ") || undefined;
+  const cruzado = limitesCruzados({ min, max }, inicio, fim);
 
   useEffect(() => {
-    if (mensagem) alertaRef.current?.focus();
-  }, [mensagem]);
+    // Só o erro de um envio leva o foco. O que veio na URL fica visível, sem roubar o foco.
+    if (erroLocal) alertaRef.current?.focus({ preventScroll: true });
+  }, [erroLocal]);
 
   function aoEnviar(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault();
@@ -100,12 +102,12 @@ export function SeletorDePeriodo({ inicio, fim, hoje, min, max, caminho, preserv
           nome={nomes.inicio}
           rotulo="Data de início"
           valor={inicio}
-          min={min}
-          max={max}
+          min={cruzado.inicio.min}
+          max={cruzado.inicio.max}
           descritoPor={descritoPor}
           invalido={campoInvalido(campo, "inicio")}
         />
-        <CampoDeData id={fimId} nome={nomes.fim} rotulo="Data de fim" valor={fim} min={min} max={max} descritoPor={descritoPor} invalido={campoInvalido(campo, "fim")} />
+        <CampoDeData id={fimId} nome={nomes.fim} rotulo="Data de fim" valor={fim} min={cruzado.fim.min} max={cruzado.fim.max} descritoPor={descritoPor} invalido={campoInvalido(campo, "fim")} />
         <button type="submit" className={classesDoBotao({ variante: "secundario", tamanho: "normal" })}>
           {pendente ? "Aplicando…" : "Aplicar período"}
         </button>
@@ -118,7 +120,7 @@ export function SeletorDePeriodo({ inicio, fim, hoje, min, max, caminho, preserv
           Datas no horário de Brasília.
         </p>
         {mensagem ? (
-          <p id={erroId} ref={alertaRef} role="alert" tabIndex={-1} className="mt-1 flex w-full items-center gap-1 text-[12px] font-medium text-[var(--ds-red-deep)] outline-none">
+          <p id={erroId} ref={alertaRef} role="alert" tabIndex={-1} className="mt-1 flex w-full items-center gap-1 text-[12px] font-medium text-[var(--ds-red-deep)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ds-focus)]">
             <CircleAlert size={14} aria-hidden className="shrink-0" />
             {mensagem}
           </p>

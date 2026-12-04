@@ -718,8 +718,10 @@ a contar só pedidos cujo evento **começa** nesse intervalo (`evento.dataInicio
 "ainda vai acontecer" não se soma ao período, para um intervalo no passado não voltar vazio. A consulta usa
 `>= inicio` e `<` o dia seguinte ao fim. Data inexistente, início depois do fim, só um dos lados, ou ano fora de
 2020 até 31/12 do ano de hoje + 2: a tela avisa ("Esta data não existe. Use o formato do calendário." quando o dia
-não existe), a lista fica em **AGORA** ("A lista mostra os eventos que ainda vão acontecer.") e o alerta recebe o
-foco. "Aplicar período" troca a URL pelo roteador, sem recarregar o documento (`scroll: false`). O texto visível do
+não existe), a lista fica em **AGORA** ("A lista mostra os eventos que ainda vão acontecer."). O alerta
+continua visível (`role="alert"`). O foco só vai para ele quando a pessoa clica em "Aplicar período" e a data não
+passa; um erro que já veio na URL não rouba o foco. "Limpar filtros" tira início e fim e remonta o seletor, então os
+campos zeram e o erro some. "Aplicar período" troca a URL pelo roteador, sem recarregar o documento (`scroll: false`). O texto visível do
 fuso é "Datas no horário de Brasília."; `America/Sao_Paulo` fica no `title`.
 
 **Mês/ano nesta aba.** `periodo` e `ref` (o filtro da §4.1) não filtram a agência. Um link só com eles se comporta

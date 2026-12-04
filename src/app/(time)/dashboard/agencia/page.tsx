@@ -87,6 +87,8 @@ export default async function PaginaDaDashboardDaAgencia({ searchParams }: { sea
   const resumoDoPeriodo = intervalo ? ` em eventos de ${intervalo.rotulo}` : "";
   const limites = limitesDoIntervalo(dashboard.hoje);
   const erroDoPeriodo = leitura.ok ? null : `${leitura.motivo} A lista mostra os eventos que ainda vão acontecer.`;
+  const inicioDoCampo = intervalo?.inicio ?? textoDaUrl(parametros.inicio);
+  const fimDoCampo = intervalo?.fim ?? textoDaUrl(parametros.fim);
 
   return (
     <>
@@ -102,8 +104,9 @@ export default async function PaginaDaDashboardDaAgencia({ searchParams }: { sea
 
       <BarraDeFiltros nomes={["polo", "tipo", "inicio", "fim"]} resultado={`${indicadores.pedidosPendentes} ${pedidos(indicadores.pedidosPendentes)} com a agência${resumoDoPeriodo}`}>
         <SeletorDePeriodo
-          inicio={intervalo?.inicio ?? textoDaUrl(parametros.inicio)}
-          fim={intervalo?.fim ?? textoDaUrl(parametros.fim)}
+          key={`${inicioDoCampo}-${fimDoCampo}`}
+          inicio={inicioDoCampo}
+          fim={fimDoCampo}
           hoje={dashboard.hoje}
           min={limites.min}
           max={limites.max}
