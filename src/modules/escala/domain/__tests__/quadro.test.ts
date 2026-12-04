@@ -15,6 +15,7 @@ import {
   trilhasDoOperacional,
   trilhasDoTatico,
   etapasDoEventoDoQuadro,
+  dicaDasPessoasNaTrilha,
   textoDasPessoasNaTrilha,
 } from "../quadro";
 import type { StatusDaTrilha } from "../trilha";
@@ -261,7 +262,12 @@ describe("texto das pessoas na trilha", () => {
     expect(textoDasPessoasNaTrilha({ tipo: "COM_VOO", pessoas: 1, evento })).toBe("1 de avião");
     expect(textoDasPessoasNaTrilha({ tipo: "COM_VOO", pessoas: 2, evento })).toBe("2 de avião");
     expect(textoDasPessoasNaTrilha({ tipo: "SEM_VOO", pessoas: 1, evento })).toBe("1 pessoa · 2 de 4 vagas");
+    expect(textoDasPessoasNaTrilha({ tipo: "SEM_VOO", pessoas: 2, evento })).toBe("2 pessoas · 2 de 4 vagas");
+    expect(textoDasPessoasNaTrilha({ tipo: "SEM_VOO", pessoas: 0, evento: { vagas: 4, preenchidas: 0 } })).toBe("Ninguém · 0 de 4 vagas");
     expect(textoDasPessoasNaTrilha({ tipo: "SEM_VOO", pessoas: 0, evento: { vagas: 0, preenchidas: 0 } })).toBe("Vagas não definidas");
+    expect(textoDasPessoasNaTrilha({ tipo: "SEM_VOO", pessoas: 1234, evento: { vagas: 2000, preenchidas: 1500 } })).toBe("1.234 pessoas · 1.500 de 2.000 vagas");
+    expect(dicaDasPessoasNaTrilha({ pessoas: 1, evento: { preenchidas: evento.preenchidas } })).toBe("Quem está em duas funções preenche as duas vagas e conta uma vez no total de pessoas.");
+    expect(dicaDasPessoasNaTrilha({ pessoas: 2, evento: { preenchidas: 2 } })).toBeUndefined();
   });
 });
 

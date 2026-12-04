@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { carregarResumoDoEvento } from "@/fluxos/eventos";
+import { dicaDasPessoasNaTrilha, textoDasPessoasNaTrilha } from "@/modules/escala";
 import { type BancoDeTeste, criarBancoDeTeste, TEST_DATABASE_URL } from "@/test/banco";
 
 import * as escalas from "..";
@@ -67,7 +68,10 @@ describe.skipIf(!TEST_DATABASE_URL)("pessoa em duas funções conta uma vez", ()
     const doQuadro = quadro.eventos.find((evento) => evento.id === eventoId)!;
     expect(doQuadro.preenchidas).toBe(2);
     expect(doQuadro.pessoas.COM_VOO + doQuadro.pessoas.SEM_VOO + doQuadro.pessoas.semClassificacao).toBe(1);
-    expect(quadro.trilhas.find((trilha) => trilha.evento.id === eventoId && trilha.tipo === "SEM_VOO")).toMatchObject({ pessoas: 1 });
+    const semVooNoQuadro = quadro.trilhas.find((trilha) => trilha.evento.id === eventoId && trilha.tipo === "SEM_VOO")!;
+    expect(semVooNoQuadro).toMatchObject({ pessoas: 1 });
+    expect(textoDasPessoasNaTrilha(semVooNoQuadro)).toBe("1 pessoa · 2 de 3 vagas");
+    expect(dicaDasPessoasNaTrilha(semVooNoQuadro)).toBe("Quem está em duas funções preenche as duas vagas e conta uma vez no total de pessoas.");
 
     await escalas.enviarParaAprovacao({ eventoId, statusEsperado: "RASCUNHO" }, quem("2027-01-02"));
     const fila = await escalas.carregarAprovacaoPorTrilha(dia("2027-01-02"));

@@ -235,7 +235,7 @@ export default async function PaginaResumoDoEvento({ params }: { params: Promise
 
       <div className="lg:col-span-3">
         <h2 className="mb-2 text-[17px] font-semibold tracking-[-0.01em]">Vagas sugeridas</h2>
-        {vagas.pessoas !== null && vagas.pessoas > 0 && (
+        {vagas.pessoas !== null && textoDePessoas(vagas.pessoas) && (
           <p className="mb-2 text-[13px] text-[var(--ds-label-2)]">{textoDePessoas(vagas.pessoas)} na escala. Cada função abaixo continua com as vagas dela.</p>
         )}
         {vagas.semRegra && vagas.linhas.length === 0 ? (

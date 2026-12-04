@@ -1,3 +1,5 @@
+import { quantidadeDe } from "@/app/(time)/_componentes/ui/formatos";
+
 import type { StatusEscala } from "./convite";
 import { textoDePessoas, type ResumoDaMontagem } from "./montagem";
 
@@ -23,8 +25,9 @@ function etapaDasVagas(resumo: ResumoDaMontagem): Etapa {
 }
 
 function detalheDaEscala(resumo: ResumoDaMontagem): string {
-  const vagas = `${resumo.preenchidas} de ${resumo.vagas} vagas`;
-  return resumo.pessoas === null ? vagas : `${vagas} · ${textoDePessoas(resumo.pessoas)}`;
+  const vagas = quantidadeDe(resumo.preenchidas, resumo.vagas, "vagas");
+  const pessoas = resumo.pessoas === null ? null : textoDePessoas(resumo.pessoas);
+  return pessoas ? `${vagas} · ${pessoas}` : vagas;
 }
 
 function etapaDaEscala(resumo: ResumoDaMontagem): Etapa {

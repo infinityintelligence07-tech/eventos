@@ -1,3 +1,5 @@
+import { quantidadeDe } from "@/app/(time)/_componentes/ui/formatos";
+
 import { conferirEnvio, type ConferenciaDoEnvio, type MotivoDaPendencia, motivoDaPendencia } from "./status-escala";
 import { calcularVagas, type DadosDoEvento, RegraVagasInvalidaError, type ResultadoVagas } from "./vagas";
 
@@ -49,9 +51,26 @@ export function contarPessoas(pessoaIds: readonly string[]): number {
   return new Set(pessoaIds).size;
 }
 
-/** "1 pessoa" ou "N pessoas". */
-export function textoDePessoas(quantidade: number): string {
-  return quantidade === 1 ? "1 pessoa" : `${quantidade} pessoas`;
+export const DICA_DA_CONTAGEM = "Quem está em duas funções preenche as duas vagas e conta uma vez no total de pessoas.";
+
+/** "1 pessoa" ou "N pessoas", com milhar pt-BR. Zero não vira segmento: a tela omite. */
+export function textoDePessoas(quantidade: number): string | null {
+  if (quantidade <= 0) return null;
+  return quantidade === 1 ? "1 pessoa" : `${quantidade.toLocaleString("pt-BR")} pessoas`;
+}
+
+/** A dica só existe quando os dois números divergem. Sem a conta de pessoas, não há o que explicar. */
+export function dicaDaContagem(pessoas: number | null, preenchidas: number): string | undefined {
+  return pessoas !== null && pessoas !== preenchidas ? DICA_DA_CONTAGEM : undefined;
+}
+
+/** Resumo da barra: vagas preenchidas, pessoas (se houver) e funções sem número. */
+export function resumoDaBarra(resumo: Pick<ResumoDaMontagem, "preenchidas" | "vagas" | "pessoas">, semConfirmar: number): string {
+  const pessoas = resumo.pessoas === null ? null : textoDePessoas(resumo.pessoas);
+  const partes = [`${quantidadeDe(resumo.preenchidas, resumo.vagas, "vagas")} preenchidas`];
+  if (pessoas) partes.push(pessoas);
+  if (semConfirmar > 0) partes.push(semConfirmar === 1 ? "1 função sem número confirmado" : `${semConfirmar.toLocaleString("pt-BR")} funções sem número confirmado`);
+  return partes.join(" · ");
 }
 
 function calcular(regra: unknown, dados: DadosDoEvento): { resultado: ResultadoVagas; erros: string[] | null } {

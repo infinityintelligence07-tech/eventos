@@ -38,6 +38,11 @@ describe("andamento do evento", () => {
     expect(andamentoDoEvento("RASCUNHO", resumo, null)[1]!.detalhe).toBe("3 de 5 vagas · 2 pessoas");
   });
 
+  it("sem pessoas, o andamento fica só nas vagas, sem a palavra preenchidas", () => {
+    const vazia = { ...linha("LIDER", 3, true, 2), pessoaIds: [] as string[] };
+    expect(andamentoDoEvento("RASCUNHO", resumoDaMontagem(REGRA, { expectativa_publico: 100 }, [vazia], (codigo) => codigo), null)[1]!.detalhe).toBe("2 de 3 vagas");
+  });
+
   it("aprovada e completa", () => {
     const resumo = resumoDaMontagem(REGRA, { expectativa_publico: 100, pessoas_na_fila: 30 }, [linha("LIDER", 4, true, 4), linha("PAI_MAE", 2, true, 2)], (c) => c);
     const etapas = andamentoDoEvento("APROVADA", resumo, "05/11");

@@ -194,6 +194,19 @@ export function EsqueletoDePagina({ forma }: { forma: FormaDoEsqueleto }) {
   );
 }
 
+/** Cada segmento fica inteiro; a quebra, quando cabe, acontece no " · " entre eles. */
+export function SegmentosEmLinha({ segmentos, dica, className = "" }: { segmentos: readonly string[]; dica?: string; className?: string }) {
+  return (
+    <span className={className} title={dica}>
+      {segmentos.map((segmento, indice) => (
+        <span key={indice} className="whitespace-nowrap">
+          {indice > 0 ? ` · ${segmento}` : segmento}
+        </span>
+      ))}
+    </span>
+  );
+}
+
 /** Rodapé fixo da Montar escala e do detalhe de custo: resumo à esquerda, ação principal à direita. */
 export function BarraDeAcao({ children }: { children: ReactNode }) {
   return (

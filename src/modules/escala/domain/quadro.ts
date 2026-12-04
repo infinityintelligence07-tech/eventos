@@ -1,4 +1,7 @@
+import { quantidadeDe } from "@/app/(time)/_componentes/ui/formatos";
+
 import { type EtapasDoEvento, etapasDoEvento, type FrenteDaEscala } from "./etapas";
+import { dicaDaContagem, textoDePessoas } from "./montagem";
 import {
   type EstadoDaTrilha,
   type MarcosDaTrilha,
@@ -180,11 +183,15 @@ export function rotuloDoPrazo({ dias, situacao }: { dias: number; situacao: Situ
 export function textoDasPessoasNaTrilha(trilha: Pick<TrilhaDoQuadro, "tipo" | "pessoas"> & { evento: Pick<EventoDoQuadro, "vagas" | "preenchidas"> }): string {
   if (trilha.tipo === "COM_VOO") {
     if (trilha.pessoas === 0) return "Ninguém de avião";
-    return trilha.pessoas === 1 ? "1 de avião" : `${trilha.pessoas} de avião`;
+    return trilha.pessoas === 1 ? "1 de avião" : `${trilha.pessoas.toLocaleString("pt-BR")} de avião`;
   }
-  const gente = trilha.pessoas === 0 ? "Ninguém" : trilha.pessoas === 1 ? "1 pessoa" : `${trilha.pessoas} pessoas`;
+  const gente = textoDePessoas(trilha.pessoas) ?? "Ninguém";
   if (trilha.evento.vagas <= 0) return trilha.pessoas === 0 ? "Vagas não definidas" : gente;
-  return `${gente} · ${trilha.evento.preenchidas} de ${trilha.evento.vagas} vagas`;
+  return `${gente} · ${quantidadeDe(trilha.evento.preenchidas, trilha.evento.vagas, "vagas")}`;
+}
+
+export function dicaDasPessoasNaTrilha(trilha: Pick<TrilhaDoQuadro, "pessoas"> & { evento: Pick<EventoDoQuadro, "preenchidas"> }): string | undefined {
+  return dicaDaContagem(trilha.pessoas, trilha.evento.preenchidas);
 }
 
 /** A mais apertada primeiro; sem prazo correndo, pela liberação. */
