@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 
 import { situacaoDaEscrita } from "@/fluxos/_base";
-import { carregarConclusaoDoEvento, carregarExcecoesDoEvento } from "@/fluxos/escalas";
+import { carregarConclusaoDoEvento, carregarExcecoesDoEvento, textoDoDescontoDoApoio } from "@/fluxos/escalas";
 import { carregarResumoDoEvento } from "@/fluxos/eventos";
 import { type Etapa, type SituacaoDaEtapa, textoDaPendencia, textoDePessoas } from "@/modules/escala";
 
@@ -88,6 +88,10 @@ function Dado({ rotulo, children }: { rotulo: string; children: ReactNode }) {
       <dd className="text-[14px]">{children}</dd>
     </div>
   );
+}
+
+function textoDaSugestao(motivo: Parameters<typeof textoDaPendencia>[0] | undefined): string {
+  return motivo ? textoDaPendencia(motivo) : "—";
 }
 
 export default async function PaginaResumoDoEvento({ params }: { params: Promise<{ eventoId: string }> }) {
@@ -193,9 +197,13 @@ export default async function PaginaResumoDoEvento({ params }: { params: Promise
             </Link>
           }
         >
-          A sugestão de vagas mudou:{" "}
-          {vagas.sugestoesMudadas.map((item) => `${item.nomeDaFuncao} agora é ${item.sugerido} (confirmado ${item.confirmado})`).join("; ")}. Revise
-          em Escala.
+          <span aria-live="polite">
+            A sugestão de vagas mudou:{" "}
+            {vagas.sugestoesMudadas
+              .map((item) => `${item.nomeDaFuncao} agora é ${item.sugerido.toLocaleString("pt-BR")} (confirmado ${item.confirmado.toLocaleString("pt-BR")})`)
+              .join("; ")}
+            . Revise em Escala.
+          </span>
         </Aviso>
       )}
 
@@ -238,6 +246,19 @@ export default async function PaginaResumoDoEvento({ params }: { params: Promise
         {vagas.pessoas !== null && textoDePessoas(vagas.pessoas) && (
           <p className="mb-2 text-[13px] text-[var(--ds-label-2)]">{textoDePessoas(vagas.pessoas)} na escala. Cada função abaixo continua com as vagas dela.</p>
         )}
+        {vagas.pendencias.some((pendencia) => pendencia.motivo === "FALTA_ESCALADOS") && (
+          <Aviso
+            tom="atencao"
+            className="mb-3"
+            acao={
+              <Link href={`/eventos/${evento.id}`} className="font-medium text-[var(--ds-tint-text)] hover:underline">
+                Recarregar
+              </Link>
+            }
+          >
+            <span aria-live="polite">{textoDaPendencia("FALTA_ESCALADOS")}</span>
+          </Aviso>
+        )}
         {vagas.semRegra && vagas.linhas.length === 0 ? (
           <Cartao espacamento="nenhum">
             <EstadoVazio
@@ -273,14 +294,27 @@ export default async function PaginaResumoDoEvento({ params }: { params: Promise
               {vagas.linhas.map((linha) => (
                 <LinhaDaTabela key={linha.id}>
                   <CelulaDaTabela cabecalhoDaLinha>{linha.nomeDaFuncao}</CelulaDaTabela>
-                  <CelulaDaTabela numero>{linha.digitada ? "sem sugestão" : (linha.sugerido ?? "—")}</CelulaDaTabela>
+                  <CelulaDaTabela numero>
+                    {linha.digitada ? (
+                      "sem sugestão"
+                    ) : linha.sugerido !== null ? (
+                      <span className="block text-left">
+                        {linha.sugerido.toLocaleString("pt-BR")}
+                        {linha.funcao === "STAFF" && vagas.descontoDoStaff && (
+                          <span className="mt-1 block text-[12px] font-normal">{textoDoDescontoDoApoio(vagas.descontoDoStaff.pessoas, vagas.descontoDoStaff.funcoes)}</span>
+                        )}
+                      </span>
+                    ) : (
+                      textoDaSugestao(vagas.pendencias.find((pendencia) => pendencia.funcao === linha.funcao)?.motivo)
+                    )}
+                  </CelulaDaTabela>
                   <CelulaDaTabela numero>{linha.confirmada ? linha.quantidade : "não confirmado"}</CelulaDaTabela>
                   <CelulaDaTabela numero>
                     {Math.min(linha.ativas, linha.quantidade)} de {linha.quantidade}
                   </CelulaDaTabela>
                 </LinhaDaTabela>
               ))}
-              {vagas.pendencias.map((pendencia) => (
+              {vagas.pendencias.filter((pendencia) => !vagas.linhas.some((linha) => linha.funcao === pendencia.funcao)).map((pendencia) => (
                 <LinhaDaTabela key={pendencia.funcao}>
                   <CelulaDaTabela cabecalhoDaLinha>{pendencia.nomeDaFuncao}</CelulaDaTabela>
                   <CelulaDaTabela numero colSpan={3}>

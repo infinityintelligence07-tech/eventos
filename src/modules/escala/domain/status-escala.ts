@@ -111,7 +111,7 @@ export function textoDaPendencia(motivo: MotivoDaPendencia): string {
     case "FALTA_PUBLICO":
       return "Falta informar a expectativa de público";
     case "FALTA_ESCALADOS":
-      return "A sugestão precisa de quem já está na escala. Recarregue a página.";
+      return "Não foi possível calcular a sugestão de Staff. Recarregue a página. Se continuar, avise o time.";
     default: {
       const desconhecido: never = motivo;
       throw new Error(`motivo desconhecido: ${String(desconhecido)}`);
@@ -149,7 +149,7 @@ export function conferirEnvio(
         motivos.push(`Informe a expectativa de público para calcular: ${funcoes.join(", ")}.`);
         break;
       case "FALTA_ESCALADOS":
-        motivos.push(`Não foi possível calcular a sugestão de: ${funcoes.join(", ")}. Recarregue a escala.`);
+        motivos.push("Não foi possível calcular a sugestão de Staff. Recarregue a página. Se continuar, avise o time.");
         break;
       case "DIGITAR":
         motivos.push(`Digite e confirme o número de vagas de: ${funcoes.join(", ")}.`);

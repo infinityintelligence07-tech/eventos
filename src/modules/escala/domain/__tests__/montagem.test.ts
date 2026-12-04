@@ -120,12 +120,15 @@ describe("resumo da montagem", () => {
     );
     expect(resumo.linhas.find((item) => item.funcao === "STAFF")!.sugerido).toBe(7);
     expect(resumo.sugestoesMudadas).toEqual([{ nomeDaFuncao: "Staff", sugerido: 7, confirmado: 8 }]);
+    expect(resumo.descontoDoStaff).toEqual({ pessoas: 1, funcoes: ["DJ", "FOTOGRAFO"] });
   });
 
-  it("sem os ids das pessoas, Staff não finge que ninguém está escalado", () => {
+  it("Staff sem mapa continua pendência da faixa mesmo com a linha já criada", () => {
     const resumo = resumoDaMontagem({ funcoes: [{ funcao: "STAFF", formula: "4" }] }, {}, [linha("a", "STAFF", 4)], nome);
     expect(resumo.linhas[0]!.sugerido).toBeNull();
     expect(resumo.linhas[0]!.quantidade).toBe(4);
+    expect(resumo.pendencias).toEqual([{ funcao: "STAFF", nomeDaFuncao: "Staff", motivo: "FALTA_ESCALADOS" }]);
+    expect(resumo.descontoDoStaff).toBeNull();
   });
 
   it("tipo sem regra e regra inválida", () => {

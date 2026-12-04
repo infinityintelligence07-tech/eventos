@@ -2,7 +2,18 @@ import { quantidadeDe } from "@/app/(time)/_componentes/ui/formatos";
 
 import { conferirEnvio, type ConferenciaDoEnvio, type MotivoDaPendencia, motivoDaPendencia } from "./status-escala";
 import type { StatusConvocacao } from "./convite";
-import { calcularVagas, type DadosDoEvento, type EscaladosNoEvento, escaladosDe, RegraVagasInvalidaError, type ResultadoVagas } from "./vagas";
+import {
+  calcularVagas,
+  contarApoioEscalado,
+  type ConvocacaoContavel,
+  type DadosDoEvento,
+  type EscaladosNoEvento,
+  escaladosDe,
+  funcoesDoApoioEscalado,
+  RegraVagasInvalidaError,
+  type ResultadoVagas,
+  staffDescontaApoio,
+} from "./vagas";
 
 // O que a Montar escala (e o Resumo do evento) mostram sobre as vagas: "sugerido N" pela regra,
 // número confirmado, funções digitadas ainda sem número e o que impede o envio para aprovação.
@@ -32,8 +43,13 @@ export type LinhaResumida = LinhaDaMontagem & {
 
 export type ResumoDaMontagem = {
   linhas: LinhaResumida[];
-  /** Funções da regra sem linha ainda: digitadas (Staff do Confronto) ou esperando dado (fila, público). */
+  /**
+   * Funções da regra sem linha, ou Staff com fórmula e sem sugestão mesmo com a linha já criada.
+   * Staff digitado não entra aqui quando a linha existe: a linha diz "sem sugestão".
+   */
   pendencias: { funcao: string; nomeDaFuncao: string; motivo: MotivoDaPendencia }[];
+  /** Pessoas e funções que o desconto de Staff usou. Nulo sem desconto ou sem ninguém no apoio. */
+  descontoDoStaff: { pessoas: number; funcoes: readonly string[] } | null;
   /** Linhas confirmadas cujo número ficou diferente da sugestão (público, fila ou apoio escalado mudou). */
   sugestoesMudadas: { nomeDaFuncao: string; sugerido: number; confirmado: number }[];
   vagas: number;
@@ -88,17 +104,21 @@ function calcular(regra: unknown, dados: DadosDoEvento, escalados: EscaladosNoEv
  * Linha sem o campo significa que a leitura esqueceu o mapa: Staff fica pendente, não zera escondido.
  * Escala sem nenhuma linha não tem ninguém escalado.
  */
-function escaladosDasLinhas(linhas: readonly LinhaDaMontagem[]): EscaladosNoEvento | undefined {
-  if (linhas.length === 0) return escaladosDe([]);
+function convocacoesDasLinhas(linhas: readonly LinhaDaMontagem[]): ConvocacaoContavel[] | undefined {
+  if (linhas.length === 0) return [];
   if (!linhas.some((linha) => linha.pessoaIds !== undefined)) return undefined;
-  const convocacoes = linhas.flatMap((linha) =>
+  return linhas.flatMap((linha) =>
     (linha.pessoaIds ?? []).map((pessoaId) => ({
       pessoaId,
       funcao: linha.funcao ?? "",
       status: "ACEITA" as StatusConvocacao,
     })),
   );
-  return escaladosDe(convocacoes);
+}
+
+function escaladosDasLinhas(linhas: readonly LinhaDaMontagem[]): EscaladosNoEvento | undefined {
+  const convocacoes = convocacoesDasLinhas(linhas);
+  return convocacoes === undefined ? undefined : escaladosDe(convocacoes);
 }
 
 export function resumoDaMontagem(
@@ -122,8 +142,19 @@ export function resumoDaMontagem(
   });
 
   const pendencias = resultado.pendencias
-    .filter((pendencia) => !comLinha.has(pendencia.funcao))
+    .filter((pendencia) => {
+      if (!comLinha.has(pendencia.funcao)) return true;
+      const linha = resumidas.find((item) => item.funcao === pendencia.funcao && item.origem === "REGRA");
+      return pendencia.funcao === "STAFF" && linha !== undefined && linha.sugerido === null && !linha.digitada;
+    })
     .map((pendencia) => ({ funcao: pendencia.funcao, nomeDaFuncao: nomeDaFuncao(pendencia.funcao), motivo: motivoDaPendencia(pendencia) }));
+
+  const convocacoes = convocacoesDasLinhas(linhas);
+  const pessoasDoApoio = convocacoes === undefined ? 0 : contarApoioEscalado(convocacoes);
+  const descontoDoStaff =
+    convocacoes !== undefined && staffDescontaApoio(regra) && pessoasDoApoio > 0
+      ? { pessoas: pessoasDoApoio, funcoes: funcoesDoApoioEscalado(convocacoes).map((codigo) => nomeDaFuncao(codigo)) }
+      : null;
 
   const sugestoesMudadas = resumidas.flatMap((linha) =>
     linha.confirmada && linha.sugerido !== null && linha.sugerido !== linha.quantidade
@@ -139,6 +170,7 @@ export function resumoDaMontagem(
   return {
     linhas: resumidas,
     pendencias,
+    descontoDoStaff,
     sugestoesMudadas,
     vagas,
     preenchidas,

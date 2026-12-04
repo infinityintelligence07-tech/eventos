@@ -4,8 +4,8 @@ import { notFound, redirect } from "next/navigation";
 
 import { situacaoDaEscrita } from "@/fluxos/_base";
 import { permissoesDoAtor } from "@/app/(time)/_servidor/usuario-atual";
-import { carregarMontagem, carregarTrilhasDoEvento, equipePorTrilha, type MontagemDaEscala, sugerirPessoas, type TrilhaDoEvento } from "@/fluxos/escalas";
-import { dicaDaContagem, resumoDaBarra as textoDaBarra } from "@/modules/escala";
+import { carregarMontagem, carregarTrilhasDoEvento, equipePorTrilha, type MontagemDaEscala, sugerirPessoas, textoDoDescontoDoApoio, type TrilhaDoEvento } from "@/fluxos/escalas";
+import { dicaDaContagem, resumoDaBarra as textoDaBarra, textoDaPendencia } from "@/modules/escala";
 import { carregarCaronas, carregarPedidosParaRevisar, carregarVoosDeQuemVaiDeAviao, type PedidoParaRevisar, type VooDeQuemVaiDeAviao } from "@/fluxos/logistica";
 
 import { Aviso, FaixaSomenteLeitura } from "../../../_componentes/ui/aviso";
@@ -249,13 +249,26 @@ export default async function PaginaEscalaDoEvento({ params, searchParams }: Par
           </Aviso>
         )}
         {mostraVagas && resumo.pendencias.some((pendencia) => pendencia.motivo === "FALTA_ESCALADOS") && (
-          <Aviso tom="atencao">A sugestão de Staff precisa de quem já está na escala. Recarregue a página.</Aviso>
+          <Aviso
+            tom="atencao"
+            acao={
+              <Link href={`/eventos/${evento.id}/escala`} className="font-medium text-[var(--ds-tint-text)] hover:underline">
+                Recarregar
+              </Link>
+            }
+          >
+            <span aria-live="polite">{textoDaPendencia("FALTA_ESCALADOS")}</span>
+          </Aviso>
         )}
         {mostraVagas && resumo.sugestoesMudadas.length > 0 && montagem.editavel && (
           <Aviso tom="atencao">
-            A sugestão de vagas mudou:{" "}
-            {resumo.sugestoesMudadas.map((item) => `${item.nomeDaFuncao} agora é ${item.sugerido} (confirmado ${item.confirmado})`).join("; ")}. Ajuste e
-            confirme de novo se quiser seguir a sugestão.
+            <span aria-live="polite">
+              A sugestão de vagas mudou:{" "}
+              {resumo.sugestoesMudadas
+                .map((item) => `${item.nomeDaFuncao} agora é ${item.sugerido.toLocaleString("pt-BR")} (confirmado ${item.confirmado.toLocaleString("pt-BR")})`)
+                .join("; ")}
+              . Ajuste e confirme de novo se quiser seguir a sugestão.
+            </span>
           </Aviso>
         )}
         {resumo.regraInvalida && (
@@ -299,20 +312,26 @@ export default async function PaginaEscalaDoEvento({ params, searchParams }: Par
                   eventoId={evento.id}
                   editavel={editavel}
                   digitadas={resumo.pendencias.filter((pendencia) => pendencia.motivo === "DIGITAR")}
-                  linhas={montagem.linhas.map((linha) => ({
-                    id: linha.id,
-                    nomeDaFuncao: linha.nomeDaFuncao,
-                    data: linha.data,
-                    horaInicio: linha.horaInicio,
-                    horaFim: linha.horaFim,
-                    quantidade: linha.quantidade,
-                    origem: linha.origem,
-                    confirmada: linha.confirmada,
-                    ativas: linha.ativas,
-                    sugerido: linha.sugerido,
-                    digitada: linha.digitada,
-                    explicacao: linha.funcao ? (montagem.explicacoes[linha.funcao] ?? null) : null,
-                  }))}
+                  linhas={montagem.linhas.map((linha) => {
+                    const pendencia = resumo.pendencias.find((item) => item.funcao === linha.funcao);
+                    const aviso = linha.funcao === "STAFF" && resumo.descontoDoStaff ? textoDoDescontoDoApoio(resumo.descontoDoStaff.pessoas, resumo.descontoDoStaff.funcoes) : null;
+                    return {
+                      id: linha.id,
+                      nomeDaFuncao: linha.nomeDaFuncao,
+                      data: linha.data,
+                      horaInicio: linha.horaInicio,
+                      horaFim: linha.horaFim,
+                      quantidade: linha.quantidade,
+                      origem: linha.origem,
+                      confirmada: linha.confirmada,
+                      ativas: linha.ativas,
+                      sugerido: linha.sugerido,
+                      digitada: linha.digitada,
+                      explicacao: linha.funcao ? (montagem.explicacoes[linha.funcao] ?? null) : null,
+                      aviso,
+                      pendencia: !linha.digitada && linha.sugerido === null && pendencia ? textoDaPendencia(pendencia.motivo) : null,
+                    };
+                  })}
                 />
               </div>
               {editavel && (

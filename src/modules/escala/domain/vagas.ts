@@ -32,7 +32,9 @@ export const FUNCOES_DE_APOIO = ["DJ", "FOTOGRAFO", "SOCIAL_MEDIA", "PALESTRANTE
 export type FuncaoDeApoio = (typeof FUNCOES_DE_APOIO)[number];
 
 export const TEXTO_DO_DESCONTO_DE_STAFF =
-  "No evento, a sugestão de Staff ainda desconta quem já está escalado como DJ, fotógrafo, social media ou palestrante. A mesma pessoa em duas dessas funções conta uma vez.";
+  "No evento, a sugestão de Staff ainda desconta quem já está escalado como DJ, fotógrafo, social media ou palestrante. A mesma pessoa em duas dessas funções conta uma vez. A sugestão não fica abaixo de 0.";
+
+export const TEXTO_SEM_DESCONTO_DE_STAFF = "Definido em cada evento: não desconta quem já está escalado.";
 
 const statusDaConvocacao = z.enum(["SUGERIDA", "CONVIDADA", "ACEITA", "RECUSADA", "CANCELADA"]);
 
@@ -73,11 +75,11 @@ function ehApoio(codigo: string): codigo is FuncaoDeApoio {
 }
 
 /**
- * Pessoas distintas já escaladas no apoio.
+ * Quantas pessoas o desconto de Staff tira. Único ponto desta conta.
  *
- * Contagem única por pessoa, a mesma do total da escala (PR #60): Ana como DJ e fotógrafa
- * é uma pessoa no evento. Somar as quatro funções tiraria ela duas vezes da sugestão de Staff
- * e pediria menos gente do que o evento precisa. RECUSADA e CANCELADA não ocupam vaga.
+ * Escolha provisória: pessoas distintas, não a soma das funções. Ana como DJ e fotógrafa
+ * conta 1. Se o produto passar a somar as funções, a mudança fica só aqui.
+ * RECUSADA e CANCELADA não ocupam vaga.
  */
 export function contarApoioEscalado(convocacoes: readonly ConvocacaoContavel[]): number {
   const pessoas = new Set<string>();
@@ -86,6 +88,11 @@ export function contarApoioEscalado(convocacoes: readonly ConvocacaoContavel[]):
     pessoas.add(convocacao.pessoaId);
   }
   return pessoas.size;
+}
+
+/** Funções de apoio com alguém ativo. O número de pessoas não é calculado aqui. */
+export function funcoesDoApoioEscalado(convocacoes: readonly ConvocacaoContavel[]): FuncaoDeApoio[] {
+  return FUNCOES_DE_APOIO.filter((funcao) => convocacoes.some((item) => item.funcao === funcao && convocacaoAtiva(item.status)));
 }
 
 /** Mapa do motor. As quatro funções de apoio entram com zero quando ninguém está nelas. */
@@ -109,6 +116,16 @@ function citaEscalados(expressao: Expressao): boolean {
     if (variavelDeEscalados(nome)) return true;
   }
   return false;
+}
+
+/** A fórmula personalizada já desconta sozinha quando cita `escalados_`. Fórmula inválida não cita. */
+export function formulaCitaEscalados(formula: string): boolean {
+  try {
+    return citaEscalados(compilarFormula(formula));
+  } catch (cause: unknown) {
+    if (cause instanceof FormulaInvalidaError) return false;
+    throw cause;
+  }
 }
 
 /** Staff com número calculado leva o desconto, menos quando a própria fórmula já cita escalados_. */

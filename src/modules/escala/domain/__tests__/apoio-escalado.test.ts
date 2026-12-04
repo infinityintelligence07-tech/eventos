@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { contarApoioEscalado, calcularVagas, compilarRegraVagas, escaladosDe, type ConvocacaoContavel } from "../vagas";
+import { contarApoioEscalado, calcularVagas, compilarRegraVagas, escaladosDe, formulaCitaEscalados, funcoesDoApoioEscalado, type ConvocacaoContavel } from "../vagas";
 
 // A sugestão de STAFF é a fórmula atual menos as pessoas já escaladas em DJ, fotógrafo,
 // social media e palestrante. A mesma pessoa em duas dessas funções conta uma vez (PR #60):
@@ -40,10 +40,12 @@ describe("apoio já escalado na sugestão de Staff", () => {
     expect(staff(nove)).toBe(0);
   });
 
-  it("a mesma pessoa em duas funções de apoio conta uma vez", () => {
+  it("escolha provisória: a mesma pessoa em duas funções conta uma vez, e só contarApoioEscalado define o número", () => {
     const convocacoes = [pessoa("ana", "DJ", "ACEITA"), pessoa("ana", "FOTOGRAFO", "ACEITA"), pessoa("bia", "SOCIAL_MEDIA", "CONVIDADA")];
+    // Soma das funções seria 3. A escolha atual, fácil de trocar, é 2 pessoas distintas.
     expect(contarApoioEscalado(convocacoes)).toBe(2);
-    expect(escaladosDe(convocacoes).porFuncao).toMatchObject({ DJ: 1, FOTOGRAFO: 1, SOCIAL_MEDIA: 1, PALESTRANTE: 0 });
+    expect(funcoesDoApoioEscalado(convocacoes)).toEqual(["DJ", "FOTOGRAFO", "SOCIAL_MEDIA"]);
+    expect(escaladosDe(convocacoes).apoio).toBe(contarApoioEscalado(convocacoes));
     expect(staff(convocacoes)).toBe(6);
   });
 
@@ -87,6 +89,8 @@ describe("apoio já escalado na sugestão de Staff", () => {
     const resultado = calcularVagas(REGRA, {});
     expect(resultado.vagas.map((vaga) => vaga.funcao)).not.toContain("STAFF");
     expect(resultado.pendencias).toContainEqual({ funcao: "STAFF", variavel: "escalados" });
+    expect(formulaCitaEscalados("2 * STAFF_LIDER - escalados_DJ")).toBe(true);
+    expect(formulaCitaEscalados("2 * STAFF_LIDER")).toBe(false);
   });
 
   it("o compilador aceita escalados_ e um código de função, e recusa o resto", () => {
