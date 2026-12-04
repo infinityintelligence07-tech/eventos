@@ -1,7 +1,8 @@
 import { quantidadeDe } from "@/app/(time)/_componentes/ui/formatos";
 
 import { conferirEnvio, type ConferenciaDoEnvio, type MotivoDaPendencia, motivoDaPendencia } from "./status-escala";
-import { calcularVagas, type DadosDoEvento, RegraVagasInvalidaError, type ResultadoVagas } from "./vagas";
+import type { StatusConvocacao } from "./convite";
+import { calcularVagas, type DadosDoEvento, type EscaladosNoEvento, escaladosDe, RegraVagasInvalidaError, type ResultadoVagas } from "./vagas";
 
 // O que a Montar escala (e o Resumo do evento) mostram sobre as vagas: "sugerido N" pela regra,
 // número confirmado, funções digitadas ainda sem número e o que impede o envio para aprovação.
@@ -33,7 +34,7 @@ export type ResumoDaMontagem = {
   linhas: LinhaResumida[];
   /** Funções da regra sem linha ainda: digitadas (Staff do Confronto) ou esperando dado (fila, público). */
   pendencias: { funcao: string; nomeDaFuncao: string; motivo: MotivoDaPendencia }[];
-  /** Linhas confirmadas cujo número ficou diferente da sugestão (o público ou a fila mudou). */
+  /** Linhas confirmadas cujo número ficou diferente da sugestão (público, fila ou apoio escalado mudou). */
   sugestoesMudadas: { nomeDaFuncao: string; sugerido: number; confirmado: number }[];
   vagas: number;
   /** Vagas ocupadas, somadas por função. Quem está em duas funções ocupa duas. */
@@ -73,13 +74,31 @@ export function resumoDaBarra(resumo: Pick<ResumoDaMontagem, "preenchidas" | "va
   return partes.join(" · ");
 }
 
-function calcular(regra: unknown, dados: DadosDoEvento): { resultado: ResultadoVagas; erros: string[] | null } {
+function calcular(regra: unknown, dados: DadosDoEvento, escalados: EscaladosNoEvento | undefined): { resultado: ResultadoVagas; erros: string[] | null } {
   try {
-    return { resultado: calcularVagas(regra, dados), erros: null };
+    return { resultado: calcularVagas(regra, dados, escalados), erros: null };
   } catch (cause: unknown) {
     if (cause instanceof RegraVagasInvalidaError) return { resultado: { vagas: [], pendencias: [] }, erros: cause.erros };
     throw cause;
   }
+}
+
+/**
+ * Os ids já vêm na consulta das linhas, só das convocações ativas (o filtro SQL é o de `convocacaoAtiva`).
+ * Linha sem o campo significa que a leitura esqueceu o mapa: Staff fica pendente, não zera escondido.
+ * Escala sem nenhuma linha não tem ninguém escalado.
+ */
+function escaladosDasLinhas(linhas: readonly LinhaDaMontagem[]): EscaladosNoEvento | undefined {
+  if (linhas.length === 0) return escaladosDe([]);
+  if (!linhas.some((linha) => linha.pessoaIds !== undefined)) return undefined;
+  const convocacoes = linhas.flatMap((linha) =>
+    (linha.pessoaIds ?? []).map((pessoaId) => ({
+      pessoaId,
+      funcao: linha.funcao ?? "",
+      status: "ACEITA" as StatusConvocacao,
+    })),
+  );
+  return escaladosDe(convocacoes);
 }
 
 export function resumoDaMontagem(
@@ -88,7 +107,7 @@ export function resumoDaMontagem(
   linhas: readonly LinhaDaMontagem[],
   nomeDaFuncao: (codigo: string) => string,
 ): ResumoDaMontagem {
-  const { resultado, erros } = calcular(regra, dados);
+  const { resultado, erros } = calcular(regra, dados, escaladosDasLinhas(linhas));
   const sugeridas = new Map(resultado.vagas.map((vaga) => [vaga.funcao, vaga.quantidade]));
   const digitadas = new Set(resultado.pendencias.filter((pendencia) => "digitar" in pendencia).map((pendencia) => pendencia.funcao));
   const comLinha = new Set(linhas.map((linha) => linha.funcao));

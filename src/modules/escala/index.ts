@@ -1,10 +1,18 @@
 export {
   calcularVagas,
   compilarRegraVagas,
+  contarApoioEscalado,
+  type ConvocacaoContavel,
+  convocacoesContaveisSchema,
   type DadosDoEvento,
+  type EscaladosNoEvento,
+  escaladosDe,
+  FUNCOES_DE_APOIO,
   type Pendencia,
   RegraVagasInvalidaError,
   type ResultadoVagas,
+  staffDescontaApoio,
+  TEXTO_DO_DESCONTO_DE_STAFF,
   totalDeVagas,
   type Vaga,
   VARIAVEIS_DO_EVENTO,
@@ -43,6 +51,7 @@ export {
   escalaEditavel,
   eventoEncerrado,
   type MotivoDaPendencia,
+  textoDaPendencia,
   transicaoDaEscala,
 } from "./domain/status-escala";
 export { type AcaoDaConvocacao, rotuloDaConvocacao, transicaoDaConvocacao } from "./domain/convocacao";

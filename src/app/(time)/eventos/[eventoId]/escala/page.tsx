@@ -248,6 +248,9 @@ export default async function PaginaEscalaDoEvento({ params, searchParams }: Par
             Falta a expectativa de público. Sem ela, as vagas de líderes não são sugeridas.
           </Aviso>
         )}
+        {mostraVagas && resumo.pendencias.some((pendencia) => pendencia.motivo === "FALTA_ESCALADOS") && (
+          <Aviso tom="atencao">A sugestão de Staff precisa de quem já está na escala. Recarregue a página.</Aviso>
+        )}
         {mostraVagas && resumo.sugestoesMudadas.length > 0 && montagem.editavel && (
           <Aviso tom="atencao">
             A sugestão de vagas mudou:{" "}

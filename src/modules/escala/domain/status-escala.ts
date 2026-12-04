@@ -92,11 +92,31 @@ export function eventoEncerrado(statusDoEvento: string): boolean {
   return statusDoEvento === "CANCELADO" || statusDoEvento === "CONCLUIDO";
 }
 
-export type MotivoDaPendencia = "FALTA_FILA" | "FALTA_PUBLICO" | "DIGITAR";
+export type MotivoDaPendencia = "FALTA_FILA" | "FALTA_PUBLICO" | "FALTA_ESCALADOS" | "DIGITAR";
 
 export function motivoDaPendencia(pendencia: Pendencia): MotivoDaPendencia {
   if ("digitar" in pendencia) return "DIGITAR";
-  return pendencia.variavel === "pessoas_na_fila" ? "FALTA_FILA" : "FALTA_PUBLICO";
+  if (pendencia.variavel === "pessoas_na_fila") return "FALTA_FILA";
+  if (pendencia.variavel === "escalados" || pendencia.variavel.startsWith("escalados_")) return "FALTA_ESCALADOS";
+  return "FALTA_PUBLICO";
+}
+
+/** Texto da tabela de vagas do resumo. A escala usa avisos mais longos, com link. */
+export function textoDaPendencia(motivo: MotivoDaPendencia): string {
+  switch (motivo) {
+    case "DIGITAR":
+      return "Definido em cada evento: digite o número em Escala";
+    case "FALTA_FILA":
+      return "Falta informar as pessoas na fila";
+    case "FALTA_PUBLICO":
+      return "Falta informar a expectativa de público";
+    case "FALTA_ESCALADOS":
+      return "A sugestão precisa de quem já está na escala. Recarregue a página.";
+    default: {
+      const desconhecido: never = motivo;
+      throw new Error(`motivo desconhecido: ${String(desconhecido)}`);
+    }
+  }
 }
 
 export type LinhaParaEnvio = { funcao: string; nomeDaFuncao: string; quantidade: number; confirmada: boolean; ativas: number };
@@ -118,7 +138,7 @@ export function conferirEnvio(
   if (linhas.length === 0 && pendencias.length === 0) motivos.push("Adicione ao menos uma função com vagas.");
   if (semConfirmacao.length > 0) motivos.push(`Confirme o número de vagas de: ${semConfirmacao.join(", ")}.`);
 
-  for (const motivo of ["FALTA_FILA", "FALTA_PUBLICO", "DIGITAR"] as const) {
+  for (const motivo of ["FALTA_FILA", "FALTA_PUBLICO", "FALTA_ESCALADOS", "DIGITAR"] as const) {
     const funcoes = pendencias.filter((pendencia) => pendencia.motivo === motivo).map((pendencia) => pendencia.nomeDaFuncao);
     if (funcoes.length === 0) continue;
     switch (motivo) {
@@ -127,6 +147,9 @@ export function conferirEnvio(
         break;
       case "FALTA_PUBLICO":
         motivos.push(`Informe a expectativa de público para calcular: ${funcoes.join(", ")}.`);
+        break;
+      case "FALTA_ESCALADOS":
+        motivos.push(`Não foi possível calcular a sugestão de: ${funcoes.join(", ")}. Recarregue a escala.`);
         break;
       case "DIGITAR":
         motivos.push(`Digite e confirme o número de vagas de: ${funcoes.join(", ")}.`);

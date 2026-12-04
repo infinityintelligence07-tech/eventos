@@ -5,11 +5,13 @@ import {
   criarRepositorioRegras,
   criarRepositorioVagas,
   descreverLinha,
+  escaladosDe,
   gerarVagasDoEvento,
   type LinhaGuiada,
   lerRegraGuiada,
   RegraVagasInvalidaError,
   regraDasLinhas,
+  staffDescontaApoio,
   type Vaga,
 } from "@/modules/escala";
 
@@ -27,6 +29,8 @@ export type RegraDoTipo = {
   linhas: (LinhaGuiada & { nomeDaFuncao: string; descricao: string })[];
   /** Regra gravada que o formulário guiado não consegue ler. */
   erros: string[] | null;
+  /** Prévia da fórmula com ninguém escalado. No evento, Staff ainda desconta o apoio. */
+  descontaApoio: boolean;
   previa: Vaga[];
 };
 
@@ -49,11 +53,16 @@ export async function listarRegrasDeVagas(): Promise<RegrasDeVagas> {
           nome: tipo.nome,
           linhas: linhas.map((linha) => ({ ...linha, nomeDaFuncao: nomeDaFuncao(linha.funcao), descricao: descreverLinha(linha, nomeDaFuncao) })),
           erros: null,
-          previa: calcularVagas(tipo.regraVagas, { expectativa_publico: PUBLICO_DE_EXEMPLO, pessoas_na_fila: FILA_DE_EXEMPLO }).vagas,
+          descontaApoio: staffDescontaApoio(tipo.regraVagas),
+          previa: calcularVagas(
+            tipo.regraVagas,
+            { expectativa_publico: PUBLICO_DE_EXEMPLO, pessoas_na_fila: FILA_DE_EXEMPLO },
+            escaladosDe([]),
+          ).vagas,
         };
       } catch (cause: unknown) {
         if (!(cause instanceof RegraVagasInvalidaError)) throw cause;
-        return { id: tipo.id, sigla: tipo.sigla, nome: tipo.nome, linhas: [], erros: cause.erros, previa: [] };
+        return { id: tipo.id, sigla: tipo.sigla, nome: tipo.nome, linhas: [], erros: cause.erros, descontaApoio: false, previa: [] };
       }
     }),
   };

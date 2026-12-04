@@ -197,7 +197,8 @@ export function criarConsultaDaEscala(executor: Executor) {
           confirmadaPor: nomeDoUsuario,
           ativas: sql<number>`(select count(*)::int from ${convocacao}
             where ${convocacao.escalaId} = ${escala.id} and ${convocacao.status} in ('SUGERIDA', 'CONVIDADA', 'ACEITA'))`,
-          // Os ids viajam na consulta que já lia as linhas: o total de pessoas distinto é feito no domínio, sem outra ida ao banco.
+          // Os ids viajam na consulta que já lia as linhas: o total de pessoas distinto e o desconto de Staff
+          // são feitos no domínio, sem outra ida ao banco. O filtro de status é o de convocacaoAtiva.
           pessoaIds: sql<string[]>`(select coalesce(array_agg(${convocacao.pessoaId}::text) filter (where ${convocacao.status} in ('SUGERIDA', 'CONVIDADA', 'ACEITA')), '{}') from ${convocacao} where ${convocacao.escalaId} = ${escala.id})`,
         })
         .from(escala)

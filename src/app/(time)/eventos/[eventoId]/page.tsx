@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
 import { situacaoDaEscrita } from "@/fluxos/_base";
 import { carregarConclusaoDoEvento, carregarExcecoesDoEvento } from "@/fluxos/escalas";
 import { carregarResumoDoEvento } from "@/fluxos/eventos";
-import { type Etapa, type SituacaoDaEtapa, textoDePessoas } from "@/modules/escala";
+import { type Etapa, type SituacaoDaEtapa, textoDaPendencia, textoDePessoas } from "@/modules/escala";
 
 import { Aviso } from "../../_componentes/ui/aviso";
 import { BotaoLink } from "../../_componentes/ui/botao-link";
@@ -284,11 +284,7 @@ export default async function PaginaResumoDoEvento({ params }: { params: Promise
                 <LinhaDaTabela key={pendencia.funcao}>
                   <CelulaDaTabela cabecalhoDaLinha>{pendencia.nomeDaFuncao}</CelulaDaTabela>
                   <CelulaDaTabela numero colSpan={3}>
-                    {pendencia.motivo === "DIGITAR"
-                      ? "Definido em cada evento: digite o número em Escala"
-                      : pendencia.motivo === "FALTA_FILA"
-                        ? "Falta informar as pessoas na fila"
-                        : "Falta informar a expectativa de público"}
+                    {textoDaPendencia(pendencia.motivo)}
                   </CelulaDaTabela>
                 </LinhaDaTabela>
               ))}

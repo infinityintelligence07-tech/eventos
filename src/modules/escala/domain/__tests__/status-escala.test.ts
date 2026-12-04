@@ -80,5 +80,6 @@ describe("conferência do envio para aprovação", () => {
     expect(motivoDaPendencia({ funcao: "PAI_MAE", variavel: "pessoas_na_fila" })).toBe("FALTA_FILA");
     expect(motivoDaPendencia({ funcao: "LIDER", variavel: "expectativa_publico" })).toBe("FALTA_PUBLICO");
     expect(motivoDaPendencia({ funcao: "STAFF", digitar: true })).toBe("DIGITAR");
+    expect(motivoDaPendencia({ funcao: "STAFF", variavel: "escalados" })).toBe("FALTA_ESCALADOS");
   });
 });

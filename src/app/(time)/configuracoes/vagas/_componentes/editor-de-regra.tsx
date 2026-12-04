@@ -100,6 +100,7 @@ export function EditorDeRegra({
   publicoDeExemplo,
   filaDeExemplo,
   escritaLiberada,
+  avisoDoStaff,
 }: {
   tipoEventoId: string;
   nomeDoTipo: string;
@@ -108,6 +109,7 @@ export function EditorDeRegra({
   publicoDeExemplo: number;
   filaDeExemplo: number;
   escritaLiberada: boolean;
+  avisoDoStaff: string | null;
 }) {
   const [aberto, setAberto] = useState(false);
   const [recalculando, setRecalculando] = useState(false);
@@ -279,9 +281,12 @@ export function EditorDeRegra({
                   {linha.modo === "DIGITADO"
                     ? "Quem monta a escala digita o número em cada evento."
                     : valor !== null && valor !== undefined
-                      ? `Prévia: com ${publicoDeExemplo} pessoas de público e ${filaDeExemplo} na fila, ${valor} ${valor === 1 ? "vaga" : "vagas"}.`
+                      ? `Prévia: com ${publicoDeExemplo} pessoas de público e ${filaDeExemplo} na fila, e ninguém escalado, ${valor} ${valor === 1 ? "vaga" : "vagas"}.`
                       : "Prévia indisponível: complete os campos."}
                 </p>
+                {linha.funcao === "STAFF" && linha.modo !== "DIGITADO" && linha.modo !== "PERSONALIZADA" && avisoDoStaff && (
+                  <p className="mt-1 text-[12px] text-[var(--ds-label-2)]">{avisoDoStaff}</p>
+                )}
               </fieldset>
             );
           })}

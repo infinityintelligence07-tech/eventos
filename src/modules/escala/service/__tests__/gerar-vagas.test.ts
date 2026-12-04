@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { regrasVagasDaMigration } from "@/test/seeds";
 
 import type { LinhaDaRegra } from "../../domain/plano-vagas";
+import type { ConvocacaoContavel } from "../../domain/vagas";
 import { type EventoParaVagas, gerarVagasDoEvento, type RepositorioVagas } from "../gerar-vagas";
 
 const regras = regrasVagasDaMigration();
@@ -23,6 +24,7 @@ const confronto: EventoParaVagas = {
   regraVagas: regras.CONF,
   expectativaPublico: 300,
   pessoasNaFila: null,
+  convocacoes: [],
 };
 
 describe("gerar vagas do evento", () => {
@@ -65,5 +67,36 @@ describe("gerar vagas do evento", () => {
     const semRegra = repositorio({ ...confronto, regraVagas: {} });
     expect((await gerarVagasDoEvento(semRegra.repo, "e1")).situacao).toBe("SEM_MUDANCA");
     expect(semRegra.aplicar).not.toHaveBeenCalled();
+  });
+
+  it("Staff desconta o apoio distinto e não reescreve linha confirmada", async () => {
+    const apoio: ConvocacaoContavel[] = [
+      { pessoaId: "ana", funcao: "DJ", status: "ACEITA" },
+      { pessoaId: "ana", funcao: "FOTOGRAFO", status: "ACEITA" },
+      { pessoaId: "bia", funcao: "SOCIAL_MEDIA", status: "RECUSADA" },
+    ];
+    const asm: EventoParaVagas = {
+      id: "e1",
+      status: "PLANEJADO",
+      statusEscala: "RASCUNHO",
+      regraVagas: regras.ASM,
+      expectativaPublico: 100,
+      pessoasNaFila: null,
+      convocacoes: apoio,
+    };
+    const aberto = repositorio(asm);
+    const gerado = await gerarVagasDoEvento(aberto.repo, "e1");
+    expect(gerado.situacao).toBe("GERADA");
+    if (gerado.situacao !== "GERADA") return;
+    expect(gerado.plano.inserir).toContainEqual({ funcao: "STAFF", quantidade: 3 });
+
+    const confirmado = repositorio(asm, [
+      { id: "staff", funcao: "STAFF", quantidade: 4, convocacoes: 0, confirmada: true },
+    ]);
+    const mantido = await gerarVagasDoEvento(confirmado.repo, "e1");
+    expect(mantido.situacao).toBe("GERADA");
+    if (mantido.situacao !== "GERADA") return;
+    expect(mantido.plano.atualizar.find((item) => item.funcao === "STAFF")).toBeUndefined();
+    expect(mantido.plano.avisos.join(" ")).toContain("STAFF");
   });
 });
