@@ -72,6 +72,8 @@ describe.skipIf(!TEST_DATABASE_URL)("pessoa em duas funções conta uma vez", ()
     expect(semVooNoQuadro).toMatchObject({ pessoas: 1 });
     expect(textoDasPessoasNaTrilha(semVooNoQuadro)).toBe("1 pessoa · 2 de 3 vagas");
     expect(dicaDasPessoasNaTrilha(semVooNoQuadro)).toBe("Quem está em duas funções preenche as duas vagas e conta uma vez no total de pessoas.");
+    const comVooNoQuadro = quadro.trilhas.find((trilha) => trilha.evento.id === eventoId && trilha.tipo === "COM_VOO")!;
+    expect(dicaDasPessoasNaTrilha(comVooNoQuadro)).toBeUndefined();
 
     await escalas.enviarParaAprovacao({ eventoId, statusEsperado: "RASCUNHO" }, quem("2027-01-02"));
     const fila = await escalas.carregarAprovacaoPorTrilha(dia("2027-01-02"));

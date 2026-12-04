@@ -687,8 +687,8 @@ Masterclass, cancelados e concluídos). As contas ficam em `modules/escala/domai
   enviar, a mais apertada primeiro. Colunas das trilhas: evento (período e cidade), trilha, situação (com o motivo
   quando não aprovada), "Enviar até", prazo ("Atrasada há 3 dias", "Vence amanhã", "Em 3 dias"), pessoas ("2 de
   avião" ou "5 pessoas · 11 de 23 vagas") e a ação (Montar, Continuar ou Rever escala). Zero pessoas na trilha sem voo
-  é "Ninguém", nunca "0 pessoas". Quando pessoas e vagas preenchidas divergem, a célula tem o mesmo `title` da barra da
-  escala. Nas listas do mês: quando, por quem, o
+  é "Ninguém", nunca "0 pessoas". A dica só entra na trilha sem voo, e só quando as pessoas distintas do evento
+  inteiro (com voo, sem voo e sem classificação) divergem das vagas preenchidas. A trilha com voo não tem essa dica. Nas listas do mês: quando, por quem, o
   prazo que valia e o resultado ("no prazo", "com 4 dias de atraso").
 
 ## 4.4 Dashboard · Tático (fase 4, 30/11/2026)

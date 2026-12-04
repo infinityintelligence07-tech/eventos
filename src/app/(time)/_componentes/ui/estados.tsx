@@ -1,5 +1,5 @@
 import { Construction, Inbox, Lock } from "lucide-react";
-import type { ReactNode } from "react";
+import { Fragment, useId, type ReactNode } from "react";
 
 import { CARTAO } from "./classes";
 
@@ -194,15 +194,25 @@ export function EsqueletoDePagina({ forma }: { forma: FormaDoEsqueleto }) {
   );
 }
 
-/** Cada segmento fica inteiro; a quebra, quando cabe, acontece no " · " entre eles. */
+/** Cada segmento fica inteiro. O " ·" cola no anterior; o espaço seguinte é o ponto de quebra. */
 export function SegmentosEmLinha({ segmentos, dica, className = "" }: { segmentos: readonly string[]; dica?: string; className?: string }) {
+  const idDaDica = useId();
   return (
-    <span className={className} title={dica}>
+    <span className={className} title={dica} aria-describedby={dica ? idDaDica : undefined}>
       {segmentos.map((segmento, indice) => (
-        <span key={indice} className="whitespace-nowrap">
-          {indice > 0 ? ` · ${segmento}` : segmento}
-        </span>
+        <Fragment key={indice}>
+          {indice > 0 ? " " : null}
+          <span className="whitespace-nowrap">
+            {segmento}
+            {indice < segmentos.length - 1 ? " ·" : ""}
+          </span>
+        </Fragment>
       ))}
+      {dica ? (
+        <span id={idDaDica} className="sr-only">
+          {dica}
+        </span>
+      ) : null}
     </span>
   );
 }

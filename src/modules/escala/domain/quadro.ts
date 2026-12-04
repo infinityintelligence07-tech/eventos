@@ -66,7 +66,10 @@ export type EventoDoQuadro = {
 export type TrilhaDoQuadro = {
   /** `eventoId:tipo`. */
   chave: string;
-  evento: Pick<EventoDoQuadro, "id" | "codigo" | "nome" | "dataInicio" | "dataFim" | "cidade" | "vagas" | "preenchidas">;
+  evento: Pick<EventoDoQuadro, "id" | "codigo" | "nome" | "dataInicio" | "dataFim" | "cidade" | "vagas" | "preenchidas"> & {
+    /** Pessoas diferentes no evento inteiro: com voo, sem voo e sem classificação. */
+    pessoasDistintas: number;
+  };
   tipo: TipoDaTrilha;
   status: StatusDaTrilha;
   estado: Exclude<EstadoDaTrilha, "NAO_SE_APLICA">;
@@ -114,7 +117,17 @@ export function montarQuadro(eventos: readonly EventoDoQuadro[], { hoje, prazos 
       return [
         {
           chave: `${evento.id}:${tipo}`,
-          evento: { id: evento.id, codigo: evento.codigo, nome: evento.nome, dataInicio: evento.dataInicio, dataFim: evento.dataFim, cidade: evento.cidade, vagas: evento.vagas, preenchidas: evento.preenchidas },
+          evento: {
+            id: evento.id,
+            codigo: evento.codigo,
+            nome: evento.nome,
+            dataInicio: evento.dataInicio,
+            dataFim: evento.dataFim,
+            cidade: evento.cidade,
+            vagas: evento.vagas,
+            preenchidas: evento.preenchidas,
+            pessoasDistintas: evento.pessoas.COM_VOO + evento.pessoas.SEM_VOO + evento.pessoas.semClassificacao,
+          },
           tipo,
           status: gravada.status,
           estado: situacao.estado,
@@ -190,8 +203,9 @@ export function textoDasPessoasNaTrilha(trilha: Pick<TrilhaDoQuadro, "tipo" | "p
   return `${gente} · ${quantidadeDe(trilha.evento.preenchidas, trilha.evento.vagas, "vagas")}`;
 }
 
-export function dicaDasPessoasNaTrilha(trilha: Pick<TrilhaDoQuadro, "pessoas"> & { evento: Pick<EventoDoQuadro, "preenchidas"> }): string | undefined {
-  return dicaDaContagem(trilha.pessoas, trilha.evento.preenchidas);
+export function dicaDasPessoasNaTrilha(trilha: Pick<TrilhaDoQuadro, "tipo"> & { evento: { preenchidas: number; pessoasDistintas: number } }): string | undefined {
+  if (trilha.tipo === "COM_VOO") return undefined;
+  return dicaDaContagem(trilha.evento.pessoasDistintas, trilha.evento.preenchidas);
 }
 
 /** A mais apertada primeiro; sem prazo correndo, pela liberação. */

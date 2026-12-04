@@ -19,9 +19,9 @@ function etapaDasVagas(resumo: ResumoDaMontagem): Etapa {
     return { ...base, situacao: "PENDENCIA", detalhe: `Falta dado para calcular: ${resumo.pendencias.map((item) => item.nomeDaFuncao).join(", ")}` };
   }
   if (resumo.linhas.length === 0 && resumo.pendencias.length === 0) return { ...base, situacao: "NAO_COMECOU", detalhe: "Sem vagas ainda" };
-  if (semConfirmar === 0 && resumo.pendencias.length === 0) return { ...base, situacao: "FEITA", detalhe: `${resumo.vagas} vagas confirmadas` };
+  if (semConfirmar === 0 && resumo.pendencias.length === 0) return { ...base, situacao: "FEITA", detalhe: `${resumo.vagas.toLocaleString("pt-BR")} vagas confirmadas` };
   const faltam = semConfirmar + resumo.pendencias.length;
-  return { ...base, situacao: "EM_ANDAMENTO", detalhe: `${faltam} ${faltam === 1 ? "função sem número confirmado" : "funções sem número confirmado"}` };
+  return { ...base, situacao: "EM_ANDAMENTO", detalhe: `${faltam.toLocaleString("pt-BR")} ${faltam === 1 ? "função sem número confirmado" : "funções sem número confirmado"}` };
 }
 
 function detalheDaEscala(resumo: ResumoDaMontagem): string {
