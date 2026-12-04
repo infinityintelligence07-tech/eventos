@@ -1,4 +1,5 @@
 import { bancoParaLeitura, type LinhaDaFila } from "@/fluxos/_base";
+import { ordenarFuncoes } from "@/modules/escala";
 import {
   caminhoDeResposta,
   criarConsultaDisponibilidade,
@@ -83,7 +84,8 @@ export async function carregarEnquete(enqueteId: string, filtros: FiltrosDaMatri
   if (!enquete) return null;
 
   const eventoIds = enquete.eventos.map((evento) => evento.id);
-  const [staff, respostas, opcoes] = await Promise.all([consulta.staffAtivo(), consulta.respostasDosEventos(eventoIds), consulta.opcoesDeFiltro()]);
+  const [staffBruto, respostas, opcoes] = await Promise.all([consulta.staffAtivo(), consulta.respostasDosEventos(eventoIds), consulta.opcoesDeFiltro()]);
+  const staff = staffBruto.map((pessoa) => ({ ...pessoa, funcoes: ordenarFuncoes(pessoa.funcoes) }));
   const matriz = montarMatriz(staff, eventoIds, respostas);
   const linkDeResposta = enderecoDoSite ? `${enderecoDoSite.replace(/\/+$/, "")}${caminhoDeResposta(enquete.id)}` : null;
 
@@ -105,7 +107,7 @@ export async function carregarEnquete(enqueteId: string, filtros: FiltrosDaMatri
     linhas: ordenarPorQuemPode(filtrarLinhas(matriz.linhas, filtros)),
     pessoas: staff.map((pessoa) => ({ pessoaId: pessoa.pessoaId, nome: pessoa.nome, funcoes: pessoa.funcoes.map((funcao) => funcao.nome).join(", ") })),
     respostasPorPessoa: Object.fromEntries(matriz.linhas.map((linha) => [linha.pessoa.pessoaId, linha.respostas])),
-    opcoes: { polos: opcoes.polos, funcoes: opcoes.funcoes },
+    opcoes: { polos: opcoes.polos, funcoes: ordenarFuncoes(opcoes.funcoes) },
   };
 }
 

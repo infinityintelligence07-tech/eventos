@@ -7,6 +7,7 @@ import {
   gerarVagasDoEvento,
   proximoPasso,
   type ProximoPasso,
+  ordenarLinhasDaEscala,
   resumoDaMontagem,
   type ResumoDaMontagem,
   type ResultadoGerarVagas,
@@ -45,7 +46,7 @@ export async function carregarResumoDoEvento(eventoId: string): Promise<ResumoDo
   const vagas = resumoDaMontagem(
     daMontagem.regraVagas,
     { expectativa_publico: evento.expectativaPublico, pessoas_na_fila: evento.pessoasNaFila },
-    linhas,
+    ordenarLinhasDaEscala(linhas),
     (codigo) => nomes.get(codigo) ?? codigo,
   );
   return {

@@ -24,8 +24,8 @@ export type ConsultaPessoas = {
   listarStaff(agora: Date): Promise<StaffNaLista[]>;
   /** Nulo se não existe ou não é staff. */
   ficha(pessoaId: string, agora: Date): Promise<FichaDaPessoa | null>;
-  /** Mais recente primeiro. */
-  historico(pessoaId: string): Promise<ItemDoHistorico[]>;
+  /** Mais recente primeiro; dentro do mesmo dia, na ordem de exibição das funções. `codigo` só serve para essa ordem. */
+  historico(pessoaId: string): Promise<(ItemDoHistorico & { codigo: string | null })[]>;
   opcoes(): Promise<OpcoesDePessoas>;
 };
 
@@ -93,8 +93,7 @@ export function criarConsultaPessoas(executor: Executor): ConsultaPessoas {
       .from(pessoaFuncao)
       // Cargo do evento (Pai / mãe) não é habilitação da pessoa: fica só na escala.
       .innerJoin(funcao, and(eq(funcao.id, pessoaFuncao.funcaoId), eq(funcao.cargoDoEvento, false)))
-      .where(pessoaIds ? inArray(pessoaFuncao.pessoaId, pessoaIds) : undefined)
-      .orderBy(asc(funcao.nome));
+      .where(pessoaIds ? inArray(pessoaFuncao.pessoaId, pessoaIds) : undefined);
     const porPessoa = new Map<string, FuncaoDaPessoa[]>();
     for (const { pessoaId, nivel, ...resto } of linhas) {
       const lista = porPessoa.get(pessoaId) ?? [];
@@ -194,6 +193,7 @@ export function criarConsultaPessoas(executor: Executor): ConsultaPessoas {
           eventoNome: evento.nome,
           dataInicio: diaEmSaoPaulo(evento.inicio),
           dataFim: diaEmSaoPaulo(evento.fim),
+          codigo: funcao.codigo,
           funcao: funcao.nome,
           situacao: convocacao.status,
           respondidaEm: convocacao.respondidaEm,
@@ -206,7 +206,7 @@ export function criarConsultaPessoas(executor: Executor): ConsultaPessoas {
         .leftJoin(funcao, eq(funcao.id, escala.funcaoId))
         .leftJoin(presenca, eq(presenca.convocacaoId, convocacao.id))
         .where(and(eq(convocacao.pessoaId, pessoaId), isNull(escala.deletedAt), isNull(evento.deletedAt)))
-        .orderBy(desc(evento.inicio), asc(funcao.nome));
+        .orderBy(desc(evento.inicio), asc(convocacao.id));
       // status tem CHECK no banco com esses valores.
       return linhas.map((linha) => ({ ...linha, situacao: linha.situacao as SituacaoNaEscala }));
     },
@@ -218,8 +218,7 @@ export function criarConsultaPessoas(executor: Executor): ConsultaPessoas {
         executor
           .select({ id: funcao.id, codigo: funcao.codigo, nome: funcao.nome })
           .from(funcao)
-          .where(and(eq(funcao.ativo, true), eq(funcao.cargoDoEvento, false)))
-          .orderBy(asc(funcao.nome)),
+          .where(and(eq(funcao.ativo, true), eq(funcao.cargoDoEvento, false))),
       ]);
       return { polos, funcoes };
     },

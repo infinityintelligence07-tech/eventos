@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import type * as Base from "@/fluxos/_base";
 import { RegraDeNegocioError } from "@/fluxos/_base";
-import { criarRepositorioComunicacao, idDaConfiguracao } from "@/modules/comunicacao";
+import { idDaConfiguracao } from "@/modules/comunicacao";
 import { type BancoDeTeste, criarBancoDeTeste, TEST_DATABASE_URL } from "@/test/banco";
 
 import {
@@ -279,11 +279,40 @@ describe.skipIf(!TEST_DATABASE_URL)("fluxos da Comunicação no banco", () => {
 
     const tela = await comunicacao();
     expect(tela.pessoas.filter((pessoa) => pessoa.nome === "Bruno Lima").map((pessoa) => pessoa.convocacaoId)).toEqual([bruno]);
-    const equipe = await criarRepositorioComunicacao(banco().db).equipe([eventoId]);
-    expect(equipe.filter((pessoa) => pessoa.pessoaId === pessoaDoBruno).map((pessoa) => pessoa.funcao)).toEqual(["DJ e Staff"]);
+    expect(tela.pessoas.filter((pessoa) => pessoa.nome === "Bruno Lima").map((pessoa) => pessoa.funcao)).toEqual(["DJ e Staff"]);
 
     await banco().sql(`delete from eventos.convocacao where id = $1`, [segunda]);
     await banco().sql(`delete from eventos.escala where id = $1`, [linhaDj]);
+  });
+
+  it("a copy lista as funções na ordem de produto, e a falta de TREINADOR no banco não quebra a tela", async () => {
+    expect(await banco().sql(`select 1 from eventos.funcao where codigo = 'TREINADOR'`)).toEqual([]);
+    const { id: social } = await um(`select id from eventos.funcao where codigo = 'SOCIAL_MEDIA'`);
+    const { id: foto } = await um(`select id from eventos.funcao where codigo = 'FOTOGRAFO'`);
+    const { id: linhaSocial } = await um(
+      `insert into eventos.escala (evento_id, data, hora_inicio, hora_fim, quantidade_vagas, status, funcao_id)
+       values ($1, '2026-12-13', '07:30', '18:00', 1, 'ABERTA', $2) returning id`,
+      [eventoId, social],
+    );
+    const { id: linhaFoto } = await um(
+      `insert into eventos.escala (evento_id, data, hora_inicio, hora_fim, quantidade_vagas, status, funcao_id)
+       values ($1, '2026-12-13', '07:30', '18:00', 1, 'ABERTA', $2) returning id`,
+      [eventoId, foto],
+    );
+    const { id: pessoa } = await um(`insert into core.pessoa (nome_completo, telefone) values ('Helena Funcoes', '11999990000') returning id`);
+    await banco().sql(`insert into eventos.pessoa_evento (pessoa_id, sexo) values ($1, 'F')`, [pessoa]);
+    const { id: principal } = await um(`insert into eventos.convocacao (escala_id, pessoa_id, status, principal) values ($1, $2, 'SUGERIDA', true) returning id`, [linhaFoto, pessoa]);
+    const { id: segunda } = await um(`insert into eventos.convocacao (escala_id, pessoa_id, status, principal) values ($1, $2, 'SUGERIDA', false) returning id`, [linhaSocial, pessoa]);
+
+    const tela = await comunicacao();
+    expect(tela.pessoas.find((item) => item.nome === "Helena Funcoes")?.funcao).toBe("Social media e Fotógrafo");
+    const previa = await previaDoModelo({ corpo: "Função: {{pessoa.funcao}}", convocacaoId: principal, eventoId }, agora);
+    expect(previa.partes).toEqual([{ tipo: "texto", texto: "Função: Social media e Fotógrafo" }]);
+
+    await banco().sql(`delete from eventos.convocacao where id in ($1, $2)`, [principal, segunda]);
+    await banco().sql(`delete from eventos.escala where id in ($1, $2)`, [linhaSocial, linhaFoto]);
+    await banco().sql(`delete from eventos.pessoa_evento where pessoa_id = $1`, [pessoa]);
+    await banco().sql(`delete from core.pessoa where id = $1`, [pessoa]);
   });
 
   it("modelos: lista, desativa e prévia com pessoa de exemplo", async () => {
