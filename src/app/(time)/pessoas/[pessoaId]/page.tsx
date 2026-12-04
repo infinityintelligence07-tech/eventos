@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 
 import { Aviso, BotaoCopiar, CabecalhoDaPagina, Cartao, Chip, EstadoVazio, FaixaSomenteLeitura, formatar, Migalha, SecaoRecolhivel, SeloRegistradoPeloTime, SomenteLeitura, type TomDoChip } from "@/app/(time)/_componentes/ui";
+import { tituloComContagem } from "@/app/(time)/_componentes/ui/secao-recolhivel-logica";
 import { CabecaDaTabela, CelulaDaTabela, ColunaDaTabela, LinhaDaTabela, Tabela } from "@/app/(time)/_componentes/ui/tabela";
 import { situacaoDaEscrita } from "@/fluxos/_base";
 import { carregarPessoa } from "@/fluxos/pessoas";
@@ -154,7 +155,7 @@ export default async function PaginaPessoa({ params }: { params: Promise<{ pesso
         </Cartao>
       </div>
 
-      <SecaoRecolhivel id="historico" titulo="Histórico" nivel="h2" className="mt-6">
+      <SecaoRecolhivel id="historico" titulo={tituloComContagem("Histórico", pessoa.historico.length)} nivel="h2" className="mt-6">
         {pessoa.historico.length === 0 ? (
           <Cartao espacamento="nenhum">
             <EstadoVazio icone={<History size={32} aria-hidden />} titulo="Ainda não serviu em nenhum evento pelo sistema." />

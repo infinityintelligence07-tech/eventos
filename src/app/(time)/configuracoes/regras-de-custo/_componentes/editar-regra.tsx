@@ -5,6 +5,7 @@ import { type AcaoDoFormulario, ErroDoFormulario, useAcao } from "@/app/(time)/_
 
 import { Aviso } from "../../../_componentes/ui/aviso";
 import { SecaoRecolhivel } from "../../../_componentes/ui/secao-recolhivel";
+import { contagemDeInativas, tituloComContagem } from "../../../_componentes/ui/secao-recolhivel-logica";
 import { Botao, BotaoDeEnvio } from "../../../_componentes/ui/botao";
 import { CampoDeTexto, CampoDeTextoLongo } from "../../../_componentes/ui/campo";
 import { PainelLateral } from "../../../_componentes/ui/dialogo";
@@ -71,7 +72,7 @@ export function EditarRegra({
           </div>
         </form>
         {historico.length > 1 && (
-          <SecaoRecolhivel id={`historico-${regraId}`} titulo="Valores anteriores" className="mt-6">
+          <SecaoRecolhivel id={`historico-${regraId}`} titulo={tituloComContagem("Valores anteriores", contagemDeInativas(historico))} className="mt-6">
             <ul className="flex flex-col gap-1 text-[13px]">
               {historico.map((vigencia) => (
                 <li key={vigencia.vigenteDesde} className="flex justify-between gap-2">

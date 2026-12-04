@@ -509,6 +509,8 @@ Históricos abrem fechados e expandem no título (`ui/secao-recolhivel.tsx`, 04/
 
 O estado inicial é fechado no servidor e no cliente. Não busca dado ao abrir: o conteúdo já veio na página.
 
+O título leva a contagem, no padrão "Disseram que não podem (N)": "Histórico (N)", "Histórico da escala (N)" e "Valores anteriores (N)" — neste, N é só as vigências inativas. Ficha sem evento: "Histórico (0)". A conta usa a lista que a página já carregou.
+
 Usos: "Histórico da escala" (cartão, no fim de `/eventos/[id]/escala`); "Histórico" no detalhe do custo (`/custos` e `/eventos/[id]/custos`, o mesmo `SecaoDeCustos`); "Histórico" da ficha (`/pessoas/[pessoaId]`, `h2`); "Valores anteriores" no painel de editar regra de custo.
 
 ---
@@ -1030,7 +1032,7 @@ stateDiagram-v2
    - Se houver vaga aberta, o envio é permitido com confirmação: "Enviar com 4 vagas abertas? A líder vai ver quais funções estão incompletas." (Enviar mesmo assim / Continuar montando).
    - Depois de aprovada a barra mostra só o resumo + link "Ir para Comunicação".
 
-6. **Histórico da escala** (só quando há registro): cartão no fim da página, fechado. O título é o botão que expande (`SecaoRecolhivel`, §3.14). Cada linha: ação, data e hora, quem fez e o comentário, quando houver.
+6. **Histórico da escala (N)** (só quando há registro): cartão no fim da página, fechado. O título é o botão que expande (`SecaoRecolhivel`, §3.14) e N é o tamanho da lista já carregada. Cada linha: ação, data e hora, quem fez e o comentário, quando houver.
 
 **Painel lateral "Adicionar pessoa"** (520 px):
 - Título: "Adicionar pessoa" / subtítulo "Staff líder · 12/11 a 14/11 · 2 vagas abertas".
@@ -1295,7 +1297,7 @@ A camiseta (modelo e tamanho) não aparece na lista: fica só na ficha da pessoa
 - **Camiseta e experiência** (editável): Modelo (Camiseta / Baby look), Tamanho (PP a XG), "Já tem a camiseta do staff", "Fez o Confronto", "Tem CNPJ".
 - **Endereço** (somente leitura): cidade/UF e mapa estático com o ponto; rua e número escondidos por padrão com o botão "Mostrar endereço completo" (privacidade). Sem localização: "Endereço sem localização no mapa. A distância até os eventos não é calculada."
 - **Pagamento** (somente leitura): "PIX cadastrado" (sucesso) ou "Sem PIX: os custos desta pessoa ficam travados no financeiro." (atenção). Nunca mostrar a chave PIX inteira nem o CPF.
-- **Histórico** (largura total, `h2`, tabela): abre fechado (§3.14). Data | Evento (link) | Função | Situação na escala | Presença. Ordem: mais recente primeiro. Vazio, ao expandir: "Ainda não serviu em nenhum evento pelo sistema."
+- **Histórico (N)** (largura total, `h2`, tabela): abre fechado (§3.14). N é o tamanho da lista; vazio fica "Histórico (0)". Data | Evento (link) | Função | Situação na escala | Presença. Ordem: mais recente primeiro. Vazio, ao expandir: "Ainda não serviu em nenhum evento pelo sistema."
 
 **Estados:** carregando (esqueleto dos cartões); não encontrada ("Pessoa não encontrada." + "Voltar para Pessoas"); erro ao salvar um campo (mensagem no campo, valor mantido).
 
@@ -1593,7 +1595,7 @@ O staff envia a solicitação pelo **formulário dele** (`/solicitar-custo`, §1
    **Comprovantes** (seção própria, antes do total): os arquivos que a pessoa anexou à solicitação (§11.4), cada um com nome,
    tamanho e data. O link abre em nova aba por `/custos/comprovantes/[id]`, que confere o perfil do Eventos e redireciona para um
    endereço do armazenamento que vale 5 minutos. Sem anexo: "Nenhum comprovante anexado." O visitante da demo não abre anexo.
-5. **Total** em destaque (20 px semibold, direita). Abaixo, o **Histórico** da solicitação (data, ação, quem e comentário) abre fechado (§3.14), quando há registro.
+5. **Total** em destaque (20 px semibold, direita). Abaixo, o **Histórico (N)** da solicitação (data, ação, quem e comentário) abre fechado (§3.14), quando há registro. N é o tamanho dessa lista.
 6. **Parecer anterior** (se reprovada antes e reenviada): "Reprovada em 15/11: falta o comprovante do pedágio."
 7. **Barra de ação fixa do painel:** perigo contorno **"Reprovar"** e primário **"Aprovar"**.
    - **Aprovar sem alerta:** aprova direto. Toast "STF-202611-0012 aprovada. Seguiu para o financeiro." O painel **fica na solicitação**
@@ -1744,7 +1746,7 @@ Cabeçalho: "Configurações" / "Valores e modelos usados pelo sistema. Mudança
 - Depreciação e limites mostram os parâmetros em texto: "de 100 a 249 km → R$ 80,00"; "Crítico: consumo abaixo de 7,5 km/l".
 - **Editar** (painel): Valor (R$), "Vale a partir de" (data; padrão hoje), Observação. Ajuda: "O valor antigo fica guardado. Solicitações já registradas não mudam."
   Toast: "Novo valor de Alimentação (Confronto) vale a partir de 01/12."
-- Histórico por regra: no painel de editar, "Valores anteriores" abre fechado (§3.14) quando há mais de uma vigência.
+- Histórico por regra: no painel de editar, "Valores anteriores (N)" abre fechado (§3.14) quando há mais de uma vigência. N conta só as inativas.
 
 ### 12.2 Vagas por tipo de evento
 

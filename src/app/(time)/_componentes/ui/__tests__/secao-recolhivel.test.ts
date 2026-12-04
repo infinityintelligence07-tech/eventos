@@ -6,20 +6,26 @@ import { SecaoRecolhivel } from "../secao-recolhivel";
 import {
   alternarAberto,
   atributosDoGatilho,
-  CLASSE_DO_GATILHO,
+  classeDoGatilho,
   COMECA_ABERTO,
+  contagemDeInativas,
   idDoPainel,
   idDoTitulo,
   painelEstaOculto,
   teclaAtivaOBotao,
+  tituloComContagem,
 } from "../secao-recolhivel-logica";
 
-function html(props: { id?: string; titulo?: ReactNode; nivel?: "h2" | "h3" } = {}, filhos: ReactNode = "linha antiga"): string {
+function html(
+  props: { id?: string; titulo?: ReactNode; nivel?: "h2" | "h3"; aparencia?: "solta" | "cartao" } = {},
+  filhos: ReactNode = "linha antiga",
+): string {
   return renderToStaticMarkup(
     createElement(SecaoRecolhivel, {
       id: props.id ?? "historico",
       titulo: props.titulo ?? "Histórico",
       nivel: props.nivel,
+      aparencia: props.aparencia,
       children: filhos,
     }),
   );
@@ -69,8 +75,45 @@ describe("seção recolhível · atributos", () => {
   });
 
   it("o foco do teclado fica visível: o gatilho não apaga o contorno", () => {
-    expect(CLASSE_DO_GATILHO).toContain("focus-visible:outline");
-    expect(CLASSE_DO_GATILHO).not.toContain("outline-none");
+    expect(classeDoGatilho("solta")).toContain("focus-visible:outline");
+    expect(classeDoGatilho("cartao")).not.toContain("outline-none");
+  });
+
+  it("o gatilho tem hover, raio e altura do design system; no cartão não há px-1", () => {
+    for (const aparencia of ["solta", "cartao"] as const) {
+      const classe = classeDoGatilho(aparencia);
+      expect(classe).toContain("hover:bg-[var(--ds-fill-4)]");
+      expect(classe).toContain("rounded-[var(--ds-radius-sm)]");
+      expect(classe).toContain("min-h-[var(--ds-hit-min)]");
+      expect(classe).not.toContain("rounded-[8px]");
+    }
+    expect(classeDoGatilho("solta")).toContain("px-1");
+    expect(classeDoGatilho("cartao")).not.toContain("px-1");
+  });
+});
+
+describe("seção recolhível · contagem no título", () => {
+  it("monta Histórico (0), Histórico (N) e Histórico da escala (N)", () => {
+    expect(tituloComContagem("Histórico", 0)).toBe("Histórico (0)");
+    expect(tituloComContagem("Histórico", 12)).toBe("Histórico (12)");
+    expect(tituloComContagem("Histórico da escala", 4)).toBe("Histórico da escala (4)");
+  });
+
+  it("valores anteriores contam só as vigências inativas", () => {
+    expect(contagemDeInativas([])).toBe(0);
+    expect(contagemDeInativas([{ ativo: true }, { ativo: true }])).toBe(0);
+    expect(contagemDeInativas([{ ativo: true }, { ativo: false }, { ativo: false }])).toBe(2);
+    expect(tituloComContagem("Valores anteriores", contagemDeInativas([{ ativo: true }, { ativo: false }]))).toBe("Valores anteriores (1)");
+  });
+
+  it.each([
+    ["Histórico (0)"],
+    ["Histórico (12)"],
+  ])("fechado, o botão anuncia %s", (titulo) => {
+    const marcado = html({ titulo });
+    expect(marcado).toContain(titulo);
+    expect(marcado).toContain('aria-expanded="false"');
+    expect(marcado).toContain("hover:bg-[var(--ds-fill-4)]");
   });
 });
 

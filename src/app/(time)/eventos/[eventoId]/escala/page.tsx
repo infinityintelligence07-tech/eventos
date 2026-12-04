@@ -11,6 +11,7 @@ import { Aviso, FaixaSomenteLeitura } from "../../../_componentes/ui/aviso";
 import { BotaoLink } from "../../../_componentes/ui/botao-link";
 import { Cartao } from "../../../_componentes/ui/cartao";
 import { SecaoRecolhivel } from "../../../_componentes/ui/secao-recolhivel";
+import { tituloComContagem } from "../../../_componentes/ui/secao-recolhivel-logica";
 import { TITULO_DE_SECAO } from "../../../_componentes/ui/classes";
 import { EstadoVazio } from "../../../_componentes/ui/estados";
 import { dataCurta, dataEHora, periodo } from "../../../_componentes/ui/formatos";
@@ -405,7 +406,7 @@ export default async function PaginaEscalaDoEvento({ params, searchParams }: Par
       )}
 
       {montagem.historico.length > 0 && (
-        <SecaoRecolhivel id="historico" titulo="Histórico da escala" aparencia="cartao">
+        <SecaoRecolhivel id="historico" titulo={tituloComContagem("Histórico da escala", montagem.historico.length)} aparencia="cartao">
           <ol className="grid grid-cols-1 gap-1 text-[13px]">
             {montagem.historico.map((registro) => (
               <li key={`${registro.acao}-${registro.criadoEm.toISOString()}`}>

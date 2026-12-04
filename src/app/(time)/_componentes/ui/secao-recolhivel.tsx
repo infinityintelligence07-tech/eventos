@@ -7,7 +7,7 @@ import { CARTAO, TITULO_DE_CARTAO, TITULO_DE_SECAO } from "./classes";
 import {
   alternarAberto,
   atributosDoGatilho,
-  CLASSE_DO_GATILHO,
+  classeDoGatilho,
   COMECA_ABERTO,
   idDoPainel,
   idDoTitulo,
@@ -71,7 +71,7 @@ export function SecaoRecolhivel({
   return (
     <section id={id} aria-labelledby={idDoTitulo(id)} className={classesDaSecao(aparencia, className)}>
       <Titulo id={idDoTitulo(id)} className={classesDoTitulo(nivel)}>
-        <button {...atributosDoGatilho(id, aberto)} onClick={() => setAberto((atual) => alternarAberto(atual))} className={CLASSE_DO_GATILHO}>
+        <button {...atributosDoGatilho(id, aberto)} onClick={() => setAberto((atual) => alternarAberto(atual))} className={classeDoGatilho(aparencia)}>
           {/* globals.css tira a caixa alta do button. O span com font-semibold volta a ser título, como os outros h2/h3. */}
           <span className="font-semibold">{titulo}</span>
           <Icone size={16} aria-hidden className="shrink-0 text-[var(--ds-label-2)]" />
