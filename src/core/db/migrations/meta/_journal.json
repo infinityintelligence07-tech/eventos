@@ -197,6 +197,13 @@
       "when": 1796345975094,
       "tag": "0027_meta-da-turma-e-treinador",
       "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1796386439659,
+      "tag": "0031_vagas-treinador",
+      "breakpoints": true
     }
   ]
 }
