@@ -2,6 +2,9 @@ import path from "node:path";
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
+  // Os testes de tela importam TSX. O Oxc desta versão não transforma JSX com `jsx: preserve`.
+  oxc: false,
+  esbuild: { jsx: "automatic" },
   test: {
     environment: "node",
     include: ["src/**/*.test.ts"],

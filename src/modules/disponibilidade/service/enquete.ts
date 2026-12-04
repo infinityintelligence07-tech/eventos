@@ -10,6 +10,7 @@ import {
 import {
   type MudancaDeResposta,
   PessoaForaDaEnqueteError,
+  EventoCanceladoError,
   planoDaRespostaDaPessoa,
   planoDoRegistro,
   recusarEventoCancelado,
@@ -193,6 +194,8 @@ export async function responderEnquete(
   if (!(await repo.staffAtivo(pessoaId))) throw new PessoaForaDaEnqueteError(pessoaId);
 
   const respostas = planoDaRespostaDaPessoa(enquete.eventos, eventoIds);
+  // Sem evento ativo, lista vazia não pode virar "não pode em nenhum" nem registro de conferência.
+  if (respostas.length === 0) throw new EventoCanceladoError(enquete.eventos.map((evento) => evento.id));
   const mudancas = await aplicarRespostas(repo, {
     enqueteId,
     eventosDaEnquete: respostas.map((item) => item.eventoId),

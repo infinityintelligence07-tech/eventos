@@ -52,6 +52,17 @@ export const contagemDeEventosDaLista = sql<number>`(
    where ee.enquete_id = "enquete"."id" and ev.status <> ${STATUS_EVENTO_CANCELADO}
 )`;
 
+/** Quem respondeu algum evento que ainda aparece na enquete. A mesma consulta da lista, com o mesmo status. */
+export const contagemDeQuemRespondeu = sql<number>`(
+  select count(distinct d.pessoa_id)::int
+    from ${disponibilidade} d
+    join ${enqueteEvento} ee on ee.evento_id = d.evento_id
+    join ${evento} ev on ev.id = d.evento_id
+    join ${pessoaEvento} pe on pe.pessoa_id = d.pessoa_id
+    join ${pessoa} p on p.id = d.pessoa_id
+   where ee.enquete_id = "enquete"."id" and ev.status <> ${STATUS_EVENTO_CANCELADO} and p.ativo and p.deleted_at is null
+)`;
+
 const COLUNAS_DO_EVENTO = {
   id: evento.id,
   codigo: evento.codigo,
@@ -65,14 +76,7 @@ const COLUNAS_DO_EVENTO = {
 export function criarConsultaDisponibilidade(executor: Executor): ConsultaDisponibilidade {
   return {
     async listarEnquetes() {
-      const responderam = sql<number>`(
-        select count(distinct d.pessoa_id)::int
-          from ${disponibilidade} d
-          join ${enqueteEvento} ee on ee.evento_id = d.evento_id
-          join ${pessoaEvento} pe on pe.pessoa_id = d.pessoa_id
-          join ${pessoa} p on p.id = d.pessoa_id
-         where ee.enquete_id = "enquete"."id" and p.ativo and p.deleted_at is null
-      )`;
+      const responderam = contagemDeQuemRespondeu;
       // Mesma consulta da lista. O predicado é o de enquete(id): cancelado não entra na conta; concluído continua.
       const eventos = contagemDeEventosDaLista;
       return executor

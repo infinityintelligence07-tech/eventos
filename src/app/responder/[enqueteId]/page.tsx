@@ -9,6 +9,7 @@ import { caminhoDeResposta, periodoCurto } from "@/modules/disponibilidade";
 
 import { MolduraDeEntrada } from "../../login/_componentes/moldura";
 import { FormularioDaResposta } from "./_componentes/formulario";
+import { SemEventosParaResponder } from "./_componentes/sem-eventos";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Responder enquete" };
@@ -53,6 +54,15 @@ export default async function PaginaResponderEnquete({ params }: { params: Promi
   }
 
   const primeiroNome = staff.nome.split(" ")[0];
+  if (enquete.eventos.length === 0) {
+    return (
+      <MolduraDeEntrada>
+        <SemEventosParaResponder />
+        <Sair />
+      </MolduraDeEntrada>
+    );
+  }
+
   if (enquete.situacao === "ENCERRADA") {
     const podem = enquete.eventos.filter((evento) => evento.resposta === "PODE");
     return (

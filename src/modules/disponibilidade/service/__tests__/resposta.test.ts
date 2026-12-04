@@ -39,6 +39,16 @@ describe("responderEnquete com evento cancelado", () => {
     expect(repo.respostasDaPessoa).not.toHaveBeenCalled();
   });
 
+  it("sem evento ativo, lista vazia não grava, não apaga e não registra conferência", async () => {
+    const repo = repositorio([{ id: "caiu", status: "CANCELADO" }]);
+    await expect(responderEnquete(repo, { ...pedido, eventoIds: [] })).rejects.toBeInstanceOf(EventoCanceladoError);
+    expect(repo.gravarResposta).not.toHaveBeenCalled();
+    expect(repo.apagarResposta).not.toHaveBeenCalled();
+    expect(repo.registrarMudanca).not.toHaveBeenCalled();
+    expect(repo.registrarSemMudanca).not.toHaveBeenCalled();
+    expect(repo.respostasDaPessoa).not.toHaveBeenCalled();
+  });
+
   it("caso feliz: grava só o evento que ainda aceita resposta", async () => {
     const repo = repositorio(eventos);
     await expect(responderEnquete(repo, { ...pedido, eventoIds: ["vivo"] })).resolves.toEqual({ podem: 1, total: 1, mudou: true });

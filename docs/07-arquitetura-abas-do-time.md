@@ -1217,7 +1217,9 @@ Server actions (Zod): `abrirEnquete` ← `{ titulo: 3..120, fechaEm: iso futuro,
   (upsert troca o `enquete_id`). O time pode registrar depois de encerrada (aviso "fora do prazo").
 - Evento `CANCELADO` sai na leitura de `enquete(id)`, no `where` da consulta que já lista os eventos (sem ida a mais ao banco).
   Não aparece em `/disponibilidade/[enqueteId]`, no convite nem em `/responder/[enqueteId]`. A coluna "N eventos" de
-  `/disponibilidade` usa o mesmo status, na subconsulta da listagem que já existia. `CONCLUIDO` continua na conta e na matriz.
+  `/disponibilidade` usa o mesmo status, na subconsulta da listagem que já existia — tanto no "N eventos" quanto em quem respondeu
+  (quem só marcou evento cancelado não entra no "X de Y"). `CONCLUIDO` continua na conta e na matriz. Se não resta evento
+  ativo, as duas telas mostram estado vazio e a resposta vazia é recusada, sem gravar.
 - `responderEnquete` e `registrarDisponibilidade` recusam evento cancelado com o status que `travarEnquete` já traz no mesmo
   `select` dos eventos. A linha de `disponibilidade` e o `registro_acao` já gravados não são apagados nem regravados.
 

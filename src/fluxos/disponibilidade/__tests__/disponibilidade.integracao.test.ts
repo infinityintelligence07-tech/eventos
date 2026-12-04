@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import type * as Base from "@/fluxos/_base";
 import { RegraDeNegocioError } from "@/fluxos/_base";
+import { MENSAGEM_DE_EVENTO_CANCELADO } from "@/modules/disponibilidade";
 import { type BancoDeTeste, criarBancoDeTeste, TEST_DATABASE_URL } from "@/test/banco";
 
 import {
@@ -285,7 +286,7 @@ describe.skipIf(!TEST_DATABASE_URL)("fluxos da Disponibilidade no banco", () => 
     const enqueteId = await abrirEnquete({ titulo: "Com cancelado", fechaEm: new Date("2026-11-20T02:59:00Z"), eventoIds: [vivo, vaiCair] }, ator(), agora);
     const { id: usuarioDaAna } = await um(`insert into core.usuario (email) values ('ana-cancelado@exemplo.test') returning id`);
     const daAna = { usuarioId: usuarioDaAna!, pessoaId: ana, origem: "LOCAL" as const };
-    const recusa = new RegraDeNegocioError("Algum evento foi cancelado e não aceita mais disponibilidade. Recarregue a página.");
+    const recusa = new RegraDeNegocioError(MENSAGEM_DE_EVENTO_CANCELADO);
 
     expect(await responderEnquete({ enqueteId, eventoIds: [vivo, vaiCair] }, daAna, agora)).toEqual({ podem: 2, total: 2, mudou: true });
     await teste.banco!.sql(`update eventos.evento set status = 'CANCELADO' where id = $1`, [vaiCair]);
@@ -328,5 +329,24 @@ describe.skipIf(!TEST_DATABASE_URL)("fluxos da Disponibilidade no banco", () => 
     const naMatriz = (await carregarEnquete(enqueteId, {}, agora))!;
     expect(naMatriz.eventos.map((item) => item.codigo)).toEqual(["ASM_AM_242", "ASM_AM_244"]);
     expect((await listarEnquetes(null, agora)).enquetes.find((item) => item.id === enqueteId)?.eventos).toBe(naMatriz.eventos.length);
+  });
+
+  it("quem só respondeu o cancelado sai do X de Y da lista e da ficha", async () => {
+    const vivo = await evento("ASM que conta", "ASM_AM_245", "2026-12-01T03:00:00Z");
+    const caiu = await evento("ASM que sai da conta", "ASM_AM_246", "2026-12-08T03:00:00Z");
+    const enqueteId = await abrirEnquete({ titulo: "Conta de respostas", fechaEm: new Date("2026-11-20T02:59:00Z"), eventoIds: [vivo, caiu] }, ator(), agora);
+    await registrarDisponibilidade({ enqueteId, pessoaId: bruno, respostas: [{ eventoId: caiu, resposta: "PODE" }] }, ator(), agora);
+
+    const antes = (await listarEnquetes(null, agora)).enquetes.find((item) => item.id === enqueteId);
+    expect(antes).toMatchObject({ eventos: 2, responderam: 1 });
+
+    await teste.banco!.sql(`update eventos.evento set status = 'CANCELADO' where id = $1`, [caiu]);
+
+    const depois = (await listarEnquetes(null, agora)).enquetes.find((item) => item.id === enqueteId);
+    const ficha = (await carregarEnquete(enqueteId, {}, agora))!;
+    expect(depois).toMatchObject({ eventos: 1, responderam: 0 });
+    expect(ficha.eventos.map((item) => item.codigo)).toEqual(["ASM_AM_245"]);
+    expect(ficha.responderam).toBe(0);
+    expect(await teste.banco!.sql(`select disponivel from eventos.disponibilidade where pessoa_id = $1 and evento_id = $2`, [bruno, caiu])).toEqual([{ disponivel: true }]);
   });
 });

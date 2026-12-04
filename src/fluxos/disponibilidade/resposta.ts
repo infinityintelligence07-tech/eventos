@@ -5,6 +5,7 @@ import {
   descricaoDoFechamento,
   EnqueteFechadaParaRespostaError,
   EnqueteNaoEncontradaError,
+  MENSAGEM_DE_EVENTO_CANCELADO,
   type EventoDaEnquete,
   EventoCanceladoError,
   EventoForaDaEnqueteError,
@@ -61,7 +62,7 @@ export async function responderEnquete({ enqueteId, eventoIds }: ResponderEnquet
   } catch (erro: unknown) {
     if (erro instanceof EnqueteNaoEncontradaError) throw new RegraDeNegocioError("Enquete não encontrada.");
     if (erro instanceof EnqueteFechadaParaRespostaError) throw new RegraDeNegocioError("Esta enquete já encerrou. Fale com o time de eventos para registrar a sua resposta.");
-    if (erro instanceof EventoCanceladoError) throw new RegraDeNegocioError("Algum evento foi cancelado e não aceita mais disponibilidade. Recarregue a página.");
+    if (erro instanceof EventoCanceladoError) throw new RegraDeNegocioError(MENSAGEM_DE_EVENTO_CANCELADO);
     if (erro instanceof EventoForaDaEnqueteError) throw new RegraDeNegocioError("Algum evento não faz parte desta enquete. Recarregue a página.");
     if (erro instanceof PessoaForaDaEnqueteError) throw new RegraDeNegocioError("Seu usuário não está no staff ativo.");
     throw erro;
