@@ -285,8 +285,7 @@ describe.skipIf(!TEST_DATABASE_URL)("fluxos da Comunicação no banco", () => {
     await banco().sql(`delete from eventos.escala where id = $1`, [linhaDj]);
   });
 
-  it("a copy lista as funções na ordem de produto, e a falta de TREINADOR no banco não quebra a tela", async () => {
-    expect(await banco().sql(`select 1 from eventos.funcao where codigo = 'TREINADOR'`)).toEqual([]);
+  it("a copy lista as funções na ordem de produto", async () => {
     const { id: social } = await um(`select id from eventos.funcao where codigo = 'SOCIAL_MEDIA'`);
     const { id: foto } = await um(`select id from eventos.funcao where codigo = 'FOTOGRAFO'`);
     const { id: linhaSocial } = await um(

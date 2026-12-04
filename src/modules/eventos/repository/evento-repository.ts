@@ -6,6 +6,7 @@ import { registrarAcao } from "@/core/db/registro-acao";
 import { evento, local, tipoEvento } from "@/core/db/schema/eventos";
 
 import type { StatusEscala } from "../domain/calendario";
+import { ORIGEM_DA_EDICAO_HUMANA } from "../domain/origem-do-publico";
 import type { StatusEvento } from "../domain/turma";
 
 // Dados do evento que o Resumo mostra e os que o time edita (expectativa de público e fila).
@@ -26,6 +27,8 @@ export type EventoDoResumo = {
   status: StatusEvento;
   statusEscala: StatusEscala;
   expectativaPublico: number | null;
+  /** META, INSCRITOS, MANUAL ou nulo (ainda não classificado). */
+  publicoOrigem: string | null;
   pessoasNaFila: number | null;
   aprovadoEm: Date | null;
   sincronizadoEm: Date | null;
@@ -110,6 +113,7 @@ export function criarRepositorioEvento(executor: Executor) {
           status: evento.status,
           statusEscala: evento.statusEscala,
           expectativaPublico: evento.expectativaPublico,
+          publicoOrigem: evento.publicoOrigem,
           pessoasNaFila: evento.pessoasNaFila,
           aprovadoEm: evento.aprovadoEm,
           sincronizadoEm: evento.sincronizadoEm,
@@ -137,9 +141,15 @@ export function criarRepositorioEvento(executor: Executor) {
       dados: { expectativaPublico: number | null; pessoasNaFila: number | null },
       { versaoEsperada, instante }: { versaoEsperada: string; instante: Date },
     ): Promise<boolean> {
+      // A tela não escolhe a origem: META e INSCRITOS ficam só com a sincronização.
       const alterados = await executor
         .update(evento)
-        .set({ expectativaPublico: dados.expectativaPublico, pessoasNaFila: dados.pessoasNaFila, atualizadoEm: instante })
+        .set({
+          expectativaPublico: dados.expectativaPublico,
+          pessoasNaFila: dados.pessoasNaFila,
+          publicoOrigem: ORIGEM_DA_EDICAO_HUMANA,
+          atualizadoEm: instante,
+        })
         .where(and(eq(evento.id, eventoId), isNull(evento.deletedAt), sql`${evento.atualizadoEm} = ${versaoEsperada}::timestamptz`))
         .returning({ id: evento.id });
       return alterados.length === 1;
@@ -147,7 +157,7 @@ export function criarRepositorioEvento(executor: Executor) {
 
     async registrarDadosAlterados(
       eventoId: string,
-      { de, para, usuarioId }: { de: Record<string, number | null>; para: Record<string, number | null>; usuarioId: string },
+      { de, para, usuarioId }: { de: Record<string, number | string | null>; para: Record<string, number | string | null>; usuarioId: string },
     ): Promise<void> {
       await registrarAcao(executor, { entidade: "EVENTO", entidadeId: eventoId, eventoId, acao: "DADOS_DO_EVENTO_ALTERADOS", usuarioId, dados: { de, para } });
     },

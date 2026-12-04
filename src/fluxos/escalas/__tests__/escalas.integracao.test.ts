@@ -189,9 +189,9 @@ describe.skipIf(!TEST_DATABASE_URL)("fluxos da escala no banco", () => {
     expect(await banco.sql(`select 1 from eventos.convocacao where id = $1`, [caio.convocacaoId])).toEqual([]);
   });
 
-  it("Adicionar função segue a ordem de produto e não inventa TREINADOR quando a linha não está no banco", async () => {
+  it("Adicionar função segue a ordem de produto, com TREINADOR na frente quando a migration 0027 o inseriu", async () => {
     const codigos = (await escalas.carregarMontagem(eventoId))!.funcoes.map((funcao) => funcao.codigo);
-    expect(codigos).not.toContain("TREINADOR");
+    expect(codigos[0]).toBe("TREINADOR");
     const indice = (codigo: string) => {
       const posicao = codigos.indexOf(codigo);
       expect(posicao, codigo).toBeGreaterThanOrEqual(0);
