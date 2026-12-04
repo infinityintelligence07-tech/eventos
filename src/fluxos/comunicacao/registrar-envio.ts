@@ -1,6 +1,5 @@
 import { ConflitoDeVersaoError, RegraDeNegocioError, transacao, type AtorDaEscrita } from "@/fluxos/_base";
 import {
-  criarRepositorioComunicacao,
   gerarCopysDaEquipe,
   listarEmPortugues,
   type MarcarCopyComoEnviada,
@@ -19,6 +18,8 @@ import {
   registrarConvite,
   type StatusEscala,
 } from "@/modules/escala";
+
+import { criarRepositorioDaComunicacao } from "./repositorio";
 
 const PESSOA_FORA_DA_ESCALA = "A pessoa não está mais nesta escala. Recarregue a página.";
 
@@ -66,7 +67,7 @@ export type EnvioRegistradoNaTela = {
 export async function registrarEnvioDaCopy(entrada: MarcarCopyComoEnviada, ator: AtorDaEscrita, agora: Date): Promise<EnvioRegistradoNaTela> {
   try {
     return await transacao(ator, async (tx) => {
-      const repo = criarRepositorioComunicacao(tx);
+      const repo = criarRepositorioDaComunicacao(tx);
       const travada = await repo.travarConvocacao(entrada.convocacaoId);
       if (!travada) throw new RegraDeNegocioError(PESSOA_FORA_DA_ESCALA);
       const modelo = await repo.modelo(entrada.modeloId);

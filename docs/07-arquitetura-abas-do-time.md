@@ -128,7 +128,7 @@ O import do cliente do banco continua **sob demanda** (`await import("@/core/db/
 
 | Módulo | Escreve | Lê de outros (só consulta) |
 |---|---|---|
-| `eventos` (existe) | `evento` (dados: `expectativa_publico`, `pessoas_na_fila`, `local_id`, sincronização, e os marcadores `sem_voo` / `sem_hospedagem` da 0015, decididos na logística), `local`, `tipo_evento` (menos `regra_vagas`) | — |
+| `eventos` (existe) | `evento` (dados: `expectativa_publico`, `publico_origem` só como `MANUAL` na tela, `pessoas_na_fila`, `local_id`, sincronização, e os marcadores `sem_voo` / `sem_hospedagem` da 0015, decididos na logística). `meta_turma` é só da sincronização. `local`, `tipo_evento` (menos `regra_vagas`) | — |
 | `escala` (existe) | `escala`, `convocacao` (menos `carona_id`), `evento.status_escala` / `aprovado_por` / `aprovado_em`, `tipo_evento.regra_vagas` | `pessoa_evento`, `pessoa_funcao`, `disponibilidade`, `local`, `mensagem` (para COMUNICADA) |
 | `comunicacao` (existe) | `mensagem`, `modelo_copy` | `convocacao`, `escala`, `evento`, `local`, `core.pessoa`, `pessoa_evento`, `hospedagem`, `quarto*`, `trecho_voo` |
 | `disponibilidade` (novo) | `enquete`, `enquete_evento`, `disponibilidade` | `evento`, `core.pessoa`, `pessoa_evento` |
@@ -1132,7 +1132,7 @@ Comunicação · Logística · Custos) é compartilhado; cada aba é da frente d
 |---|---|
 | Rota | `src/app/(time)/eventos/[eventoId]/page.tsx` (Resumo) + `layout.tsx` |
 | Lê | evento, tipo, polo, local, expectativa, fila, vagas (resumo), andamento da escala |
-| Escreve | `evento.expectativa_publico`, `evento.pessoas_na_fila`, `evento.local_id` e, em seguida, recalcula as vagas |
+| Escreve | `evento.expectativa_publico`, `evento.publico_origem = MANUAL` (a tela não grava `META` nem `INSCRITOS`), `evento.pessoas_na_fila`, `evento.local_id` e, em seguida, recalcula as vagas. O `registro_acao` `DADOS_DO_EVENTO_ALTERADOS` leva a origem em `dados.de`/`dados.para`. A sincronização não mexe no público nem na origem quando `publico_origem` já é `MANUAL`, e não gera esse registro só porque a meta mudou |
 | Módulos | `eventos` (dados) + `escala` (`gerarVagasDoEvento`) |
 | Fluxo | `carregarResumoDoEvento(eventoId)`, `salvarDadosDoEvento(entrada, usuarioId)` (uma transação: grava os dados e chama `gerarVagasDoEvento`) |
 | Novo no módulo | `eventos/repository/evento-repository.ts` (`dadosDoEvento`, `atualizarDadosDoEvento` com compare-and-set em `atualizado_em`), `eventos/domain/schemas.ts` |
@@ -1174,6 +1174,14 @@ rodízio (menos convocações, depois mais tempo parado). Espaço reservado para
 função quando existir). Exclui quem já está ativo no evento; marca (sem excluir) conflito de datas e "não pode".
 `sugestao_score` grava uma pontuação só para explicar ("por que sugeriu"); a ordem vem do comparador. "Polo da pessoa"
 não existe no schema do Eventos (está no GH): a distância substitui o polo por enquanto.
+
+**Ordem de exibição das funções** (`escala/domain/ordem-das-funcoes.ts`). Onde uma tela, a copy ou a mensagem lista
+funções, a ordem é uma constante por código: `TREINADOR`, `PALESTRANTE`, `COORDENACAO`, `LIDER_EVENTO` (rótulo do banco: "Líder do evento"), `LIDER`, `DJ`,
+`SOCIAL_MEDIA`, `FOTOGRAFO`, `STAFF_LIDER`, `STAFF`. Código fora da constante vai para o fim, por nome em pt-BR
+(sem distinguir maiúscula nem acento) e, no empate, pelo código. A ordenação é em memória, em cima da consulta que a tela já fazia: nenhuma tela ganha ida ao
+banco para ordenar. A ordem do array `regra_vagas` continua sendo a ordem de cálculo (uma fórmula pode usar a função
+anterior), não a de tela. `TREINADOR` entra na constante antes da linha existir; a linha é migration de dado de outra
+equipe. Sem ela, a função simplesmente não aparece.
 
 **Resumo de atenção da aprovação:** vagas sem pessoa, funções sem confirmação, pessoas com `deslocamento = 'VOO'` sem
 pedido, pessoas sem resposta na enquete. "Sem PIX" fica fora (dado em `sensivel`).

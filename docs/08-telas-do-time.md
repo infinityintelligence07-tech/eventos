@@ -794,7 +794,7 @@ Grade `lg:grid-cols-3 gap-3`:
 2. **Dados da turma** (2/3): somente leitura, ícone `Lock` + "Vem do IAM Control. Atualiza a cada 30 minutos (última: 28/10 às 19:30)."
    Lista de definição (`dl`) em 2 colunas: Tipo, Edição, Código, Polo, Datas, Local, Meta da turma, Inscritos ativos, Situação no IAM Control.
 3. **Público e fila** (1/3), editável, salva ao sair do campo (3.6 e 3.12):
-   - "Expectativa de público" — ajuda: "Vem do IAM Control (o maior entre a meta e os inscritos ativos). Corrija se souber de um número melhor. Muda a sugestão de líderes."
+   - "Expectativa de público" — com origem `MANUAL`, a ajuda é: "A sincronização preenche com o maior entre a meta e os inscritos ativos. Se você corrigir, o número fica o que você informou e deixa de atualizar sozinho. Muda a sugestão de líderes." Com origem `META` ou `INSCRITOS`, a ajuda continua: "Vem do IAM Control (o maior entre a meta e os inscritos ativos). Corrija se souber de um número melhor. Muda a sugestão de líderes."
    - "Pessoas na fila" (só Confronto) — ajuda: "Usada para calcular as vagas de pai e mãe (1 a cada 15 pessoas)."
    - Depois de salvar, se mudar a sugestão de vagas e a escala já tiver número confirmado: faixa de atenção "A sugestão de vagas mudou: Staff líder agora é 8 (antes 7). Revise em Escala." + link "Revisar vagas".
 4. **Vagas sugeridas** (largura total): tabela simples Função | Sugerido | Confirmado | Preenchidas. Rodapé: link "Abrir escala".
@@ -983,7 +983,9 @@ stateDiagram-v2
    - Sem expectativa de público: atenção — "Falta a expectativa de público. Sem ela, as vagas de líderes não são sugeridas." + "Informar público".
    - Não aprovada (no código, DEVOLVIDA): informação — "A líder não aprovou esta escala em 06/11 às 10:12." + comentário entre aspas, se houver. Some depois de reenviar.
    - Aprovada: informação — "Escala aprovada em 05/11 às 16:40." Trocar gente depois da aprovação é **reabrir a trilha** (fase 6, abaixo): a trilha reaberta mostra "Alterada depois da aprovação".
-3. **Vagas por função** (`h2`, cartão com tabela):
+3. **Vagas por função** (`h2`, cartão com tabela). A ordem das linhas, da equipe e de "+ Adicionar função" é a ordem de
+   exibição (treinador, palestrante, coordenação, líder do evento, líder, DJ, social media, fotógrafo, staff líder, staff;
+   as demais por nome), não a ordem em que a vaga foi criada nem a ordem de cálculo da regra:
 
 | Coluna | Conteúdo |
 |---|---|
@@ -1070,8 +1072,9 @@ stateDiagram-v2
 
 > **Por trilha (30/11/2026, aprovado pelo Vitor no FigCraft).** A fila passa a ter **um cartão por trilha enviada**, o
 > prazo de aprovação mais apertado primeiro, com: selo da trilha, evento e código, período e cidade, quem enviou e se
-> foi no prazo, as pessoas por função e os pontos de atenção (vagas abertas ficam com a trilha sem voo; voo sem pedido,
-> com a com voo). No topo, três números: aguardando aprovação, atrasadas e vencendo em até 2 dias. No fim, **"Ainda não
+> foi no prazo, as pessoas por função (na ordem de exibição, não a função com mais gente primeiro) e os pontos de
+> atenção (vagas abertas ficam com a trilha sem voo; voo sem pedido, com a com voo). No topo, três números: aguardando
+> aprovação, atrasadas e vencendo em até 2 dias. No fim, **"Ainda não
 > enviadas"**: trilhas liberadas, com gente, cujo envio está vencendo ou vencido, com o prazo da líder. **Não aprovar
 > pede o motivo** (obrigatório, até 500 caracteres) e o diálogo lembra que o prazo de envio não recomeça.
 >

@@ -3,6 +3,7 @@ import { sql } from "drizzle-orm";
 import { type Coordenadas, localizarCep, localizarEndereco } from "@/core/integrations/localizacao/localizacao";
 import { logger } from "@/core/logging";
 import { type AtorDaEscrita, bancoParaLeitura, RegraDeNegocioError, transacao } from "@/fluxos/_base";
+import { ordenarFuncoes } from "@/modules/escala";
 import {
   atualizarMeuCadastro,
   comPendencias,
@@ -60,7 +61,7 @@ export async function carregarMeuCadastro(pessoaId: string, agora: Date): Promis
   if (!ficha) return null;
   const linha = local.rows[0];
   return {
-    ficha,
+    ficha: { ...ficha, funcoes: ordenarFuncoes(ficha.funcoes) },
     pendencias: comPendencias(ficha).pendencias,
     local: {
       cep: linha?.cep ?? null,
@@ -69,7 +70,7 @@ export async function carregarMeuCadastro(pessoaId: string, agora: Date): Promis
       revisadoEm: linha?.cadastro_revisado_em ? new Date(linha.cadastro_revisado_em) : null,
       temLocalizacao: ficha.perfil.lat !== null && ficha.perfil.lng !== null,
     },
-    opcoes,
+    opcoes: { ...opcoes, funcoes: ordenarFuncoes(opcoes.funcoes) },
   };
 }
 
