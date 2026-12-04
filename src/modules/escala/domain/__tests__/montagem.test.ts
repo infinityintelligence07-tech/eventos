@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { type LinhaDaMontagem, resumoDaMontagem } from "../montagem";
+import { contarPessoas, dicaDaContagem, type LinhaDaMontagem, resumoDaBarra, resumoDaMontagem, textoDePessoas } from "../montagem";
 
 const REGRA = {
   funcoes: [
@@ -64,6 +64,39 @@ describe("resumo da montagem", () => {
     );
     expect(resumo.sugestoesMudadas).toEqual([{ nomeDaFuncao: "Líder", sugerido: 8, confirmado: 7 }]);
     expect(resumo.linhas[1]!.sugerido).toBeNull();
+  });
+
+  it("pessoa em duas funções conta uma vez no total e preenche as duas vagas", () => {
+    const resumo = resumoDaMontagem(
+      REGRA,
+      { expectativa_publico: 180, pessoas_na_fila: 90 },
+      [
+        linha("a", "LIDER", 2, { confirmada: true, ativas: 1, pessoaIds: ["ana"] }),
+        linha("b", "DJ", 1, { confirmada: true, ativas: 1, pessoaIds: ["ana"] }),
+        linha("c", "STAFF", 3, { confirmada: true, ativas: 1, pessoaIds: ["bia"] }),
+      ],
+      nome,
+    );
+    expect(contarPessoas(["ana", "ana", "bia"])).toBe(2);
+    expect(resumo.linhas.map((item) => [item.funcao, Math.min(item.ativas, item.quantidade)])).toEqual([
+      ["LIDER", 1],
+      ["DJ", 1],
+      ["STAFF", 1],
+    ]);
+    expect(resumo).toMatchObject({ vagas: 6, preenchidas: 3, pessoas: 2, vagasAbertas: 3 });
+  });
+
+  it("a barra omite 0 pessoas, formata milhar e só explica quando os números divergem", () => {
+    expect(textoDePessoas(0)).toBeNull();
+    expect(textoDePessoas(1)).toBe("1 pessoa");
+    expect(textoDePessoas(1000)).toBe("1.000 pessoas");
+    expect(resumoDaBarra({ preenchidas: 0, vagas: 4, pessoas: 0 }, 0)).toBe("0 de 4 vagas preenchidas");
+    expect(resumoDaBarra({ preenchidas: 2, vagas: 4, pessoas: null }, 0)).toBe("2 de 4 vagas preenchidas");
+    expect(resumoDaBarra({ preenchidas: 2, vagas: 3, pessoas: 2 }, 1)).toBe("2 de 3 vagas preenchidas · 2 pessoas · 1 função sem número confirmado");
+    expect(resumoDaBarra({ preenchidas: 1234, vagas: 5678, pessoas: 1000 }, 0)).toBe("1.234 de 5.678 vagas preenchidas · 1.000 pessoas");
+    expect(dicaDaContagem(2, 2)).toBeUndefined();
+    expect(dicaDaContagem(null, 2)).toBeUndefined();
+    expect(dicaDaContagem(1, 2)).toBe("Quem está em duas funções preenche as duas vagas e conta uma vez no total de pessoas.");
   });
 
   it("tipo sem regra e regra inválida", () => {

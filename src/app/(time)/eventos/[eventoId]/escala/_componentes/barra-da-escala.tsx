@@ -9,7 +9,7 @@ import { Botao } from "../../../../_componentes/ui/botao";
 import { BotaoLink } from "../../../../_componentes/ui/botao-link";
 import { CampoDeTextoLongo } from "../../../../_componentes/ui/campo";
 import { Confirmacao } from "../../../../_componentes/ui/dialogo";
-import { BarraDeAcao } from "../../../../_componentes/ui/estados";
+import { BarraDeAcao, SegmentosEmLinha } from "../../../../_componentes/ui/estados";
 import { SemPermissaoNaAcao } from "../../../../_componentes/ui/permissao";
 import { aprovarEscala, devolverEscala, enviarParaAprovacao, reabrirEscala } from "../acoes";
 
@@ -97,17 +97,21 @@ function Reabrir({ eventoId, statusEsperado }: { eventoId: string; statusEsperad
 export function BarraDaEscala({
   eventoId,
   codigo,
-  resumo,
+  segmentos,
+  dica,
   situacao,
 }: {
   eventoId: string;
   codigo: string;
-  resumo: string;
+  segmentos: readonly string[];
+  dica?: string;
   situacao: SituacaoDaBarra;
 }) {
   return (
     <BarraDeAcao>
-      <p className="text-[14px] text-[var(--ds-label-2)]">{resumo}</p>
+      <p className="text-[14px] text-[var(--ds-label-2)]">
+        <SegmentosEmLinha segmentos={segmentos} dica={dica} />
+      </p>
       <div className="flex flex-wrap items-center gap-2">
         {(() => {
           switch (situacao.tipo) {

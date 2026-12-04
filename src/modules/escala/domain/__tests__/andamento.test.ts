@@ -31,6 +31,26 @@ describe("andamento do evento", () => {
     expect(etapas[1]!.detalhe).toBe("2 de 4 vagas");
   });
 
+  it("com os ids, a etapa da escala separa vagas preenchidas de pessoas", () => {
+    const lider = { ...linha("LIDER", 4, true, 2), pessoaIds: ["ana", "bia"] };
+    const dj = { ...linha("DJ", 1, true, 1), id: "dj", funcao: "DJ", pessoaIds: ["ana"] };
+    const resumo = resumoDaMontagem(REGRA, { expectativa_publico: 100 }, [lider, dj], (codigo) => codigo);
+    expect(andamentoDoEvento("RASCUNHO", resumo, null)[1]!.detalhe).toBe("3 de 5 vagas · 2 pessoas");
+  });
+
+  it("sem pessoas, o andamento fica só nas vagas, sem a palavra preenchidas", () => {
+    const vazia = { ...linha("LIDER", 3, true, 2), pessoaIds: [] as string[] };
+    expect(andamentoDoEvento("RASCUNHO", resumoDaMontagem(REGRA, { expectativa_publico: 100 }, [vazia], (codigo) => codigo), null)[1]!.detalhe).toBe("2 de 3 vagas");
+  });
+
+  it("formata milhar nas vagas confirmadas e nas funções sem número", () => {
+    const manual = (id: string, confirmada: boolean): LinhaDaMontagem => ({ ...linha("LIDER", 1, confirmada, 0), id, funcao: null, origem: "MANUAL" });
+    const confirmadas = andamentoDoEvento("RASCUNHO", resumoDaMontagem({}, {}, [manual("a", true), { ...manual("b", true), quantidade: 1499 }], () => ""), null);
+    expect(confirmadas[0]!.detalhe).toBe("1.500 vagas confirmadas");
+    const semNumero = Array.from({ length: 1000 }, (_, indice) => manual(String(indice), false));
+    expect(andamentoDoEvento("RASCUNHO", resumoDaMontagem({}, {}, semNumero, () => ""), null)[0]!.detalhe).toBe("1.000 funções sem número confirmado");
+  });
+
   it("aprovada e completa", () => {
     const resumo = resumoDaMontagem(REGRA, { expectativa_publico: 100, pessoas_na_fila: 30 }, [linha("LIDER", 4, true, 4), linha("PAI_MAE", 2, true, 2)], (c) => c);
     const etapas = andamentoDoEvento("APROVADA", resumo, "05/11");

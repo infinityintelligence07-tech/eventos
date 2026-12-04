@@ -1,5 +1,7 @@
+import { quantidadeDe } from "@/app/(time)/_componentes/ui/formatos";
+
 import type { StatusEscala } from "./convite";
-import type { ResumoDaMontagem } from "./montagem";
+import { textoDePessoas, type ResumoDaMontagem } from "./montagem";
 
 // Andamento do evento no Resumo (docs/08 §5): Vagas → Escala → Aprovação → Comunicação → Logística → Custos.
 // Logística e Custos são de outras abas: aqui só aparecem como etapa, sem situação calculada.
@@ -17,13 +19,19 @@ function etapaDasVagas(resumo: ResumoDaMontagem): Etapa {
     return { ...base, situacao: "PENDENCIA", detalhe: `Falta dado para calcular: ${resumo.pendencias.map((item) => item.nomeDaFuncao).join(", ")}` };
   }
   if (resumo.linhas.length === 0 && resumo.pendencias.length === 0) return { ...base, situacao: "NAO_COMECOU", detalhe: "Sem vagas ainda" };
-  if (semConfirmar === 0 && resumo.pendencias.length === 0) return { ...base, situacao: "FEITA", detalhe: `${resumo.vagas} vagas confirmadas` };
+  if (semConfirmar === 0 && resumo.pendencias.length === 0) return { ...base, situacao: "FEITA", detalhe: `${resumo.vagas.toLocaleString("pt-BR")} vagas confirmadas` };
   const faltam = semConfirmar + resumo.pendencias.length;
-  return { ...base, situacao: "EM_ANDAMENTO", detalhe: `${faltam} ${faltam === 1 ? "função sem número confirmado" : "funções sem número confirmado"}` };
+  return { ...base, situacao: "EM_ANDAMENTO", detalhe: `${faltam.toLocaleString("pt-BR")} ${faltam === 1 ? "função sem número confirmado" : "funções sem número confirmado"}` };
+}
+
+function detalheDaEscala(resumo: ResumoDaMontagem): string {
+  const vagas = quantidadeDe(resumo.preenchidas, resumo.vagas, "vagas");
+  const pessoas = resumo.pessoas === null ? null : textoDePessoas(resumo.pessoas);
+  return pessoas ? `${vagas} · ${pessoas}` : vagas;
 }
 
 function etapaDaEscala(resumo: ResumoDaMontagem): Etapa {
-  const base = { chave: "escala", nome: "Escala", detalhe: `${resumo.preenchidas} de ${resumo.vagas} vagas` } as const;
+  const base = { chave: "escala", nome: "Escala", detalhe: detalheDaEscala(resumo) } as const;
   if (resumo.vagas === 0) return { ...base, situacao: "NAO_COMECOU" };
   if (resumo.vagasAbertas === 0) return { ...base, situacao: "FEITA" };
   return { ...base, situacao: resumo.preenchidas > 0 ? "EM_ANDAMENTO" : "NAO_COMECOU" };

@@ -1,3 +1,5 @@
+import { quantidadeDe } from "@/app/(time)/_componentes/ui/formatos";
+
 import { conferirEnvio, type ConferenciaDoEnvio, type MotivoDaPendencia, motivoDaPendencia } from "./status-escala";
 import { calcularVagas, type DadosDoEvento, RegraVagasInvalidaError, type ResultadoVagas } from "./vagas";
 
@@ -14,6 +16,11 @@ export type LinhaDaMontagem = {
   origem: "REGRA" | "MANUAL";
   confirmada: boolean;
   ativas: number;
+  /**
+   * Pessoas ativas nesta função. Quem está em duas funções aparece nas duas listas: o total de pessoas
+   * distinto sai de `contarPessoas`. Ausente quando a leitura não trouxe os ids (o total fica nulo).
+   */
+  pessoaIds?: readonly string[];
 };
 
 export type LinhaResumida = LinhaDaMontagem & {
@@ -29,12 +36,42 @@ export type ResumoDaMontagem = {
   /** Linhas confirmadas cujo número ficou diferente da sugestão (o público ou a fila mudou). */
   sugestoesMudadas: { nomeDaFuncao: string; sugerido: number; confirmado: number }[];
   vagas: number;
+  /** Vagas ocupadas, somadas por função. Quem está em duas funções ocupa duas. */
   preenchidas: number;
+  /** Pessoas diferentes na escala. Quem está em duas funções conta uma. Nulo se as linhas não trouxeram os ids. */
+  pessoas: number | null;
   vagasAbertas: number;
   envio: ConferenciaDoEnvio;
   semRegra: boolean;
   regraInvalida: string[] | null;
 };
+
+/** Pessoas diferentes. O mesmo id em duas funções conta uma vez. */
+export function contarPessoas(pessoaIds: readonly string[]): number {
+  return new Set(pessoaIds).size;
+}
+
+export const DICA_DA_CONTAGEM = "Quem está em duas funções preenche as duas vagas e conta uma vez no total de pessoas.";
+
+/** "1 pessoa" ou "N pessoas", com milhar pt-BR. Zero não vira segmento: a tela omite. */
+export function textoDePessoas(quantidade: number): string | null {
+  if (quantidade <= 0) return null;
+  return quantidade === 1 ? "1 pessoa" : `${quantidade.toLocaleString("pt-BR")} pessoas`;
+}
+
+/** A dica só existe quando os dois números divergem. Sem a conta de pessoas, não há o que explicar. */
+export function dicaDaContagem(pessoas: number | null, preenchidas: number): string | undefined {
+  return pessoas !== null && pessoas !== preenchidas ? DICA_DA_CONTAGEM : undefined;
+}
+
+/** Resumo da barra: vagas preenchidas, pessoas (se houver) e funções sem número. */
+export function resumoDaBarra(resumo: Pick<ResumoDaMontagem, "preenchidas" | "vagas" | "pessoas">, semConfirmar: number): string {
+  const pessoas = resumo.pessoas === null ? null : textoDePessoas(resumo.pessoas);
+  const partes = [`${quantidadeDe(resumo.preenchidas, resumo.vagas, "vagas")} preenchidas`];
+  if (pessoas) partes.push(pessoas);
+  if (semConfirmar > 0) partes.push(semConfirmar === 1 ? "1 função sem número confirmado" : `${semConfirmar.toLocaleString("pt-BR")} funções sem número confirmado`);
+  return partes.join(" · ");
+}
 
 function calcular(regra: unknown, dados: DadosDoEvento): { resultado: ResultadoVagas; erros: string[] | null } {
   try {
@@ -77,6 +114,8 @@ export function resumoDaMontagem(
 
   const vagas = linhas.reduce((soma, linha) => soma + linha.quantidade, 0);
   const preenchidas = linhas.reduce((soma, linha) => soma + Math.min(linha.ativas, linha.quantidade), 0);
+  const informouPessoas = linhas.some((linha) => linha.pessoaIds !== undefined);
+  const pessoas = informouPessoas ? contarPessoas(linhas.flatMap((linha) => linha.pessoaIds ?? [])) : null;
 
   return {
     linhas: resumidas,
@@ -84,6 +123,7 @@ export function resumoDaMontagem(
     sugestoesMudadas,
     vagas,
     preenchidas,
+    pessoas,
     vagasAbertas: vagas - preenchidas,
     envio: conferirEnvio(
       linhas.map((linha) => ({ ...linha, funcao: linha.funcao ?? linha.id })),

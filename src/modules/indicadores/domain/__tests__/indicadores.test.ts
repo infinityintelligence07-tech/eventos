@@ -123,6 +123,22 @@ describe("Dashboard · Geral", () => {
     expect(indicadores.participacoes).toBe(14);
   });
 
+  it("pessoa em duas funções entra uma vez nas pessoas e duas nas vagas preenchidas", () => {
+    const resultado = montarIndicadoresGerais({
+      periodo: periodoDoMes(2026, 11),
+      eventos: [evento({ id: "dupla", dataInicio: "2026-11-10", statusEscala: "APROVADA", vagas: 2, preenchidas: 2, pessoas: 1 })],
+      pedidos: [],
+      pessoas: 1,
+      pessoasNoAnterior: 0,
+      prazoDeVooDias: 60,
+      hoje: HOJE,
+    });
+    expect(resultado.pessoas).toBe(1);
+    expect(resultado.participacoes).toBe(1);
+    expect(resultado.escalas).toMatchObject({ vagas: 2, preenchidas: 2 });
+    expect(resultado.custoPorEvento[0]).toMatchObject({ id: "dupla", pessoas: 1 });
+  });
+
   it("os 12 meses do ano; a média considera só os meses que já começaram", () => {
     const { meses, totalCentavos, mediaPorMesCentavos } = indicadores.custosDoAno;
     expect(meses).toHaveLength(12);

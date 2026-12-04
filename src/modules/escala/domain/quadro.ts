@@ -1,4 +1,7 @@
+import { quantidadeDe } from "@/app/(time)/_componentes/ui/formatos";
+
 import { type EtapasDoEvento, etapasDoEvento, type FrenteDaEscala } from "./etapas";
+import { dicaDaContagem, textoDePessoas } from "./montagem";
 import {
   type EstadoDaTrilha,
   type MarcosDaTrilha,
@@ -63,7 +66,10 @@ export type EventoDoQuadro = {
 export type TrilhaDoQuadro = {
   /** `eventoId:tipo`. */
   chave: string;
-  evento: Pick<EventoDoQuadro, "id" | "codigo" | "nome" | "dataInicio" | "dataFim" | "cidade" | "vagas" | "preenchidas">;
+  evento: Pick<EventoDoQuadro, "id" | "codigo" | "nome" | "dataInicio" | "dataFim" | "cidade" | "vagas" | "preenchidas"> & {
+    /** Pessoas diferentes no evento inteiro: com voo, sem voo e sem classificação. */
+    pessoasDistintas: number;
+  };
   tipo: TipoDaTrilha;
   status: StatusDaTrilha;
   estado: Exclude<EstadoDaTrilha, "NAO_SE_APLICA">;
@@ -111,7 +117,17 @@ export function montarQuadro(eventos: readonly EventoDoQuadro[], { hoje, prazos 
       return [
         {
           chave: `${evento.id}:${tipo}`,
-          evento: { id: evento.id, codigo: evento.codigo, nome: evento.nome, dataInicio: evento.dataInicio, dataFim: evento.dataFim, cidade: evento.cidade, vagas: evento.vagas, preenchidas: evento.preenchidas },
+          evento: {
+            id: evento.id,
+            codigo: evento.codigo,
+            nome: evento.nome,
+            dataInicio: evento.dataInicio,
+            dataFim: evento.dataFim,
+            cidade: evento.cidade,
+            vagas: evento.vagas,
+            preenchidas: evento.preenchidas,
+            pessoasDistintas: evento.pessoas.COM_VOO + evento.pessoas.SEM_VOO + evento.pessoas.semClassificacao,
+          },
           tipo,
           status: gravada.status,
           estado: situacao.estado,
@@ -171,6 +187,25 @@ export function rotuloDoPrazo({ dias, situacao }: { dias: number; situacao: Situ
   if (dias === 0) return "Vence hoje";
   if (dias === 1) return "Vence amanhã";
   return situacao === "ATENCAO" ? `Vence em ${dias} dias` : `Em ${dias} dias`;
+}
+
+/**
+ * Coluna Pessoas do quadro. Com voo: gente da trilha (já distinta). Sem voo: a mesma conta de pessoas e, ao lado,
+ * as vagas preenchidas do evento — essas continuam somadas por função.
+ */
+export function textoDasPessoasNaTrilha(trilha: Pick<TrilhaDoQuadro, "tipo" | "pessoas"> & { evento: Pick<EventoDoQuadro, "vagas" | "preenchidas"> }): string {
+  if (trilha.tipo === "COM_VOO") {
+    if (trilha.pessoas === 0) return "Ninguém de avião";
+    return trilha.pessoas === 1 ? "1 de avião" : `${trilha.pessoas.toLocaleString("pt-BR")} de avião`;
+  }
+  const gente = textoDePessoas(trilha.pessoas) ?? "Ninguém";
+  if (trilha.evento.vagas <= 0) return trilha.pessoas === 0 ? "Vagas não definidas" : gente;
+  return `${gente} · ${quantidadeDe(trilha.evento.preenchidas, trilha.evento.vagas, "vagas")}`;
+}
+
+export function dicaDasPessoasNaTrilha(trilha: Pick<TrilhaDoQuadro, "tipo"> & { evento: { preenchidas: number; pessoasDistintas: number } }): string | undefined {
+  if (trilha.tipo === "COM_VOO") return undefined;
+  return dicaDaContagem(trilha.evento.pessoasDistintas, trilha.evento.preenchidas);
 }
 
 /** A mais apertada primeiro; sem prazo correndo, pela liberação. */
