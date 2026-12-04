@@ -79,6 +79,9 @@ src/
   worker.ts            processo do pg-boss
 ```
 
+No menu lateral, o bloco Operação lista Calendário, Disponibilidade e Escalas, nesta ordem (`ROTAS_DO_MENU`).
+Os históricos de tela abrem recolhidos (`SecaoRecolhivel`, doc 08 §3.14): escala do evento, detalhe do custo, ficha da pessoa e valores anteriores da regra de custo.
+
 ## Turmas do IAM Control → eventos → vagas
 
 O worker roda `sincronizar-turmas` a cada 30 min (6h–23h, Brasília):

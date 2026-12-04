@@ -4,6 +4,7 @@ import { useState } from "react";
 import { type AcaoDoFormulario, ErroDoFormulario, useAcao } from "@/app/(time)/_componentes/ui";
 
 import { Aviso } from "../../../_componentes/ui/aviso";
+import { SecaoRecolhivel } from "../../../_componentes/ui/secao-recolhivel";
 import { Botao, BotaoDeEnvio } from "../../../_componentes/ui/botao";
 import { CampoDeTexto, CampoDeTextoLongo } from "../../../_componentes/ui/campo";
 import { PainelLateral } from "../../../_componentes/ui/dialogo";
@@ -70,10 +71,7 @@ export function EditarRegra({
           </div>
         </form>
         {historico.length > 1 && (
-          <section aria-labelledby={`historico-${regraId}`} className="mt-6">
-            <h3 id={`historico-${regraId}`} className="mb-2 text-[15px] font-semibold">
-              Valores anteriores
-            </h3>
+          <SecaoRecolhivel id={`historico-${regraId}`} titulo="Valores anteriores" className="mt-6">
             <ul className="flex flex-col gap-1 text-[13px]">
               {historico.map((vigencia) => (
                 <li key={vigencia.vigenteDesde} className="flex justify-between gap-2">
@@ -85,7 +83,7 @@ export function EditarRegra({
                 </li>
               ))}
             </ul>
-          </section>
+          </SecaoRecolhivel>
         )}
         {campos.limite && (
           <Aviso tom="informacao" className="mt-4">

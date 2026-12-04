@@ -90,9 +90,9 @@ porque texto selecionado e copiado à mão sai como está na tela. Para um caso 
 
 ## 2. Navegação e rotas
 
-O menu lateral (`painel.tsx`) vem em blocos (30/11/2026): **Painel de controle** e **Dashboard** no topo, sem título de bloco; **Operação** (Calendário,
-Escalas, Disponibilidade); **Comunicação e logística** (Central de conversas, Comunicação, Voos, Hospedagem); **Gestão** (Pessoas, Custos,
-Configurações e, só para quem está na lista, Visão da agência). A Central de conversas leva a etiqueta "em breve" embaixo do nome (campo `emBreve` de `menu.ts`). Ao lado de Escalas, Disponibilidade, Comunicação, Voos e Custos aparece o número de pendências da área
+O menu lateral (`painel.tsx`) vem em blocos (30/11/2026; ordem da Operação ajustada em 04/12/2026): **Painel de controle** e **Dashboard** no topo, sem título de bloco; **Operação** (Calendário,
+Disponibilidade, Escalas); **Comunicação e logística** (Central de conversas, Comunicação, Voos, Hospedagem); **Gestão** (Pessoas, Custos,
+Configurações e, só para quem está na lista, Visão da agência). A ordem é a de `ROTAS_DO_MENU` em `menu.ts`. A Central de conversas leva a etiqueta "em breve" embaixo do nome (campo `emBreve` de `menu.ts`). Ao lado de Disponibilidade, Escalas, Comunicação, Voos e Custos aparece o número de pendências da área
 (as mesmas da fila do Painel de controle). O número é refeito na carga da página e depois de uma ação que grava; navegando entre
 telas ele pode ficar para trás. No rodapé do menu ficam o selo do ambiente, o usuário (iniciais, nome e perfil, na largura toda) e, na linha de
 baixo, os botões "Tema escuro" e "Sair", com o nome escrito: no computador
@@ -502,6 +502,14 @@ Acrescentar `scroll-padding-bottom` no `main` com a altura da barra, para o foco
 - **Zoom 200%:** a tela deve continuar usável em 1280 px com zoom 200% (equivale a 640 px): o menu vira gaveta, tabelas rolam dentro do cartão, painel lateral ocupa a largura toda.
 - **Tema escuro:** testar cada tela. Atenção: as classes `.situacao-*` hoje têm só cores do tema claro (ver Handoffs).
 - **Movimento:** o `design-system.css` já zera animações com `prefers-reduced-motion`; não usar animação para chamar atenção além do destaque de 1,5 s do "ao vivo".
+
+### 3.14 Seção recolhível — `SecaoRecolhivel`
+
+Históricos abrem fechados e expandem no título (`ui/secao-recolhivel.tsx`, 04/12/2026). O título é um `<button type="button">` dentro do heading (`h2` ou `h3`), com `aria-expanded` e `aria-controls` apontando para o painel. Enter e Espaço são os do botão nativo (o componente não trata a tecla de novo, para não alternar duas vezes). O foco do teclado desenha o anel (`:focus-visible`, sem `outline-none`). Recolhido, o painel leva `hidden`: some da tela e da árvore de acessibilidade, e um link lá dentro não recebe Tab.
+
+O estado inicial é fechado no servidor e no cliente. Não busca dado ao abrir: o conteúdo já veio na página.
+
+Usos: "Histórico da escala" (cartão, no fim de `/eventos/[id]/escala`); "Histórico" no detalhe do custo (`/custos` e `/eventos/[id]/custos`, o mesmo `SecaoDeCustos`); "Histórico" da ficha (`/pessoas/[pessoaId]`, `h2`); "Valores anteriores" no painel de editar regra de custo.
 
 ---
 
@@ -1022,6 +1030,8 @@ stateDiagram-v2
    - Se houver vaga aberta, o envio é permitido com confirmação: "Enviar com 4 vagas abertas? A líder vai ver quais funções estão incompletas." (Enviar mesmo assim / Continuar montando).
    - Depois de aprovada a barra mostra só o resumo + link "Ir para Comunicação".
 
+6. **Histórico da escala** (só quando há registro): cartão no fim da página, fechado. O título é o botão que expande (`SecaoRecolhivel`, §3.14). Cada linha: ação, data e hora, quem fez e o comentário, quando houver.
+
 **Painel lateral "Adicionar pessoa"** (520 px):
 - Título: "Adicionar pessoa" / subtítulo "Staff líder · 12/11 a 14/11 · 2 vagas abertas".
 - Linha de explicação: "Ordem: quem disse que pode, função habilitada, mais perto do evento e quem serviu há mais tempo."
@@ -1285,7 +1295,7 @@ A camiseta (modelo e tamanho) não aparece na lista: fica só na ficha da pessoa
 - **Camiseta e experiência** (editável): Modelo (Camiseta / Baby look), Tamanho (PP a XG), "Já tem a camiseta do staff", "Fez o Confronto", "Tem CNPJ".
 - **Endereço** (somente leitura): cidade/UF e mapa estático com o ponto; rua e número escondidos por padrão com o botão "Mostrar endereço completo" (privacidade). Sem localização: "Endereço sem localização no mapa. A distância até os eventos não é calculada."
 - **Pagamento** (somente leitura): "PIX cadastrado" (sucesso) ou "Sem PIX: os custos desta pessoa ficam travados no financeiro." (atenção). Nunca mostrar a chave PIX inteira nem o CPF.
-- **Histórico** (largura total, tabela): Data | Evento (link) | Função | Situação na escala | Presença. Ordem: mais recente primeiro. Vazio: "Ainda não serviu em nenhum evento pelo sistema."
+- **Histórico** (largura total, `h2`, tabela): abre fechado (§3.14). Data | Evento (link) | Função | Situação na escala | Presença. Ordem: mais recente primeiro. Vazio, ao expandir: "Ainda não serviu em nenhum evento pelo sistema."
 
 **Estados:** carregando (esqueleto dos cartões); não encontrada ("Pessoa não encontrada." + "Voltar para Pessoas"); erro ao salvar um campo (mensagem no campo, valor mantido).
 
@@ -1583,7 +1593,7 @@ O staff envia a solicitação pelo **formulário dele** (`/solicitar-custo`, §1
    **Comprovantes** (seção própria, antes do total): os arquivos que a pessoa anexou à solicitação (§11.4), cada um com nome,
    tamanho e data. O link abre em nova aba por `/custos/comprovantes/[id]`, que confere o perfil do Eventos e redireciona para um
    endereço do armazenamento que vale 5 minutos. Sem anexo: "Nenhum comprovante anexado." O visitante da demo não abre anexo.
-5. **Total** em destaque (20 px semibold, direita).
+5. **Total** em destaque (20 px semibold, direita). Abaixo, o **Histórico** da solicitação (data, ação, quem e comentário) abre fechado (§3.14), quando há registro.
 6. **Parecer anterior** (se reprovada antes e reenviada): "Reprovada em 15/11: falta o comprovante do pedágio."
 7. **Barra de ação fixa do painel:** perigo contorno **"Reprovar"** e primário **"Aprovar"**.
    - **Aprovar sem alerta:** aprova direto. Toast "STF-202611-0012 aprovada. Seguiu para o financeiro." O painel **fica na solicitação**
@@ -1734,7 +1744,7 @@ Cabeçalho: "Configurações" / "Valores e modelos usados pelo sistema. Mudança
 - Depreciação e limites mostram os parâmetros em texto: "de 100 a 249 km → R$ 80,00"; "Crítico: consumo abaixo de 7,5 km/l".
 - **Editar** (painel): Valor (R$), "Vale a partir de" (data; padrão hoje), Observação. Ajuda: "O valor antigo fica guardado. Solicitações já registradas não mudam."
   Toast: "Novo valor de Alimentação (Confronto) vale a partir de 01/12."
-- Histórico por regra: link "Ver valores anteriores" (lista no painel).
+- Histórico por regra: no painel de editar, "Valores anteriores" abre fechado (§3.14) quando há mais de uma vigência.
 
 ### 12.2 Vagas por tipo de evento
 

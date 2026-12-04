@@ -4,7 +4,7 @@ import { z } from "zod";
 
 import type { FilaCarregada, LinhaDaFila, MensagemDeAprovado as TextoDeAprovado, SolicitacaoCarregada } from "@/fluxos/custos";
 import { DIAS_DE_PRAZO_DO_FORMULARIO, type NivelDeExcecao, primeiroNome, rotuloDaCategoriaDoItem, type StatusAuditoria, tamanhoLegivel, textoDoFinanceiro } from "@/modules/custos";
-import { BotaoCopiar, PainelPelaUrl } from "@/app/(time)/_componentes/ui";
+import { BotaoCopiar, PainelPelaUrl, SecaoRecolhivel } from "@/app/(time)/_componentes/ui";
 
 import { Aviso, FaixaSomenteLeitura } from "../../_componentes/ui/aviso";
 import { AtalhosDeFiltro, BarraDeFiltros, BuscaDeFiltro, SeletorDeFiltro } from "../../_componentes/ui/barra-de-filtros";
@@ -390,10 +390,7 @@ function PainelDaSolicitacao({
         <p className="text-right text-[20px] font-semibold tabular-nums">Total {dinheiro(solicitacao.totalCentavos)}</p>
 
         {solicitacao.historico.length > 0 && (
-          <section aria-labelledby="titulo-historico">
-            <h3 id="titulo-historico" className="mb-2 text-[15px] font-semibold">
-              Histórico
-            </h3>
+          <SecaoRecolhivel id="historico" titulo="Histórico">
             <ul className="flex flex-col gap-1 text-[13px] text-[var(--ds-label-2)]">
               {solicitacao.historico.map((registro, indice) => (
                 <li key={indice}>
@@ -403,7 +400,7 @@ function PainelDaSolicitacao({
                 </li>
               ))}
             </ul>
-          </section>
+          </SecaoRecolhivel>
         )}
       </div>
     </PainelPelaUrl>

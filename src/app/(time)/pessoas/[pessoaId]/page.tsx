@@ -4,7 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 
-import { Aviso, BotaoCopiar, CabecalhoDaPagina, Cartao, Chip, EstadoVazio, FaixaSomenteLeitura, formatar, Migalha, SeloRegistradoPeloTime, SomenteLeitura, TITULO_DE_SECAO, type TomDoChip } from "@/app/(time)/_componentes/ui";
+import { Aviso, BotaoCopiar, CabecalhoDaPagina, Cartao, Chip, EstadoVazio, FaixaSomenteLeitura, formatar, Migalha, SecaoRecolhivel, SeloRegistradoPeloTime, SomenteLeitura, type TomDoChip } from "@/app/(time)/_componentes/ui";
 import { CabecaDaTabela, CelulaDaTabela, ColunaDaTabela, LinhaDaTabela, Tabela } from "@/app/(time)/_componentes/ui/tabela";
 import { situacaoDaEscrita } from "@/fluxos/_base";
 import { carregarPessoa } from "@/fluxos/pessoas";
@@ -154,10 +154,7 @@ export default async function PaginaPessoa({ params }: { params: Promise<{ pesso
         </Cartao>
       </div>
 
-      <section aria-labelledby="historico-titulo" className="mt-6">
-        <h2 id="historico-titulo" className={`${TITULO_DE_SECAO} mb-3`}>
-          Histórico
-        </h2>
+      <SecaoRecolhivel id="historico" titulo="Histórico" nivel="h2" className="mt-6">
         {pessoa.historico.length === 0 ? (
           <Cartao espacamento="nenhum">
             <EstadoVazio icone={<History size={32} aria-hidden />} titulo="Ainda não serviu em nenhum evento pelo sistema." />
@@ -194,7 +191,7 @@ export default async function PaginaPessoa({ params }: { params: Promise<{ pesso
             </tbody>
           </Tabela>
         )}
-      </section>
+      </SecaoRecolhivel>
     </>
   );
 }
