@@ -17,7 +17,7 @@ Tratamento de dado pessoal desta onda: [RIPD (rascunho)](../ripd-onda-0.md).
 | [0004](0004-vagas-por-escalados.md) | O motor recebe quantos estão escalados e a sugestão de STAFF desconta DJ, fotógrafo, social media e palestrante, com piso zero. |
 | [0005](0005-geocodificacao-de-locais.md) | Local sem coordenada é geocodificado no worker (pg-boss, Nominatim, 1 pedido/s); coordenada digitada não é sobrescrita. |
 | [0006](0006-osrm-hospedagem.md) | Hotel usa o tempo do OSRM próprio na rede privada, com cache HMAC em `rota_cache`, limite por treinamento e falha fechada: sem rota não marca hotel. |
-| [0007](0007-dados-minimos-da-sdc.md) | Os cinco dados saem de uma função no schema `eventos` (0029 / PR-16). Hipótese principal: `core.pessoa` e `sensivel.pessoa_dado_sensivel.cpf`, a confirmar no catálogo; `public.pessoa` fica descartada até prova. A 0029 não sai antes disso. |
+| [0007](0007-dados-minimos-da-sdc.md) | Os cinco dados saem de uma função no schema `eventos` (0029 / PR-16), com `GRANT` e policy se o papel da migration for dono das tabelas do GH ou tiver `GRANT OPTION`; senão a 0029 fica bloqueada. Hipótese `core.pessoa`, a confirmar no catálogo. |
 | [0008](0008-exportacao-de-custos.md) | CSV (RFC 4180, `;` e BOM) e planilha XML sem biblioteca; período por `criado_em` e teto de 10 mil linhas decididos; lista de colunas e quem exporta ainda pendentes. |
 | [0009](0009-substituicao-na-aprovacao.md) | Em aprovação a escala segue travada, exceto o comando substituir, na mesma transação do log, sem reiniciar o status. |
 | [0010](0010-contrato-de-leitura-do-pdi.md) | PDI é uma porta de leitura em lote com estado “sem nota”; nenhuma regra de nota fica definida. |

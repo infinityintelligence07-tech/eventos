@@ -44,6 +44,15 @@ Titulares: pessoas escaladas em evento (staff). No 0007, só quem tem pedido de 
 
 **A definir.** Até a decisão, o log de acesso a dado pessoal e o `registro_acao` da exportação não têm expurgo. O cache de rota expira em 90 dias (ADR 0006).
 
+## Governança ainda pendente
+
+Tudo abaixo está **pendente do usuário**. Este rascunho não decide nenhum item.
+
+- Aviso ao staff de que o CPF (e o nascimento, o telefone e a cidade, quando a leitura existir) vai à agência para a compra do voo.
+- Canal para eliminação e para os outros direitos do titular (LGPD, art. 18): quem recebe o pedido, em que prazo responde, e como o log de acesso entra nessa resposta.
+- Plano de incidente: quem é avisado, em quanto tempo, e o que se faz se o CPF vazou fora da função.
+- Quem decidiu a leitura, quando, e por qual canal. O campo fica vazio até o usuário preencher.
+
 ## O que este rascunho não fecha
 
 Janela de acesso (N dias), retenção do log, necessidade de CPF, nascimento e cidade no bilhete, contrato de operador com a agência, colunas da exportação e quem exporta. Também pendente (ADR 0007): a confirmação no catálogo de que a pessoa de produção é `core.pessoa` (hipótese principal; `public.pessoa` só se o catálogo mostrar o contrário) e a ciência ao GH sobre as colunas lidas, o `GRANT`, a policy e a branch `feat/banco-iam-pessoas`.

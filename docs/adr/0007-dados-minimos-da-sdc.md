@@ -40,7 +40,7 @@ Cidade de origem continua em `eventos.pessoa_evento.cidade` (e `uf`), tabela des
 
 Pedido de voo: `eventos.pedido_sdc.tipo = 'VOO'` e `situacao` em `PEDIDO`, `EMITIDO`, `ALTERADO`, `CANCELADO`. Compra feita é `EMITIDO`. A data do voo está no trecho: `trecho_voo.data_desejada` (sempre preenchida) e `trecho_voo.partida_em` (a partida comprada, nula enquanto não há compra).
 
-O banco é um só: Postgres do Supabase `iam-pessoas` (`sa-east-1`, ref `rpnyvqinqdvqwripqlxj`). O `drizzle.config.ts` deste repo filtra `schemaFilter: ["eventos"]`. A migration `0012` qualifica `core.usuario_perfil`. Nenhuma migration daqui cria objeto em `core` nem em `sensivel`. A 0029 também não cria: só lê, no schema que o catálogo confirmar. A hipótese de trabalho é `core`.
+O banco é um só: Postgres do Supabase `iam-pessoas` (`sa-east-1`, ref `rpnyvqinqdvqwripqlxj`). O `drizzle.config.ts` deste repo filtra `schemaFilter: ["eventos"]`. A migration `0012` qualifica `core.usuario_perfil`. Nenhuma migration daqui cria tabela ou coluna em `core` nem em `sensivel`. A hipótese de trabalho é `core`. A 0029 não cria tabela nem coluna nesses schemas. Na opção (B) ela grava, neles, `GRANT SELECT` das colunas lidas e uma policy `FOR SELECT` para o dono dedicado. Isso não é leitura só. Sem esse `GRANT` e sem essa policy o dono dedicado não vê linha.
 
 O `CHECK` de `registro_acao.entidade` na migration 0023 tem **19** valores, não 17: `ESCALA_DO_EVENTO`, `CONVOCACAO`, `MENSAGEM`, `DISPONIBILIDADE`, `SOLICITACAO_CUSTO`, `COMPROVANTE_CUSTO`, `PEDIDO_SDC`, `HOSPEDAGEM`, `CARONA`, `REGRA_CUSTO`, `MODELO_COPY`, `TIPO_EVENTO`, `CONFIGURACAO`, `PESSOA`, `LOCAL`, `ENQUETE`, `EVENTO`, `VAGA`, `TRILHA_ESCALA`. Uma leitura tem vários titulares. A tabela não tem IP nem finalidade. Por isso o log de leitura é tabela nova, não uma ampliação desse `CHECK`.
 
@@ -74,7 +74,7 @@ Dois modos, o segundo **proposta, pendente do usuário**:
 Dentro da função, sem confiar na RLS da tabela de pessoa (schema a confirmar):
 
 - `pedido_sdc.tipo = 'VOO'` e `situacao` em `PEDIDO`, `EMITIDO`, `ALTERADO`. `CANCELADO` fica de fora, confirmado pelo gerente. `EMITIDO` cobre a compra e o pagamento já aprovado;
-- a data do voo mais o número N de dias ainda alcança hoje, no fuso de São Paulo. Data do voo = a mais recente entre `data_desejada` e o dia de `partida_em` dos trechos daquele pedido. Voo futuro entra (a compra é antes da partida). Voo cuja data mais N já passou não volta. N está **a definir pelo usuário**; até lá a função usa 30, lido de `eventos.configuracao` na chave `sdc_janela_dias` quando existir, senão 30. Teste: voo fora da janela não retorna;
+- a data do voo mais o número N de dias ainda alcança hoje, no fuso de São Paulo. Data do voo = a mais recente entre `data_desejada` e o dia de `partida_em` dos trechos daquele pedido. Sem data nenhuma (as duas nulas, ou pedido sem trecho), a linha não volta: falha fechada, sem tratar como «sempre dentro». Voo futuro entra. Voo cuja data mais N já passou não volta. N está **a definir pelo usuário**; até lá a função usa 30, lido de `eventos.configuracao` na chave `sdc_janela_dias` quando o valor for inteiro de 1 até o teto. Teto proposto: **90**. O teto está **pendente do usuário**. Valor ausente usa 30. Valor acima de 90, zero ou não inteiro não devolve linha. Teste: voo fora da janela não retorna; data nula não retorna;
 - titular vivo e ativo, na hipótese principal: `core.pessoa.deleted_at IS NULL`, `core.pessoa.ativo` verdadeiro, e `sensivel.pessoa_dado_sensivel.deleted_at IS NULL`. `public.pessoa` só substitui `core.pessoa` se o catálogo mostrar essa tabela e não `core`. Sem linha em `sensivel`, o `LEFT JOIN` deixa `deleted_at` nulo e a pessoa volta com CPF nulo, se passar no resto. Linha sensível apagada não volta. Se a tabela confirmada não tiver `ativo` ou `deleted_at`, o teste de contrato falha e a 0029 não usa um filtro de coluna que não existe.
 
 Id que não passa no filtro não volta. O log guarda o que foi pedido e o que voltou.
@@ -82,10 +82,14 @@ Id que não passa no filtro não volta. O log guarda o que foi pedido e o que vo
 ### Teto, taxa e rastro que sobrevive a ROLLBACK
 
 - `cardinality(p_pessoa_ids) <= 50`. Acima disso a função erra e não devolve linha. No modo `REVELACAO` o teto é 1.
-- Taxa por `acesso_sdc_id`: 30 chamadas em 10 minutos, contadas no log de aplicação já commitado (a tabela que vive dentro da transação da função não serve para isso, porque o `ROLLBACK` a apaga). A 31ª erra.
-- O `INSERT` em `eventos.acesso_dado_pessoal` feito pela função **rola junto** com a transação de quem chamou. Sozinho, ele não é não-repúdio. O rastro durável é outro:
-  1. A aplicação, numa transação própria que ela dá `COMMIT` **antes** de chamar a função, grava a tentativa: `correlacao_id`, `acesso_sdc_id`, finalidade, modo, `qtd_pedida`, origem. Sem CPF, sem nome, sem telefone, sem nascimento. Recusa (51 ids, taxa, finalidade errada) também fica aí, e dispara alerta no log do processo.
-  2. pgaudit, no papel `app_eventos_sdc`, com `pgaudit.log = 'function'`. A extensão existe no Supabase ([documentação](https://supabase.com/docs/guides/database/extensions/pgaudit), atualizada em outubro de 2026): dá para criar e configurar por papel. `pgaudit.log_parameter` é restrito na plataforma, o que ajuda a não gravar parâmetro demais. **Não está verificado** se a extensão está ligada no projeto `iam-pessoas`. Não se sonda produção. O DevOps liga no `eventos_local` primeiro. O log do pgaudit fica fora da transação da função: um `ROLLBACK` não apaga a linha de auditoria do Postgres.
+- Taxa por `acesso_sdc_id`: 30 chamadas em 10 minutos, contadas em `eventos.tentativa_leitura_sdc`, já commitada. A tabela `eventos.acesso_dado_pessoal`, gravada dentro da função, rola com o `ROLLBACK` e não serve de contador. A 31ª erra.
+- O `INSERT` em `eventos.acesso_dado_pessoal` **rola junto** com a transação de quem chamou. Sozinho, ele não é não-repúdio. O rastro durável é `eventos.tentativa_leitura_sdc`, mais o pgaudit.
+
+Tabela `eventos.tentativa_leitura_sdc`, só de inclusão, gatilho igual ao de `registro_acao` (migration 0004, linhas 197–217), inclusive `TRUNCATE`. Colunas: `id`, `correlacao_id`, `acesso_sdc_id` (FK só para `eventos.acesso_sdc`, `ON DELETE RESTRICT`), `criado_em` com `clock_timestamp()`, `usuario_banco` com `DEFAULT session_user`, `finalidade`, `modo`, `origem`, `pessoa_ids uuid[]`, `pedido_ids uuid[]`, `qtd_pedida`, `resultado` (`PEDIDA` ou `RECUSADA`). Uuid de pessoa e de pedido. Nunca CPF, nome, telefone ou nascimento. Quem escreve é `app_eventos`, o papel da aplicação do portal, com `INSERT`. `app_eventos_sdc` não tem `INSERT` nem `SELECT`. `ENABLE ROW LEVEL SECURITY` e `FORCE ROW LEVEL SECURITY`. Policy `FOR INSERT TO app_eventos WITH CHECK (true)` e `FOR SELECT TO eventos_dono_leitura_sdc USING (true)`, o dono dedicado da função. A aplicação faz `COMMIT` dessa linha **antes** de chamar a função. Recusa (51 ids, taxa, finalidade, janela inválida) também fica aí e dispara alerta no log do processo. A função externa só segue se existir linha `PEDIDA` com o `correlacao_id` que a chamada traz. Sem essa linha, não devolve dado.
+
+Um pool direto, `app_eventos_sdc` com `LOGIN`, chama a função sem passar pela aplicação: a taxa e o log de tentativa ficam de fora se a função não exigir a linha já commitada. A exigência da linha fecha esse atalho para quem não pode inserir nela. Além disso, o DevOps só dá `LOGIN` ao papel **depois** de ver, no `eventos_local` e no projeto, que `pgaudit.log = 'function'` está no papel e que uma chamada gera linha `AUDIT`. O log do Postgres é exportado com alerta para chamada da função sem `correlacao_id` correspondente na tabela de tentativa. Sem essa verificação, o papel permanece `NOLOGIN`.
+
+pgaudit existe no Supabase ([documentação](https://supabase.com/docs/guides/database/extensions/pgaudit), outubro de 2026) e aceita a configuração por papel. `pgaudit.log_parameter` é restrito. **Não está verificado** se a extensão está ligada no `iam-pessoas`. Não se sonda produção. O log do pgaudit não entra na transação da função: um `ROLLBACK` não apaga a linha `AUDIT`.
 - `dblink` (transação autônoma dentro da função) fica de fora: poria senha de conexão dentro do banco e daria ao dono da função um segundo caminho de escrita.
 
 Testes no `eventos_local`: 51 ids falham e a tentativa commitada continua lá; depois de `ROLLBACK` da chamada, a tentativa commitada continua lá; com pgaudit ligado no cluster local, a entrada `AUDIT` da função também continua. Sem a extensão no cluster local, o teste do pgaudit fica explícito como não executado, e o da tentativa commitada não.
@@ -106,17 +110,27 @@ Retenção: **a definir** pelo usuário. Até lá não há expurgo, igual ao `re
 
 No relato do GH-System (`406356e8`), a RLS da pessoa e de `pessoa_dado_sensivel` está ligada, sem policy e sem `FORCE`, e não há `GRANT`. Com isso, uma função `SECURITY DEFINER` só vê linha se o dono dela for uma destas três coisas: dono da tabela, superusuário, ou papel com `BYPASSRLS`. Dono de tabela passa pela RLS quando `FORCE` está desligado. Superusuário e `BYPASSRLS` passam mesmo com `FORCE`. Sem `GRANT`, qualquer outro papel toma permissão negada; com `GRANT` e sem policy, a RLS devolve zero linhas. Não dá para contar com `SELECT` implícito.
 
-A opção (A) é a função pertencer ao papel que roda a 0029 (`MIGRATION_DATABASE_URL`). A opção (B) é um dono dedicado, `NOLOGIN`, sem `BYPASSRLS` e sem ser superusuário, com `GRANT SELECT` nas quatro colunas do schema confirmado (`nome_completo`, `telefone`, `data_nascimento` na pessoa; `cpf` em `sensivel.pessoa_dado_sensivel`) e uma policy de `SELECT` explícita para esse papel (ou mecanismo equivalente: policy que nomeia o papel). Cidade fica em `eventos`, que este repo já possui. (B) grava `GRANT` e policy no schema do GH. Isso exige a ciência e a ação no schema do outro dono, e o nome do schema já confirmado.
+A opção (A) é a função pertencer ao papel que roda a 0029 (`MIGRATION_DATABASE_URL`). A opção (B) é o papel `eventos_dono_leitura_sdc`: `NOLOGIN NOINHERIT NOBYPASSRLS NOCREATEDB NOCREATEROLE`, sem ser superusuário. Ele é o dono das duas funções. O `GRANT SELECT` cobre **cada coluna que a função lê**, não só as quatro de dado:
+
+- `core.pessoa`: `id`, `nome_completo`, `telefone`, `data_nascimento`, `ativo`, `deleted_at`;
+- `sensivel.pessoa_dado_sensivel`: `pessoa_id`, `cpf`, `deleted_at`;
+- `eventos.pessoa_evento`: `pessoa_id`, `cidade`, `uf`;
+- `eventos.pedido_sdc`: `id`, `pessoa_id`, `tipo`, `situacao`;
+- `eventos.trecho_voo`: `pedido_id`, `data_desejada`, `partida_em`.
+
+Fora dessa lista não há `GRANT` (`nome_social`, `email`, `foto`, `rg`, `endereco`). A policy é `FOR SELECT TO eventos_dono_leitura_sdc` em `core.pessoa` e em `sensivel.pessoa_dado_sensivel`, `USING (true)`. As tabelas de `eventos` já são deste repo: o mesmo papel recebe o `GRANT` das colunas acima, sem policy no schema do GH. (B) grava `GRANT` e policy no schema do GH. Isso exige a ciência ao GH, inclusive de que um `DROP COLUMN` numa coluna citada pela função `BEGIN ATOMIC` falha enquanto a função existir. O nome do schema continua a hipótese `core`, confirmada no catálogo.
 
 A 0029 aborta se o **dono da função** tiver `rolsuper` ou `rolbypassrls`. Esse aborto torna (A) inviável justamente quando o papel da migration é o `postgres` do Supabase, que costuma ter `BYPASSRLS`. Não está verificado neste projeto. A decisão fica **condicionada** à resposta das consultas abaixo. Não se escolhe (A) no escuro.
 
 | Cenário do papel que roda a 0029 | (A) função desse papel | (B) dono dedicado |
 |---|---|---|
-| `postgres` com `BYPASSRLS` (o caso comum no Supabase) | Lê por `BYPASSRLS`. O aborto impede a 0029. Sem o aborto, viola a exigência. Inviável | Viável, se esse papel puder criar o dono, o `GRANT` nas 4 colunas e a policy, e transferir o owner da função. O dono dedicado não herda `BYPASSRLS` |
-| Sem `BYPASSRLS` e não é dono das tabelas do GH | Não lê: sem `GRANT` a chamada falha; com `GRANT` e sem policy, zero linhas. Inviável | Inviável a partir deste papel: ele não dá `GRANT` nem cria policy na tabela do GH. A 0029 espera um papel que possa |
-| É o dono das tabelas do GH, sem ser superusuário e sem `BYPASSRLS` | Lê pelo privilégio implícito de dono, porque `FORCE` está desligado. Funciona e contradiz «não depender de `SELECT` implícito». Não é o caminho | Viável: o mesmo papel emite o `GRANT` e a policy e entrega a função ao dono dedicado |
+| `postgres` com `BYPASSRLS` (o caso comum no Supabase) | Lê por `BYPASSRLS`. O aborto impede a 0029. Sem o aborto, viola a exigência. Inviável | Viável se esse papel for dono das tabelas do GH ou tiver `GRANT OPTION` nelas: cria o dono dedicado, o `GRANT` de cada coluna usada e a policy, e transfere o owner da função. O dono dedicado não herda `BYPASSRLS` |
+| Sem `BYPASSRLS`, não é dono das tabelas do GH e não tem `GRANT OPTION` | Não lê. Inviável | **Bloqueio.** Não é fallback para (A) nem para outro papel. A 0029 não é aplicada até existir um papel que seja dono ou tenha `GRANT OPTION` |
+| É o dono das tabelas do GH, sem ser superusuário e sem `BYPASSRLS` | Lê pelo privilégio implícito de dono, porque `FORCE` está desligado. Não é o caminho | Viável: o mesmo papel emite o `GRANT` e a policy e entrega a função ao dono dedicado |
 
-Recomendação, condicionada: **(B)**, no cenário em que o papel da migration consegue emitir `GRANT` e policy (primeira ou terceira linha). (A) não é o caminho em nenhuma linha: ou o aborto a impede, ou ela não lê, ou ela lê só pelo implícito. Se a consulta mostrar a segunda linha, (B) também não sai deste repo; a 0029 fica parada até um papel que possa alterar o schema confirmado aplicar o `GRANT` e a policy. Nada disso é aplicado antes da confirmação do schema.
+Recomendação, condicionada: **(B)**, só quando o papel da migration for dono das tabelas do GH ou tiver `GRANT OPTION` (primeira ou terceira linha). (A) não é o caminho. A segunda linha é bloqueio: a 0029 não se aplica e não há fallback. Nada disso ocorre antes do catálogo confirmar `core`.
+
+Teste de privilégio, sem ler dado: para o dono dedicado, `has_column_privilege` é verdadeiro em cada coluna da lista e falso em `core.pessoa.email`, `core.pessoa.nome_social`, `core.pessoa.foto` e `sensivel.pessoa_dado_sensivel.rg`.
 
 Quem responde é o usuário ou o DevOps, com leitura no catálogo. Este texto não roda isso no `iam-pessoas`.
 
@@ -148,35 +162,63 @@ Depois que a função for o único caminho da SDC para os cinco campos, Dados es
 Arquivo `src/core/db/migrations/0029_….sql`, com `.down.sql`. Só esta função, o papel chamador, a tabela de log, os gatilhos e os grants dela. O cabeçalho diz:
 
 - é a PR-16, posição 0029 (depois da 0028 / PR-6, antes da 0030 / PR-15; a 0027 é a PR #59);
-- toca o schema confirmado da pessoa (`core` ou `public`) e `sensivel`, objetos de outro dono, só lendo `nome_completo`, `telefone`, `data_nascimento` e, se o contrato tiver, `ativo` e `deleted_at`, mais `sensivel.pessoa_dado_sensivel.cpf` (e `deleted_at`, se existir); o papel do Eventos não tem CPF nem nascimento;
-- não cria tabela nem coluna nesses schemas; a opção (B) dá `GRANT` e policy neles, no schema já confirmado;
+- na hipótese principal lê `core` e `sensivel` e, na opção (B), grava neles `GRANT SELECT` das colunas usadas e policy `FOR SELECT TO eventos_dono_leitura_sdc`; não cria tabela nem coluna;
+- um `DROP COLUMN` no GH, em coluna citada pela função `BEGIN ATOMIC`, falha enquanto a função existir; isso entra na ciência ao GH;
 - teste só no `eventos_local`, `127.0.0.1:55432`;
 - não aplicar no `iam-pessoas` sem confirmação explícita.
 
-A leitura das colunas do GH fica numa função `LANGUAGE sql` com `BEGIN ATOMIC` (Postgres 14+), qualificando o schema **confirmado**. Função `plpgsql` não registra dependência de coluna. `BEGIN ATOMIC` registra. Os limites (cardinalidade, finalidade, taxa) ficam na função externa. O teste de contrato e a 0029 usam esse schema confirmado. O teste falha se `gh-schema.sql` qualificar `pessoa` num schema diferente do confirmado, ou se faltar no schema confirmado `nome_completo`, `nome_social`, `data_nascimento`, `cpf`, ou `ativo`/`deleted_at` quando o filtro os citar. A 0029 não é redigida, e não entra na fila de merge, antes dessa confirmação.
+Há duas funções. A interna, `eventos.ler_passageiro_colunas`, é `LANGUAGE sql` com `BEGIN ATOMIC`. `plpgsql` não registra dependência de coluna; `BEGIN ATOMIC` registra, e por isso um `DROP COLUMN` no GH falha até a função ser removida. A externa, `eventos.ler_dados_de_passageiro`, é dona da cardinalidade, da finalidade, da taxa e do teto de N. As duas pertencem a `eventos_dono_leitura_sdc` (`NOLOGIN`, sem `BYPASSRLS`). `REVOKE ALL` na interna, de `PUBLIC` e de `app_eventos_sdc`. `GRANT EXECUTE` da externa só para `app_eventos_sdc`. Teste: `has_function_privilege('app_eventos_sdc', 'eventos.ler_passageiro_colunas(uuid[], text, integer, date)', 'EXECUTE')` é falso, e a chamada direta falha.
 
-Ilustração, não é o arquivo:
+O filtro de voo, a janela, `ativo` e `deleted_at` estão no corpo da interna, abaixo.
 
 ```sql
-CREATE FUNCTION eventos.ler_passageiro_colunas(p_pessoa_ids uuid[])
-  RETURNS TABLE (pessoa_id uuid, nome_completo text, telefone text, cidade text, uf text, cpf text, data_nascimento date)
-  LANGUAGE sql
-  BEGIN ATOMIC
-    SELECT p.id, p.nome_completo, p.telefone, pe.cidade, pe.uf,
-           CASE WHEN /* modo revelação */ true THEN s.cpf ELSE '***.***.***-**' END,
-           p.data_nascimento
-      -- Hipótese principal: core.pessoa. public.pessoa só se o catálogo não achar core.
-      FROM core.pessoa p
-      LEFT JOIN sensivel.pessoa_dado_sensivel s ON s.pessoa_id = p.id
-      LEFT JOIN eventos.pessoa_evento pe ON pe.pessoa_id = p.id
-     WHERE p.deleted_at IS NULL AND p.ativo
-       AND s.deleted_at IS NULL
-       AND p.id = ANY (p_pessoa_ids);
-       -- mais o filtro de voo, situação e janela, no arquivo de verdade
-  END;
+CREATE FUNCTION eventos.ler_passageiro_colunas(
+  p_pessoa_ids uuid[], p_modo text, p_janela_dias integer, p_hoje date
+) RETURNS TABLE (
+  pessoa_id uuid, nome_completo text, telefone text, cidade text, uf text,
+  cpf text, data_nascimento date
+)
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = ''
+BEGIN ATOMIC
+  SELECT p.id, p.nome_completo, p.telefone, pe.cidade, pe.uf,
+         CASE
+           WHEN s.cpf IS NULL THEN NULL
+           WHEN p_modo = 'REVELACAO' THEN s.cpf
+           ELSE '***.***.***-**'
+         END,
+         p.data_nascimento
+    FROM core.pessoa p
+    LEFT JOIN sensivel.pessoa_dado_sensivel s
+      ON s.pessoa_id = p.id AND s.deleted_at IS NULL
+    LEFT JOIN eventos.pessoa_evento pe ON pe.pessoa_id = p.id
+   WHERE p.id = ANY (p_pessoa_ids)
+     AND p.deleted_at IS NULL
+     AND p.ativo
+     AND (
+       SELECT max(COALESCE((t.partida_em AT TIME ZONE 'America/Sao_Paulo')::date, t.data_desejada))
+         FROM eventos.trecho_voo t
+         JOIN eventos.pedido_sdc v ON v.id = t.pedido_id
+        WHERE v.pessoa_id = p.id
+          AND v.tipo = 'VOO'
+          AND v.situacao IN ('PEDIDO', 'EMITIDO', 'ALTERADO')
+     ) IS NOT NULL
+     AND (
+       SELECT max(COALESCE((t.partida_em AT TIME ZONE 'America/Sao_Paulo')::date, t.data_desejada))
+         FROM eventos.trecho_voo t
+         JOIN eventos.pedido_sdc v ON v.id = t.pedido_id
+        WHERE v.pessoa_id = p.id
+          AND v.tipo = 'VOO'
+          AND v.situacao IN ('PEDIDO', 'EMITIDO', 'ALTERADO')
+     ) + p_janela_dias >= p_hoje;
+END;
+REVOKE ALL ON FUNCTION eventos.ler_passageiro_colunas(uuid[], text, integer, date) FROM PUBLIC;
 ```
 
-O `CASE` da ilustração está incompleto de propósito. O arquivo de verdade separa `LISTA` e `REVELACAO` para a lista não materializar o CPF inteiro.
+`CANCELADO` não entra na lista de `situacao`. Data de voo nula deixa o `max(...)` nulo e a linha de fora. `p_hoje` é o dia em São Paulo, calculado pela função externa. `p_janela_dias` já passou pelo teto. `LISTA` não devolve o CPF inteiro; `REVELACAO` devolve, e só quando não é nulo o texto mascarado se aplica.
+
+No deploy, a 0029 confere o catálogo sem ler dado pessoal: `information_schema.columns` e `pg_policy` para a presença das colunas e da policy, e `has_column_privilege` para cada coluna usada e para as que ficam de fora. Se a conferência falha, a migration falha. Não há `SELECT` em `cpf`, nome ou telefone.
 
 ### Down
 
@@ -218,10 +260,10 @@ Além dos testes do filtro, do teto e do `ROLLBACK`: produção não impersona. 
 
 ## Banco compartilhado
 
-- Dependência de coluna: função `plpgsql` não registra dependência de coluna. A leitura fica em `LANGUAGE sql` … `BEGIN ATOMIC`, no schema confirmado. O teste de contrato falha se a fixture divergir desse schema, ou se a coluna confirmada não existir. A fixture sozinha não é o critério de verdade.
+- Dependência de coluna: `plpgsql` não registra dependência. `BEGIN ATOMIC` registra. Um `DROP COLUMN` no GH, numa coluna citada, falha enquanto `eventos.ler_passageiro_colunas` existir. Isso entra na ciência ao GH, junto do `GRANT` e da policy. O teste de contrato falha se a fixture divergir do schema confirmado.
 - Fonte do schema de produção: o ADR 0001 diz que `core` foi aplicado a partir de `feat/banco-iam-pessoas`, branch local, sem push. O commit `b5026dd` não está no remoto. O `main` em `406356e8` ainda modela `public.pessoa`. Um `db:migrate` desse `main` no `iam-pessoas` criaria `public.pessoa` ao lado de `core.pessoa`. Mitigação ao GH: publicar essa branch e a `gh_0004`, fixar `schemaFilter` nos schemas dela (sem `eventos`) e não usar `push`. No drizzle-kit 0.31.10, filtro omitido olha `public`; um upgrade pode ver `eventos` e propor `DROP`. A 0029 não entra na `main` antes do catálogo confirmar `core` e, se a opção (B) for a da consulta, antes da ciência ao GH.
 - Dono: a recomendação condicionada é (B). (A) não é o caminho. A tabela de log tem `FORCE ROW LEVEL SECURITY`. O filtro de voo, janela e `deleted_at` está no SQL da função, não numa policy da tabela de pessoa.
-- Privilégio: sem `GRANT` e com RLS sem policy, o dono da função não lê por um `SELECT` comum. (B) cria o `GRANT` das quatro colunas e a policy no schema confirmado. Se esse `GRANT` não for possível para o papel da migration, a 0029 não aplica. A SDC vê erro, não CPF.
+- Privilégio: sem `GRANT` e com RLS sem policy, o dono dedicado não lê. (B) cria o `GRANT` de cada coluna usada e a policy `FOR SELECT`. Se o papel da migration não for dono nem tiver `GRANT OPTION`, a 0029 fica bloqueada. Não há fallback. A SDC vê erro, não CPF.
 - Como detectar: teste de contrato no `eventos_local` contra o schema confirmado. Não se sonda o `iam-pessoas` daqui. As duas consultas de catálogo da seção do dono são do usuário ou do DevOps.
 
 ## Performance / latência
@@ -234,5 +276,5 @@ A lista faz uma chamada com no máximo 50 ids, não uma por passageiro. O log in
 2. **Segurança** — rever este texto. A PR-16 segue bloqueada até esse aceite e até o schema confirmado.
 3. **Dados** — não escrever a 0029 antes do schema confirmado. Seguem levantando a origem de `core.pessoa` na fixture. Com o schema em mãos, a 0029 e o `.down.sql` vêm depois da 0027 (PR #59) e da 0028, com dono dedicado (B) se a consulta mostrar que o papel da migration pode dar `GRANT` e policy. Testar no `eventos_local`. Não aplicar no `iam-pessoas`. Handoff seguinte: `GRANT` por coluna de `app_eventos_leitura` em `pessoa_evento`.
 4. **Dev** — modos `LISTA` e, se aceito, `REVELACAO`; log de tentativa commitado antes; redator; teste do “Entrar como”; teste do CPF sentinela `90000000191`. Atualizar a lista fechada de campos de propósito.
-5. **DevOps** — `LOGIN` e senha de `app_eventos_sdc`, pool só dessa chamada, `statement_timeout` e `CONNECTION LIMIT` no papel, pgaudit com `pgaudit.log = 'function'` nesse papel, e confirmação de que o schema `eventos` não está exposto no PostgREST.
+5. **DevOps** — conferir `pgaudit.log = 'function'` e o alerta do log do Postgres **antes** de dar `LOGIN` a `app_eventos_sdc`. Sem essa conferência o papel fica `NOLOGIN`. Pool só dessa chamada, `statement_timeout`, `CONNECTION LIMIT`, e confirmação de que o schema `eventos` não está exposto no PostgREST.
 6. **Gate** — merge só com confirmação explícita, porque a `main` migra o `iam-pessoas` sozinha.

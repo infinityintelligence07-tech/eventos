@@ -94,7 +94,7 @@ Sem nome, sem CPF, sem linha da planilha, sem parecer.
 
 ## Performance / latência
 
-Não há consulta por solicitação. A recusa pelo teto é um comando: conta as linhas e insere `EXPORTACAO_CUSTOS_RECUSADA`. A exportação que gera arquivo lê as linhas (no máximo 10 mil) numa ida. O arquivo e o SHA-256 são montados na memória do processo, sem outra consulta. O `INSERT` da auditoria, com filtros, origem e hash, vai na mesma conexão, em seguida, não numa segunda tela e não num laço. São duas idas ao banco (~230 ms) porque o hash só existe depois dos bytes, e não dá para calculá-lo dentro do `SELECT` sem montar o arquivo no Postgres. A resposta ao navegador sai depois disso, com `Cache-Control: no-store`.
+Não há consulta por solicitação. A recusa pelo teto é um comando: conta as linhas e insere `EXPORTACAO_CUSTOS_RECUSADA`. A exportação que gera arquivo lê as linhas (no máximo 10 mil) numa ida. O arquivo e o SHA-256 são montados na memória do processo, sem outra consulta. O `INSERT` da auditoria, com filtros, origem e hash, vai na mesma conexão, em seguida, não numa segunda tela e não num laço. São duas idas ao banco (~230 ms) porque o hash só existe depois dos bytes, e não dá para calculá-lo dentro do `SELECT` sem montar o arquivo no Postgres. A resposta ao navegador sai depois disso, com `Cache-Control: no-store`. Se o `INSERT` da auditoria falhar, o arquivo não é entregue: a ação responde erro e não manda o corpo. Falha fechada.
 
 ## Ordem por especialista
 
