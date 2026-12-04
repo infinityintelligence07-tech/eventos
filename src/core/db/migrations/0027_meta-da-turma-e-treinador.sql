@@ -7,7 +7,12 @@
 --       evento cujo histórico mostra que o público foi editado; os demais ficam nulos para a sincronização.
 -- O tipo da origem não veio fechado no ADR: text + CHECK, como as outras colunas de código deste schema.
 -- meta_turma, quando preenchida, é >= 0. Nulo continua valendo: o CHECK do Postgres trata nulo como desconhecido.
--- Cada CHECK entra NOT VALID e é validado em seguida: a validação não pede o lock exclusivo da tabela.
+-- Cada CHECK entra NOT VALID e é validado em seguida. Isso não solta o ACCESS EXCLUSIVE antes do commit:
+-- o drizzle-orm 0.45 aplica todas as migrations pendentes numa transação só, e o lock do ADD COLUMN dura
+-- até esse COMMIT.
+-- lock_timeout de 5s nesta transação: se o lock exclusivo não sair nesse prazo, o lote inteiro desfaz.
+-- SET LOCAL vale até o fim da transação, então as migrations seguintes do mesmo lote (0028+) herdam os 5s.
+SET LOCAL lock_timeout = '5s';--> statement-breakpoint
 -- app_eventos passa a poder gravar publico_origem (a tela, quando o código novo chegar). meta_turma fica com
 -- o worker, que já tem UPDATE na tabela inteira.
 ALTER TABLE "eventos"."evento" ADD COLUMN "meta_turma" integer;--> statement-breakpoint
@@ -23,18 +28,26 @@ ALTER TABLE "eventos"."evento" VALIDATE CONSTRAINT "evento_publico_origem_check"
 -- objetos com expectativaPublico e pessoasNaFila. O id do evento está em entidade_id e em evento_id.
 -- "Mexeu no público" = os dois expectativaPublico diferem. A ação que só muda a fila não marca.
 -- Idempotente: a segunda rodada não alcança linha que já deixou de ser nula (MANUAL, META ou INSCRITOS).
-UPDATE eventos.evento e
-   SET publico_origem = 'MANUAL'
- WHERE e.publico_origem IS NULL
-   AND EXISTS (
-     SELECT 1
-       FROM eventos.registro_acao r
-      WHERE r.entidade = 'EVENTO'
-        AND r.acao = 'DADOS_DO_EVENTO_ALTERADOS'
-        AND r.evento_id = e.id
-        AND r.entidade_id = e.id
-        AND (r.dados -> 'de' -> 'expectativaPublico') IS DISTINCT FROM (r.dados -> 'para' -> 'expectativaPublico')
-   );--> statement-breakpoint
+-- O UPDATE é o mesmo de antes; o bloco só conta as linhas e avisa. Não grava registro_acao.
+DO $$
+DECLARE
+  n integer;
+BEGIN
+  UPDATE eventos.evento e
+     SET publico_origem = 'MANUAL'
+   WHERE e.publico_origem IS NULL
+     AND EXISTS (
+       SELECT 1
+         FROM eventos.registro_acao r
+        WHERE r.entidade = 'EVENTO'
+          AND r.acao = 'DADOS_DO_EVENTO_ALTERADOS'
+          AND r.evento_id = e.id
+          AND r.entidade_id = e.id
+          AND (r.dados -> 'de' -> 'expectativaPublico') IS DISTINCT FROM (r.dados -> 'para' -> 'expectativaPublico')
+     );
+  GET DIAGNOSTICS n = ROW_COUNT;
+  RAISE NOTICE '0027 backfill MANUAL: % evento(s)', n;
+END $$;--> statement-breakpoint
 INSERT INTO eventos.funcao (codigo, nome) VALUES
   ('TREINADOR', 'Treinador')
 ON CONFLICT (codigo) DO NOTHING;--> statement-breakpoint
