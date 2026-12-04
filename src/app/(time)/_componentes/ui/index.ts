@@ -58,6 +58,7 @@ export { ACAO_NAO_EXECUTADA, errosDoCampo, type FalhaDaAcao, type ResultadoAcao,
 export { FaixaSemPermissao, motivoSemPermissao, SemPermissaoNaAcao } from "./permissao";
 export { ResumoDeErros } from "./resumo-de-erros";
 export { type PropsDoSeletor, Seletor } from "./seletor";
+export { parametrosOcultosDoSeletor, type PropsDoSeletorDePeriodo, SeletorDePeriodo } from "./seletor-de-periodo";
 export type { OpcaoDoSeletor } from "./seletor-logica";
 export { SeloRegistradoPeloTime } from "./selo";
 export { Chip, ChipDaEscala, iconeDaSituacao, rotuloDaSituacao, type TomDoChip } from "./situacao";
