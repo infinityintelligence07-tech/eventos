@@ -293,6 +293,13 @@ describe.skipIf(!TEST_DATABASE_URL)("formulário de custo do staff no banco", ()
     expect(await carregarFormularioDoStaff(eventoId, caio.pessoaId, DURANTE_O_PRAZO)).toMatchObject({ situacao: "ENVIADA", solicitacao: { protocolo: peloTime.protocolo, registradaPeloTime: true } });
 
     expect(await um(`select count(*)::int as n from eventos.solicitacao_custo where pessoa_id = any($1)`, [[bia.pessoaId, caio.pessoaId]])).toEqual({ n: 2 });
+
+    // Segunda função no mesmo evento: o custo continua o da pessoa, não o de cada convocação.
+    const outraLinha = (await um(`insert into eventos.escala (evento_id, data, hora_inicio, hora_fim, quantidade_vagas, status) values ($1, '2026-12-16', '08:00', '18:00', 1, 'ABERTA') returning id`, [eventoId])).id as string;
+    await teste.sql(`insert into eventos.convocacao (escala_id, pessoa_id, status, principal) values ($1, $2, 'ACEITA', false)`, [outraLinha, bia.pessoaId]);
+    await expect(solicitarCusto(envio(), bia.ator, DURANTE_O_PRAZO)).rejects.toThrow(primeira.protocolo);
+    expect(await um(`select count(*)::int as n from eventos.solicitacao_custo where evento_id = $1 and pessoa_id = $2`, [eventoId, bia.pessoaId])).toEqual({ n: 1 });
+    expect(await carregarFormularioDoStaff(eventoId, bia.pessoaId, DURANTE_O_PRAZO)).toMatchObject({ situacao: "ENVIADA", solicitacao: { protocolo: primeira.protocolo } });
   });
 
   it("reprovada: a pessoa vê o motivo, corrige dentro do prazo e a solicitação volta para a fila", async () => {

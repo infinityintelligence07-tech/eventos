@@ -1,5 +1,5 @@
 import { type LinhaDaRegra, planejarVagas, type PlanoVagas, planoVazio } from "../domain/plano-vagas";
-import { calcularVagas, type Pendencia, RegraVagasInvalidaError, type Vaga } from "../domain/vagas";
+import { calcularVagas, type ConvocacaoContavel, escaladosDe, type Pendencia, RegraVagasInvalidaError, type Vaga } from "../domain/vagas";
 
 // Gera (ou recalcula) as vagas da escala de um evento a partir da regra do tipo.
 // Só cria vagas, sem pessoas: a escala fica em RASCUNHO para o time completar.
@@ -11,6 +11,8 @@ export type EventoParaVagas = {
   regraVagas: unknown;
   expectativaPublico: number | null;
   pessoasNaFila: number | null;
+  /** Convocações lidas na mesma consulta das linhas da escala. O domínio conta o apoio. */
+  convocacoes: readonly ConvocacaoContavel[];
 };
 
 /** O que o serviço precisa do banco, tudo dentro de uma transação com o evento travado. */
@@ -50,10 +52,14 @@ export async function gerarVagasDoEvento(repositorio: RepositorioVagas, eventoId
 
     let resultado;
     try {
-      resultado = calcularVagas(evento.regraVagas, {
-        expectativa_publico: evento.expectativaPublico,
-        pessoas_na_fila: evento.pessoasNaFila,
-      });
+      resultado = calcularVagas(
+        evento.regraVagas,
+        {
+          expectativa_publico: evento.expectativaPublico,
+          pessoas_na_fila: evento.pessoasNaFila,
+        },
+        escaladosDe(evento.convocacoes),
+      );
     } catch (cause: unknown) {
       if (cause instanceof RegraVagasInvalidaError) return { situacao: "REGRA_INVALIDA", erros: cause.erros };
       throw cause;

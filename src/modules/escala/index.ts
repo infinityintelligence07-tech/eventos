@@ -1,10 +1,21 @@
 export {
   calcularVagas,
   compilarRegraVagas,
+  contarApoioEscalado,
+  type ConvocacaoContavel,
+  convocacoesContaveisSchema,
   type DadosDoEvento,
+  type EscaladosNoEvento,
+  escaladosDe,
+  formulaCitaEscalados,
+  funcoesDoApoioEscalado,
+  FUNCOES_DE_APOIO,
   type Pendencia,
   RegraVagasInvalidaError,
   type ResultadoVagas,
+  staffDescontaApoio,
+  TEXTO_DO_DESCONTO_DE_STAFF,
+  TEXTO_SEM_DESCONTO_DE_STAFF,
   totalDeVagas,
   type Vaga,
   VARIAVEIS_DO_EVENTO,
@@ -43,6 +54,7 @@ export {
   escalaEditavel,
   eventoEncerrado,
   type MotivoDaPendencia,
+  textoDaPendencia,
   transicaoDaEscala,
 } from "./domain/status-escala";
 export { type AcaoDaConvocacao, rotuloDaConvocacao, transicaoDaConvocacao } from "./domain/convocacao";
@@ -103,14 +115,16 @@ export {
   RECORTES_DA_GESTAO,
   RECORTES_DO_OPERACIONAL,
   RECORTES_DO_TATICO,
+  dicaDasPessoasNaTrilha,
   rotuloDoPrazo,
+  textoDasPessoasNaTrilha,
   type TrilhaDoQuadro,
   trilhasDoOperacional,
   trilhasDoTatico,
 } from "./domain/quadro";
 export { type Candidato, type Disponibilidade, type NivelNaFuncao, nivelParaSugestao, ordenarSugestoes, pontuacaoDaSugestao, type Sugestoes } from "./domain/sugestao";
 export { type Coordenada, distanciaKm } from "./domain/distancia";
-export { type LinhaDaMontagem, type LinhaResumida, type ResumoDaMontagem, resumoDaMontagem } from "./domain/montagem";
+export { contarPessoas, dicaDaContagem, type LinhaDaMontagem, type LinhaResumida, resumoDaBarra, type ResumoDaMontagem, resumoDaMontagem, textoDePessoas } from "./domain/montagem";
 export { type PontoDeAtencao, pontosDeAtencao, type SituacaoParaAtencao } from "./domain/atencao";
 export { descreverLinha, type LinhaGuiada, lerRegraGuiada, type ModoDaVaga, regraDasLinhas } from "./domain/regra-guiada";
 export {

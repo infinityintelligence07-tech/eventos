@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { convocacaoAtiva, type StatusConvocacao } from "./convite";
 import {
   avaliarFormula,
   compilarFormula,
@@ -18,7 +19,129 @@ export const VARIAVEIS_DO_EVENTO = ["expectativa_publico", "pessoas_na_fila"] as
 export type VariavelDoEvento = (typeof VARIAVEIS_DO_EVENTO)[number];
 export type DadosDoEvento = Partial<Record<VariavelDoEvento, number | null>>;
 
-const codigoFuncao = z.string().regex(/^[A-Z0-9_]{2,30}$/, "código de função em MAIÚSCULAS");
+const CODIGO_DE_FUNCAO = /^[A-Z0-9_]{2,30}$/;
+const PREFIXO_ESCALADOS = "escalados_";
+
+const codigoFuncao = z.string().regex(CODIGO_DE_FUNCAO, "código de função em MAIÚSCULAS");
+
+/**
+ * Funções de apoio que a sugestão de STAFF desconta. A fórmula gravada não muda:
+ * o desconto acontece depois de avaliá-la.
+ */
+export const FUNCOES_DE_APOIO = ["DJ", "FOTOGRAFO", "SOCIAL_MEDIA", "PALESTRANTE"] as const;
+export type FuncaoDeApoio = (typeof FUNCOES_DE_APOIO)[number];
+
+export const TEXTO_DO_DESCONTO_DE_STAFF =
+  "No evento, a sugestão de Staff ainda desconta quem já está escalado como DJ, fotógrafo, social media ou palestrante. A mesma pessoa em duas dessas funções conta uma vez. A sugestão não fica abaixo de 0.";
+
+export const TEXTO_SEM_DESCONTO_DE_STAFF = "Definido em cada evento: não desconta quem já está escalado.";
+
+const statusDaConvocacao = z.enum(["SUGERIDA", "CONVIDADA", "ACEITA", "RECUSADA", "CANCELADA"]);
+
+/** O que a consulta da escala entrega para o domínio contar. Validado na borda do repositório. */
+export const convocacaoContavelSchema = z
+  .object({
+    pessoaId: z.string().min(1),
+    funcao: z.string().min(1),
+    status: statusDaConvocacao,
+  })
+  .strict();
+
+export type ConvocacaoContavel = { pessoaId: string; funcao: string; status: StatusConvocacao };
+
+export const convocacoesContaveisSchema = z.array(convocacaoContavelSchema);
+
+export type EscaladosNoEvento = {
+  /** Pessoas distintas com convocação ativa em DJ, fotógrafo, social media ou palestrante. */
+  apoio: number;
+  /** Código da função → pessoas distintas ativas nela. Chave ausente é variável ausente na fórmula. */
+  porFuncao: Readonly<Record<string, number>>;
+};
+
+const escaladosSchema = z
+  .object({
+    apoio: z.number().int().min(0),
+    porFuncao: z.record(z.string().regex(CODIGO_DE_FUNCAO), z.number().int().min(0)),
+  })
+  .strict();
+
+export function variavelDeEscalados(nome: string): boolean {
+  if (!nome.startsWith(PREFIXO_ESCALADOS)) return false;
+  return CODIGO_DE_FUNCAO.test(nome.slice(PREFIXO_ESCALADOS.length));
+}
+
+function ehApoio(codigo: string): codigo is FuncaoDeApoio {
+  return (FUNCOES_DE_APOIO as readonly string[]).includes(codigo);
+}
+
+/**
+ * Quantas pessoas o desconto de Staff tira. Único ponto desta conta.
+ *
+ * Escolha provisória: pessoas distintas, não a soma das funções. Ana como DJ e fotógrafa
+ * conta 1. Se o produto passar a somar as funções, a mudança fica só aqui.
+ * RECUSADA e CANCELADA não ocupam vaga.
+ */
+export function contarApoioEscalado(convocacoes: readonly ConvocacaoContavel[]): number {
+  const pessoas = new Set<string>();
+  for (const convocacao of convocacoes) {
+    if (!ehApoio(convocacao.funcao) || !convocacaoAtiva(convocacao.status)) continue;
+    pessoas.add(convocacao.pessoaId);
+  }
+  return pessoas.size;
+}
+
+/** Funções de apoio com alguém ativo. O número de pessoas não é calculado aqui. */
+export function funcoesDoApoioEscalado(convocacoes: readonly ConvocacaoContavel[]): FuncaoDeApoio[] {
+  return FUNCOES_DE_APOIO.filter((funcao) => convocacoes.some((item) => item.funcao === funcao && convocacaoAtiva(item.status)));
+}
+
+/** Mapa do motor. As quatro funções de apoio entram com zero quando ninguém está nelas. */
+export function escaladosDe(convocacoes: readonly ConvocacaoContavel[]): EscaladosNoEvento {
+  const porFuncao = new Map<string, Set<string>>();
+  for (const funcao of FUNCOES_DE_APOIO) porFuncao.set(funcao, new Set());
+  for (const convocacao of convocacoes) {
+    if (!CODIGO_DE_FUNCAO.test(convocacao.funcao)) continue;
+    const pessoas = porFuncao.get(convocacao.funcao) ?? new Set<string>();
+    porFuncao.set(convocacao.funcao, pessoas);
+    if (!convocacaoAtiva(convocacao.status)) continue;
+    pessoas.add(convocacao.pessoaId);
+  }
+  const mapa: Record<string, number> = {};
+  for (const [funcao, pessoas] of porFuncao) mapa[funcao] = pessoas.size;
+  return { apoio: contarApoioEscalado(convocacoes), porFuncao: mapa };
+}
+
+function citaEscalados(expressao: Expressao): boolean {
+  for (const nome of variaveisDaFormula(expressao)) {
+    if (variavelDeEscalados(nome)) return true;
+  }
+  return false;
+}
+
+/** A fórmula personalizada já desconta sozinha quando cita `escalados_`. Fórmula inválida não cita. */
+export function formulaCitaEscalados(formula: string): boolean {
+  try {
+    return citaEscalados(compilarFormula(formula));
+  } catch (cause: unknown) {
+    if (cause instanceof FormulaInvalidaError) return false;
+    throw cause;
+  }
+}
+
+/** Staff com número calculado leva o desconto, menos quando a própria fórmula já cita escalados_. */
+export function staffDescontaApoio(regra: unknown): boolean {
+  let compiladas: FuncaoCompilada[];
+  try {
+    compiladas = compilarRegraVagas(regra);
+  } catch (cause: unknown) {
+    if (cause instanceof RegraVagasInvalidaError) return false;
+    throw cause;
+  }
+  const staff = compiladas.find((item) => item.funcao === "STAFF");
+  if (!staff || "digitado" in staff) return false;
+  if ("expressao" in staff && citaEscalados(staff.expressao)) return false;
+  return true;
+}
 
 const regraFuncaoSchema = z.union([
   z.object({ funcao: codigoFuncao, fixo: z.number().int().min(0) }).strict(),
@@ -76,7 +199,9 @@ export function compilarRegraVagas(json: unknown): FuncaoCompilada[] {
     } else {
       try {
         const expressao = compilarFormula(regra.formula);
-        const desconhecidas = [...variaveisDaFormula(expressao)].filter((nome) => !conhecidas.has(nome));
+        const desconhecidas = [...variaveisDaFormula(expressao)].filter(
+          (nome) => !conhecidas.has(nome) && !variavelDeEscalados(nome),
+        );
         if (desconhecidas.length > 0) {
           erros.push(
             `${regra.funcao}: usa ${desconhecidas.join(", ")}, que não é dado do evento nem função anterior`,
@@ -102,28 +227,52 @@ export function compilarRegraVagas(json: unknown): FuncaoCompilada[] {
 /**
  * Calcula as vagas. Se faltar um dado do evento (ex.: pessoas na fila ainda não informadas),
  * a função entra em `pendencias` e quem depende dela também, em vez de gerar 0 vagas.
+ *
+ * `escalados` é quem já está na escala. Sem ele, Staff com número calculado fica pendente:
+ * zero escondido esconderia uma consulta que esqueceu o mapa. Com ele, a sugestão de Staff
+ * (e só Staff) é a fórmula atual menos as pessoas distintas no apoio, com piso zero.
+ * Staff digitado não muda. Fórmula de Staff que já cita `escalados_` também não desconta de novo.
  */
-export function calcularVagas(regra: unknown, dados: DadosDoEvento): ResultadoVagas {
+export function calcularVagas(regra: unknown, dados: DadosDoEvento, escalados?: EscaladosNoEvento): ResultadoVagas {
+  const lidos = lerEscalados(escalados);
   const vagas: Vaga[] = [];
   const pendencias: Pendencia[] = [];
   const valores: Record<string, number | null | undefined> = { ...dados };
+  if (lidos) {
+    for (const [codigo, quantidade] of Object.entries(lidos.porFuncao)) {
+      valores[`${PREFIXO_ESCALADOS}${codigo}`] = quantidade;
+    }
+  }
 
   for (const funcao of compilarRegraVagas(regra)) {
-    if ("fixo" in funcao) {
-      valores[funcao.funcao] = funcao.fixo;
-      vagas.push({ funcao: funcao.funcao, quantidade: funcao.fixo });
-      continue;
-    }
     if ("digitado" in funcao) {
       valores[funcao.funcao] = undefined;
       pendencias.push({ funcao: funcao.funcao, digitar: true });
       continue;
     }
 
+    if ("fixo" in funcao) {
+      const quantidade = descontarApoio(funcao, funcao.fixo, lidos);
+      if (quantidade === null) {
+        valores[funcao.funcao] = undefined;
+        pendencias.push({ funcao: funcao.funcao, variavel: "escalados" });
+        continue;
+      }
+      valores[funcao.funcao] = quantidade;
+      vagas.push({ funcao: funcao.funcao, quantidade });
+      continue;
+    }
+
     try {
       const bruto = avaliarFormula(funcao.expressao, valores);
       // Vaga é inteira e não negativa; fração sobe (meia pessoa é uma pessoa).
-      const quantidade = Math.max(0, Math.ceil(Math.round(bruto * 1e9) / 1e9));
+      const inteira = Math.max(0, Math.ceil(Math.round(bruto * 1e9) / 1e9));
+      const quantidade = descontarApoio(funcao, inteira, lidos);
+      if (quantidade === null) {
+        valores[funcao.funcao] = undefined;
+        pendencias.push({ funcao: funcao.funcao, variavel: "escalados" });
+        continue;
+      }
       valores[funcao.funcao] = quantidade;
       vagas.push({ funcao: funcao.funcao, quantidade });
     } catch (cause: unknown) {
@@ -138,6 +287,27 @@ export function calcularVagas(regra: unknown, dados: DadosDoEvento): ResultadoVa
   }
 
   return { vagas, pendencias };
+}
+
+function lerEscalados(escalados: EscaladosNoEvento | undefined): EscaladosNoEvento | undefined {
+  if (escalados === undefined) return undefined;
+  const leitura = escaladosSchema.safeParse(escalados);
+  if (!leitura.success) {
+    throw new Error(`Contagem de escalados inválida: ${leitura.error.issues.map((issue) => issue.message).join("; ")}`);
+  }
+  return leitura.data;
+}
+
+/** Nulo = o chamador não mandou o mapa e Staff precisa dele. */
+function descontarApoio(
+  funcao: FuncaoCompilada,
+  quantidade: number,
+  escalados: EscaladosNoEvento | undefined,
+): number | null {
+  if (funcao.funcao !== "STAFF") return quantidade;
+  if ("expressao" in funcao && citaEscalados(funcao.expressao)) return quantidade;
+  if (!escalados) return null;
+  return Math.max(0, quantidade - escalados.apoio);
 }
 
 export function totalDeVagas(resultado: ResultadoVagas): number {

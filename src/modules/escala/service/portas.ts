@@ -31,6 +31,8 @@ export type LinhaTravada = {
   origem: "REGRA" | "MANUAL";
   confirmada: boolean;
   ativas: number;
+  /** Pessoas ativas nesta função. A consulta das linhas já traz; o domínio conta o apoio sem outra ida ao banco. */
+  pessoaIds: readonly string[];
 };
 
 export type ConvocacaoTravada = {

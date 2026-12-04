@@ -1,7 +1,19 @@
 import path from "node:path";
+import { transformSync } from "esbuild";
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
+  plugins: [
+    {
+      name: "compilar-tsx-nos-testes",
+      enforce: "pre",
+      transform(codigo, id) {
+        if (!id.endsWith(".tsx")) return;
+        const resultado = transformSync(codigo, { loader: "tsx", jsx: "automatic", format: "esm", sourcefile: id });
+        return { code: resultado.code, map: resultado.map };
+      },
+    },
+  ],
   test: {
     environment: "node",
     include: ["src/**/*.test.ts"],

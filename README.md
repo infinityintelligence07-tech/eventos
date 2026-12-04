@@ -100,7 +100,7 @@ Regras puras já prontas, com testes:
 
 | Módulo | Regra |
 |---|---|
-| `escala` | Vagas por tipo de evento a partir de `tipo_evento.regra_vagas` (Confronto, ASM). Fórmulas editáveis, avaliadas sem `eval`; dado faltando vira pendência, não 0. |
+| `escala` | Vagas por tipo de evento a partir de `tipo_evento.regra_vagas` (Confronto, ASM). Fórmulas editáveis, avaliadas sem `eval`; dado faltando vira pendência, não 0. A sugestão de Staff é a fórmula atual menos DJ, fotógrafo, social media e palestrante já escalados, com piso zero; a mesma pessoa em duas dessas funções conta uma vez. Pessoa em duas funções conta uma vez no total de pessoas; a vaga preenchida continua por função. |
 | `comunicacao` | Motor de copy: `{{evento.cidade}}`, `{{genero:ESCALADO\|ESCALADA}}`, lista do que falta, hash dos dados para marcar copy desatualizada, saudação e período em português. |
 | `eventos` | Código `SIGLA_POLO_EDIÇÃO`: montar, separar e normalizar o que foi digitado nas planilhas. |
 

@@ -21,6 +21,8 @@ import {
   type RegistroDaEscala,
   resumoDaMontagem,
   type ResumoDaMontagem,
+  staffDescontaApoio,
+  TEXTO_DO_DESCONTO_DE_STAFF,
   trilhaDaPessoa,
 } from "@/modules/escala";
 import { somarDias } from "@/modules/eventos";
@@ -49,7 +51,13 @@ export type MontagemDaEscala = {
 
 function explicacoesDaRegra(regra: unknown, nomeDaFuncao: (codigo: string) => string): Record<string, string> {
   try {
-    return Object.fromEntries(lerRegraGuiada(regra).map((linha) => [linha.funcao, descreverLinha(linha, nomeDaFuncao)]));
+    const desconta = staffDescontaApoio(regra);
+    return Object.fromEntries(
+      lerRegraGuiada(regra).map((linha) => {
+        const texto = descreverLinha(linha, nomeDaFuncao);
+        return [linha.funcao, linha.funcao === "STAFF" && desconta ? `${texto}. ${TEXTO_DO_DESCONTO_DE_STAFF}` : texto];
+      }),
+    );
   } catch (cause: unknown) {
     if (cause instanceof RegraVagasInvalidaError) return {};
     throw cause;
