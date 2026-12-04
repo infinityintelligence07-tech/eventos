@@ -5,7 +5,6 @@ import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { type BancoDeTeste, criarBancoDeTeste, TEST_DATABASE_URL } from "@/test/banco";
-import { lerCredenciaisLocais, urlLocal } from "@/test/credenciais-locais";
 
 // Migration 0027 (ADR 0002 e ADR 0003): colunas da meta e a função TREINADOR.
 // O banco de teste nasce com ela aplicada (up). O teste desce, grava um evento como era antes, sobe de novo
@@ -26,16 +25,21 @@ describe.skipIf(!TEST_DATABASE_URL)("migration 0027 (meta da turma e função Tr
 
   const um = async (texto: string, params: unknown[] = []) => ((await banco.sql(texto, params)) as Record<string, unknown>[])[0]!;
   const textoDaMigration = () => readFileSync(path.join(MIGRATIONS, `${ARQUIVO}.sql`), "utf8").replaceAll("--> statement-breakpoint", "");
-  const executarComAvisos = async (sql: string) => {
-    const credenciais = lerCredenciaisLocais();
-    if (!credenciais) throw new Error("sem credenciais locais");
+  const clienteDoTeste = async () => {
+    if (!TEST_DATABASE_URL) throw new Error("TEST_DATABASE_URL não definida");
     const nome = (await um("select current_database() as nome")).nome as string;
-    const cliente = new Client({ connectionString: urlLocal("postgres", credenciais.postgres, nome) });
+    const url = new URL(TEST_DATABASE_URL);
+    url.pathname = `/${nome}`;
+    const cliente = new Client({ connectionString: url.toString() });
+    await cliente.connect();
+    return cliente;
+  };
+  const executarComAvisos = async (sql: string) => {
+    const cliente = await clienteDoTeste();
     const avisos: string[] = [];
     const ouvir = (aviso: { message?: string }) => {
       if (aviso.message) avisos.push(aviso.message);
     };
-    await cliente.connect();
     cliente.on("notice", ouvir);
     try {
       await cliente.query(sql);
@@ -249,16 +253,12 @@ describe.skipIf(!TEST_DATABASE_URL)("migration 0027 (meta da turma e função Tr
 
   it("na mesma transação, lock_timeout é 5s durante a 0027 e volta ao padrão antes do commit", async () => {
     await descer();
-    const credenciais = lerCredenciaisLocais();
-    if (!credenciais) throw new Error("sem credenciais locais");
-    const nome = (await um("select current_database() as nome")).nome as string;
-    const cliente = new Client({ connectionString: urlLocal("postgres", credenciais.postgres, nome) });
+    const cliente = await clienteDoTeste();
     const partes = readFileSync(path.join(MIGRATIONS, `${ARQUIVO}.sql`), "utf8")
       .split("--> statement-breakpoint")
       .map((parte) => parte.trim())
       .filter((parte) => parte.length > 0);
     const mostrar = async () => ((await cliente.query("SHOW lock_timeout")).rows[0] as { lock_timeout: string }).lock_timeout;
-    await cliente.connect();
     let commitou = false;
     try {
       await cliente.query("BEGIN");
