@@ -20,7 +20,7 @@ A ordem mora numa constante do domínio, por código:
 
 Uma função pura recebe a lista já carregada e devolve essa sequência na frente. Código ausente da constante vai para o fim, ordenado por `nome` em `pt-BR`. Essa ordenação do fim é só para a lista não pular de lugar a cada render; a decisão de produto é que não há ordem de negócio entre elas. Código novo que não esteja na constante cai nesse fim até um ADR o incluir.
 
-TREINADOR entra na constante mesmo antes da linha existir. A linha é um `INSERT` em `eventos.funcao` (`codigo = 'TREINADOR'`, nome “Treinador”), migration só de dado, número **a definir pelo gerente** (não é 0027–0030).
+TREINADOR entra na constante mesmo antes da linha existir. A linha é um `INSERT` em `eventos.funcao` (`codigo = 'TREINADOR'`, nome “Treinador”), migration só de dado, a **0027** (PR #59), a mesma das colunas `meta_turma` e `publico_origem` (ADR 0002).
 
 Vaga automática: TREINADOR entra em `regra_vagas` como função calculada (não `digitado`, não vaga `MANUAL`). A quantidade não está na decisão nem no código. Até o gerente dizer o fixo ou a fórmula, por tipo de evento, a função existe e aparece na ordem, e a regra não ganha um número inventado.
 
@@ -45,5 +45,5 @@ Vaga automática: TREINADOR entra em `regra_vagas` como função calculada (não
 ## Ordem por especialista
 
 1. **Dev** — constante, função pura e teste da ordem (fixas na frente; duas “demais” só desempatadas pelo nome; código desconhecido no fim).
-2. **Dados** — `INSERT` do TREINADOR quando o número da migration existir.
+2. **Dados** — `INSERT` do TREINADOR na migration 0027 (PR #59).
 3. **Dev**, depois da quantidade decidida pelo gerente — incluir TREINADOR na `regra_vagas` dos tipos que ele indicar, pela tela de regras ou por dado aditivo. Sem quantidade, esse passo não começa.

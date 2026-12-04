@@ -1,131 +1,191 @@
 # ADR 0007 — Dados mínimos da SDC e log de acesso
 
-- **Status:** proposto
-- **Substitui em parte:** [docs/09](../09-login-e-autorizacao.md) §15.4, no trecho que diz que telefone, documento e endereço não saem para a SDC. O resto da §15 continua valendo: e-mail, rua, PIX, função, escala, custos, motivo de cancelamento e ids internos não saem. A §15.7 previa um papel só da SDC; este ADR cria esse papel para a leitura sensível, não para o portal inteiro.
+- **Status:** proposto. A Segurança devolveu a versão anterior com três achados altos. Esta revisão incorpora os achados. A PR-16 (migration 0029) continua sem merge até a Segurança aceitar este texto e até a confirmação explícita de quem pediu.
+- **Substitui em parte:** [docs/09](../09-login-e-autorizacao.md) §15.4, no trecho que diz que telefone, documento e endereço não saem para a SDC. O resto da §15 continua valendo: e-mail, rua, PIX, função, escala, custos e ids internos não saem. A §15.7 previa um papel só da SDC; este ADR cria esse papel para a leitura, não para o portal inteiro.
+- **RIPD:** [docs/ripd-onda-0.md](../ripd-onda-0.md)
 
 ## Contexto
 
-O portal `/sdc` usa os mesmos papéis do time: `app_eventos` na escrita e `app_eventos_leitura` na leitura (docs/09 §15.7). Não existe `app_eventos_sdc`. A lista de voos escolhe coluna por coluna em `criarRepositorioDaSdc`. O nome do passageiro é `coalesce(nome_social, nome_completo)`. O teste “não vaza dado” exige que telefone, e-mail, documento e a cidade do cadastro não apareçam. A cidade que a SDC já vê é a do trecho (`origemCidade`), escrita no pedido.
+O portal `/sdc` usa os mesmos papéis do time: `app_eventos` na escrita e `app_eventos_leitura` na leitura (docs/09 §15.7). Não existe `app_eventos_sdc`. A lista de voos escolhe coluna por coluna em `criarRepositorioDaSdc`. O nome do passageiro hoje é `coalesce(nome_social, nome_completo)`. O teste “não vaza dado” exige que telefone, e-mail, documento e a cidade do cadastro não apareçam. A cidade que a SDC já vê é a do trecho (`origemCidade`), escrita no pedido. Não é a cidade de origem do cadastro.
 
-Onde cada dado mora, neste repositório:
+Onde cada dado mora, neste repositório e na fixture `src/test/fixtures/gh-schema.sql`:
 
-| Dado | Onde está | O papel do Eventos já lê? |
+| Dado | Coluna real | O papel do Eventos já lê? |
 |---|---|---|
-| Nome completo | `core.pessoa.nome_completo` | Sim, na proposta `docs/gh-proposta-papeis-do-eventos.sql` (coluna na lista do `GRANT`) |
-| Telefone | `core.pessoa.telefone` | Sim, a mesma lista. O repositório da SDC é que não seleciona a coluna |
-| Cidade de origem | `eventos.pessoa_evento.cidade` (e `uf`) | Sim. É tabela do Eventos. Não é a cidade do trecho |
-| CPF | `sensivel.pessoa_dado_sensivel.cpf` | Não. A proposta deixa o schema `sensivel` de fora. O teste do worker espera `SELECT` negado |
-| Nascimento | `core.pessoa.data_nascimento` | Não. A proposta cita a coluna e a exclui de propósito |
+| Nome completo | `core.pessoa.nome_completo` | Sim, na proposta `docs/gh-proposta-papeis-do-eventos.sql` |
+| Telefone | `core.pessoa.telefone` | Sim, a mesma lista. O repositório da SDC não seleciona a coluna |
+| Nascimento | `core.pessoa.data_nascimento` | Não. A proposta exclui a coluna de propósito |
+| Pessoa ativa | `core.pessoa.ativo` (boolean `NOT NULL`) | A proposta inclui `ativo` |
+| Pessoa apagada | `core.pessoa.deleted_at` | A proposta inclui `deleted_at` |
+| CPF | `sensivel.pessoa_dado_sensivel.cpf` | Não. O schema `sensivel` fica de fora. O teste do worker espera `SELECT` negado |
+| Dado sensível apagado | `sensivel.pessoa_dado_sensivel.deleted_at` | Não |
+| Cidade de origem | `eventos.pessoa_evento.cidade` (e `uf`) | Sim, `GRANT` da tabela inteira para `app_eventos_leitura` (migration 0005) |
 
-O schema `core` é do GH. O banco é um só: Postgres do Supabase `iam-pessoas` (`sa-east-1`, ref `rpnyvqinqdvqwripqlxj`), compartilhado pelo Eventos e pelo Hide GH. O `drizzle.config.ts` deste repo filtra `schemaFilter: ["eventos"]`. Mesmo assim a migration `0012` já lê e escreve `core.usuario_perfil` por uma função `SECURITY DEFINER` **no schema `eventos`** (`eventos.definir_perfis_do_eventos`), com `search_path` vazio e `REVOKE` de `PUBLIC`. Nenhuma migration daqui cria objeto dentro de `core` ou `sensivel`.
+Pedido de voo: `eventos.pedido_sdc.tipo = 'VOO'` e `situacao` em `PEDIDO`, `EMITIDO`, `ALTERADO`, `CANCELADO`. Compra feita é `EMITIDO`. A data do voo está no trecho: `trecho_voo.data_desejada` (sempre preenchida) e `trecho_voo.partida_em` (a partida comprada, nula enquanto não há compra).
 
-`eventos.registro_acao` é só de inclusão. O `CHECK` de `entidade` lista dezessete valores (ampliado por `DROP` + `ADD` na 0014 e na 0023). Uma leitura tem vários titulares, e a tabela não tem coluna de IP nem de finalidade. O `CHECK` de autoria exige `usuario_id` ou `acesso_sdc_id` conforme a origem.
+O schema `core` é do GH. O banco é um só: Postgres do Supabase `iam-pessoas` (`sa-east-1`, ref `rpnyvqinqdvqwripqlxj`). O `drizzle.config.ts` deste repo filtra `schemaFilter: ["eventos"]`. A migration `0012` já lê e escreve `core.usuario_perfil` por função `SECURITY DEFINER` no schema `eventos`. Nenhuma migration daqui cria objeto dentro de `core` ou `sensivel`.
 
-Pedido de voo: `eventos.pedido_sdc.tipo = 'VOO'` e `situacao` em `PEDIDO`, `EMITIDO`, `ALTERADO`, `CANCELADO`. Compra feita é `EMITIDO` (continua `EMITIDO` depois que o time aprova o pagamento).
+O `CHECK` de `registro_acao.entidade` na migration 0023 tem **19** valores, não 17: `ESCALA_DO_EVENTO`, `CONVOCACAO`, `MENSAGEM`, `DISPONIBILIDADE`, `SOLICITACAO_CUSTO`, `COMPROVANTE_CUSTO`, `PEDIDO_SDC`, `HOSPEDAGEM`, `CARONA`, `REGRA_CUSTO`, `MODELO_COPY`, `TIPO_EVENTO`, `CONFIGURACAO`, `PESSOA`, `LOCAL`, `ENQUETE`, `EVENTO`, `VAGA`, `TRILHA_ESCALA`. Uma leitura tem vários titulares. A tabela não tem IP nem finalidade. Por isso o log de leitura é tabela nova, não uma ampliação desse `CHECK`.
 
-Decisão de produto já confirmada: a SDC passa a ver nome completo, CPF, nascimento, telefone e cidade de origem, só de quem tem pedido de voo, inclusive depois da compra, com acesso auditado. A leitura restrita é implementada neste repo. A migration é a **0029, PR-16**, isolada.
+“Entrar como” é impersonação. `modoComEntrarComo()` (`src/core/ambiente/index.ts`) só é verdadeiro no modo local ou no ambiente de teste. O modo local fecha se `NODE_ENV` é `production` (`verificarModoLocal`). O modo teste fecha se a `DATABASE_URL` aponta para host Supabase (`verificarModoTeste`). O cookie `eventos_ator_local` só vale com `entradaLocalLiberada()` (`src/app/(time)/_servidor/usuario-atual.ts`), que exige esse modo e a guarda de escrita. A action de `/entrar-local` responde `notFound()` quando a guarda está fechada.
+
+Decisão do usuário, registrada aqui: a leitura restrita está autorizada só para a compra do voo. Não se pede aprovação ao Lucas. O gerente confirmou que voo `CANCELADO` fica de fora.
+
+Pendentes do usuário, sem bloquear o desenho e sem serem tratados como decididos: ciência ao GH sobre as colunas de `core` e `sensivel` que a função lê; retenção do log; o número N da janela (recomendação 30); se o CPF mascarado com revelação por passageiro entra; 2FA ou reautenticação antes de revelar o CPF (risco aberto, não há segundo fator neste fluxo).
+
+A migration é a **0029, PR-16**, isolada. A fila é 0027 = PR #59 (TREINADOR, `meta_turma`, `publico_origem`), 0028 = PR-6, 0029 = PR-16, 0030 = PR-15. A 0029 espera a 0027 e a 0028 na fila.
 
 ## Decisão
 
-Função `eventos.ler_dados_de_passageiro`, `SECURITY DEFINER`, `search_path` vazio, dona do schema `eventos`. Ela lê `core` e `sensivel`. Não se cria view, função nem grant dentro do schema do GH: um objeto lá seria do outro dono e a migration do Eventos não tem `schemaFilter` para escrevê-lo. A 0012 mostra que a função no schema `eventos` enxerga `core` quando o papel que aplica a migration enxerga. Vale o mesmo para `sensivel`, com o risco registrado mais abaixo.
+Função `eventos.ler_dados_de_passageiro` no schema `eventos`. Ela lê `core` e `sensivel`. Não se cria objeto dentro do schema do GH.
 
-A função devolve só `pessoa_id`, `nome_completo`, `cpf` e `data_nascimento`. Telefone e cidade não entram nela: a consulta que já monta o voo passa a selecionar `core.pessoa.telefone` e `eventos.pessoa_evento.cidade`/`uf` na mesma lista de colunas. O nome social continua no `coalesce` de hoje; `nome_completo` da função é o nome civil do bilhete.
+Os cinco campos saem **todos** da função, num único log por chamada: `nome_completo`, `telefone`, `cidade` (e `uf`), `cpf`, `data_nascimento`, mais `pessoa_id`. O nome social deixa de ser o nome do bilhete. A consulta antiga da SDC não seleciona mais telefone nem cidade por fora.
 
-Filtro, dentro da função (o dono da função não depende da RLS de `core.pessoa`): existe `pedido_sdc` da pessoa com `tipo = 'VOO'` e `situacao` em `PEDIDO`, `EMITIDO` ou `ALTERADO`. `CANCELADO` fica de fora. `EMITIDO` cobre a compra e o pagamento já aprovado. Id pedido que não passa no filtro não volta, e o log guarda o id pedido e o id devolvido.
+Dois modos, o segundo **proposta, pendente do usuário**:
 
-Papel novo `app_eventos_sdc`, `NOLOGIN`, no mesmo estilo da 0005. `GRANT EXECUTE` nessa função, e só nele. Sem `SELECT` em `core`, `sensivel` ou `pedido_sdc`. `USAGE` em `eventos`. O portal inteiro continua em `app_eventos` / `app_eventos_leitura`. Só a chamada do CPF e do nascimento usa o papel novo. Sem o pool, a função não é chamável: a SDC não vê CPF. Não se dá `EXECUTE` a `app_eventos`, porque esse papel também serve o time.
-
-Log novo `eventos.acesso_dado_pessoal`, só de inclusão, com o mesmo tipo de gatilho de `registro_acao`. Colunas: `id`, `acesso_sdc_id`, `criado_em`, `finalidade`, `origem` (IP ou rótulo, até 200 caracteres), `pessoa_ids` pedidos, `pessoa_ids_devolvidos`. Sem CPF, sem nascimento, sem telefone. A função grava o log e devolve as linhas na mesma execução. Falhou o `INSERT`, a função levanta erro e não devolve linha. A aplicação não grava um segundo log.
+- `LISTA`: até 50 pessoas da tela. O CPF volta mascarado no SQL (`***.***.***-**`), e o número inteiro não sai da função. O log marca `modo = LISTA`.
+- `REVELACAO`: um `pessoa_id` só. O CPF volta inteiro. Uma chamada, um log. A tela da lista não chama este modo.
 
 `finalidade` fechada: `COMPRA_VOO`. Outro texto é erro.
 
-A tela do voo mostra o CPF inteiro: a agência compra a passagem. Nenhuma outra tela chama a função. Lista que não é a ficha do voo não recebe esses campos.
+### Filtro
 
-Retenção: igual ao `registro_acao`, sem expurgo automático. Prazo menor ou maior é decisão do gerente; até lá o log fica.
+Dentro da função, sem confiar na RLS de `core.pessoa`:
+
+- `pedido_sdc.tipo = 'VOO'` e `situacao` em `PEDIDO`, `EMITIDO`, `ALTERADO`. `CANCELADO` fica de fora, confirmado pelo gerente. `EMITIDO` cobre a compra e o pagamento já aprovado;
+- a data do voo mais o número N de dias ainda alcança hoje, no fuso de São Paulo. Data do voo = a mais recente entre `data_desejada` e o dia de `partida_em` dos trechos daquele pedido. Voo futuro entra (a compra é antes da partida). Voo cuja data mais N já passou não volta. N está **a definir pelo usuário**; até lá a função usa 30, lido de `eventos.configuracao` na chave `sdc_janela_dias` quando existir, senão 30. Teste: voo fora da janela não retorna;
+- titular vivo e ativo: `p.deleted_at IS NULL AND p.ativo AND (s.deleted_at IS NULL)`. Os nomes são os da fixture. Sem linha em `sensivel`, o `LEFT JOIN` deixa `s.deleted_at` nulo e a pessoa volta com CPF nulo, se passar no resto. Linha sensível apagada não volta.
+
+Id que não passa no filtro não volta. O log guarda o que foi pedido e o que voltou.
+
+### Teto, taxa e rastro que sobrevive a ROLLBACK
+
+- `cardinality(p_pessoa_ids) <= 50`. Acima disso a função erra e não devolve linha. No modo `REVELACAO` o teto é 1.
+- Taxa por `acesso_sdc_id`: 30 chamadas em 10 minutos, contadas no log de aplicação já commitado (a tabela que vive dentro da transação da função não serve para isso, porque o `ROLLBACK` a apaga). A 31ª erra.
+- O `INSERT` em `eventos.acesso_dado_pessoal` feito pela função **rola junto** com a transação de quem chamou. Sozinho, ele não é não-repúdio. O rastro durável é outro:
+  1. A aplicação, numa transação própria que ela dá `COMMIT` **antes** de chamar a função, grava a tentativa: `correlacao_id`, `acesso_sdc_id`, finalidade, modo, `qtd_pedida`, origem. Sem CPF, sem nome, sem telefone, sem nascimento. Recusa (51 ids, taxa, finalidade errada) também fica aí, e dispara alerta no log do processo.
+  2. pgaudit, no papel `app_eventos_sdc`, com `pgaudit.log = 'function'`. A extensão existe no Supabase ([documentação](https://supabase.com/docs/guides/database/extensions/pgaudit), atualizada em outubro de 2026): dá para criar e configurar por papel. `pgaudit.log_parameter` é restrito na plataforma, o que ajuda a não gravar parâmetro demais. **Não está verificado** se a extensão está ligada no projeto `iam-pessoas`. Não se sonda produção. O DevOps liga no `eventos_local` primeiro. O log do pgaudit fica fora da transação da função: um `ROLLBACK` não apaga a linha de auditoria do Postgres.
+- `dblink` (transação autônoma dentro da função) fica de fora: poria senha de conexão dentro do banco e daria ao dono da função um segundo caminho de escrita.
+
+Testes no `eventos_local`: 51 ids falham e a tentativa commitada continua lá; depois de `ROLLBACK` da chamada, a tentativa commitada continua lá; com pgaudit ligado no cluster local, a entrada `AUDIT` da função também continua. Sem a extensão no cluster local, o teste do pgaudit fica explícito como não executado, e o da tentativa commitada não.
+
+### Log append-only
+
+Tabela `eventos.acesso_dado_pessoal`. Colunas: `id`, `correlacao_id`, `acesso_sdc_id`, `criado_em` com `clock_timestamp()` (não `now()`, que congela na transação), `usuario_banco` com `DEFAULT session_user`, `finalidade`, `modo`, `origem` (IP, até 200 caracteres, só o que a aplicação já validou como proxy confiável; sem proxy, nulo; a função não lê `inet_client_addr`), `pessoa_ids`, `pedido_ids`, `qtd_pedida`, `qtd_devolvida`. Sem CPF, sem nascimento, sem telefone, sem nome.
+
+O gatilho copia o de `registro_acao` na migration **0004**, linhas 197–217 (a revisão citou a 0005; o `CREATE TRIGGER` de `UPDATE`/`DELETE` e o de `TRUNCATE` estão na 0004). `REVOKE ALL` na tabela e na função do gatilho. `INSERT` só pela função de leitura: nenhum papel de aplicação recebe `INSERT`. `SELECT` na tabela, ninguém da aplicação. A líder lê por uma segunda função, `eventos.ler_log_de_acesso_sdc`, que confere perfil `EVENTOS_LIDER` no mesmo desenho de `definir_perfis_do_eventos` e não devolve dado de passageiro (a tabela já não tem). `ENABLE ROW LEVEL SECURITY` e `FORCE ROW LEVEL SECURITY`. FK de `acesso_sdc_id` com `ON DELETE RESTRICT`.
+
+Teste: `UPDATE`, `DELETE` e `TRUNCATE` falham mesmo com `SET ROLE` no dono da tabela.
+
+Retenção: **a definir** pelo usuário. Até lá não há expurgo, igual ao `registro_acao`.
+
+### Dono da função
+
+Duas opções. As duas exigem que o dono efetivo não seja superusuário e não tenha `BYPASSRLS`. A migration confere `pg_roles.rolsuper` e `rolbypassrls` e aborta se o dono escolhido falhar.
+
+| | (A) Dono é o papel de `MIGRATION_DATABASE_URL` | (B) Dono dedicado, `NOLOGIN` |
+|---|---|---|
+| O que é | A função fica com quem rodou a 0029, se a conferência passar | Papel novo, sem login, dono da função, com `GRANT SELECT` só nas colunas que a função lê em `core`/`sensivel` |
+| Ganho | Não cria `GRANT` no schema do GH | O dono não herda o poder do papel que migra o banco inteiro |
+| Custo | Se esse papel for o `postgres` do Supabase, a conferência aborta e a 0029 não aplica. Não está verificado, neste projeto, se `MIGRATION_DATABASE_URL` é superusuário. O comentário do deploy chama essa URL de “dono das tabelas” | A migration do Eventos passa a dar `GRANT` em tabela do GH. É alteração de privilégio no schema de outro dono, a partir deste repo. Exige a ciência ao GH, que está pendente do usuário |
+
+Recomendação: tentar (A) com aborto obrigatório. Não cair em (B) no mesmo arquivo se (A) falhar. (B) só entra numa revisão posterior, depois que o usuário registrar a ciência ao GH. (B) altera grants no schema do GH a partir do repo do Eventos; o risco de banco compartilhado está na seção abaixo.
+
+Papel que **chama** a função, distinto do dono: `app_eventos_sdc`, `NOLOGIN NOINHERIT NOBYPASSRLS NOCREATEDB NOCREATEROLE`, sem membership (não entra em outro papel e ninguém entra nele), `CONNECTION LIMIT 5`, `statement_timeout` de 5 s. `GRANT EXECUTE` só nele. `REVOKE ALL` de `PUBLIC`, `anon`, `authenticated` e `service_role`, na função e na tabela. Sem `SELECT` em `core`, `sensivel`, `pedido_sdc` ou `pessoa_evento`.
+
+O portal inteiro continua em `app_eventos` / `app_eventos_leitura`. Sem o pool deste papel, a função não é chamável.
+
+PostgREST: a migration 0002 revoga `anon` e `authenticated` no schema `eventos`. Isso não prova a lista de schemas expostos no projeto. **Não verificado** no painel do `iam-pessoas`. Até o DevOps confirmar que `eventos` não está exposto, o desenho trata a exposição como possível e apoia no `REVOKE` acima, repetido para cada objeto novo, inclusive `service_role` (no Supabase esse papel costuma passar pela RLS).
+
+Depois que a função for o único caminho da SDC para os cinco campos, Dados estreita o `GRANT` de `app_eventos_leitura` em `pessoa_evento`: hoje é a tabela inteira (0005). Passa a ser por coluna, só as que o código do time realmente lê. A SDC não usa esse papel para nome, telefone, cidade, CPF ou nascimento. Cidade pode continuar no papel do time, porque a ficha e o Meu cadastro leem `pessoa_evento.cidade`. O que acaba é o `SELECT` implícito de coluna nova.
 
 ### Cabeçalho obrigatório da 0029
 
-A migration mora em `src/core/db/migrations/`, nome `0029_…sql`, com `.down.sql`. Só esta função, este papel, esta tabela e os grants dela. O cabeçalho diz, em texto:
+Arquivo `src/core/db/migrations/0029_….sql`, com `.down.sql`. Só esta função, o papel chamador, a tabela de log, os gatilhos e os grants dela. O cabeçalho diz:
 
-- é a PR-16, posição 0029 da fila (depois da 0028 / PR-6, antes da 0030 / PR-15);
-- toca os schemas `core` e `sensivel`, objetos de outro dono, só lendo `core.pessoa` (`nome_completo`, `data_nascimento`) e `sensivel.pessoa_dado_sensivel` (`cpf`), porque o papel do Eventos não tem essas colunas;
-- não cria, não altera e não concede nada dentro de `core` nem de `sensivel`;
-- o objeto fica em `eventos`;
+- é a PR-16, posição 0029 (depois da 0028 / PR-6, antes da 0030 / PR-15; a 0027 é a PR #59);
+- toca os schemas `core` e `sensivel`, objetos de outro dono, só lendo `core.pessoa` (`nome_completo`, `telefone`, `data_nascimento`, `ativo`, `deleted_at`) e `sensivel.pessoa_dado_sensivel` (`cpf`, `deleted_at`), porque o papel do Eventos não tem CPF nem nascimento;
+- não cria objeto dentro de `core` nem de `sensivel`; a opção (B), se um dia for escolhida, é outra migration e dá `GRANT` lá;
 - teste só no `eventos_local`, `127.0.0.1:55432`;
-- não aplicar no `iam-pessoas` sem confirmação explícita de quem pediu.
+- não aplicar no `iam-pessoas` sem confirmação explícita.
 
-Contrato da função, em ilustração. O arquivo da migration não está neste PR:
+A leitura das colunas do GH fica numa função `LANGUAGE sql` com `BEGIN ATOMIC` (Postgres 14+). Função `plpgsql` **não** registra dependência de coluna: o corpo só é olhado na execução, e um `DROP COLUMN` não esbarra nela. `BEGIN ATOMIC` registra. Os limites (cardinalidade, finalidade, taxa) ficam na função externa, que chama a de `BEGIN ATOMIC`. O teste de contrato no `eventos_local`, com a fixture do GH, lista as colunas que o corpo cita e falha se faltar `data_nascimento`, `telefone`, `nome_completo` ou `cpf`.
+
+Ilustração, não é o arquivo:
 
 ```sql
-CREATE FUNCTION eventos.ler_dados_de_passageiro(
-  p_acesso_sdc_id uuid, p_pessoa_ids uuid[], p_finalidade text, p_origem text
-) RETURNS TABLE (pessoa_id uuid, nome_completo text, cpf text, data_nascimento date)
-LANGUAGE plpgsql
-SECURITY DEFINER
-SET search_path = ''
-AS $$
-BEGIN
-  -- Recusa finalidade diferente de COMPRA_VOO e acesso_sdc inativo.
-  -- Num único comando: filtra voo PEDIDO/EMITIDO/ALTERADO, insere o log
-  -- (ids pedidos e ids devolvidos) e devolve as quatro colunas.
-  -- Se o INSERT não acontecer, RAISE e nenhuma linha sai.
-END;
-$$;
-REVOKE ALL ON FUNCTION eventos.ler_dados_de_passageiro(uuid, uuid[], text, text) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION eventos.ler_dados_de_passageiro(uuid, uuid[], text, text) TO app_eventos_sdc;
+CREATE FUNCTION eventos.ler_passageiro_colunas(p_pessoa_ids uuid[])
+  RETURNS TABLE (pessoa_id uuid, nome_completo text, telefone text, cidade text, uf text, cpf text, data_nascimento date)
+  LANGUAGE sql
+  BEGIN ATOMIC
+    SELECT p.id, p.nome_completo, p.telefone, pe.cidade, pe.uf,
+           CASE WHEN /* modo revelação */ true THEN s.cpf ELSE '***.***.***-**' END,
+           p.data_nascimento
+      FROM core.pessoa p
+      LEFT JOIN sensivel.pessoa_dado_sensivel s ON s.pessoa_id = p.id
+      LEFT JOIN eventos.pessoa_evento pe ON pe.pessoa_id = p.id
+     WHERE p.deleted_at IS NULL AND p.ativo
+       AND s.deleted_at IS NULL
+       AND p.id = ANY (p_pessoa_ids);
+       -- mais o filtro de voo, situação e janela, no arquivo de verdade
+  END;
 ```
 
-`plpgsql` com `search_path` vazio, como `eventos.definir_perfis_do_eventos` na 0012. O `SELECT` interno qualifica `core.pessoa`, `sensivel.pessoa_dado_sensivel` e `eventos.pedido_sdc`. Log e linhas saem juntos: a aplicação não grava o log depois.
+O `CASE` da ilustração está incompleto de propósito. O arquivo de verdade separa `LISTA` e `REVELACAO` para a lista não materializar o CPF inteiro.
 
 ### Down
 
-`0029_….down.sql`:
+- remove as funções e o `EXECUTE`;
+- não apaga `eventos.acesso_dado_pessoal` nem as linhas. O log das leituras que já ocorreram fica;
+- não remove `app_eventos_sdc` (o DevOps pode ter dado `LOGIN`);
+- o up seguinte recria função com `CREATE OR REPLACE` e tabela com `IF NOT EXISTS`.
 
-- remove a função e o `EXECUTE`;
-- não apaga `eventos.acesso_dado_pessoal` nem as linhas. O log é o não-repúdio das leituras que já ocorreram. Apagá-lo no rollback apagaria o rastro. A tabela continua só de inclusão;
-- não remove o papel `app_eventos_sdc`. Entre o up e o down o DevOps pode ter dado `LOGIN` e uma conexão. Papel `NOLOGIN` sem uso que sobrar é inofensivo;
-- o up seguinte recria a função com `CREATE OR REPLACE` e a tabela com `IF NOT EXISTS`, para o down/up repetir sem perder log.
+### Teste de “Entrar como” e gate
 
-### Teste e gate
+Além dos testes do filtro, do teto e do `ROLLBACK`: produção não impersona. Configuração `NODE_ENV=production` com escrita de produção e sem `EVENTOS_MODO=local|teste` faz `modoComEntrarComo()` falso. `EVENTOS_MODO=local` com `NODE_ENV=production` fecha em `verificarModoLocal`. `DATABASE_URL` em host Supabase fecha o modo teste. Com a guarda fechada, `entradaLocalLiberada()` é falsa e a action de `/entrar-local` não resolve o cookie `eventos_ator_local`. O teste cobre esses três fechamentos. O ambiente de teste publicado (`EVENTOS_MODO=teste`) tem “Entrar como” de propósito e não aponta para o `iam-pessoas`; o teste de produção não usa esse modo.
 
-Teste só no Postgres do `npm run banco:local` (`eventos_local`, `127.0.0.1:55432`), ou no banco descartável que o teste de integração sobe a partir desse cluster. Nunca no `iam-pessoas`.
+**Gate:** merge da PR-16 e aplicação no `iam-pessoas` só com confirmação explícita. O deploy da `main` aplica migrations sozinho. Esta ADR não contém a migration.
 
-O teste chama a função como `app_eventos_sdc`: pessoa com voo `EMITIDO` volta CPF e nascimento; pessoa sem voo, com voo `CANCELADO` ou com pedido só de hospedagem não volta; a linha do log existe na mesma chamada; `app_eventos` não executa a função; a função não é dona de objeto em `core`/`sensivel`.
+### Redator
 
-**Gate:** merge da PR-16 e aplicação no `iam-pessoas` só com confirmação explícita de quem pediu. O deploy da `main` aplica migrations sozinho, antes do código. Por isso a confirmação é antes do merge, não depois. Esta ADR não contém a migration.
+`src/core/logging/redact.ts` ganha as chaves `dataNascimento`, `nascimento` e `documento` (a comparação já ignora `_` e maiúsculas; `data_nascimento` casa com `dataNascimento`). As ações da SDC não logam `message` nem `cause` livres: só código fixo. O teste força um erro cuja mensagem contém o CPF sentinela `90000000191` e falha se esse texto aparecer no log. O código do redator é do Dev; este ADR só especifica.
 
 ## Alternativas
 
 | Opção | Por que não |
 |---|---|
-| View em `eventos` | A view não grava o log. A aplicação gravaria em seguida: outra ida ao banco, e uma falha no meio devolve o CPF sem rastro. |
-| Estender `registro_acao` | Uma leitura tem vários titulares. Ampliar o `CHECK` de `entidade` é `DROP` + `ADD` (já feito na 0014 e na 0023), segura a tabela, e ainda faltariam IP e finalidade. Tabela nova é só acrescentar. |
-| `GRANT SELECT` das colunas para `app_eventos_leitura` | O papel é o do time inteiro. Qualquer tela passaria a poder ler CPF. A função com papel próprio é o mínimo. |
+| View em `eventos` | Não impõe teto, janela nem log durável. |
+| Estender `registro_acao` | Uma leitura tem vários titulares. O `CHECK` já tem 19 valores; ampliá-lo é `DROP` + `ADD`. Faltariam IP, correlação e quantidades. |
+| `GRANT` das colunas para `app_eventos_leitura` | O papel é o do time. Qualquer tela leria CPF. |
+| `dblink` para o log sobreviver ao `ROLLBACK` | Senha de conexão dentro do banco. |
 
 ## Consequências
 
-- (+) CPF e nascimento só saem da função, já filtrados e já logados.
-- (+) Telefone e cidade reusam colunas que o papel atual já pode ler, na consulta que já existe.
-- (+) Nenhum objeto novo dentro do schema do GH.
-- (−) Sem o pool `app_eventos_sdc`, o CPF não aparece. É o estado até o DevOps concluir o handoff.
-- (−) A §15.4 e o teste de lista fechada mudam de propósito quando a PR-16 for implementada. Até lá, o teste atual continua certo.
-- (−) O nome civil pode diferir do nome social que a lista já mostra. Os dois aparecem; o bilhete usa o civil.
+- (+) Os cinco campos saem de um caminho só, com um log por chamada.
+- (+) Voo cancelado, pessoa apagada, pessoa inativa e voo fora da janela não voltam.
+- (+) 51 ids falham. O rastro da tentativa não depende da transação da função.
+- (−) Sem o pool `app_eventos_sdc`, e sem pgaudit ligado pelo DevOps, o CPF não aparece e o rastro durável fica só no log de aplicação.
+- (−) A §15.4 e o teste de lista fechada mudam de propósito quando a PR-16 for implementada.
+- (−) Revelar o CPF por passageiro está pendente do usuário. Enquanto isso, a lista mascarada é o único modo desenhado como obrigatório; a revelação não entra no código antes do “sim”.
+- (−) Não há 2FA antes da revelação. Risco aberto.
 
 ## Banco compartilhado
 
-- Dependência de coluna: o Postgres amarra a função a `core.pessoa.data_nascimento`, `core.pessoa.nome_completo` e `sensivel.pessoa_dado_sensivel.cpf`. Um `DROP COLUMN` do outro dono falha enquanto a função existir, salvo `CASCADE`, que derruba a função. Os dois casos são visíveis: a migration do outro lado quebra, ou a próxima chamada da SDC quebra.
-- Dono da função: é o papel de `MIGRATION_DATABASE_URL`. O deploy (`.github/workflows/deploy.yml`) chama esse segredo de conexão do dono das tabelas e roda `npm run db:migrate` antes do código novo. `SECURITY DEFINER` executa com os direitos desse papel. Dono de tabela, ou superusuário, ignora RLS se a tabela não estiver com `FORCE ROW LEVEL SECURITY`. Por isso o filtro do voo está na função, não na política. A fixture `src/test/fixtures/gh-schema.sql` liga RLS em `sensivel.pessoa_dado_sensivel` e não mostra `FORCE`. Se em produção houver `FORCE` e não houver política para o dono, a função devolve vazio: falha fechada, sem vazar o resto da tabela. O papel não é `app_eventos_worker` (esse é `NOBYPASSRLS` e não lê `sensivel`).
-- Privilégio necessário: o papel da migration precisa ler essas colunas e inserir no log. A 0012, já no repositório e usada pelo acesso do time, lê e escreve `core.usuario_perfil` como `SECURITY DEFINER`. Não há, neste repo, prova de `SELECT` em `sensivel`. Se faltar, a função é criada e a chamada falha. A SDC vê erro, não CPF.
-- Como detectar: o teste do `eventos_local` chama a função com o schema do GH da fixture. Não se sonda o `iam-pessoas` para “ver se funciona”. No deploy, a primeira chamada real falha fechada se o privilégio não existir. Não há consulta de saúde por tela.
+- Dependência de coluna: a frase anterior deste ADR estava errada. Função `plpgsql` não registra dependência de coluna no Postgres. `DROP COLUMN` em `data_nascimento` não falha por causa de uma função `plpgsql`, e a chamada quebra só na hora, ou pior, segue sem a coluna se o corpo for reescrito. A leitura fica em `LANGUAGE sql` … `BEGIN ATOMIC`, que registra a dependência. O teste de contrato na fixture do GH pega o resto (coluna renomeada, tipo trocado).
+- Push de schema do GH-System: o `drizzle.config.ts` daquele repositório não tem `schemaFilter`, e `src/core/db/schema/index.ts` ainda exporta tabelas de evento. Um `drizzle-kit push` de lá pode alterar tabela compartilhada, inclusive coluna que esta função lê. A ciência ao GH sobre essas colunas está pendente do usuário. Até lá a 0029 não entra na `main`.
+- Dono: ver a opção (A) com aborto, e a (B) só com ciência. Dono de tabela ignora RLS se não houver `FORCE`. A tabela de log tem `FORCE`. O filtro de voo, janela e `deleted_at` está no SQL, não numa política de `core.pessoa`.
+- Privilégio: a 0012 mostra que o papel da migration lê e escreve `core.usuario_perfil`. Não prova `SELECT` em `sensivel`. Se faltar, a função de `BEGIN ATOMIC` falha ao ser criada ou ao ser chamada. A SDC vê erro, não CPF.
+- Como detectar: teste no `eventos_local` com a fixture. Não se sonda o `iam-pessoas`.
 
 ## Performance / latência
 
-Uma tela de voos faz uma chamada da função com o array dos `pessoa_id` daquela resposta, não uma chamada por passageiro. O `INSERT` do log está dentro da função: a ida e volta de ~115 ms é uma só, e não há um segundo comando “agora grava o log”. Telefone e cidade entram no `SELECT` que já monta o voo. A tela não lê `sensivel` por fora da função.
+A lista faz uma chamada com no máximo 50 ids, não uma por passageiro. O log interno da função vai na mesma execução. O log durável de tentativa é um `COMMIT` anterior, uma ida a mais (~115 ms) de propósito: se fosse na mesma transação, o `ROLLBACK` apagaria o rastro. A revelação, se o usuário aceitar, é outra chamada, de um id, não um laço. Telefone e cidade não geram consulta extra fora da função.
 
 ## Ordem por especialista
 
-1. **Segurança** — revisar este desenho antes da PR-16: colunas devolvidas, filtro, log sem CPF, papel sem `SELECT` nas tabelas base.
-2. **Dados** — escrever a 0029 e o `.down.sql` como acima, só quando 0027 e 0028 estiverem na fila. Testar no `eventos_local`. Não aplicar no `iam-pessoas`.
-3. **Dev** — no portal, uma chamada com a lista de ids e as duas colunas a mais na consulta atual. Atualizar o teste de lista fechada de propósito.
-4. **DevOps** — `LOGIN` e senha de `app_eventos_sdc` (ação manual, como a 0005) e um pool só para essa chamada. Sem isso o CPF fica desligado.
-5. **Gate** — merge da PR-16 só com confirmação explícita de quem pediu, porque a `main` migra o `iam-pessoas` sozinha.
+1. **Usuário** — N da janela (recomendação 30), revelação do CPF, retenção, e a ciência ao GH antes de qualquer (B) ou do merge.
+2. **Segurança** — rever este texto. Os três achados altos estão respondidos aqui; a PR-16 segue bloqueada até esse aceite.
+3. **Dados** — escrever a 0029 e o `.down.sql` só depois da 0027 (PR #59) e da 0028. Conferir o dono (A) e abortar se for superusuário ou `BYPASSRLS`. Testar no `eventos_local`. Não aplicar no `iam-pessoas`. Handoff seguinte: `GRANT` por coluna de `app_eventos_leitura` em `pessoa_evento`.
+4. **Dev** — modos `LISTA` e, se aceito, `REVELACAO`; log de tentativa commitado antes; redator; teste do “Entrar como”; teste do CPF sentinela `90000000191`. Atualizar a lista fechada de campos de propósito.
+5. **DevOps** — `LOGIN` e senha de `app_eventos_sdc`, pool só dessa chamada, `statement_timeout` e `CONNECTION LIMIT` no papel, pgaudit com `pgaudit.log = 'function'` nesse papel, e confirmação de que o schema `eventos` não está exposto no PostgREST.
+6. **Gate** — merge só com confirmação explícita, porque a `main` migra o `iam-pessoas` sozinha.

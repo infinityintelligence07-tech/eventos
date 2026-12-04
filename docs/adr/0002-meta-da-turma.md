@@ -52,7 +52,7 @@ Preenchimento dos eventos existentes, idempotente, fora do `UPDATE` cego da migr
 
 Evento fora da janela do worker continua como está até um `sync:turmas` com `--a-partir-de` que o alcance. Esse comando já existe. Primeiro no `eventos_local`.
 
-`app_eventos` hoje tem `UPDATE` por coluna em `evento`. A tela precisa de `UPDATE` em `publico_origem`. `meta_turma` fica com o worker (`app_eventos_worker` já atualiza a tabela inteira). O número desta migration é **a definir pelo gerente**. Não usa 0027, 0028, 0029 nem 0030.
+`app_eventos` hoje tem `UPDATE` por coluna em `evento`. A tela precisa de `UPDATE` em `publico_origem`. `meta_turma` fica com o worker (`app_eventos_worker` já atualiza a tabela inteira). Esta migration é a **0027** (PR #59), junto com o `INSERT` do TREINADOR (ADR 0003). A fila é 0027 = PR #59, 0028 = PR-6, 0029 = PR-16, 0030 = PR-15.
 
 ## Alternativas
 
@@ -76,6 +76,6 @@ O site e o worker estão numa VPS nos EUA; cada ida e volta ao banco em São Pau
 
 ## Ordem por especialista
 
-1. **Dados** — migration aditiva (colunas, `CHECK`, `GRANT` da tela em `publico_origem`). Número a definir pelo gerente.
+1. **Dados** — migration 0027 (PR #59), aditiva (colunas, `CHECK`, `GRANT` da tela em `publico_origem`).
 2. **Dev** — função pura, sincronização e aviso na tela. O preenchimento dos `MANUAL` pode ir na mesma migration, idempotente.
 3. **Dev**, no banco local — sincronizar uma turma com meta, uma com meta zero e uma já editada na tela. Confirmar que a segunda rodada não pisa no `MANUAL` e não renova `atualizado_em` quando só a meta muda.
