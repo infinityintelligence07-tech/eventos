@@ -23,6 +23,9 @@ export const tipoEvento = eventosSchema.table(
     nome: text("nome").notNull(),
     dias: integer("dias"),
     regraVagas: jsonb("regra_vagas").notNull().default(sql`'{}'::jsonb`),
+    // Códigos de eventos.funcao que este tipo usa na geração automática (ADR 0013). Conjunto, sem FK.
+    // Vazio até o seed: todo tipo ativo recebe as funções ativas; TREINADOR só no ASM.
+    funcoesHabilitadas: text("funcoes_habilitadas").array().notNull().default(sql`'{}'::text[]`),
     ativo: boolean("ativo").notNull().default(true),
     criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
     atualizadoEm: timestamp("atualizado_em", { withTimezone: true }).notNull().defaultNow(),
