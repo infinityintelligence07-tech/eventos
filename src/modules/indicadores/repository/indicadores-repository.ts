@@ -4,9 +4,9 @@ import type { Executor } from "@/core/db/database";
 import { polo } from "@/core/db/schema/core";
 import { funcao, tipoEvento } from "@/core/db/schema/eventos";
 
-import type { PedidoDaAgencia } from "../domain/agencia";
+import type { CampoDeReferenciaDaAgencia, PedidoDaAgencia } from "../domain/agencia";
 import type { EventoDosIndicadores, PedidoDosIndicadores, StatusDaEscala } from "../domain/geral";
-import type { StaffDosIndicadores } from "../domain/staff";
+import { MINIMO_DE_EVENTOS_SEM_SERVIR, STATUS_QUE_CONTA_COMO_SERVIU, type PessoaSemServir, type StaffDosIndicadores } from "../domain/staff";
 
 // Só leitura (docs/07 §7.4). As contas da Dashboard atravessam várias tabelas, então as consultas são SQL direto.
 // Em todas: evento apagado ou cancelado fica de fora, e o dia do evento é o dia em São Paulo.
@@ -25,20 +25,48 @@ export type ConsultaIndicadores = {
   /** Pedidos à agência (voo e hospedagem) dos eventos do filtro. */
   pedidos(filtro: FiltroDeEventos): Promise<PedidoDosIndicadores[]>;
   /**
-   * Pedidos de voo e de hospedagem (fora os cancelados) dos eventos que terminam de `desde` em diante. Evento cancelado
-   * ou apagado fica de fora; a turnê de Masterclass vale até a última palestra.
+   * Pedidos de voo e de hospedagem (fora os cancelados). Sem `intervalo`, dos eventos que terminam de `desde` em
+   * diante (a turnê de Masterclass vale até a última palestra). Com `intervalo`, essa cláusula sai e entra o período
+   * na mesma SELECT, pela data de referência: `dataInicio` é o início do evento em São Paulo; `dataSolicitacao` é o
+   * dia do pedido (Custos e Voos, ainda não ligados). `de` inclusivo, `ate` exclusivo. Uma consulta só — os números
+   * da tela saem destas linhas, sem agregado à parte.
    */
-  pedidosDaAgencia(filtro: { desde: string; poloCodigo?: string | null; tipoSigla?: string | null }): Promise<PedidoDaAgencia[]>;
+  pedidosDaAgencia(filtro: {
+    desde: string;
+    poloCodigo?: string | null;
+    tipoSigla?: string | null;
+    intervalo?: { de: string; ate: string; campo: CampoDeReferenciaDaAgencia } | null;
+  }): Promise<PedidoDaAgencia[]>;
   /** Pessoas diferentes na escala dos eventos do filtro. */
   pessoasEscaladas(filtro: FiltroDeEventos): Promise<number>;
   /** Staff ativo com os apontamentos do período. `de` nulo = desde o começo; `ate` é exclusivo. */
   staff(periodo: { de: string | null; ate: string }, agora: Date): Promise<StaffDosIndicadores[]>;
+  /**
+   * Uma consulta só, no mesmo `Promise.all` da dash. Devolve só quem está na sequência (id, nome, quantidade e data),
+   * com o total do recorte em `count(*) over ()` (a janela vale antes do `limit`). `limite` nulo = lista inteira
+   * (`semServir=todos`); com número, é o teto. Polo e função da URL entram aqui.
+   */
+  sequenciaSemServir(filtro: { agora: Date; poloCodigo: string | null; funcaoCodigo: string | null; limite: number | null }): Promise<{ pessoas: PessoaSemServir[]; total: number }>;
   opcoes(): Promise<OpcoesDosIndicadores>;
 };
 
 const DIA_DO_EVENTO = sql`(e.inicio at time zone 'America/Sao_Paulo')::date`;
-/** Convocação que ocupa vaga (o mesmo recorte da escala). */
+/** Convocação que ocupa vaga (preenchidas, pessoas na escala, desmarcou). Não é o critério de "serviu". */
 const OCUPA_VAGA = sql`('SUGERIDA', 'CONVIDADA', 'ACEITA')`;
+
+/** Coluna do período. O nome vem do código (a URL não escolhe), para não interpolar identificador. */
+function expressaoDaReferencia(campo: CampoDeReferenciaDaAgencia) {
+  switch (campo) {
+    case "dataInicio":
+      return sql`(e.inicio at time zone 'America/Sao_Paulo')::date`;
+    case "dataSolicitacao":
+      return sql`ps.data_solicitacao`;
+    default: {
+      const desconhecido: never = campo;
+      throw new Error(`campo de referência desconhecido: ${String(desconhecido)}`);
+    }
+  }
+}
 
 function eventosDoFiltro({ de, ate, poloCodigo, tipoSigla }: FiltroDeEventos) {
   return sql`
@@ -121,7 +149,11 @@ export function criarConsultaIndicadores(executor: Executor): ConsultaIndicadore
       }));
     },
 
-    async pedidosDaAgencia({ desde, poloCodigo, tipoSigla }) {
+    async pedidosDaAgencia({ desde, poloCodigo, tipoSigla, intervalo }) {
+      // Sem período, a cláusula é a de antes (fim do evento >= desde). Com período, ela é substituída — não somada.
+      const recorteDeData = intervalo
+        ? sql`${expressaoDaReferencia(intervalo.campo)} >= ${intervalo.de}::date and ${expressaoDaReferencia(intervalo.campo)} < ${intervalo.ate}::date`
+        : sql`(coalesce(volta.fim, e.fim) at time zone 'America/Sao_Paulo')::date >= ${desde}::date`;
       const resultado = await executor.execute<{
         id: string;
         referencia: string;
@@ -164,7 +196,7 @@ export function criarConsultaIndicadores(executor: Executor): ConsultaIndicadore
           left join eventos.tipo_evento t on t.id = e.tipo_evento_id
           left join core.pessoa pe on pe.id = ps.pessoa_id
          where e.deleted_at is null and e.status <> 'CANCELADO' and ps.situacao <> 'CANCELADO'
-           and (coalesce(volta.fim, e.fim) at time zone 'America/Sao_Paulo')::date >= ${desde}::date
+           and ${recorteDeData}
            and (${poloCodigo ?? null}::text is null or p.codigo = ${poloCodigo ?? null})
            and (${tipoSigla ?? null}::text is null or t.sigla = ${tipoSigla ?? null})
          order by ps.data_solicitacao, ps.referencia`);
@@ -224,6 +256,7 @@ export function criarConsultaIndicadores(executor: Executor): ConsultaIndicadore
         por_evento as (
           select c.pessoa_id, ev.id as evento_id, ev.inicio, ev.codigo, ev.nome,
                  bool_or(c.status in ${OCUPA_VAGA}) as na_escala,
+                 bool_or(c.status = ${STATUS_QUE_CONTA_COMO_SERVIU}) as serviu_no_evento,
                  bool_or(c.status in ('RECUSADA', 'CANCELADA')) as saiu
           from eventos.convocacao c
           join eventos.escala s on s.id = c.escala_id and s.deleted_at is null
@@ -232,7 +265,7 @@ export function criarConsultaIndicadores(executor: Executor): ConsultaIndicadore
         ),
         contas as (
           select pessoa_id,
-                 count(*) filter (where na_escala and inicio <= ${instante}::timestamptz)::int as serviu,
+                 count(*) filter (where serviu_no_evento and inicio <= ${instante}::timestamptz)::int as serviu,
                  count(*)::int as convocacoes,
                  count(*) filter (where saiu and not na_escala)::int as desmarcou
           from por_evento
@@ -290,7 +323,7 @@ export function criarConsultaIndicadores(executor: Executor): ConsultaIndicadore
         left join lateral (
           select pv.codigo, pv.nome, pv.inicio
           from por_evento pv
-          where pv.pessoa_id = pes.id and pv.na_escala and pv.inicio <= ${instante}::timestamptz
+          where pv.pessoa_id = pes.id and pv.serviu_no_evento and pv.inicio <= ${instante}::timestamptz
           order by pv.inicio desc
           limit 1
         ) ultimo on true
@@ -308,6 +341,111 @@ export function criarConsultaIndicadores(executor: Executor): ConsultaIndicadore
         enquetesRespondidas: linha.enquetes_respondidas,
         ultimoEvento: linha.ultimo_nome !== null && linha.ultimo_dia !== null ? { codigo: linha.ultimo_codigo, nome: linha.ultimo_nome, dataInicio: linha.ultimo_dia } : null,
       }));
+    },
+
+    async sequenciaSemServir({ agora, poloCodigo, funcaoCodigo, limite }) {
+      const instante = agora.toISOString();
+      const polo = poloCodigo ?? null;
+      const funcaoCodigoFiltro = funcaoCodigo ?? null;
+      const teto = limite === null ? sql`` : sql`limit ${limite}`;
+      const resultado = await executor.execute<{
+        pessoa_id: string;
+        nome: string;
+        eventos_sem_servir: number;
+        ultimo_servico: string | null;
+        total: number;
+      }>(sql`
+        with vinculos as (
+          select distinct on (v.pessoa_id) v.pessoa_id, v.polo_id
+          from core.vinculo v
+          where v.status = 'ATIVO' and v.deleted_at is null and v.polo_id is not null
+          order by v.pessoa_id, v.data_inicio desc
+        ),
+        pessoas as (
+          select pes.id as pessoa_id,
+                 coalesce(nullif(trim(pes.nome_social), ''), pes.nome_completo) as nome,
+                 coalesce(pe.polo_id, vinculos.polo_id) as polo_id
+          from eventos.pessoa_evento pe
+          join core.pessoa pes on pes.id = pe.pessoa_id and pes.deleted_at is null and pes.ativo = true
+          left join vinculos on vinculos.pessoa_id = pes.id
+        ),
+        eventos_validos as (
+          select e.id, e.polo_id, e.inicio
+          from eventos.evento e
+          where e.deleted_at is null
+            and e.status <> 'CANCELADO'
+            and e.polo_id is not null
+            and e.inicio <= ${instante}::timestamptz
+        ),
+        serviu as (
+          select distinct c.pessoa_id, s.evento_id
+          from eventos.convocacao c
+          join eventos.escala s on s.id = c.escala_id and s.deleted_at is null
+          where c.status = ${STATUS_QUE_CONTA_COMO_SERVIU}
+        ),
+        eventos_da_pessoa as (
+          select p.pessoa_id, p.nome, ev.id as evento_id, ev.inicio, (sv.evento_id is not null) as serviu
+          from pessoas p
+          join eventos_validos ev on ev.polo_id = p.polo_id
+          left join serviu sv on sv.pessoa_id = p.pessoa_id and sv.evento_id = ev.id
+          where p.polo_id is not null
+        ),
+        ultimo as (
+          select distinct on (pessoa_id) pessoa_id, evento_id as ultimo_evento_id, inicio as ultimo_inicio
+          from eventos_da_pessoa
+          where serviu
+          order by pessoa_id, inicio desc, evento_id desc
+        ),
+        contas as (
+          select ep.pessoa_id, ep.nome,
+                 count(*) filter (
+                   where u.pessoa_id is null
+                      or ep.inicio > u.ultimo_inicio
+                      or (ep.inicio = u.ultimo_inicio and ep.evento_id > u.ultimo_evento_id)
+                 )::int as eventos_sem_servir,
+                 to_char(u.ultimo_inicio at time zone 'America/Sao_Paulo', 'YYYY-MM-DD') as ultimo_servico
+          from eventos_da_pessoa ep
+          left join ultimo u on u.pessoa_id = ep.pessoa_id
+          group by ep.pessoa_id, ep.nome, u.ultimo_inicio, u.ultimo_evento_id
+        )
+        select c.pessoa_id, c.nome, c.eventos_sem_servir, c.ultimo_servico, count(*) over ()::int as total
+        from contas c
+        join pessoas p on p.pessoa_id = c.pessoa_id
+        join core.polo po on po.id = p.polo_id
+        where c.eventos_sem_servir >= ${MINIMO_DE_EVENTOS_SEM_SERVIR}
+          and (
+            ${polo}::text is null
+            or not exists (
+              select 1 from core.polo candidato
+              where candidato.codigo = ${polo} and candidato.ativo and candidato.deleted_at is null
+            )
+            or po.codigo = ${polo}
+          )
+          and (
+            ${funcaoCodigoFiltro}::text is null
+            or not exists (
+              select 1 from eventos.funcao candidata
+              where candidata.codigo = ${funcaoCodigoFiltro} and candidata.ativo and candidata.cargo_do_evento = false
+            )
+            or exists (
+              select 1
+              from eventos.pessoa_funcao pf
+              join eventos.funcao f on f.id = pf.funcao_id
+              where pf.pessoa_id = c.pessoa_id
+                and f.codigo = ${funcaoCodigoFiltro}
+                and f.ativo
+                and f.cargo_do_evento = false
+            )
+          )
+        order by c.eventos_sem_servir desc, c.ultimo_servico asc nulls first, c.nome, c.pessoa_id
+        ${teto}`);
+      const pessoas = resultado.rows.map((linha) => ({
+        pessoaId: linha.pessoa_id,
+        nome: linha.nome,
+        eventosSemServir: linha.eventos_sem_servir,
+        ultimoServico: linha.ultimo_servico,
+      }));
+      return { pessoas, total: resultado.rows[0]?.total ?? 0 };
     },
 
     async opcoes() {

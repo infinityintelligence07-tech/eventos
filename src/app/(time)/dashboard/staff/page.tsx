@@ -1,4 +1,4 @@
-import { CalendarCheck, Contact, type LucideIcon, MapPin, Medal, MessageCircleOff, MessageCircleReply, Sparkles, UserX, Users } from "lucide-react";
+import { CalendarCheck, CalendarOff, Contact, type LucideIcon, MapPin, Medal, MessageCircleOff, MessageCircleReply, Sparkles, UserX, Users } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -7,9 +7,10 @@ import { AtalhosDeFiltro, BarraDeFiltros, BotaoLink, BuscaDeFiltro, CabecalhoDaP
 import { CabecaDaTabela, CelulaDaTabela, ColunaDaTabela, LinhaDaTabela, RodapeDaTabela, Tabela } from "@/app/(time)/_componentes/ui/tabela";
 import { exigirAtor } from "@/app/(time)/_servidor/usuario-atual";
 import { carregarDashboardDoStaff } from "@/fluxos/dashboard";
-import { agruparPorPolo, limiteDoStaff, nuncaRespondeu, type OrdemDoStaff, PAGINA_DO_STAFF, PERIODOS_DO_STAFF, rotuloDoPeriodoDoStaff, type StaffDosIndicadores } from "@/modules/indicadores";
+import { agruparPorPolo, cortarSemServir, limiteDoStaff, MINIMO_DE_EVENTOS_SEM_SERVIR, nuncaRespondeu, type OrdemDoStaff, PAGINA_DO_STAFF, PERIODOS_DO_STAFF, type PessoaSemServir, rotuloDoBlocoSemServir, rotuloDoPeriodoDoStaff, type StaffDosIndicadores, TETO_DO_BLOCO_SEM_SERVIR, verTodasSemServir } from "@/modules/indicadores";
 
 import { AbasDaDashboard, BarraDeProporcao, enderecoCom, LinkDoCartao, NumeroDaDashboard, type Parametros, texto } from "../_componentes/comum";
+import { linksDoBlocoSemServir } from "./links-do-bloco";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Dashboard do staff" };
@@ -26,7 +27,7 @@ function iniciais(nome: string): string {
   return (partes.length > 0 ? partes : [nome]).slice(0, 2).map((parte) => parte.charAt(0).toUpperCase()).join("");
 }
 
-const poloEFuncao = (pessoa: StaffDosIndicadores) => [pessoa.poloNome, pessoa.funcoes[0]?.nome].filter(Boolean).join(" · ") || "Sem polo";
+const poloEFuncao = (pessoa: { poloNome: string | null; funcoes: { nome: string }[] }) => [pessoa.poloNome, pessoa.funcoes[0]?.nome].filter(Boolean).join(" · ") || "Sem polo";
 
 type Destaque = {
   id: string;
@@ -96,6 +97,89 @@ function BlocoDeDestaque({ destaque, parametros }: { destaque: Destaque; paramet
   );
 }
 
+function BlocoSemServir({
+  pessoas,
+  total,
+  verTodas,
+  vazio,
+  verTodasHref,
+  verMenosHref,
+  rotuloVerMenos,
+  scroll,
+}: {
+  pessoas: PessoaSemServir[];
+  total: number;
+  verTodas: boolean;
+  vazio: ReactNode;
+  verTodasHref: string;
+  verMenosHref: string;
+  rotuloVerMenos: string;
+  scroll: false;
+}) {
+  const passaDoTeto = total > TETO_DO_BLOCO_SEM_SERVIR;
+  return (
+    <section id="sem-servir" aria-labelledby="sem-servir-titulo" className={`${CARTAO} mt-4 scroll-mt-4 p-5`}>
+      <div className="flex items-start gap-3">
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-[var(--ds-orange-soft)] text-[var(--ds-orange-deep)]">
+          <CalendarOff size={18} aria-hidden />
+        </span>
+        <div className="min-w-0 flex-1">
+          <h2 id="sem-servir-titulo" className={TITULO_DE_CARTAO}>
+            Há {MINIMO_DE_EVENTOS_SEM_SERVIR} ou mais eventos seguidos sem servir
+          </h2>
+          <p className="text-[12px] text-[var(--ds-label-2)]">
+            Eventos do polo da pessoa que já começaram, no horário de São Paulo. Cancelado não entra. O período e a busca não mudam esta conta.
+          </p>
+        </div>
+        {total > 0 && (
+          <div className="flex shrink-0 flex-col items-end gap-1">
+            <Chip tom="neutro">{rotuloDoBlocoSemServir(total)}</Chip>
+            {passaDoTeto &&
+              (verTodas ? (
+                <LinkDoCartao href={verMenosHref} scroll={scroll} aria-label={rotuloVerMenos}>
+                  Ver menos
+                </LinkDoCartao>
+              ) : (
+                <LinkDoCartao href={verTodasHref} scroll={scroll}>{`Ver todas (${total.toLocaleString("pt-BR")})`}</LinkDoCartao>
+              ))}
+          </div>
+        )}
+      </div>
+      {total === 0 ? (
+        <p className="mt-4 rounded-[var(--ds-radius-md)] bg-[var(--ds-surface-2)] px-4 py-6 text-center text-[13px] text-[var(--ds-label-2)]">{vazio}</p>
+      ) : (
+        <ol className="mt-3 divide-y divide-[var(--ds-separator)] border-t border-[var(--ds-separator)]">
+          {pessoas.map((pessoa, indice) => (
+            <li key={pessoa.pessoaId} className="flex flex-col gap-1 py-2.5 sm:flex-row sm:items-center sm:gap-3">
+              <span className="flex min-w-0 flex-1 items-center gap-3">
+                <span aria-hidden className="min-w-6 shrink-0 text-center text-[13px] text-[var(--ds-label-3)] tabular-nums">
+                  {indice + 1}
+                </span>
+                <span aria-hidden className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--ds-surface-2)] text-[11px] font-medium text-[var(--ds-label-2)]">
+                  {iniciais(pessoa.nome)}
+                </span>
+                <Link href={`/pessoas/${pessoa.pessoaId}`} className="min-w-0 text-[14px] font-medium text-[var(--ds-label)] hover:text-[var(--ds-tint-text)] hover:underline">
+                  {pessoa.nome}
+                </Link>
+              </span>
+              <span className="pl-9 text-left sm:shrink-0 sm:pl-0 sm:text-right">
+                <span className="block text-[13px] font-medium tabular-nums">{plural(pessoa.eventosSemServir, "evento seguido", "eventos seguidos")}</span>
+                {pessoa.ultimoServico ? (
+                  <span className="block text-[12px] text-[var(--ds-label-2)] tabular-nums">serviu em {formatar.dataCompleta(pessoa.ultimoServico)}</span>
+                ) : (
+                  <span className="mt-0.5 block">
+                    <Chip tom="atencao">Nunca serviu</Chip>
+                  </span>
+                )}
+              </span>
+            </li>
+          ))}
+        </ol>
+      )}
+    </section>
+  );
+}
+
 function ColunaOrdenavel({ ordem, atual, parametros, children }: { ordem: OrdemDoStaff; atual: OrdemDoStaff; parametros: Parametros; children: ReactNode }) {
   const ativa = ordem === atual;
   return (
@@ -124,6 +208,7 @@ export default async function PaginaDaDashboardDoStaff({ searchParams }: { searc
       busca: texto(parametros.busca),
       ordem: texto(parametros.ordem),
       agrupar: texto(parametros.agrupar),
+      semServir: parametros.semServir,
     },
     agora,
   );
@@ -134,6 +219,20 @@ export default async function PaginaDaDashboardDoStaff({ searchParams }: { searc
   const poloEscolhido = opcoes.polos.find((polo) => polo.codigo === filtros.polo)?.nome;
   // A ordem "quem não responde" troca a coluna de enquetes para subir quem respondeu menos.
   const ordemDasEnquetes: OrdemDoStaff = filtros.ordem === "nao-responde" ? "nao-responde" : "responde";
+  const verTodas = verTodasSemServir(parametros.semServir);
+  const semServirVisivel = cortarSemServir(dashboard.semServir, verTodas);
+  const linksDoBloco = linksDoBlocoSemServir(parametros);
+  const vazioSemServir =
+    filtros.polo || filtros.funcao ? (
+      <>
+        Ninguém com este polo ou função está há {MINIMO_DE_EVENTOS_SEM_SERVIR} ou mais eventos seguidos sem servir.{" "}
+        <BotaoLink href={linksDoBloco.limparPoloEFuncao.href} scroll={linksDoBloco.limparPoloEFuncao.scroll} variante="texto">
+          Limpar polo e função
+        </BotaoLink>
+      </>
+    ) : (
+      "Todo o staff deste recorte já serviu recentemente no próprio polo."
+    );
 
   const blocos: Destaque[] = [
     {
@@ -253,6 +352,17 @@ export default async function PaginaDaDashboardDoStaff({ searchParams }: { searc
               <BlocoDeDestaque key={destaque.id} destaque={destaque} parametros={parametros} />
             ))}
           </div>
+
+          <BlocoSemServir
+            pessoas={semServirVisivel}
+            total={dashboard.totalSemServir}
+            verTodas={verTodas}
+            vazio={vazioSemServir}
+            verTodasHref={linksDoBloco.verTodas.href}
+            verMenosHref={linksDoBloco.verMenos.href}
+            rotuloVerMenos={linksDoBloco.verMenos["aria-label"]}
+            scroll={linksDoBloco.verTodas.scroll}
+          />
 
           <div id="todos-os-staffs" className="mt-6 scroll-mt-4">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-3">

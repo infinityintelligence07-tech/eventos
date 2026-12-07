@@ -684,7 +684,15 @@ já gravam. Uma leitura só alimenta o Painel de controle e o Dashboard, para os
   a data do evento. Cada trilha conta uma vez por ação no período (a primeira). Registro sem prazo conta no total, mas
   não no percentual; sem nada para medir, `percentualNoPrazo` devolve nulo ("sem dados").
 - **Agência** (`criarConsultaIndicadores().pedidosDaAgencia`, `montarIndicadoresDaAgencia`, em `modules/indicadores`):
-  pedidos não cancelados dos eventos que ainda vão acontecer. Sem prazo da agência definido, mede só o tempo em aberto.
+  pedidos não cancelados. Sem `inicio` e `fim`, dos eventos que ainda vão acontecer (o fim em São Paulo é hoje ou
+  depois; na turnê de Masterclass, a última palestra). `periodo` e `ref` são ignorados (`lerIntervalo` com
+  `mesAno: false`): um link só com mês/ano fica no mesmo padrão. Com início e fim válidos, a **mesma** SELECT corta
+  no `WHERE` pela data de referência, inclusive evento já encerrado. Nesta tela o campo é `dataInicio` (início do
+  evento em `America/Sao_Paulo`). `dataSolicitacao` fica no repositório para Custos e Voos, que ainda não usam o
+  seletor e podem ligar `mesAno: true`. Datas inválidas não viram filtro.
+  A carga continua em duas ondas: `opcoes()` (polos, tipos e funções em paralelo) e, depois, uma SELECT de pedidos.
+  Os números saem dessas linhas (`filtrarPedidosDaAgencia` só repete a regra em memória). Sem prazo da agência
+  definido, mede só o tempo em aberto.
 - **Painel de controle** (`fluxos/escalas/inicio.ts`): os itens `trilhas-a-enviar` e `trilhas-a-aprovar` trazem uma
   `LinhaDaFila` por trilha, com `trilha: { tipo, etapa }` e `tom` (a cor pela regra dos prazos: o dia do prazo é
   atenção, não atraso). `trilhas-liberam-em-breve` não é pendência (quantidade 0, só `agenda`). A logística entrega
@@ -934,6 +942,43 @@ Aprovação → Escala de avião → Aprovação do avião → Voos → Comunica
   check: vagas confirmadas, frentes aprovadas, voos emitidos, **escala comunicada** e hotel reservado. Antes não pedia
   a Comunicação. Um teste garante que dá o mesmo resultado que `etapasDoEventoDoQuadro(...).concluido`. A Masterclass
   não entra no quadro; o cartão "Escala e logística" dela segue pela regra antiga (`carregarConclusaoDoEvento`).
+
+### 4.19 Dashboard · Staff: eventos seguidos sem servir (04/12/2026, sem migration)
+
+Bloco da dash do staff (docs/08 §4.2). Não cria tabela nem mexe em vaga ou escala: é leitura. A conta mora em
+`quemEstaHaEventosSeguidosSemServir` (`modules/indicadores/domain/staff.ts`); a tela só mostra o que a função devolve.
+
+- **Polo da pessoa:** `eventos.pessoa_evento.polo_id`. Vazio: o `core.vinculo.polo_id` do vínculo `ATIVO` não apagado
+  com a `data_inicio` mais recente (o mesmo desempate da lista de staff). Com os dois preenchidos, vale o do cadastro.
+  Sem nenhum dos dois, a pessoa não entra. Servir num evento de outro polo não quebra a sequência nem preenche a data.
+- **Evento que conta:** do polo da pessoa, não apagado, não cancelado, com início anterior ou igual a `agora`. O
+  início é um instante (comparado com `agora`), e o dia exibido é esse instante em `America/Sao_Paulo`. Evento futuro
+  — inclusive o que começa mais tarde no mesmo dia — não soma, não quebra e não é "último serviço", mesmo com a pessoa
+  já na escala. Cancelado não soma e não quebra, mesmo que ela estivesse escalada nele. Apagado não sai na consulta.
+- **Serviu, na tabela do período e na sequência:** o mesmo critério, `STATUS_QUE_CONTA_COMO_SERVIU` /
+  `contaComoServiu`. Só `ACEITA`. `SUGERIDA` e `CONVIDADA` não entram na coluna "Serviu" nem no último evento
+  dessa linha. Ocupar vaga (vagas preenchidas, pessoas na escala, desmarcou) continua `SUGERIDA`, `CONVIDADA` ou
+  `ACEITA`. Não é a presença (`eventos.presenca`).
+- **Sequência atual:** do evento mais recente para trás, até um em que a pessoa serviu. Serviu = aceitou (`ACEITA`)
+  numa escala não apagada. `SUGERIDA` e `CONVIDADA` não contam, nem `RECUSADA` nem
+  `CANCELADA`. Não é a presença (`eventos.presenca`). No mesmo
+  instante, o id maior é o mais recente. Quem nunca serviu no polo acumula todos os que contam (`ultimoServico` nulo,
+  a tela diz "Nunca serviu" ou "serviu em dd/mm/aaaa"). A ordem (`ordenarSemServir`) é a maior sequência primeiro; no
+  empate, o último serviço mais antigo — quem nunca serviu é o mais antigo e vem antes; o nome em pt-BR fecha. A tela
+  corta em 8 (`TETO_DO_BLOCO_SEM_SERVIR`). A sentença também aplica `limit` com essa constante, salvo `semServir=todos`.
+  O `count(*) over ()` é calculado antes do limite, então o chip continua com o total do recorte.
+- **Filtros:** polo e função da dash limitam o bloco no servidor, como os outros números. O período e a busca por nome
+  não: a sequência é a de agora, com o histórico inteiro do polo. Polo e função não vão na linha que a página recebe.
+- **Leitura e dado pessoal:** uma sentença (`sequenciaSemServir`), no mesmo `Promise.all` de `staff` e `opcoes`.
+  Ela calcula a sequência e devolve só quem entra: id, nome (social, senão completo), quantidade e a data. O total do
+  recorte vem de `count(*) over ()` na mesma sentença. Polo e função da URL entram nessa sentença (código que não
+  existe não filtra, como o resto da dash). Não saem eventos, pares de convocação, polo, função, e-mail, telefone nem
+  CPF. A função pura `quemEstaHaEventosSeguidosSemServir` continua sendo a especificação: o teste de integração
+  compara o SQL com ela, e `ordenarSemServir` reordena as linhas que a página recebe. Sem `semServir=todos`, a sentença
+  devolve no máximo 8 linhas; o total do chip não muda.
+- **Consultas da função da dash** (`carregarDashboardDoStaff`), fora o layout comum do time, que não mudou: antes da
+  feature, 4 selects em paralelo (o `staff` e, dentro de `opcoes`, polos, tipos e funções). Depois, 5: esses quatro e
+  a sentença da sequência, ainda no mesmo `Promise.all`. Nenhuma espera a anterior.
 
 ---
 
@@ -1223,6 +1268,13 @@ Server actions (Zod): `abrirEnquete` ← `{ titulo: 3..120, fechaEm: iso futuro,
 - Quem aparece na enquete: toda pessoa com `pessoa_evento` e `core.pessoa.ativo` (não há lista de convidados).
 - A chave de `disponibilidade` é `(evento_id, pessoa_id)`: se o evento estiver em duas enquetes, a resposta é uma só
   (upsert troca o `enquete_id`). O time pode registrar depois de encerrada (aviso "fora do prazo").
+- Evento `CANCELADO` sai na leitura de `enquete(id)`, no `where` da consulta que já lista os eventos (sem ida a mais ao banco).
+  Não aparece em `/disponibilidade/[enqueteId]`, no convite nem em `/responder/[enqueteId]`. A coluna "N eventos" de
+  `/disponibilidade` usa o mesmo status, na subconsulta da listagem que já existia — tanto no "N eventos" quanto em quem respondeu
+  (quem só marcou evento cancelado não entra no "X de Y"). `CONCLUIDO` continua na conta e na matriz. Se não resta evento
+  ativo, as duas telas mostram estado vazio e a resposta vazia é recusada, sem gravar.
+- `responderEnquete` e `registrarDisponibilidade` recusam evento cancelado com o status que `travarEnquete` já traz no mesmo
+  `select` dos eventos. A linha de `disponibilidade` e o `registro_acao` já gravados não são apagados nem regravados.
 
 ### 6.5 Pessoas — `/pessoas`, `/pessoas/[pessoaId]`
 

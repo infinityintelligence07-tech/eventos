@@ -4,6 +4,8 @@ import type { ReactNode } from "react";
 
 import { AbasDaPagina, CARTAO } from "@/app/(time)/_componentes/ui";
 
+export { enderecoCom, type Parametros, texto } from "./parametros";
+
 /** As visões da Dashboard: a geral, a do staff e uma por perfil (doc 08 §4.1 a §4.6). Todas aparecem para todo o time. */
 export function AbasDaDashboard() {
   return (
@@ -24,24 +26,6 @@ export function AbasDaDashboard() {
 export function diaPorExtenso(dia: string): string {
   const semana = new Intl.DateTimeFormat("pt-BR", { timeZone: "UTC", weekday: "long" }).format(new Date(`${dia}T12:00:00Z`));
   return `${semana}, ${dia.slice(8, 10)}/${dia.slice(5, 7)}/${dia.slice(0, 4)}`;
-}
-
-export type Parametros = Record<string, string | string[] | undefined>;
-
-export const texto = (valor: string | string[] | undefined): string | undefined => (typeof valor === "string" ? valor : undefined);
-
-/** Endereço da própria tela com os parâmetros atuais e as mudanças pedidas (nulo tira o parâmetro). */
-export function enderecoCom(caminho: string, parametros: Parametros, mudancas: Record<string, string | null>, ancora?: string): string {
-  const proximos = new URLSearchParams();
-  for (const [nome, valor] of Object.entries(parametros)) {
-    if (typeof valor === "string" && valor) proximos.set(nome, valor);
-  }
-  for (const [nome, valor] of Object.entries(mudancas)) {
-    if (valor) proximos.set(nome, valor);
-    else proximos.delete(nome);
-  }
-  const consulta = proximos.toString();
-  return `${caminho}${consulta ? `?${consulta}` : ""}${ancora ? `#${ancora}` : ""}`;
 }
 
 export type VariacaoDoNumero = {
@@ -136,9 +120,9 @@ export function LinhaDeResumo({ rotulo, valor, tom = "neutro" }: { rotulo: strin
 }
 
 /** Link de texto "Ver todos ›" do canto dos cartões. */
-export function LinkDoCartao({ href, children, scroll }: { href: string; children: ReactNode; scroll?: boolean }) {
+export function LinkDoCartao({ href, children, scroll, "aria-label": rotulo }: { href: string; children: ReactNode; scroll?: boolean; "aria-label"?: string }) {
   return (
-    <Link href={href} scroll={scroll} className="text-[13px] font-medium text-[var(--ds-tint-text)] hover:underline">
+    <Link href={href} scroll={scroll} aria-label={rotulo} className="text-[13px] font-medium text-[var(--ds-tint-text)] hover:underline">
       {children}
     </Link>
   );
