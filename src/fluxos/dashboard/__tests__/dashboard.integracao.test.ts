@@ -199,6 +199,8 @@ describe.skipIf(!TEST_DATABASE_URL)("fluxos da Dashboard no banco", () => {
     };
 
     expect(dashboard.totalDoStaff).toBe(5); // a inativa não entra
+    // Ninguém fecha dois eventos do próprio polo sem servir. A conta não usa o período da tela.
+    expect(dashboard.semServir).toEqual([]);
     expect(dashboard.periodo).toMatchObject({ chave: "12-meses", de: "2025-11-30", ate: "2026-12-01" });
     // Ana: outubro e ASM já aconteceram; o evento de hoje à noite ainda não começou.
     expect(linha("Ana")).toEqual([2, 3, 0, 2, 2, "ASM_AM_1", "Americana"]);

@@ -624,12 +624,14 @@ quanto custou, por evento e no consolidado. Não é fila de trabalho (isso é o 
 
 **Filtros (na URL):** `periodo` (mês, o padrão, ou `ano`), `ref` (`AAAA-MM` ou `AAAA`; sem ela vale hoje), `polo` e
 `tipo`. As setas ao lado do nome do período andam um mês (ou um ano). Polo e tipo filtram a tela inteira.
+`inicio` e `fim` (o seletor da aba Agência, §4.5) **não entram aqui**: `lerPeriodo` ignora os dois, para um link
+com datas soltas não mudar o mês.
 
 **Como é contado** (regras em `modules/indicadores/domain/geral.ts`):
 
 - Tudo entra pelo dia em que o evento **começa**, no fuso de São Paulo. Evento cancelado ou apagado não entra.
 - **Escalas feitas:** eventos com a escala aprovada ou comunicada. "Em montagem" junta rascunho e não aprovada.
-- **Vagas preenchidas:** convocações que ocupam vaga sobre a soma das vagas das funções.
+- **Vagas preenchidas:** convocações que ocupam vaga, somadas por função (quem está em duas funções ocupa duas). O total de pessoas conta essa pessoa uma vez.
 - **Voos pedidos:** pedidos de voo feitos à agência para os eventos do período. Comprada = a agência registrou a
   compra; aguardando = pedido ou alterado; cancelada conta no total, mas não na antecedência nem no gasto.
 - **Antecedência do pedido:** dias entre o pedido e o começo do evento. "Pedidas com menos de N dias" usa o mesmo N
@@ -661,16 +663,34 @@ polo). Polo e função filtram números, destaques e tabela; a busca filtra só 
 
 **Como é contado** (definições em `modules/indicadores/domain/staff.ts`; só entra o staff ativo):
 
-- **Serviu:** eventos do período, que já começaram, em que a pessoa está na escala. Duas funções no mesmo evento
-  contam uma vez.
+- **Serviu:** eventos do período, que já começaram, em que a pessoa aceitou (`ACEITA`, o mesmo
+  `contaComoServiu` da sequência). Sugerida e convidada não contam, nem recusada nem cancelada. O último
+  evento da linha usa a mesma conta. Duas funções no mesmo evento contam uma vez.
 - **Desmarcou:** eventos em que a pessoa recusou ou foi tirada da escala depois de avisada e não ficou em nenhuma
   outra função do evento. O sistema não guarda se foi a pessoa que pediu ou o time que tirou.
 - **Enquetes:** respondidas sobre recebidas. Toda enquete aberta no período vai para o staff ativo; para quem se
   cadastrou depois, só contam as que ainda estavam abertas. "Nunca responde" = recebeu e não respondeu nenhuma.
+- **Sem servir, em sequência** (fora do período da tela): eventos do polo da pessoa que já começaram. O polo é o do
+  cadastro (`pessoa_evento.polo_id`); se estiver vazio, o do vínculo ativo mais recente (`core.vinculo.polo_id`).
+  "Já começou" é o instante de início, anterior ou igual a agora — não o dia. O dia mostrado é esse início em
+  São Paulo. Evento que ainda não começou não soma, não quebra e não conta como último serviço. Cancelado também
+  não: nem soma, nem quebra. Evento apagado não entra na leitura. A sequência é a atual, do evento mais recente
+  para trás, até um em que a pessoa serviu (aceitou: convocação `ACEITA`). Sugerida e convidada não contam. Um buraco antigo, antes
+  de um serviço, não entra. Quem nunca serviu no polo acumula todos os já ocorridos; a tela diz "Nunca serviu".
+  Servir em outro polo não conta. Entram na lista só quem está em 2 ou mais. A maior sequência vem primeiro; no
+  empate, o último serviço mais antigo (quem nunca serviu vem antes); o nome fecha. No mesmo instante, o id maior é o
+  mais recente. Polo e função da tela filtram o bloco no servidor e não aparecem na linha; a busca por nome e o
+  período não filtram o bloco. A linha diz "serviu em dd/mm/aaaa" ou "Nunca serviu". O bloco mostra 8 pessoas
+  (`TETO_DO_BLOCO_SEM_SERVIR`, também como `limit` da consulta); o chip traz o total ("1 pessoa" ou "N pessoas"). "Ver todas (N)" põe `semServir=todos`
+  na URL e abre o restante no mesmo bloco; "Ver menos" tira o parâmetro. Outro valor de `semServir` fica no teto.
+  Vazio, sem polo nem função: "Todo o staff deste recorte já serviu recentemente no próprio polo." Com polo ou função:
+  "Ninguém com este polo ou função está há 2 ou mais eventos seguidos sem servir." e o link "Limpar polo e função".
 
 **Layout:** quatro números no topo; quatro blocos de destaque com os cinco primeiros de cada lista (o "Ver todos"
-leva à tabela já na ordem do bloco); a tabela "Todos os staffs", em blocos por polo (ou todos juntos), com as colunas
-de número ordenáveis pelo título e 50 linhas por vez; e o aviso da próxima etapa (sugestão de staff na escala).
+leva à tabela já na ordem do bloco); o bloco "Há 2 ou mais eventos seguidos sem servir", só com nome, quantos eventos
+na sequência e a data em que serviu, ou "Nunca serviu"; a tabela "Todos os staffs", em blocos por polo
+(ou todos juntos), com as colunas de número ordenáveis pelo título e 50 linhas por vez; e o aviso da próxima etapa
+(sugestão de staff na escala).
 
 ## 4.3 Dashboard · Operacional (fase 4, 30/11/2026)
 
@@ -696,7 +716,9 @@ Masterclass, cancelados e concluídos). As contas ficam em `modules/escala/domai
   desfaz; o número escolhido vira um filtro com "x" no título da lista). Sem número, a lista traz todas as trilhas a
   enviar, a mais apertada primeiro. Colunas das trilhas: evento (período e cidade), trilha, situação (com o motivo
   quando não aprovada), "Enviar até", prazo ("Atrasada há 3 dias", "Vence amanhã", "Em 3 dias"), pessoas ("2 de
-  avião" ou "11 de 23 vagas") e a ação (Montar, Continuar ou Rever escala). Nas listas do mês: quando, por quem, o
+  avião" ou "5 pessoas · 11 de 23 vagas") e a ação (Montar, Continuar ou Rever escala). Zero pessoas na trilha sem voo
+  é "Ninguém", nunca "0 pessoas". A dica só entra na trilha sem voo, e só quando as pessoas distintas do evento
+  inteiro (com voo, sem voo e sem classificação) divergem das vagas preenchidas. A trilha com voo não tem essa dica. Nas listas do mês: quando, por quem, o
   prazo que valia e o resultado ("no prazo", "com 4 dias de atraso").
 
 ## 4.4 Dashboard · Tático (fase 4, 30/11/2026)
@@ -710,21 +732,46 @@ Masterclass, cancelados e concluídos). As contas ficam em `modules/escala/domai
   monta).
 - **No mês**, pela data da decisão: "Aprovadas", "Aprovação no prazo" e "Não aprovadas" (com o motivo na lista).
 - **Listas:** sem número escolhido aparecem as duas, "Aguardando aprovação" (o prazo mais apertado primeiro; colunas
-  enviada em/por, "Aprovar até", prazo, pessoas e "Abrir aprovação") e "Em risco" (situação, "Aprovar até", prazo da
+  enviada em/por, "Aprovar até", prazo, pessoas (o mesmo texto da §4.3) e "Abrir aprovação") e "Em risco" (situação, "Aprovar até", prazo da
   líder e "Ver escala").
 
 ## 4.5 Dashboard · Agência (fase 4, 30/11/2026)
 
 **Objetivo:** os pedidos de voo e de hospedagem com a agência. É uma tela **do time**: a agência continua só com a
-área dela (§10.5) e não vê estes números. **Rota:** `/dashboard/agencia`; filtros `polo`, `tipo` e `ver`.
+área dela (§10.5) e não vê estes números. **Rota:** `/dashboard/agencia`; filtros `polo`, `tipo`, `ver` e o período.
+
+**Período (início e fim).** Dois campos, `inicio` e `fim` (`AAAA-MM-DD`), inclusivos, no fuso `America/Sao_Paulo`.
+O componente é `SeletorDePeriodo` (`app/(time)/_componentes/ui/seletor-de-periodo.tsx`); a validação é
+`lerIntervalo` (`modules/indicadores/domain/intervalo.ts`, Zod na borda da página). Sem os dois campos, a tela
+continua como era: pedidos dos eventos que ainda não terminaram. Com os dois válidos, a lista e os números passam
+a contar só pedidos cujo evento **começa** nesse intervalo (`evento.dataInicio`, o dia em São Paulo). O recorte
+"ainda vai acontecer" não se soma ao período, para um intervalo no passado não voltar vazio. A consulta usa
+`>= inicio` e `<` o dia seguinte ao fim. Data inexistente, início depois do fim, só um dos lados, ou ano fora de
+2020 até 31/12 do ano de hoje + 2: a tela avisa ("Esta data não existe. Use o formato do calendário." quando o dia
+não existe), a lista fica em **AGORA** ("A lista mostra os eventos que ainda vão acontecer."). O alerta
+continua visível (`role="alert"`). O foco só vai para ele quando a pessoa clica em "Aplicar período" e a data não
+passa; um erro que já veio na URL não rouba o foco. "Limpar filtros" tira início e fim e remonta o seletor, então os
+campos zeram e o erro some. "Aplicar período" troca a URL pelo roteador, sem recarregar o documento (`scroll: false`). O texto visível do
+fuso é "Datas no horário de Brasília."; `America/Sao_Paulo` fica no `title`.
+
+**Mês/ano nesta aba.** `periodo` e `ref` (o filtro da §4.1) não filtram a agência. Um link só com eles se comporta
+como sem datas: eventos que ainda não terminaram. O único período daqui é `inicio` e `fim`. `lerIntervalo` recebe
+`mesAno: false`. Custos e Voos, quando reutilizarem o seletor, podem passar `mesAno: true` para cair no mês/ano na
+falta das duas datas; o filtro deles será pela **data do pedido** (`dataSolicitacao`). O repositório já recebe o
+campo; esta tela manda `dataInicio`. "Limpar filtros" tira polo, tipo, início e fim. Não há consulta a mais: o
+período entra no `WHERE` de `pedidosDaAgencia`, e os números saem das mesmas linhas. A aba Geral não lê `inicio`/`fim`.
 
 - Faixa fixa no topo: "O prazo da agência ainda não foi definido. Por enquanto a tela mostra há quanto tempo cada
   pedido está aberto, sem marcar atraso." Quando o prazo existir, entram os avisos de atenção e de atraso.
-- **Agora** (eventos que ainda vão acontecer, sem cancelados): "Voos pendentes" (e quantos já emitidos),
-  "Hospedagens pendentes" (e quantas reservadas), "Em andamento" e "Com impedimento". Pendente = pedido, ou alterado
-  depois da emissão, esperando a agência.
+- **Agora** (sem período: eventos que ainda vão acontecer, sem cancelados) ou **No período** (com início e fim):
+  "Voos pendentes" (e quantos já emitidos), "Hospedagens pendentes" (e quantas reservadas), "Em andamento" e
+  "Com impedimento". Pendente = pedido, ou alterado depois da emissão, esperando a agência. Os quatro números e a
+  lista usam o mesmo recorte.
 - "Pessoas com pedido pendente" (quem tem voo e hotel conta uma vez; na hospedagem contam os hóspedes dos quartos do
   pedido) e "Tempo em aberto" (média em dias e o mais antigo), contado da data da solicitação.
+- **Lista vazia com período** (também com `ver` ativo): "Nenhum resultado com esses filtros.", "Não há pedidos em
+  eventos que começam de {rótulo}." e "Limpar filtros". Sem período, o vazio continua o do recorte ("Nenhum voo
+  esperando a agência.", etc.).
 - **Lista**, o mais antigo primeiro: pedido (voo ida e volta, só ida, hospedagem), pessoa e rota (com o motivo do
   impedimento), evento, "Pedido em", "Aberto há" (com barra proporcional ao mais antigo), o que a agência disse
   (Aguardando, Em andamento, Com impedimento) e "Abrir pedido". Contas em `modules/indicadores/domain/agencia.ts`.
@@ -798,16 +845,16 @@ docs/07 §4.13.
 Grade `lg:grid-cols-3 gap-3`:
 
 1. **Andamento** (cartão largura total, primeiro): linha de 6 etapas — Vagas → Escala → Aprovação → Comunicação → Logística → Custos.
-   Cada etapa: ícone de situação (`CircleCheck` feita, `CircleDot` iniciada, `Circle` não começou, `TriangleAlert` com pendência) + nome + detalhe ("18 de 22 vagas", "Aprovada em 05/11", "3 copys bloqueadas").
+   Cada etapa: ícone de situação (`CircleCheck` feita, `CircleDot` iniciada, `Circle` não começou, `TriangleAlert` com pendência) + nome + detalhe ("2 de 3 vagas · 1 pessoa", "Aprovada em 05/11", "3 copys bloqueadas"). Sem gente na escala o detalhe fica só "2 de 3 vagas", sem "0 pessoas" e sem a palavra "preenchidas". As pessoas são distintas: quem está em duas funções conta uma vez. As vagas continuam somadas por função.
    Implementar como `<ol>` com o estado em texto (`sr-only` "concluída", "iniciada"…; "em andamento" fica só para a situação da escala, no chip do cabeçalho). A etapa com pendência é link para a aba.
    Botão primário à direita do cartão, conforme a etapa atual: "Montar escala" / "Continuar escala" / "Ver aprovação" / "Ir para Comunicação".
 2. **Dados da turma** (2/3): somente leitura, ícone `Lock` + "Vem do IAM Control. Atualiza a cada 30 minutos (última: 28/10 às 19:30)."
    Lista de definição (`dl`) em 2 colunas: Tipo, Edição, Código, Polo, Datas, Local, Meta da turma, Inscritos ativos, Situação no IAM Control.
 3. **Público e fila** (1/3), editável, salva ao sair do campo (3.6 e 3.12):
-   - "Expectativa de público" — ajuda: "Vem do IAM Control (o maior entre a meta e os inscritos ativos). Corrija se souber de um número melhor. Muda a sugestão de líderes."
+   - "Expectativa de público" — com origem `MANUAL`, a ajuda é: "A sincronização preenche com o maior entre a meta e os inscritos ativos. Se você corrigir, o número fica o que você informou e deixa de atualizar sozinho. Muda a sugestão de líderes." Com origem `META` ou `INSCRITOS`, a ajuda continua: "Vem do IAM Control (o maior entre a meta e os inscritos ativos). Corrija se souber de um número melhor. Muda a sugestão de líderes."
    - "Pessoas na fila" (só Confronto) — ajuda: "Usada para calcular as vagas de pai e mãe (1 a cada 15 pessoas)."
-   - Depois de salvar, se mudar a sugestão de vagas e a escala já tiver número confirmado: faixa de atenção "A sugestão de vagas mudou: Staff líder agora é 8 (antes 7). Revise em Escala." + link "Revisar vagas".
-4. **Vagas sugeridas** (largura total): tabela simples Função | Sugerido | Confirmado | Preenchidas. Rodapé: link "Abrir escala".
+   - Depois de salvar, se mudar a sugestão de vagas e a escala já tiver número confirmado: faixa de atenção "A sugestão de vagas mudou: Staff líder agora é 8 (antes 7). Revise em Escala." + link "Revisar vagas". Escalar ou tirar DJ, fotógrafo, social media ou palestrante também muda a sugestão de Staff; o número confirmado fica, e a escala mostra a faixa.
+4. **Vagas sugeridas** (largura total): acima da tabela, quando há gente, "17 pessoas na escala. Cada função abaixo continua com as vagas dela." Escala vazia omite essa frase. Quem está em duas funções conta uma vez. Tabela simples Função | Sugerido | Confirmado | Preenchidas (esta coluna continua por função). Rodapé: link "Abrir escala".
 
 > **Escala e logística (fase 3, 30/11/2026, aprovado pelo Vitor no FigCraft).** Logo abaixo de Andamento, um cartão de
 > largura total diz se o evento está **concluído**: "O evento fica concluído com as trilhas aprovadas, os voos emitidos
@@ -991,14 +1038,17 @@ stateDiagram-v2
 2. **Faixas de pendência** (só quando houver), antes de tudo:
    - Confronto sem fila: atenção — "Falta o número de pessoas na fila. Sem ele, as vagas de pai e mãe não são sugeridas." + ação "Informar fila" (abre campo inline).
    - Sem expectativa de público: atenção — "Falta a expectativa de público. Sem ela, as vagas de líderes não são sugeridas." + "Informar público".
+   - Staff com fórmula e sem sugestão (mesmo com a linha já criada): atenção — "Não foi possível calcular a sugestão de Staff. Recarregue a página. Se continuar, avise o time." + ação "Recarregar", no mesmo lugar do "Informar fila".
    - Não aprovada (no código, DEVOLVIDA): informação — "A líder não aprovou esta escala em 06/11 às 10:12." + comentário entre aspas, se houver. Some depois de reenviar.
    - Aprovada: informação — "Escala aprovada em 05/11 às 16:40." Trocar gente depois da aprovação é **reabrir a trilha** (fase 6, abaixo): a trilha reaberta mostra "Alterada depois da aprovação".
-3. **Vagas por função** (`h2`, cartão com tabela):
+3. **Vagas por função** (`h2`, cartão com tabela). A ordem das linhas, da equipe e de "+ Adicionar função" é a ordem de
+   exibição (treinador, palestrante, coordenação, líder do evento, líder, DJ, social media, fotógrafo, staff líder, staff;
+   as demais por nome), não a ordem em que a vaga foi criada nem a ordem de cálculo da regra:
 
 | Coluna | Conteúdo |
 |---|---|
 | Função | nome da função |
-| Sugerido | "sugerido 8" em 13 px `text-[var(--ds-label-2)]`, com ícone `Info` que explica a regra no foco/hover ("Público 180 ÷ 25, arredondado para cima"). Staff do Confronto: "sem sugestão" |
+| Sugerido | "sugerido 8" em 13 px `text-[var(--ds-label-2)]`, com ícone `Info` que explica a regra no foco/hover ("Público 180 ÷ 25, arredondado para cima"). Staff com fórmula mostra o texto "Descontou N pessoa(s) já escalada(s) como DJ e Fotógrafo. A sugestão não fica abaixo de 0." (N em pt-BR; só as funções com alguém aceito; sugerida e convidada não entram; a mesma pessoa aceita em duas funções conta uma vez, escolha provisória). O campo de vagas aponta esse texto com `aria-describedby`. Sem sugestão, a célula e a faixa dizem para recarregar. Número confirmado diferente ganha destaque na linha e a faixa (`aria-live`) com os números em pt-BR. Staff do Confronto: "sem sugestão" |
 | Vagas | campo numérico com botões − e + (`aria-label="Diminuir vagas de Staff líder"`), largura 120 px. Começa com o sugerido; Staff do Confronto começa vazio |
 | Número confirmado | checkbox "Confirmar" (`aria-label="Confirmar 8 vagas de Staff líder"`). Ao mudar o número depois de confirmar, a confirmação é desfeita e o campo pede de novo |
 | Horário | "08:00–18:00" + selo neutro "provisório" (enquanto a regra de horário não estiver definida) |
@@ -1026,7 +1076,7 @@ stateDiagram-v2
    Vagas ainda abertas aparecem como linhas tracejadas no fim de cada função: "Vaga aberta" + botão primário pequeno **"Adicionar pessoa"** (abre o painel de sugestões).
 
 5. **Barra de ação fixa** (3.12):
-   - À esquerda, resumo em texto: "18 de 22 vagas preenchidas · 1 função sem número confirmado".
+   - À esquerda, resumo em texto: "18 de 22 vagas preenchidas · 17 pessoas · 1 função sem número confirmado". Cada segmento fica numa linha só (`whitespace-nowrap`); a quebra, se houver, é no " · ". Sem gente, o segmento de pessoas some (nunca "0 pessoas"). Quando o número de pessoas e o de vagas preenchidas divergem, o resumo tem `title` "Quem está em duas funções preenche as duas vagas e conta uma vez no total de pessoas."
    - À direita: primário **"Enviar para aprovação"** (em andamento) ou "Reenviar para aprovação" (não aprovada). **Masterclass não passa por aprovação** (26/11/2026): o botão é **"Concluir escala"**, com as mesmas conferências, e a escala já fica aprovada ("Escala concluída. Masterclass não passa por aprovação: já dá para comunicar."); no histórico aparece "Concluída, sem aprovação (Masterclass)".
    - Fica com `aria-disabled` e o motivo visível enquanto houver função sem número confirmado: "Confirme o número de vagas de: Staff." (a lista é link e leva ao campo).
    - Se houver vaga aberta, o envio é permitido com confirmação: "Enviar com 4 vagas abertas? A líder vai ver quais funções estão incompletas." (Enviar mesmo assim / Continuar montando).
@@ -1082,8 +1132,9 @@ stateDiagram-v2
 
 > **Por trilha (30/11/2026, aprovado pelo Vitor no FigCraft).** A fila passa a ter **um cartão por trilha enviada**, o
 > prazo de aprovação mais apertado primeiro, com: selo da trilha, evento e código, período e cidade, quem enviou e se
-> foi no prazo, as pessoas por função e os pontos de atenção (vagas abertas ficam com a trilha sem voo; voo sem pedido,
-> com a com voo). No topo, três números: aguardando aprovação, atrasadas e vencendo em até 2 dias. No fim, **"Ainda não
+> foi no prazo, as pessoas por função (na ordem de exibição, não a função com mais gente primeiro) e os pontos de
+> atenção (vagas abertas ficam com a trilha sem voo; voo sem pedido, com a com voo). No topo, três números: aguardando
+> aprovação, atrasadas e vencendo em até 2 dias. No fim, **"Ainda não
 > enviadas"**: trilhas liberadas, com gente, cujo envio está vencendo ou vencido, com o prazo da líder. **Não aprovar
 > pede o motivo** (obrigatório, até 500 caracteres) e o diálogo lembra que o prazo de envio não recomeça.
 >
@@ -1203,10 +1254,10 @@ alimentam a ordem das sugestões na Montar escala. Sem portal do staff, a enquet
 **Rota:** `/disponibilidade`.
 
 **Layout:** cabeçalho "Disponibilidade" / "Pergunte ao staff em quais eventos pode servir." + primário **"Nova enquete"**.
-Tabela: Título (link) | Eventos ("6 eventos") | Fecha em ("15/11 às 23:59") | Respostas ("38 de 120 pessoas") | Situação (chip "Aberta" informação / "Encerrada" neutro).
+Tabela: Título (link) | Eventos ("6 eventos"; cancelado não entra na conta, concluído entra) | Fecha em ("15/11 às 23:59") | Respostas ("38 de 120 pessoas"; quem só respondeu evento cancelado não entra) | Situação (chip "Aberta" informação / "Encerrada" neutro).
 Atalhos: "Abertas | Encerradas | Todas".
 
-**Resposta pelo próprio staff (`/responder/[enqueteId]`):** cada enquete tem um link, copiado pelo botão "Copiar link" e incluído no convite. Fora do `(time)`, como "Meu cadastro": pede login e que o usuário seja staff, sem perfil do Eventos. A pessoa marca os eventos em que pode servir (os sem marcar contam como "não posso") e pode alterar até a enquete fechar; depois do prazo, só o time registra. Quando a resposta grava, abre um pop-up (`<dialog>` modal, um botão "Fechar") com "Tudo certo, sua resposta foi gravada!"; não é pergunta antes do envio, aparece de novo a cada alteração gravada e não aparece em erro nem ao recarregar. Fechado o pop-up, fica abaixo dos eventos o resumo "Sua resposta: você pode em 2 de 5 eventos. Você pode alterar até a enquete fechar.". A resposta grava sem `registrado_por` e o `registro_acao` leva `propria: true`.
+**Resposta pelo próprio staff (`/responder/[enqueteId]`):** cada enquete tem um link, copiado pelo botão "Copiar link" e incluído no convite. Fora do `(time)`, como "Meu cadastro": pede login e que o usuário seja staff, sem perfil do Eventos. A pessoa marca os eventos em que pode servir (os sem marcar contam como "não posso") e pode alterar até a enquete fechar; depois do prazo, só o time registra. Quando a resposta grava, abre um pop-up (`<dialog>` modal, um botão "Fechar") com "Tudo certo, sua resposta foi gravada!"; não é pergunta antes do envio, aparece de novo a cada alteração gravada e não aparece em erro nem ao recarregar. Fechado o pop-up, fica abaixo dos eventos o resumo "Sua resposta: você pode em 2 de 5 eventos. Você pode alterar até a enquete fechar.". A resposta grava sem `registrado_por` e o `registro_acao` leva `propria: true`. Evento cancelado some deste link e da enquete do time: o staff não marca disponibilidade para ele, e o servidor recusa mesmo que o identificador ainda vá no formulário, com o texto "Um evento desta enquete foi cancelado e saiu da lista…" e o botão "Recarregar a página" (o foco vai para esse botão). Se não resta nenhum evento, a tela não mostra formulário: o título e o texto usam o mesmo `h1` e `.login-lead` da enquete encerrada ("Não há eventos para responder nesta enquete."). A resposta já gravada não é apagada; continua no histórico (`registro_acao`). Uma lista vazia de eventos, quando não há mais evento ativo, também é recusada e não abre o pop-up de sucesso.
 
 **Estados:** vazio — "Nenhuma enquete ainda." / "Crie uma enquete para saber quem pode servir nos próximos eventos." + "Nova enquete".
 
@@ -1246,6 +1297,8 @@ Atalhos: "Abertas | Encerradas | Todas".
 **Estados:**
 - Sem nenhuma resposta: matriz com estado vazio — "Ninguém respondeu ainda." / "Copie o convite e envie no grupo do staff. Registre aqui as respostas que chegarem." + "Copiar convite".
 - Encerrada: faixa neutra "Enquete encerrada em 15/11. O time ainda pode registrar respostas." (o registro continua liberado).
+- Evento cancelado: some da matriz, dos cartões de número e do convite. A resposta antiga não aparece aqui; fica no histórico. O servidor recusa nova marcação, inclusive "Sem resposta" (que apagaria a linha).
+- Todos cancelados: estado vazio "Todos os eventos desta enquete foram cancelados." e só "Voltar para a lista". O subtítulo fica só o prazo ("Fecha em…"), sem "0 de N pessoas responderam". Sem convite, sem "Pode em todos" e sem "Não pode em nenhum".
 - Erro ao registrar: erro dentro do painel, mantendo as escolhas.
 
 **Acessibilidade:** a matriz tem `th scope="col"` para eventos e `th scope="row"` para pessoas; cada célula é lida como "Pode" / "Não pode" / "Sem resposta" (texto, não só ícone). A matriz é tabela de leitura; a edição é sempre pelo painel (nada de clicar na célula para alternar).
@@ -1752,9 +1805,10 @@ Cabeçalho: "Configurações" / "Valores e modelos usados pelo sistema. Mudança
 
 - Lista de tipos (cartões): "Confronto (CONF)", "Imersão Prosperar (ASM)"… Cada cartão mostra as funções em linguagem simples:
   "Staff líder: 1 a cada 25 pessoas do público, arredondando para cima" · "Pai/mãe: 1 a cada 15 pessoas na fila" · "DJ: 1 fixo" · "Staff: definido em cada evento".
+  Quando Staff tem fórmula (o ASM), o cartão traz um aviso "No evento": a sugestão desconta DJ, fotógrafo, social media e palestrante aceitos na escala, uma vez por pessoa, e não fica abaixo de 0. Sugestão e convite não descontam. A prévia lista as vagas com `listarEmPortugues` e números em pt-BR, com ninguém escalado. Staff "Definido em cada evento" avisa que não há desconto. Fórmula personalizada que não cita `escalados_` também avisa. A fórmula gravada não leva esse desconto.
 - Tipo sem regra: faixa de atenção no cartão "Sem regra: estes eventos não recebem vagas sugeridas." (hoje Masterclass e Imersão de Negócios).
 - **Editar** (painel): uma linha por função com "Como calcular" (rádio): "Número fixo" (campo N) / "1 a cada N pessoas do público" / "1 a cada N pessoas na fila" / "Definido em cada evento". Nada de fórmula digitada.
-  Prévia: "Com 180 pessoas de público: 8 Staff líder." Ajuda: "Vale para eventos novos e para escalas ainda sem número confirmado."
+  Prévia: "Com 180 pessoas de público e 90 na fila, e ninguém escalado, 8 vagas." Na linha de Staff, o aviso "No evento" descreve os controles (`aria-describedby`, `aria-live`). Staff definido em cada evento diz que não desconta. Ajuda: "Vale para eventos novos e para escalas ainda sem número confirmado."
 
 ### 12.3 Modelos de copy
 

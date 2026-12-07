@@ -4,7 +4,8 @@ import { notFound, redirect } from "next/navigation";
 
 import { situacaoDaEscrita } from "@/fluxos/_base";
 import { permissoesDoAtor } from "@/app/(time)/_servidor/usuario-atual";
-import { carregarMontagem, carregarTrilhasDoEvento, equipePorTrilha, type MontagemDaEscala, sugerirPessoas, type TrilhaDoEvento } from "@/fluxos/escalas";
+import { carregarMontagem, carregarTrilhasDoEvento, equipePorTrilha, type MontagemDaEscala, sugerirPessoas, textoDoDescontoDoApoio, type TrilhaDoEvento } from "@/fluxos/escalas";
+import { dicaDaContagem, resumoDaBarra as textoDaBarra, textoDaPendencia } from "@/modules/escala";
 import { carregarCaronas, carregarPedidosParaRevisar, carregarVoosDeQuemVaiDeAviao, type PedidoParaRevisar, type VooDeQuemVaiDeAviao } from "@/fluxos/logistica";
 
 import { Aviso, FaixaSomenteLeitura } from "../../../_componentes/ui/aviso";
@@ -16,6 +17,7 @@ import { TITULO_DE_SECAO } from "../../../_componentes/ui/classes";
 import { EstadoVazio } from "../../../_componentes/ui/estados";
 import { dataCurta, dataEHora, periodo } from "../../../_componentes/ui/formatos";
 import { SecaoDeCaronas } from "../../../logistica/_componentes/secao-de-caronas";
+import { RecarregarPagina } from "../_componentes/recarregar-pagina";
 import { etapasNaTela } from "../_etapas/carregar";
 import { BarraDaEtapa, CabecalhoDaEtapa, ConferenciaDaEtapa, etapaDa, EtapaTravada } from "../_etapas/etapa";
 import { etapaDaUrl, hrefDaEscalaDoEvento, hrefDaEtapa } from "../_etapas/rotas";
@@ -92,12 +94,9 @@ function situacaoDaBarra(
   }
 }
 
-function resumoDaBarra(montagem: MontagemDaEscala): string {
-  const { resumo } = montagem;
-  const partes = [`${resumo.preenchidas} de ${resumo.vagas} vagas preenchidas`];
-  const semConfirmar = montagem.linhas.filter((linha) => !linha.confirmada).length + resumo.pendencias.length;
-  if (semConfirmar > 0) partes.push(semConfirmar === 1 ? "1 função sem número confirmado" : `${semConfirmar} funções sem número confirmado`);
-  return partes.join(" · ");
+function resumoDaBarra(montagem: MontagemDaEscala): { segmentos: string[]; dica?: string } {
+  const semConfirmar = montagem.linhas.filter((linha) => !linha.confirmada).length + montagem.resumo.pendencias.length;
+  return { segmentos: textoDaBarra(montagem.resumo, semConfirmar).split(" · "), dica: dicaDaContagem(montagem.resumo.pessoas, montagem.resumo.preenchidas) };
 }
 
 export default async function PaginaEscalaDoEvento({ params, searchParams }: Parametros) {
@@ -252,11 +251,23 @@ export default async function PaginaEscalaDoEvento({ params, searchParams }: Par
             Falta a expectativa de público. Sem ela, as vagas de líderes não são sugeridas.
           </Aviso>
         )}
+        {mostraVagas && resumo.pendencias.some((pendencia) => pendencia.motivo === "FALTA_ESCALADOS") && (
+          <Aviso
+            tom="atencao"
+            acao={<RecarregarPagina />}
+          >
+            <span aria-live="polite">{textoDaPendencia("FALTA_ESCALADOS")}</span>
+          </Aviso>
+        )}
         {mostraVagas && resumo.sugestoesMudadas.length > 0 && montagem.editavel && (
           <Aviso tom="atencao">
-            A sugestão de vagas mudou:{" "}
-            {resumo.sugestoesMudadas.map((item) => `${item.nomeDaFuncao} agora é ${item.sugerido} (confirmado ${item.confirmado})`).join("; ")}. Ajuste e
-            confirme de novo se quiser seguir a sugestão.
+            <span aria-live="polite">
+              A sugestão de vagas mudou:{" "}
+              {resumo.sugestoesMudadas
+                .map((item) => `${item.nomeDaFuncao} agora é ${item.sugerido.toLocaleString("pt-BR")} (confirmado ${item.confirmado.toLocaleString("pt-BR")})`)
+                .join("; ")}
+              . Ajuste e confirme de novo se quiser seguir a sugestão.
+            </span>
           </Aviso>
         )}
         {resumo.regraInvalida && (
@@ -300,20 +311,26 @@ export default async function PaginaEscalaDoEvento({ params, searchParams }: Par
                   eventoId={evento.id}
                   editavel={editavel}
                   digitadas={resumo.pendencias.filter((pendencia) => pendencia.motivo === "DIGITAR")}
-                  linhas={montagem.linhas.map((linha) => ({
-                    id: linha.id,
-                    nomeDaFuncao: linha.nomeDaFuncao,
-                    data: linha.data,
-                    horaInicio: linha.horaInicio,
-                    horaFim: linha.horaFim,
-                    quantidade: linha.quantidade,
-                    origem: linha.origem,
-                    confirmada: linha.confirmada,
-                    ativas: linha.ativas,
-                    sugerido: linha.sugerido,
-                    digitada: linha.digitada,
-                    explicacao: linha.funcao ? (montagem.explicacoes[linha.funcao] ?? null) : null,
-                  }))}
+                  linhas={montagem.linhas.map((linha) => {
+                    const pendencia = resumo.pendencias.find((item) => item.funcao === linha.funcao);
+                    const aviso = linha.funcao === "STAFF" && resumo.descontoDoStaff ? textoDoDescontoDoApoio(resumo.descontoDoStaff.pessoas, resumo.descontoDoStaff.funcoes) : null;
+                    return {
+                      id: linha.id,
+                      nomeDaFuncao: linha.nomeDaFuncao,
+                      data: linha.data,
+                      horaInicio: linha.horaInicio,
+                      horaFim: linha.horaFim,
+                      quantidade: linha.quantidade,
+                      origem: linha.origem,
+                      confirmada: linha.confirmada,
+                      ativas: linha.ativas,
+                      sugerido: linha.sugerido,
+                      digitada: linha.digitada,
+                      explicacao: linha.funcao ? (montagem.explicacoes[linha.funcao] ?? null) : null,
+                      aviso,
+                      pendencia: !linha.digitada && linha.sugerido === null && pendencia ? textoDaPendencia(pendencia.motivo) : null,
+                    };
+                  })}
                 />
               </div>
               {editavel && (
@@ -421,7 +438,7 @@ export default async function PaginaEscalaDoEvento({ params, searchParams }: Par
 
       {/* Evento: cada trilha tem o seu botão, no bloco dela. A barra da escala inteira fica só na Masterclass. */}
       {!porTrilha && (
-        <BarraDaEscala eventoId={evento.id} codigo={codigo} resumo={resumoDaBarra(montagem)} situacao={situacaoDaBarra(montagem, escreve, { aprovar: permissoes["escala.aprovar"], reabrir: permissoes["escala.reabrir"] })} />
+        <BarraDaEscala eventoId={evento.id} codigo={codigo} {...resumoDaBarra(montagem)} situacao={situacaoDaBarra(montagem, escreve, { aprovar: permissoes["escala.aprovar"], reabrir: permissoes["escala.reabrir"] })} />
       )}
 
       {etapas && etapa && <BarraDaEtapa etapas={etapas} chave={etapa} eventoId={evento.id} />}

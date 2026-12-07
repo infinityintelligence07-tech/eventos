@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { regrasVagasDaMigration } from "@/test/seeds";
 
-import { calcularVagas, compilarRegraVagas, RegraVagasInvalidaError, totalDeVagas } from "../vagas";
+import { calcularVagas, compilarRegraVagas, escaladosDe, RegraVagasInvalidaError, totalDeVagas } from "../vagas";
 
 const regras = regrasVagasDaMigration();
 
@@ -28,8 +28,8 @@ describe("vagas pelos tipos cadastrados no banco", () => {
     expect(totalDeVagas(resultado)).toBe(24);
   });
 
-  it("ASM: staff líder = metade do público ÷ 25; staff = 2 por líder", () => {
-    const { vagas } = calcularVagas(regras.ASM, { expectativa_publico: 420 });
+  it("ASM: staff líder = metade do público ÷ 25; staff = 2 por líder quando ninguém de apoio está escalado", () => {
+    const { vagas } = calcularVagas(regras.ASM, { expectativa_publico: 420 }, escaladosDe([]));
     expect(vagas.slice(0, 2)).toEqual([
       { funcao: "STAFF_LIDER", quantidade: 9 },
       { funcao: "STAFF", quantidade: 18 },

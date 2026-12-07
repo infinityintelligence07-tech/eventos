@@ -128,7 +128,7 @@ O import do cliente do banco continua **sob demanda** (`await import("@/core/db/
 
 | Módulo | Escreve | Lê de outros (só consulta) |
 |---|---|---|
-| `eventos` (existe) | `evento` (dados: `expectativa_publico`, `pessoas_na_fila`, `local_id`, sincronização, e os marcadores `sem_voo` / `sem_hospedagem` da 0015, decididos na logística), `local`, `tipo_evento` (menos `regra_vagas`) | — |
+| `eventos` (existe) | `evento` (dados: `expectativa_publico`, `publico_origem` só como `MANUAL` na tela, `pessoas_na_fila`, `local_id`, sincronização, e os marcadores `sem_voo` / `sem_hospedagem` da 0015, decididos na logística). `meta_turma` é só da sincronização. `local`, `tipo_evento` (menos `regra_vagas`) | — |
 | `escala` (existe) | `escala`, `convocacao` (menos `carona_id`), `evento.status_escala` / `aprovado_por` / `aprovado_em`, `tipo_evento.regra_vagas` | `pessoa_evento`, `pessoa_funcao`, `disponibilidade`, `local`, `mensagem` (para COMUNICADA) |
 | `comunicacao` (existe) | `mensagem`, `modelo_copy` | `convocacao`, `escala`, `evento`, `local`, `core.pessoa`, `pessoa_evento`, `hospedagem`, `quarto*`, `trecho_voo` |
 | `disponibilidade` (novo) | `enquete`, `enquete_evento`, `disponibilidade` | `evento`, `core.pessoa`, `pessoa_evento` |
@@ -684,7 +684,15 @@ já gravam. Uma leitura só alimenta o Painel de controle e o Dashboard, para os
   a data do evento. Cada trilha conta uma vez por ação no período (a primeira). Registro sem prazo conta no total, mas
   não no percentual; sem nada para medir, `percentualNoPrazo` devolve nulo ("sem dados").
 - **Agência** (`criarConsultaIndicadores().pedidosDaAgencia`, `montarIndicadoresDaAgencia`, em `modules/indicadores`):
-  pedidos não cancelados dos eventos que ainda vão acontecer. Sem prazo da agência definido, mede só o tempo em aberto.
+  pedidos não cancelados. Sem `inicio` e `fim`, dos eventos que ainda vão acontecer (o fim em São Paulo é hoje ou
+  depois; na turnê de Masterclass, a última palestra). `periodo` e `ref` são ignorados (`lerIntervalo` com
+  `mesAno: false`): um link só com mês/ano fica no mesmo padrão. Com início e fim válidos, a **mesma** SELECT corta
+  no `WHERE` pela data de referência, inclusive evento já encerrado. Nesta tela o campo é `dataInicio` (início do
+  evento em `America/Sao_Paulo`). `dataSolicitacao` fica no repositório para Custos e Voos, que ainda não usam o
+  seletor e podem ligar `mesAno: true`. Datas inválidas não viram filtro.
+  A carga continua em duas ondas: `opcoes()` (polos, tipos e funções em paralelo) e, depois, uma SELECT de pedidos.
+  Os números saem dessas linhas (`filtrarPedidosDaAgencia` só repete a regra em memória). Sem prazo da agência
+  definido, mede só o tempo em aberto.
 - **Painel de controle** (`fluxos/escalas/inicio.ts`): os itens `trilhas-a-enviar` e `trilhas-a-aprovar` trazem uma
   `LinhaDaFila` por trilha, com `trilha: { tipo, etapa }` e `tom` (a cor pela regra dos prazos: o dia do prazo é
   atenção, não atraso). `trilhas-liberam-em-breve` não é pendência (quantidade 0, só `agenda`). A logística entrega
@@ -935,6 +943,43 @@ Aprovação → Escala de avião → Aprovação do avião → Voos → Comunica
   a Comunicação. Um teste garante que dá o mesmo resultado que `etapasDoEventoDoQuadro(...).concluido`. A Masterclass
   não entra no quadro; o cartão "Escala e logística" dela segue pela regra antiga (`carregarConclusaoDoEvento`).
 
+### 4.19 Dashboard · Staff: eventos seguidos sem servir (04/12/2026, sem migration)
+
+Bloco da dash do staff (docs/08 §4.2). Não cria tabela nem mexe em vaga ou escala: é leitura. A conta mora em
+`quemEstaHaEventosSeguidosSemServir` (`modules/indicadores/domain/staff.ts`); a tela só mostra o que a função devolve.
+
+- **Polo da pessoa:** `eventos.pessoa_evento.polo_id`. Vazio: o `core.vinculo.polo_id` do vínculo `ATIVO` não apagado
+  com a `data_inicio` mais recente (o mesmo desempate da lista de staff). Com os dois preenchidos, vale o do cadastro.
+  Sem nenhum dos dois, a pessoa não entra. Servir num evento de outro polo não quebra a sequência nem preenche a data.
+- **Evento que conta:** do polo da pessoa, não apagado, não cancelado, com início anterior ou igual a `agora`. O
+  início é um instante (comparado com `agora`), e o dia exibido é esse instante em `America/Sao_Paulo`. Evento futuro
+  — inclusive o que começa mais tarde no mesmo dia — não soma, não quebra e não é "último serviço", mesmo com a pessoa
+  já na escala. Cancelado não soma e não quebra, mesmo que ela estivesse escalada nele. Apagado não sai na consulta.
+- **Serviu, na tabela do período e na sequência:** o mesmo critério, `STATUS_QUE_CONTA_COMO_SERVIU` /
+  `contaComoServiu`. Só `ACEITA`. `SUGERIDA` e `CONVIDADA` não entram na coluna "Serviu" nem no último evento
+  dessa linha. Ocupar vaga (vagas preenchidas, pessoas na escala, desmarcou) continua `SUGERIDA`, `CONVIDADA` ou
+  `ACEITA`. Não é a presença (`eventos.presenca`).
+- **Sequência atual:** do evento mais recente para trás, até um em que a pessoa serviu. Serviu = aceitou (`ACEITA`)
+  numa escala não apagada. `SUGERIDA` e `CONVIDADA` não contam, nem `RECUSADA` nem
+  `CANCELADA`. Não é a presença (`eventos.presenca`). No mesmo
+  instante, o id maior é o mais recente. Quem nunca serviu no polo acumula todos os que contam (`ultimoServico` nulo,
+  a tela diz "Nunca serviu" ou "serviu em dd/mm/aaaa"). A ordem (`ordenarSemServir`) é a maior sequência primeiro; no
+  empate, o último serviço mais antigo — quem nunca serviu é o mais antigo e vem antes; o nome em pt-BR fecha. A tela
+  corta em 8 (`TETO_DO_BLOCO_SEM_SERVIR`). A sentença também aplica `limit` com essa constante, salvo `semServir=todos`.
+  O `count(*) over ()` é calculado antes do limite, então o chip continua com o total do recorte.
+- **Filtros:** polo e função da dash limitam o bloco no servidor, como os outros números. O período e a busca por nome
+  não: a sequência é a de agora, com o histórico inteiro do polo. Polo e função não vão na linha que a página recebe.
+- **Leitura e dado pessoal:** uma sentença (`sequenciaSemServir`), no mesmo `Promise.all` de `staff` e `opcoes`.
+  Ela calcula a sequência e devolve só quem entra: id, nome (social, senão completo), quantidade e a data. O total do
+  recorte vem de `count(*) over ()` na mesma sentença. Polo e função da URL entram nessa sentença (código que não
+  existe não filtra, como o resto da dash). Não saem eventos, pares de convocação, polo, função, e-mail, telefone nem
+  CPF. A função pura `quemEstaHaEventosSeguidosSemServir` continua sendo a especificação: o teste de integração
+  compara o SQL com ela, e `ordenarSemServir` reordena as linhas que a página recebe. Sem `semServir=todos`, a sentença
+  devolve no máximo 8 linhas; o total do chip não muda.
+- **Consultas da função da dash** (`carregarDashboardDoStaff`), fora o layout comum do time, que não mudou: antes da
+  feature, 4 selects em paralelo (o `staff` e, dentro de `opcoes`, polos, tipos e funções). Depois, 5: esses quatro e
+  a sentença da sequência, ainda no mesmo `Promise.all`. Nenhuma espera a anterior.
+
 ---
 
 ## 5. Mudanças de banco (migration 0004, só no banco local)
@@ -1132,7 +1177,7 @@ Comunicação · Logística · Custos) é compartilhado; cada aba é da frente d
 |---|---|
 | Rota | `src/app/(time)/eventos/[eventoId]/page.tsx` (Resumo) + `layout.tsx` |
 | Lê | evento, tipo, polo, local, expectativa, fila, vagas (resumo), andamento da escala |
-| Escreve | `evento.expectativa_publico`, `evento.pessoas_na_fila`, `evento.local_id` e, em seguida, recalcula as vagas |
+| Escreve | `evento.expectativa_publico`, `evento.publico_origem = MANUAL` (a tela não grava `META` nem `INSCRITOS`), `evento.pessoas_na_fila`, `evento.local_id` e, em seguida, recalcula as vagas. O `registro_acao` `DADOS_DO_EVENTO_ALTERADOS` leva a origem em `dados.de`/`dados.para`. A sincronização não mexe no público nem na origem quando `publico_origem` já é `MANUAL`, e não gera esse registro só porque a meta mudou |
 | Módulos | `eventos` (dados) + `escala` (`gerarVagasDoEvento`) |
 | Fluxo | `carregarResumoDoEvento(eventoId)`, `salvarDadosDoEvento(entrada, usuarioId)` (uma transação: grava os dados e chama `gerarVagasDoEvento`) |
 | Novo no módulo | `eventos/repository/evento-repository.ts` (`dadosDoEvento`, `atualizarDadosDoEvento` com compare-and-set em `atualizado_em`), `eventos/domain/schemas.ts` |
@@ -1143,7 +1188,7 @@ Comunicação · Logística · Custos) é compartilhado; cada aba é da frente d
 | | |
 |---|---|
 | Rotas | `escalas/page.tsx` (lista entre eventos, filtros `situacao`, `polo`, `tipo`, `periodo`), `escalas/aprovacao/page.tsx` (fila da líder), `eventos/[eventoId]/escala/page.tsx` (montar + aprovar/devolver + registrar resposta) |
-| Lê | eventos com `status_escala`, linhas de `escala` (número atual, sugerido pela regra calculado na hora com `calcularVagas`, confirmação), convocações com pessoa e função, sugestões, histórico de aprovação (`registro_acao`) |
+| Lê | eventos com `status_escala`, linhas de `escala` (número atual, sugerido pela regra calculado na hora com `calcularVagas`, confirmação), convocações com pessoa e função, sugestões, histórico de aprovação (`registro_acao`). A sugestão de Staff desconta as pessoas distintas na escala final (convocação ACEITA) em DJ, fotógrafo, social media e palestrante (piso zero). Sugestão e convite não descontam. Os ids ativos e os aceitos viajam na consulta das linhas que já existia; não há uma segunda ida ao banco. |
 | Escreve | `escala` (confirmação, linha manual), `convocacao`, `evento.status_escala`/`aprovado_*`, `registro_acao` |
 | Módulo | `escala` |
 | Fluxos | `listarEscalas(filtros, agora)`, `carregarFilaDeAprovacao(agora)`, `carregarMontagem(eventoId, agora)`, `sugerirPessoas(escalaId, agora)`, `confirmarVagas`, `adicionarVagaManual`, `removerVagaManual`, `porNaVaga`, `tirarDaVaga`, `atualizarConvocacao`, `enviarParaAprovacao`, `aprovarEscala`, `devolverEscala`, `reabrirEscala`, `registrarRespostaDoStaff` |
@@ -1174,6 +1219,14 @@ rodízio (menos convocações, depois mais tempo parado). Espaço reservado para
 função quando existir). Exclui quem já está ativo no evento; marca (sem excluir) conflito de datas e "não pode".
 `sugestao_score` grava uma pontuação só para explicar ("por que sugeriu"); a ordem vem do comparador. "Polo da pessoa"
 não existe no schema do Eventos (está no GH): a distância substitui o polo por enquanto.
+
+**Ordem de exibição das funções** (`escala/domain/ordem-das-funcoes.ts`). Onde uma tela, a copy ou a mensagem lista
+funções, a ordem é uma constante por código: `TREINADOR`, `PALESTRANTE`, `COORDENACAO`, `LIDER_EVENTO` (rótulo do banco: "Líder do evento"), `LIDER`, `DJ`,
+`SOCIAL_MEDIA`, `FOTOGRAFO`, `STAFF_LIDER`, `STAFF`. Código fora da constante vai para o fim, por nome em pt-BR
+(sem distinguir maiúscula nem acento) e, no empate, pelo código. A ordenação é em memória, em cima da consulta que a tela já fazia: nenhuma tela ganha ida ao
+banco para ordenar. A ordem do array `regra_vagas` continua sendo a ordem de cálculo (uma fórmula pode usar a função
+anterior), não a de tela. `TREINADOR` entra na constante antes da linha existir; a linha é migration de dado de outra
+equipe. Sem ela, a função simplesmente não aparece.
 
 **Resumo de atenção da aprovação:** vagas sem pessoa, funções sem confirmação, pessoas com `deslocamento = 'VOO'` sem
 pedido, pessoas sem resposta na enquete. "Sem PIX" fica fora (dado em `sensivel`).
@@ -1215,6 +1268,13 @@ Server actions (Zod): `abrirEnquete` ← `{ titulo: 3..120, fechaEm: iso futuro,
 - Quem aparece na enquete: toda pessoa com `pessoa_evento` e `core.pessoa.ativo` (não há lista de convidados).
 - A chave de `disponibilidade` é `(evento_id, pessoa_id)`: se o evento estiver em duas enquetes, a resposta é uma só
   (upsert troca o `enquete_id`). O time pode registrar depois de encerrada (aviso "fora do prazo").
+- Evento `CANCELADO` sai na leitura de `enquete(id)`, no `where` da consulta que já lista os eventos (sem ida a mais ao banco).
+  Não aparece em `/disponibilidade/[enqueteId]`, no convite nem em `/responder/[enqueteId]`. A coluna "N eventos" de
+  `/disponibilidade` usa o mesmo status, na subconsulta da listagem que já existia — tanto no "N eventos" quanto em quem respondeu
+  (quem só marcou evento cancelado não entra no "X de Y"). `CONCLUIDO` continua na conta e na matriz. Se não resta evento
+  ativo, as duas telas mostram estado vazio e a resposta vazia é recusada, sem gravar.
+- `responderEnquete` e `registrarDisponibilidade` recusam evento cancelado com o status que `travarEnquete` já traz no mesmo
+  `select` dos eventos. A linha de `disponibilidade` e o `registro_acao` já gravados não são apagados nem regravados.
 
 ### 6.5 Pessoas — `/pessoas`, `/pessoas/[pessoaId]`
 
@@ -1664,7 +1724,7 @@ Onde a doc 08 diverge, vale o que está aqui.
 | Alterar eventos de uma enquete criada | Fora desta rodada (remover evento apagaria as respostas). |
 | "Último evento" da pessoa | Conta só convocações ACEITAS em eventos já iniciados (quem de fato serviu). |
 | Deslocamento depois de aprovada | Editável sem reabrir (não muda quem está na escala); travado só enquanto a escala está com a líder. |
-| Mesma pessoa em mais de uma função do evento (10/11/2026) | Permitido (planilhas: staff num dia e fotógrafo nos outros; DJ e som na Masterclass). `convocacao.principal` marca a convocação que carrega o que é da pessoa no evento: deslocamento, carona, quarto, pedido de voo, solicitação de custo e copy. Logística, comunicação e custos listam só a principal; a copy leva todas as funções. Se a pessoa sai da principal e segue em outra função, a mais antiga herda a principal e os vínculos vão junto (`passarPrincipalAdiante` + `AoTrocarPrincipal` no fluxo). Migration 0008. |
+| Mesma pessoa em mais de uma função do evento (10/11/2026) | Permitido (planilhas: staff num dia e fotógrafo nos outros; DJ e som na Masterclass). `convocacao.principal` marca a convocação que carrega o que é da pessoa no evento: deslocamento, carona, quarto, pedido de voo, solicitação de custo e copy. Logística, comunicação e custos listam só a principal; a copy leva todas as funções. Se a pessoa sai da principal e segue em outra função, a mais antiga herda a principal e os vínculos vão junto (`passarPrincipalAdiante` + `AoTrocarPrincipal` no fluxo). Migration 0008. O total de pessoas (resumo, quadro, dashboard e aprovação) conta essa pessoa uma vez (`contarPessoas` ou `count(distinct)`, pela convocação principal). As vagas preenchidas continuam somadas por função. A sugestão de Staff usa a mesma contagem única, só da escala final: DJ + fotógrafo + social media + palestrante com convocação ACEITA entram uma vez por pessoa (piso zero). Sugerida, convidada, recusada e cancelada não descontam. |
 | Conflito de agenda | Recusa incluir a pessoa (§4.2). Validar com a Patricia se há casos legítimos (ex.: Masterclass e evento no mesmo dia). |
 | "Desfazer" ao aprovar | Não nesta rodada; o caminho é reabrir e aprovar de novo. |
 | Trocar o tipo de um modelo ativo | Recusado ("desative antes"). |

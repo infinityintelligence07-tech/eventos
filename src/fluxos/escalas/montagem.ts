@@ -13,6 +13,7 @@ import {
   type LinhaResumida,
   lerRegraGuiada,
   nivelParaSugestao,
+  ordenarLinhasDaEscala,
   ordenarSugestoes,
   pontosDeAtencao,
   type PontoDeAtencao,
@@ -21,6 +22,8 @@ import {
   type RegistroDaEscala,
   resumoDaMontagem,
   type ResumoDaMontagem,
+  staffDescontaApoio,
+  TEXTO_DO_DESCONTO_DE_STAFF,
   trilhaDaPessoa,
 } from "@/modules/escala";
 import { somarDias } from "@/modules/eventos";
@@ -49,7 +52,13 @@ export type MontagemDaEscala = {
 
 function explicacoesDaRegra(regra: unknown, nomeDaFuncao: (codigo: string) => string): Record<string, string> {
   try {
-    return Object.fromEntries(lerRegraGuiada(regra).map((linha) => [linha.funcao, descreverLinha(linha, nomeDaFuncao)]));
+    const desconta = staffDescontaApoio(regra);
+    return Object.fromEntries(
+      lerRegraGuiada(regra).map((linha) => {
+        const texto = descreverLinha(linha, nomeDaFuncao);
+        return [linha.funcao, linha.funcao === "STAFF" && desconta ? `${texto}. ${TEXTO_DO_DESCONTO_DE_STAFF}` : texto];
+      }),
+    );
   } catch (cause: unknown) {
     if (cause instanceof RegraVagasInvalidaError) return {};
     throw cause;
@@ -69,13 +78,14 @@ export async function carregarMontagem(eventoId: string): Promise<MontagemDaEsca
   const evento = await consulta.eventoDaMontagem(eventoId);
   if (!evento) return null;
 
-  const [linhasDaTela, convocacoes, historico, funcoes, [atencao]] = await Promise.all([
+  const [linhasBrutas, convocacoes, historico, funcoes, [atencao]] = await Promise.all([
     consulta.linhasDaTela(eventoId),
     consulta.convocacoesDaTela(eventoId),
     consulta.historicoDaEscala(eventoId),
     consulta.funcoesAtivas(),
     consulta.situacaoParaAtencao([eventoId]),
   ]);
+  const linhasDaTela = ordenarLinhasDaEscala(linhasBrutas);
 
   const nomes = new Map(funcoes.map((funcao) => [funcao.codigo, funcao.nome]));
   const nomeDaFuncao = (codigo: string) => nomes.get(codigo) ?? codigo;

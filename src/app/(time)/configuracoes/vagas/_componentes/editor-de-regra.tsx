@@ -5,6 +5,8 @@ import { useMemo, useState } from "react";
 
 import type { LinhaGuiada, ModoDaVaga } from "@/modules/escala";
 
+import { formulaCitaEscaladosNaTela } from "./formula-cita-escalados";
+
 import { useAcao } from "@/app/(time)/_componentes/ui";
 import { Botao } from "../../../_componentes/ui/botao";
 import { Confirmacao, PainelLateral } from "../../../_componentes/ui/dialogo";
@@ -100,6 +102,8 @@ export function EditorDeRegra({
   publicoDeExemplo,
   filaDeExemplo,
   escritaLiberada,
+  avisoDoStaff,
+  avisoSemDesconto,
 }: {
   tipoEventoId: string;
   nomeDoTipo: string;
@@ -108,6 +112,8 @@ export function EditorDeRegra({
   publicoDeExemplo: number;
   filaDeExemplo: number;
   escritaLiberada: boolean;
+  avisoDoStaff: string | null;
+  avisoSemDesconto: string;
 }) {
   const [aberto, setAberto] = useState(false);
   const [recalculando, setRecalculando] = useState(false);
@@ -183,8 +189,16 @@ export function EditorDeRegra({
             const prefixo = `funcoes[${indice}]`;
             const anteriores = edicao.slice(0, indice).map((item) => item.funcao).filter(Boolean);
             const valor = valores.get(linha.chave);
+            const idDoAviso = `${idDoFormulario}-aviso-${linha.chave}`;
+            const personalizadaJaDesconta = linha.modo === "PERSONALIZADA" && formulaCitaEscaladosNaTela(linha.formula);
+            const aviso =
+              linha.funcao === "STAFF" && linha.modo === "DIGITADO"
+                ? avisoSemDesconto
+                : linha.funcao === "STAFF" && !personalizadaJaDesconta
+                  ? avisoDoStaff
+                  : null;
             return (
-              <fieldset key={linha.chave} className="rounded-[var(--ds-radius-md)] border border-[var(--ds-separator)] p-3">
+              <fieldset key={linha.chave} aria-describedby={aviso ? idDoAviso : undefined} className="rounded-[var(--ds-radius-md)] border border-[var(--ds-separator)] p-3">
                 <legend className="px-1 text-[13px] font-medium">{nomes.get(linha.funcao) ?? "Nova função"}</legend>
                 <input type="hidden" name={`${prefixo}.modo`} value={linha.modo} />
                 <div className="flex flex-wrap items-end gap-3">
@@ -198,6 +212,7 @@ export function EditorDeRegra({
                       valor={linha.funcao}
                       aoMudar={(funcao) => mudar(linha.chave, { funcao })}
                       opcoes={opcoesDeFuncao}
+                      aria-describedby={aviso ? idDoAviso : undefined}
                       className="w-auto min-w-[220px]"
                     />
                   </div>
@@ -219,6 +234,7 @@ export function EditorDeRegra({
                             name={`modo-${linha.chave}`}
                             checked={linha.modo === opcao.modo}
                             onChange={() => mudar(linha.chave, { modo: opcao.modo })}
+                            aria-describedby={aviso ? idDoAviso : undefined}
                             className="h-[18px] w-[18px] accent-[var(--ds-brand)]"
                           />
                           {opcao.rotulo}
@@ -226,6 +242,7 @@ export function EditorDeRegra({
                             <input
                               name={`${prefixo}.quantidade`}
                               aria-label="Número fixo de vagas"
+                              aria-describedby={aviso ? idDoAviso : undefined}
                               inputMode="numeric"
                               value={linha.quantidade}
                               onChange={(evento) => mudar(linha.chave, { quantidade: evento.target.value })}
@@ -236,6 +253,7 @@ export function EditorDeRegra({
                             <input
                               name={`${prefixo}.cada`}
                               aria-label="N (pessoas por vaga)"
+                              aria-describedby={aviso ? idDoAviso : undefined}
                               inputMode="numeric"
                               value={linha.cada}
                               onChange={(evento) => mudar(linha.chave, { cada: evento.target.value })}
@@ -246,6 +264,7 @@ export function EditorDeRegra({
                             <input
                               name={`${prefixo}.multiplicador`}
                               aria-label="Quantas vagas para cada vaga da outra função"
+                              aria-describedby={aviso ? idDoAviso : undefined}
                               inputMode="numeric"
                               value={linha.multiplicador}
                               onChange={(evento) => mudar(linha.chave, { multiplicador: evento.target.value })}
@@ -263,6 +282,7 @@ export function EditorDeRegra({
                           <Seletor
                             nome={`${prefixo}.base`}
                             aria-label="Função de base"
+                            aria-describedby={aviso ? idDoAviso : undefined}
                             vazio="Função anterior"
                             valor={linha.base}
                             aoMudar={(base) => mudar(linha.chave, { base })}
@@ -279,9 +299,15 @@ export function EditorDeRegra({
                   {linha.modo === "DIGITADO"
                     ? "Quem monta a escala digita o número em cada evento."
                     : valor !== null && valor !== undefined
-                      ? `Prévia: com ${publicoDeExemplo} pessoas de público e ${filaDeExemplo} na fila, ${valor} ${valor === 1 ? "vaga" : "vagas"}.`
+                      ? `Prévia: com ${publicoDeExemplo.toLocaleString("pt-BR")} pessoas de público e ${filaDeExemplo.toLocaleString("pt-BR")} na fila, e ninguém escalado, ${valor.toLocaleString("pt-BR")} ${valor === 1 ? "vaga" : "vagas"}.`
                       : "Prévia indisponível: complete os campos."}
                 </p>
+                {aviso && (
+                  <p id={idDoAviso} aria-live="polite" className="mt-1 text-[12px] text-[var(--ds-label-2)]">
+                    <span className="font-medium">No evento. </span>
+                    {aviso}
+                  </p>
+                )}
               </fieldset>
             );
           })}

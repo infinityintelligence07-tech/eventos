@@ -31,6 +31,10 @@ export type LinhaTravada = {
   origem: "REGRA" | "MANUAL";
   confirmada: boolean;
   ativas: number;
+  /** Pessoas ativas nesta função. A consulta das linhas já traz; o total distinto sai daqui. */
+  pessoaIds: readonly string[];
+  /** Pessoas aceitas nesta função. O desconto de Staff só lê daqui, na mesma consulta. */
+  aceitaIds: readonly string[];
 };
 
 export type ConvocacaoTravada = {

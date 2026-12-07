@@ -1,6 +1,8 @@
 import { bancoParaLeitura } from "@/fluxos/_base";
 import {
   conclusaoDaEtapa,
+  ordenarContagem,
+  ordenarLinhasDaEscala,
   criarConsultaDaEscala,
   criarRepositorioTrilhas,
   type DetalheDaTrilha,
@@ -137,7 +139,7 @@ export type TrilhaParaAprovar = {
   /** O prazo de quem monta (AAAA-MM-DD): é para ele que a trilha volta se não for aprovada. */
   prazoDeEnvio: string;
   pessoas: number;
-  /** As funções da trilha, a maior primeiro. */
+  /** As funções da trilha, na ordem de exibição (não pela quantidade de pessoas). */
   porFuncao: { funcao: string; pessoas: number }[];
   /** Só na sem voo: gente sem deslocamento informado que vai junto. */
   semClassificacao: number;
@@ -181,14 +183,13 @@ const MAXIMO_DE_NAO_ENVIADAS = 20;
 
 function somarPorTrilha(linhas: PessoasDaFuncao[], eventoId: string, tipo: TipoDaTrilha) {
   // Sem deslocamento informado conta na sem voo, como na Montar escala.
+  // Cada linha já é gente diferente: a consulta conta a convocação principal. Somar não duplica quem tem duas funções.
   const daTrilha = linhas.filter((linha) => linha.eventoId === eventoId && (linha.tipo === tipo || (tipo === "SEM_VOO" && linha.tipo === null)));
-  const porFuncao = new Map<string, number>();
-  for (const linha of daTrilha) porFuncao.set(linha.funcao, (porFuncao.get(linha.funcao) ?? 0) + linha.pessoas);
   return {
     pessoas: daTrilha.reduce((soma, linha) => soma + linha.pessoas, 0),
     hotel: daTrilha.reduce((soma, linha) => soma + linha.hotel, 0),
     semClassificacao: tipo === "SEM_VOO" ? linhas.filter((linha) => linha.eventoId === eventoId && linha.tipo === null).reduce((soma, linha) => soma + linha.pessoas, 0) : 0,
-    porFuncao: [...porFuncao].map(([funcao, pessoas]) => ({ funcao, pessoas })).sort((a, b) => b.pessoas - a.pessoas || a.funcao.localeCompare(b.funcao, "pt-BR")),
+    porFuncao: ordenarContagem(daTrilha.map((linha) => ({ codigo: linha.codigo, nome: linha.funcao, pessoas: linha.pessoas }))),
   };
 }
 
@@ -229,7 +230,7 @@ export async function carregarAprovacaoPorTrilha(agora: Date): Promise<Aprovacao
   const paraAprovar = fila
     .map((trilha): TrilhaParaAprovar => {
       const marcos = marcosDaTrilha(trilha.tipo, trilha.dataInicio, prazos);
-      const doEvento = linhas.filter((linha) => linha.eventoId === trilha.eventoId);
+      const doEvento = ordenarLinhasDaEscala(linhas.filter((linha) => linha.eventoId === trilha.eventoId));
       const atencao = situacoes.find((item) => item.eventoId === trilha.eventoId);
       const diasDeAtraso = trilha.enviadaEm ? Math.max(0, -situacaoDePrazo(marcos.envio, dataEmSaoPaulo(trilha.enviadaEm), prazos.diasDeAtencao).dias) : 0;
       return {

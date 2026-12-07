@@ -8,6 +8,7 @@ import {
   conferirEnvio,
   escalaEditavel,
   motivoDaPendencia,
+  textoDaPendencia,
   transicaoDaEscala,
 } from "../status-escala";
 
@@ -80,5 +81,9 @@ describe("conferência do envio para aprovação", () => {
     expect(motivoDaPendencia({ funcao: "PAI_MAE", variavel: "pessoas_na_fila" })).toBe("FALTA_FILA");
     expect(motivoDaPendencia({ funcao: "LIDER", variavel: "expectativa_publico" })).toBe("FALTA_PUBLICO");
     expect(motivoDaPendencia({ funcao: "STAFF", digitar: true })).toBe("DIGITAR");
+    expect(motivoDaPendencia({ funcao: "STAFF", variavel: "escalados" })).toBe("FALTA_ESCALADOS");
+    expect(textoDaPendencia("FALTA_ESCALADOS")).toBe(
+      "Não foi possível calcular a sugestão de Staff. Recarregue a página. Se continuar, avise o time.",
+    );
   });
 });

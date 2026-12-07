@@ -96,15 +96,19 @@ export function criarRepositorioComunicacao(executor: Executor): RepositorioComu
           nome: nomeDaPessoa,
           telefone: pessoa.telefone,
           sexo: pessoaEvento.sexo,
-          // Quem tem mais de uma função no evento recebe uma copy só, com todas ("Fotógrafo e Staff").
-          funcao: sql<string | null>`(
-            select string_agg(distinct coalesce(f2.nome, cg2.nome), ' e ')
-              from ${convocacao} c2
-              join ${escala} e2 on e2.id = c2.escala_id and e2.deleted_at is null
-              left join ${funcao} f2 on f2.id = e2.funcao_id
-              left join ${cargo} cg2 on cg2.id = e2.cargo_id
-             where e2.evento_id = ${escala.eventoId} and c2.pessoa_id = ${convocacao.pessoaId}
-               and c2.status in ('SUGERIDA', 'CONVIDADA', 'ACEITA'))`,
+          // Quem tem mais de uma função no evento recebe uma copy só. O fluxo junta os nomes na ordem de produto.
+          funcoes: sql<{ codigo: string | null; nome: string }[]>`(
+            select coalesce(json_agg(json_build_object('codigo', codigo, 'nome', nome)), '[]'::json)
+              from (
+                select distinct f2.codigo as codigo, coalesce(f2.nome, cg2.nome) as nome
+                  from ${convocacao} c2
+                  join ${escala} e2 on e2.id = c2.escala_id and e2.deleted_at is null
+                  left join ${funcao} f2 on f2.id = e2.funcao_id
+                  left join ${cargo} cg2 on cg2.id = e2.cargo_id
+                 where e2.evento_id = ${escala.eventoId} and c2.pessoa_id = ${convocacao.pessoaId}
+                   and c2.status in ('SUGERIDA', 'CONVIDADA', 'ACEITA')
+              ) distintas
+             where nome is not null)`,
           data: escala.data,
           horaInicio: escala.horaInicio,
           horaFim: escala.horaFim,
@@ -128,6 +132,7 @@ export function criarRepositorioComunicacao(executor: Executor): RepositorioComu
         ...linha,
         sexo: linha.sexo as PessoaDaEquipe["sexo"],
         deslocamento: linha.deslocamento as Deslocamento | null,
+        funcao: null,
       }));
     },
 

@@ -1,4 +1,4 @@
-import { and, eq, gt, inArray, isNull } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNull } from "drizzle-orm";
 
 import type { Executor } from "@/core/db/database";
 import { registrarAcao } from "@/core/db/registro-acao";
@@ -30,8 +30,14 @@ export function criarRepositorioEnquete(executor: Executor): RepositorioEnquete 
     async travarEnquete(enqueteId) {
       const [travada] = await executor.select({ fechaEm: enquete.fechaEm }).from(enquete).where(eq(enquete.id, enqueteId)).for("update");
       if (!travada) return null;
-      const eventos = await executor.select({ eventoId: enqueteEvento.eventoId }).from(enqueteEvento).where(eq(enqueteEvento.enqueteId, enqueteId));
-      return { fechaEm: travada.fechaEm, eventoIds: eventos.map((linha) => linha.eventoId) };
+      // Mesma consulta de antes: o status entra no select para a recusa não ir de novo ao banco.
+      const eventos = await executor
+        .select({ id: enqueteEvento.eventoId, status: evento.status })
+        .from(enqueteEvento)
+        .innerJoin(evento, eq(evento.id, enqueteEvento.eventoId))
+        .where(eq(enqueteEvento.enqueteId, enqueteId))
+        .orderBy(asc(evento.inicio), asc(evento.codigo));
+      return { fechaEm: travada.fechaEm, eventos };
     },
 
     async alterarEnquete(enqueteId, { titulo, fechaEm }) {

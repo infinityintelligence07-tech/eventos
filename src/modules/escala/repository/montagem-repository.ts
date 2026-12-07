@@ -32,10 +32,26 @@ const COLUNAS_DA_LINHA = {
   origem: escala.origem,
   confirmada: sql<boolean>`${escala.confirmadaEm} is not null`,
   ativas: ativasDaLinha,
+  // Total de pessoas: ativos. Desconto de Staff: só ACEITA, na mesma seleção.
+  pessoaIds: sql<string[]>`(select coalesce(array_agg(${convocacao.pessoaId}::text) filter (where ${convocacao.status} in ('SUGERIDA', 'CONVIDADA', 'ACEITA')), '{}') from ${convocacao} where ${convocacao.escalaId} = ${escala.id})`,
+  aceitaIds: sql<string[]>`(select coalesce(array_agg(${convocacao.pessoaId}::text) filter (where ${convocacao.status} = 'ACEITA'), '{}') from ${convocacao} where ${convocacao.escalaId} = ${escala.id})`,
 };
 
+/** `array_agg` chega como lista; texto `{a,b}` só se o driver não parsear. */
+function idsDePessoa(valor: unknown): string[] {
+  if (Array.isArray(valor)) return valor.filter((id): id is string => typeof id === "string");
+  if (typeof valor !== "string" || valor.length < 2 || !valor.startsWith("{")) return [];
+  const miolo = valor.slice(1, -1);
+  return miolo === "" ? [] : miolo.split(",");
+}
+
 // origem tem CHECK no banco ('REGRA', 'MANUAL').
-const comOrigem = (linha: Omit<LinhaTravada, "origem"> & { origem: string }): LinhaTravada => ({ ...linha, origem: linha.origem as LinhaTravada["origem"] });
+const comOrigem = (linha: Omit<LinhaTravada, "origem" | "pessoaIds" | "aceitaIds"> & { origem: string; pessoaIds: unknown; aceitaIds: unknown }): LinhaTravada => ({
+  ...linha,
+  origem: linha.origem as LinhaTravada["origem"],
+  pessoaIds: idsDePessoa(linha.pessoaIds),
+  aceitaIds: idsDePessoa(linha.aceitaIds),
+});
 
 /** Recebe o executor da transação do fluxo. O evento é travado antes de qualquer linha ou convocação. */
 export function criarRepositorioMontagem(executor: Executor): RepositorioMontagem {

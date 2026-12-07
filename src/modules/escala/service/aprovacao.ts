@@ -1,6 +1,7 @@
 import { EscalaMudouError, type StatusEscala } from "../domain/convite";
 import { EnvioBloqueadoError, EscalaTravadaError, NaoEncontradoError, TransicaoInvalidaError } from "../domain/erros";
 import { resumoDaMontagem } from "../domain/montagem";
+import { ordenarLinhasDaEscala } from "../domain/ordem-das-funcoes";
 import { type AcaoDaEscala, acaoRegistrada, eventoEncerrado, transicaoDaEscala } from "../domain/status-escala";
 import {
   type AcaoDaTrilha,
@@ -212,11 +213,11 @@ async function agirNaEscala(repo: RepositorioMontagem, evento: EventoTravado, ac
 
 /** As conferências do envio valem para a escala inteira: número de vagas confirmado e nenhuma função esperando dado. */
 async function conferirAntesDeEnviar(repo: RepositorioMontagem, evento: EventoTravado) {
-  const linhas = await repo.linhasDoEvento(evento.id);
+  const linhas = ordenarLinhasDaEscala(await repo.linhasDoEvento(evento.id));
   const resumo = resumoDaMontagem(
     evento.regraVagas,
     { expectativa_publico: evento.expectativaPublico, pessoas_na_fila: evento.pessoasNaFila },
-    linhas.map((linha) => ({ ...linha })),
+    linhas,
     (codigo) => linhas.find((linha) => linha.funcao === codigo)?.nomeDaFuncao ?? codigo,
   );
   if (!resumo.envio.pode) throw new EnvioBloqueadoError(resumo.envio.motivos);
