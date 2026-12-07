@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
 import { situacaoDaEscrita } from "@/fluxos/_base";
 import { carregarConclusaoDoEvento, carregarExcecoesDoEvento } from "@/fluxos/escalas";
 import { carregarResumoDoEvento } from "@/fluxos/eventos";
-import type { Etapa, SituacaoDaEtapa } from "@/modules/escala";
+import { type Etapa, type SituacaoDaEtapa, textoDePessoas } from "@/modules/escala";
 
 import { Aviso } from "../../_componentes/ui/aviso";
 import { BotaoLink } from "../../_componentes/ui/botao-link";
@@ -236,6 +236,9 @@ export default async function PaginaResumoDoEvento({ params }: { params: Promise
 
       <div className="lg:col-span-3">
         <h2 className="mb-2 text-[17px] font-semibold tracking-[-0.01em]">Vagas sugeridas</h2>
+        {vagas.pessoas !== null && textoDePessoas(vagas.pessoas) && (
+          <p className="mb-2 text-[13px] text-[var(--ds-label-2)]">{textoDePessoas(vagas.pessoas)} na escala. Cada função abaixo continua com as vagas dela.</p>
+        )}
         {vagas.semRegra && vagas.linhas.length === 0 ? (
           <Cartao espacamento="nenhum">
             <EstadoVazio

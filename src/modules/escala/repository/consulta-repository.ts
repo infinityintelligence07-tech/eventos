@@ -147,6 +147,14 @@ export type SituacaoDoEventoParaAtencao = {
 
 const numero = (valor: string | number | null): number | null => (valor === null ? null : Number(valor));
 
+/** `array_agg` chega como lista; texto `{a,b}` só se o driver não parsear. */
+function idsDePessoa(valor: unknown): string[] {
+  if (Array.isArray(valor)) return valor.filter((id): id is string => typeof id === "string");
+  if (typeof valor !== "string" || valor.length < 2 || !valor.startsWith("{")) return [];
+  const miolo = valor.slice(1, -1);
+  return miolo === "" ? [] : miolo.split(",");
+}
+
 type FuncaoListada = { codigo: string | null; nome: string };
 
 function listaDeFuncoes(valor: FuncaoListada[] | null): string[] {
@@ -203,13 +211,15 @@ export function criarConsultaDaEscala(executor: Executor) {
           confirmadaPor: nomeDoUsuario,
           ativas: sql<number>`(select count(*)::int from ${convocacao}
             where ${convocacao.escalaId} = ${escala.id} and ${convocacao.status} in ('SUGERIDA', 'CONVIDADA', 'ACEITA'))`,
+          // Os ids viajam na consulta que já lia as linhas: o total de pessoas distinto é feito no domínio, sem outra ida ao banco.
+          pessoaIds: sql<string[]>`(select coalesce(array_agg(${convocacao.pessoaId}::text) filter (where ${convocacao.status} in ('SUGERIDA', 'CONVIDADA', 'ACEITA')), '{}') from ${convocacao} where ${convocacao.escalaId} = ${escala.id})`,
         })
         .from(escala)
         .leftJoin(funcao, eq(funcao.id, escala.funcaoId))
         .leftJoin(usuario, eq(usuario.id, escala.confirmadaPor))
         .where(and(eq(escala.eventoId, eventoId), isNull(escala.deletedAt)))
         .orderBy(escala.data, escala.criadoEm, escala.id);
-      return linhas.map((linha) => ({ ...linha, origem: linha.origem as LinhaDaTela["origem"] }));
+      return linhas.map((linha) => ({ ...linha, origem: linha.origem as LinhaDaTela["origem"], pessoaIds: idsDePessoa(linha.pessoaIds) }));
     },
 
     async convocacoesDaTela(eventoId: string): Promise<ConvocacaoDaTela[]> {

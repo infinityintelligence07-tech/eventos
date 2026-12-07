@@ -631,7 +631,7 @@ com datas soltas não mudar o mês.
 
 - Tudo entra pelo dia em que o evento **começa**, no fuso de São Paulo. Evento cancelado ou apagado não entra.
 - **Escalas feitas:** eventos com a escala aprovada ou comunicada. "Em montagem" junta rascunho e não aprovada.
-- **Vagas preenchidas:** convocações que ocupam vaga sobre a soma das vagas das funções.
+- **Vagas preenchidas:** convocações que ocupam vaga, somadas por função (quem está em duas funções ocupa duas). O total de pessoas conta essa pessoa uma vez.
 - **Voos pedidos:** pedidos de voo feitos à agência para os eventos do período. Comprada = a agência registrou a
   compra; aguardando = pedido ou alterado; cancelada conta no total, mas não na antecedência nem no gasto.
 - **Antecedência do pedido:** dias entre o pedido e o começo do evento. "Pedidas com menos de N dias" usa o mesmo N
@@ -716,7 +716,9 @@ Masterclass, cancelados e concluídos). As contas ficam em `modules/escala/domai
   desfaz; o número escolhido vira um filtro com "x" no título da lista). Sem número, a lista traz todas as trilhas a
   enviar, a mais apertada primeiro. Colunas das trilhas: evento (período e cidade), trilha, situação (com o motivo
   quando não aprovada), "Enviar até", prazo ("Atrasada há 3 dias", "Vence amanhã", "Em 3 dias"), pessoas ("2 de
-  avião" ou "11 de 23 vagas") e a ação (Montar, Continuar ou Rever escala). Nas listas do mês: quando, por quem, o
+  avião" ou "5 pessoas · 11 de 23 vagas") e a ação (Montar, Continuar ou Rever escala). Zero pessoas na trilha sem voo
+  é "Ninguém", nunca "0 pessoas". A dica só entra na trilha sem voo, e só quando as pessoas distintas do evento
+  inteiro (com voo, sem voo e sem classificação) divergem das vagas preenchidas. A trilha com voo não tem essa dica. Nas listas do mês: quando, por quem, o
   prazo que valia e o resultado ("no prazo", "com 4 dias de atraso").
 
 ## 4.4 Dashboard · Tático (fase 4, 30/11/2026)
@@ -730,7 +732,7 @@ Masterclass, cancelados e concluídos). As contas ficam em `modules/escala/domai
   monta).
 - **No mês**, pela data da decisão: "Aprovadas", "Aprovação no prazo" e "Não aprovadas" (com o motivo na lista).
 - **Listas:** sem número escolhido aparecem as duas, "Aguardando aprovação" (o prazo mais apertado primeiro; colunas
-  enviada em/por, "Aprovar até", prazo, pessoas e "Abrir aprovação") e "Em risco" (situação, "Aprovar até", prazo da
+  enviada em/por, "Aprovar até", prazo, pessoas (o mesmo texto da §4.3) e "Abrir aprovação") e "Em risco" (situação, "Aprovar até", prazo da
   líder e "Ver escala").
 
 ## 4.5 Dashboard · Agência (fase 4, 30/11/2026)
@@ -843,7 +845,7 @@ docs/07 §4.13.
 Grade `lg:grid-cols-3 gap-3`:
 
 1. **Andamento** (cartão largura total, primeiro): linha de 6 etapas — Vagas → Escala → Aprovação → Comunicação → Logística → Custos.
-   Cada etapa: ícone de situação (`CircleCheck` feita, `CircleDot` iniciada, `Circle` não começou, `TriangleAlert` com pendência) + nome + detalhe ("18 de 22 vagas", "Aprovada em 05/11", "3 copys bloqueadas").
+   Cada etapa: ícone de situação (`CircleCheck` feita, `CircleDot` iniciada, `Circle` não começou, `TriangleAlert` com pendência) + nome + detalhe ("2 de 3 vagas · 1 pessoa", "Aprovada em 05/11", "3 copys bloqueadas"). Sem gente na escala o detalhe fica só "2 de 3 vagas", sem "0 pessoas" e sem a palavra "preenchidas". As pessoas são distintas: quem está em duas funções conta uma vez. As vagas continuam somadas por função.
    Implementar como `<ol>` com o estado em texto (`sr-only` "concluída", "iniciada"…; "em andamento" fica só para a situação da escala, no chip do cabeçalho). A etapa com pendência é link para a aba.
    Botão primário à direita do cartão, conforme a etapa atual: "Montar escala" / "Continuar escala" / "Ver aprovação" / "Ir para Comunicação".
 2. **Dados da turma** (2/3): somente leitura, ícone `Lock` + "Vem do IAM Control. Atualiza a cada 30 minutos (última: 28/10 às 19:30)."
@@ -852,7 +854,7 @@ Grade `lg:grid-cols-3 gap-3`:
    - "Expectativa de público" — com origem `MANUAL`, a ajuda é: "A sincronização preenche com o maior entre a meta e os inscritos ativos. Se você corrigir, o número fica o que você informou e deixa de atualizar sozinho. Muda a sugestão de líderes." Com origem `META` ou `INSCRITOS`, a ajuda continua: "Vem do IAM Control (o maior entre a meta e os inscritos ativos). Corrija se souber de um número melhor. Muda a sugestão de líderes."
    - "Pessoas na fila" (só Confronto) — ajuda: "Usada para calcular as vagas de pai e mãe (1 a cada 15 pessoas)."
    - Depois de salvar, se mudar a sugestão de vagas e a escala já tiver número confirmado: faixa de atenção "A sugestão de vagas mudou: Staff líder agora é 8 (antes 7). Revise em Escala." + link "Revisar vagas".
-4. **Vagas sugeridas** (largura total): tabela simples Função | Sugerido | Confirmado | Preenchidas. Rodapé: link "Abrir escala".
+4. **Vagas sugeridas** (largura total): acima da tabela, quando há gente, "17 pessoas na escala. Cada função abaixo continua com as vagas dela." Escala vazia omite essa frase. Tabela simples Função | Sugerido | Confirmado | Preenchidas (esta coluna continua por função). Rodapé: link "Abrir escala".
 
 > **Escala e logística (fase 3, 30/11/2026, aprovado pelo Vitor no FigCraft).** Logo abaixo de Andamento, um cartão de
 > largura total diz se o evento está **concluído**: "O evento fica concluído com as trilhas aprovadas, os voos emitidos
@@ -1073,7 +1075,7 @@ stateDiagram-v2
    Vagas ainda abertas aparecem como linhas tracejadas no fim de cada função: "Vaga aberta" + botão primário pequeno **"Adicionar pessoa"** (abre o painel de sugestões).
 
 5. **Barra de ação fixa** (3.12):
-   - À esquerda, resumo em texto: "18 de 22 vagas preenchidas · 1 função sem número confirmado".
+   - À esquerda, resumo em texto: "18 de 22 vagas preenchidas · 17 pessoas · 1 função sem número confirmado". Cada segmento fica numa linha só (`whitespace-nowrap`); a quebra, se houver, é no " · ". Sem gente, o segmento de pessoas some (nunca "0 pessoas"). Quando o número de pessoas e o de vagas preenchidas divergem, o resumo tem `title` "Quem está em duas funções preenche as duas vagas e conta uma vez no total de pessoas."
    - À direita: primário **"Enviar para aprovação"** (em andamento) ou "Reenviar para aprovação" (não aprovada). **Masterclass não passa por aprovação** (26/11/2026): o botão é **"Concluir escala"**, com as mesmas conferências, e a escala já fica aprovada ("Escala concluída. Masterclass não passa por aprovação: já dá para comunicar."); no histórico aparece "Concluída, sem aprovação (Masterclass)".
    - Fica com `aria-disabled` e o motivo visível enquanto houver função sem número confirmado: "Confirme o número de vagas de: Staff." (a lista é link e leva ao campo).
    - Se houver vaga aberta, o envio é permitido com confirmação: "Enviar com 4 vagas abertas? A líder vai ver quais funções estão incompletas." (Enviar mesmo assim / Continuar montando).

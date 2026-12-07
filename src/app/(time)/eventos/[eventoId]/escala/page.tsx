@@ -5,6 +5,7 @@ import { notFound, redirect } from "next/navigation";
 import { situacaoDaEscrita } from "@/fluxos/_base";
 import { permissoesDoAtor } from "@/app/(time)/_servidor/usuario-atual";
 import { carregarMontagem, carregarTrilhasDoEvento, equipePorTrilha, type MontagemDaEscala, sugerirPessoas, type TrilhaDoEvento } from "@/fluxos/escalas";
+import { dicaDaContagem, resumoDaBarra as textoDaBarra } from "@/modules/escala";
 import { carregarCaronas, carregarPedidosParaRevisar, carregarVoosDeQuemVaiDeAviao, type PedidoParaRevisar, type VooDeQuemVaiDeAviao } from "@/fluxos/logistica";
 
 import { Aviso, FaixaSomenteLeitura } from "../../../_componentes/ui/aviso";
@@ -92,12 +93,9 @@ function situacaoDaBarra(
   }
 }
 
-function resumoDaBarra(montagem: MontagemDaEscala): string {
-  const { resumo } = montagem;
-  const partes = [`${resumo.preenchidas} de ${resumo.vagas} vagas preenchidas`];
-  const semConfirmar = montagem.linhas.filter((linha) => !linha.confirmada).length + resumo.pendencias.length;
-  if (semConfirmar > 0) partes.push(semConfirmar === 1 ? "1 função sem número confirmado" : `${semConfirmar} funções sem número confirmado`);
-  return partes.join(" · ");
+function resumoDaBarra(montagem: MontagemDaEscala): { segmentos: string[]; dica?: string } {
+  const semConfirmar = montagem.linhas.filter((linha) => !linha.confirmada).length + montagem.resumo.pendencias.length;
+  return { segmentos: textoDaBarra(montagem.resumo, semConfirmar).split(" · "), dica: dicaDaContagem(montagem.resumo.pessoas, montagem.resumo.preenchidas) };
 }
 
 export default async function PaginaEscalaDoEvento({ params, searchParams }: Parametros) {
@@ -421,7 +419,7 @@ export default async function PaginaEscalaDoEvento({ params, searchParams }: Par
 
       {/* Evento: cada trilha tem o seu botão, no bloco dela. A barra da escala inteira fica só na Masterclass. */}
       {!porTrilha && (
-        <BarraDaEscala eventoId={evento.id} codigo={codigo} resumo={resumoDaBarra(montagem)} situacao={situacaoDaBarra(montagem, escreve, { aprovar: permissoes["escala.aprovar"], reabrir: permissoes["escala.reabrir"] })} />
+        <BarraDaEscala eventoId={evento.id} codigo={codigo} {...resumoDaBarra(montagem)} situacao={situacaoDaBarra(montagem, escreve, { aprovar: permissoes["escala.aprovar"], reabrir: permissoes["escala.reabrir"] })} />
       )}
 
       {etapas && etapa && <BarraDaEtapa etapas={etapas} chave={etapa} eventoId={evento.id} />}
