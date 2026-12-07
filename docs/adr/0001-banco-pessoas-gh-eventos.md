@@ -109,3 +109,10 @@ Supabase iam-pessoas (sa-east-1)
 ## Revisitar quando
 - O IAM Control virar o sistema central: avaliar se identidade e pessoa passam a viver nele.
 - O volume de ponto e folha pedir banco próprio para `gh`.
+
+## ADRs posteriores
+
+O índice da onda 0 está em [README.md](README.md). Dois trechos deste ADR ficam mais estreitos, sem apagar a decisão original:
+
+- Geocodificação de local e tempo de deslocamento: [0005](0005-geocodificacao-de-locais.md) (Nominatim, já usado no cadastro da pessoa) e [0006](0006-osrm-hospedagem.md) (OSRM em servidor próprio). O Google Maps Platform descrito acima não tem cliente no código. Pedágio continua em aberto.
+- A migration da PR-16, se confirmada, lê `core` e `sensivel` a partir de uma função no schema `eventos`. Não cria tabela nem coluna nesses schemas. Na opção (B) grava neles o `GRANT SELECT` das colunas lidas e a policy `FOR SELECT` do dono dedicado. O número é o próximo número livre na fila serial na hora do PR. Ver [0007](0007-dados-minimos-da-sdc.md).
