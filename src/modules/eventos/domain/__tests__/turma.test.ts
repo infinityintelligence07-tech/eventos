@@ -89,8 +89,10 @@ describe("evento a partir da turma", () => {
   it("público usa os inscritos quando passam da meta", () => {
     const resultado = eventoDaTurma(turmaDeExemplo({ meta: 300, inscritos_ativos: 340 }), "2026-10-26");
     expect(resultado.ok && resultado.evento.expectativaPublico).toBe(340);
+    expect(resultado.ok && resultado.evento.metaTurma).toBe(300);
     const vazio = eventoDaTurma(turmaDeExemplo({ meta: null, inscritos_ativos: 0 }), "2026-10-26");
     expect(vazio.ok && vazio.evento.expectativaPublico).toBeNull();
+    expect(vazio.ok && vazio.evento.metaTurma).toBeNull();
   });
 
   it("alunos confirmados vêm do IAM Control e ficam vazios quando ele não informa", () => {

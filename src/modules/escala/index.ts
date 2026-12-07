@@ -111,6 +111,16 @@ export {
 export { type Candidato, type Disponibilidade, type NivelNaFuncao, nivelParaSugestao, ordenarSugestoes, pontuacaoDaSugestao, type Sugestoes } from "./domain/sugestao";
 export { type Coordenada, distanciaKm } from "./domain/distancia";
 export { type LinhaDaMontagem, type LinhaResumida, type ResumoDaMontagem, resumoDaMontagem } from "./domain/montagem";
+export {
+  compararFuncoes,
+  type FuncaoOrdenavel,
+  juntarFuncoes,
+  nomesNaOrdem,
+  ORDEM_DAS_FUNCOES,
+  ordenarContagem,
+  ordenarFuncoes,
+  ordenarLinhasDaEscala,
+} from "./domain/ordem-das-funcoes";
 export { type PontoDeAtencao, pontosDeAtencao, type SituacaoParaAtencao } from "./domain/atencao";
 export { descreverLinha, type LinhaGuiada, lerRegraGuiada, type ModoDaVaga, regraDasLinhas } from "./domain/regra-guiada";
 export {
