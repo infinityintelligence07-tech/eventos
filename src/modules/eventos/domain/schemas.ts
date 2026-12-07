@@ -20,6 +20,14 @@ export const salvarDadosDoEventoSchema = z.object({
   expectativaPublico: contagem,
   pessoasNaFila: contagem,
   atualizadoEm: z.iso.datetime({ offset: true, error: "Versão do evento inválida. Recarregue a página." }),
+  // Presente só quando o campo de Treinador está na tela. Vazio não vem: o fluxo grava nulo.
+  vagasTreinadorInformado: z.literal("1").optional(),
+  vagasTreinador: z.coerce
+    .number({ error: "Informe um número." })
+    .int("Use um número inteiro.")
+    .min(1, "Use de 1 a 500.")
+    .max(500, "Use de 1 a 500.")
+    .optional(),
   // META e INSCRITOS não entram: a chave, se vier no formulário, é recusada. O servidor grava MANUAL.
   publicoOrigem: z.never({ error: MENSAGEM_ORIGEM_PROIBIDA }).optional(),
 });

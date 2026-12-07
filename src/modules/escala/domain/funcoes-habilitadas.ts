@@ -39,6 +39,15 @@ export function vagasTreinadorGravadas(habilitado: boolean, atual: number | null
   return habilitado ? entrada : atual;
 }
 
+/**
+ * O campo escondido não vem no formulário (`informado` falso): o gravado fica.
+ * Campo visível e vazio grava nulo. Desligado, mesmo que o formulário mande número, o gravado fica.
+ */
+export function vagasTreinadorDaTela(habilitado: boolean, atual: number | null, informado: boolean, entrada: number | null): number | null {
+  if (!habilitado || !informado) return atual;
+  return entrada;
+}
+
 /** A lista que a consulta já trouxe. Sem ela, o chamador segue no cálculo de hoje. */
 export function contextoDasVagas(origem: {
   funcoesHabilitadas?: readonly string[];

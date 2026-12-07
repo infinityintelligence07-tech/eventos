@@ -352,7 +352,7 @@ lista não vai para o navegador: o layout manda só um booleano para o menu. É 
 | `configuracoes/voos/acoes.ts` | `salvarAvisoDeVoosAcao` → `config.aviso_de_voos` |
 | `configuracoes/avisos/acoes.ts` | `definirAvisoAcao` → `config.avisos` |
 | `avisos/acoes.ts` | `abrirAvisoAcao`, `marcarTodosComoLidosAcao` → `avisos.ler` |
-| `configuracoes/vagas/acoes.ts` | `salvarRegraDeVagas`, `recalcularVagasDoTipo` → `config.regras_vagas` |
+| `configuracoes/vagas/acoes.ts` | `salvarRegraDeVagas`, `salvarFuncoesHabilitadas`, `recalcularVagasDoTipo` → `config.regras_vagas` |
 | `configuracoes/regras-de-custo/acoes.ts` | `criarVigenciaDeRegraAcao`, `desativarRegraAcao` → `config.regras_custo` |
 
 As 26 actions de `logistica/acoes.ts` estão todas na linha acima (conferido com o arquivo em 25/11/2026: as três da
@@ -504,7 +504,8 @@ e na lista da revisão:
 | `arquivarLocalAcao` | `LOCAL` | `LOCAL_ARQUIVADO` | — |
 | `encerrarEnqueteAcao` / `reabrirEnqueteAcao` / alterar | `ENQUETE` | `ENQUETE_ENCERRADA` / `ENQUETE_REABERTA` / `ENQUETE_ALTERADA` | `fecha_em` de/para |
 | `abrirEnqueteAcao` (se ainda não registra) | `ENQUETE` | `ENQUETE_ABERTA` | ids dos eventos |
-| `salvarDadosDoEvento` | `EVENTO` | `DADOS_DO_EVENTO_ALTERADOS` | expectativa, fila e local de/para |
+| `salvarDadosDoEvento` | `EVENTO` | `DADOS_DO_EVENTO_ALTERADOS` | expectativa, fila, vagas de treinador e origem de/para |
+| `salvarFuncoesHabilitadas` | `TIPO_EVENTO` | `FUNCOES_DO_TIPO_ALTERADAS` | lista anterior e lista nova |
 | `alterarVagas`, `confirmarVagas`, `definirVagaDigitada` | `VAGA` | `VAGAS_ALTERADAS` / `VAGAS_CONFIRMADAS` / `VAGA_DIGITADA` | função, quantidade de/para |
 | `adicionarVagaManual` / `removerVagaManual` | `VAGA` | `VAGA_MANUAL_ADICIONADA` / `VAGA_MANUAL_REMOVIDA` | função, quantidade |
 | `atualizarConvocacao` | `CONVOCACAO` | `CONVOCACAO_ATUALIZADA` | nomes dos campos (`deslocamento`, `montagem`, `observacao`); valor só do `deslocamento` |

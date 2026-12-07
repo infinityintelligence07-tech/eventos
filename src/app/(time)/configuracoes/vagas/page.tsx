@@ -4,11 +4,13 @@ import { permissoesDoAtor } from "@/app/(time)/_servidor/usuario-atual";
 import { situacaoDaEscrita } from "@/fluxos/_base";
 import { FILA_DE_EXEMPLO, listarRegrasDeVagas, PUBLICO_DE_EXEMPLO } from "@/fluxos/escalas";
 import { listarEmPortugues } from "@/modules/comunicacao";
-import { TEXTO_DO_DESCONTO_DE_STAFF, TEXTO_SEM_DESCONTO_DE_STAFF } from "@/modules/escala";
+import { AVISO_AO_DESLIGAR_FUNCAO, TEXTO_DO_DESCONTO_DE_STAFF, TEXTO_SEM_DESCONTO_DE_STAFF } from "@/modules/escala";
 
 import { Aviso, FaixaSomenteLeitura } from "../../_componentes/ui/aviso";
 import { Cartao } from "../../_componentes/ui/cartao";
 import { FaixaSemPermissao } from "../../_componentes/ui/permissao";
+import { AvisoDeFuncoesHabilitadas } from "./_componentes/aviso-de-funcoes";
+import { EditorDeFuncoes } from "./_componentes/editor-de-funcoes";
 import { EditorDeRegra } from "./_componentes/editor-de-regra";
 import { exigirAtor } from "@/app/(time)/_servidor/usuario-atual";
 
@@ -31,7 +33,17 @@ export default async function PaginaRegrasDeVagas() {
             id={`tipo-${tipo.sigla}`}
             titulo={`${tipo.nome} (${tipo.sigla})`}
             acoes={
-              tipo.erros ? undefined : (
+              <span className="flex flex-wrap items-center justify-end gap-2">
+                {edita && (
+                  <EditorDeFuncoes
+                    tipoEventoId={tipo.id}
+                    nomeDoTipo={tipo.nome}
+                    habilitadas={tipo.funcoesHabilitadas}
+                    funcoes={funcoes}
+                    avisoAoDesligar={AVISO_AO_DESLIGAR_FUNCAO}
+                  />
+                )}
+                {!tipo.erros && (
                 <EditorDeRegra
                   tipoEventoId={tipo.id}
                   nomeDoTipo={tipo.nome}
@@ -43,9 +55,13 @@ export default async function PaginaRegrasDeVagas() {
                   avisoDoStaff={TEXTO_DO_DESCONTO_DE_STAFF}
                   avisoSemDesconto={TEXTO_SEM_DESCONTO_DE_STAFF}
                 />
-              )
+                )}
+              </span>
             }
           >
+            <div className="mb-3">
+              <AvisoDeFuncoesHabilitadas habilitadas={tipo.funcoesHabilitadas} funcoes={funcoes} />
+            </div>
             {tipo.erros ? (
               <Aviso tom="perigo" titulo="A regra gravada tem erro.">
                 {tipo.erros.join("; ")}

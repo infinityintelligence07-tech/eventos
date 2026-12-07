@@ -72,6 +72,8 @@ export function criarRepositorioMontagem(executor: Executor): RepositorioMontage
           statusEscala: evento.statusEscala,
           tipoSigla: tipoEvento.sigla,
           regraVagas: tipoEvento.regraVagas,
+          funcoesHabilitadas: tipoEvento.funcoesHabilitadas,
+          vagasTreinador: evento.vagasTreinador,
           expectativaPublico: evento.expectativaPublico,
           pessoasNaFila: evento.pessoasNaFila,
           dataInicio: diaEmSaoPaulo(evento.inicio),
@@ -83,7 +85,13 @@ export function criarRepositorioMontagem(executor: Executor): RepositorioMontage
       // status_escala tem CHECK no banco com esses valores.
       if (!linha) return null;
       const { tipoSigla, ...resto } = linha;
-      return { ...resto, statusEscala: linha.statusEscala as StatusEscala, masterclass: tipoSigla === "MC", regraVagas: linha.regraVagas ?? {} };
+      return {
+        ...resto,
+        statusEscala: linha.statusEscala as StatusEscala,
+        masterclass: tipoSigla === "MC",
+        regraVagas: linha.regraVagas ?? {},
+        funcoesHabilitadas: linha.funcoesHabilitadas ?? [],
+      };
     },
 
     async comecarRascunho(eventoId, instante) {

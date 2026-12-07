@@ -155,3 +155,11 @@ export const salvarRegraDeVagasSchema = z.object({
 });
 
 export const recalcularVagasDoTipoSchema = z.object({ tipoEventoId: id });
+
+const codigoDaLista = z.string().regex(/^[A-Z0-9_]{2,30}$/, "código de função em MAIÚSCULAS");
+
+/** Códigos marcados na tela. Ausente = nenhuma função marcada. O servidor tira os inativos. */
+export const salvarFuncoesHabilitadasSchema = z.object({
+  tipoEventoId: id,
+  codigos: z.array(codigoDaLista).max(80, "Até 80 funções.").default([]),
+});

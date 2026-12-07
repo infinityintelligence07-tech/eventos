@@ -3,7 +3,9 @@ import {
   type Candidato,
   type ConvocacaoDaTela,
   convocacaoAtiva,
+  contextoDasVagas,
   criarConsultaDaEscala,
+  funcoesParaAdicionar,
   descreverLinha,
   distanciaKm,
   escalaEditavel,
@@ -94,6 +96,7 @@ export async function carregarMontagem(eventoId: string): Promise<MontagemDaEsca
     { expectativa_publico: evento.expectativaPublico, pessoas_na_fila: evento.pessoasNaFila },
     linhasDaTela,
     nomeDaFuncao,
+    contextoDasVagas(evento),
   );
   const linhas = resumo.linhas.map((resumida, indice) => ({
     ...linhasDaTela[indice]!,
@@ -121,7 +124,7 @@ export async function carregarMontagem(eventoId: string): Promise<MontagemDaEsca
       vooSemPedido: atencao?.vooSemPedido ?? 0,
       trainees: atencao?.trainees ?? [],
     }),
-    funcoes,
+    funcoes: funcoesParaAdicionar(funcoes, evento.funcoesHabilitadas),
     dias: diasDoEvento(evento.dataInicio, evento.dataFim),
     explicacoes: explicacoesDaRegra(evento.regraVagas, nomeDaFuncao),
   };

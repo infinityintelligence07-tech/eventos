@@ -6,13 +6,27 @@ import { evento, tipoEvento } from "@/core/db/schema/eventos";
 
 // tipo_evento.regra_vagas é do módulo escala (docs/07 §2.3); o resto do tipo é do módulo eventos.
 
-export type TipoComRegra = { id: string; sigla: string; nome: string; regraVagas: unknown; atualizadoEm: Date };
+export type TipoComRegra = {
+  id: string;
+  sigla: string;
+  nome: string;
+  regraVagas: unknown;
+  funcoesHabilitadas: string[];
+  atualizadoEm: Date;
+};
 
 export function criarRepositorioRegras(executor: Executor) {
   return {
     async tiposComRegra(): Promise<TipoComRegra[]> {
       return executor
-        .select({ id: tipoEvento.id, sigla: tipoEvento.sigla, nome: tipoEvento.nome, regraVagas: tipoEvento.regraVagas, atualizadoEm: tipoEvento.atualizadoEm })
+        .select({
+          id: tipoEvento.id,
+          sigla: tipoEvento.sigla,
+          nome: tipoEvento.nome,
+          regraVagas: tipoEvento.regraVagas,
+          funcoesHabilitadas: tipoEvento.funcoesHabilitadas,
+          atualizadoEm: tipoEvento.atualizadoEm,
+        })
         .from(tipoEvento)
         .where(eq(tipoEvento.ativo, true))
         .orderBy(asc(tipoEvento.nome));
@@ -20,7 +34,14 @@ export function criarRepositorioRegras(executor: Executor) {
 
     async travarTipo(tipoEventoId: string): Promise<TipoComRegra | null> {
       const [linha] = await executor
-        .select({ id: tipoEvento.id, sigla: tipoEvento.sigla, nome: tipoEvento.nome, regraVagas: tipoEvento.regraVagas, atualizadoEm: tipoEvento.atualizadoEm })
+        .select({
+          id: tipoEvento.id,
+          sigla: tipoEvento.sigla,
+          nome: tipoEvento.nome,
+          regraVagas: tipoEvento.regraVagas,
+          funcoesHabilitadas: tipoEvento.funcoesHabilitadas,
+          atualizadoEm: tipoEvento.atualizadoEm,
+        })
         .from(tipoEvento)
         .where(eq(tipoEvento.id, tipoEventoId))
         .for("update");
@@ -39,6 +60,21 @@ export function criarRepositorioRegras(executor: Executor) {
         acao: "REGRA_VAGAS_ALTERADA",
         usuarioId,
         dados: { antes, depois },
+      });
+    },
+
+    /** Grava o conjunto e o histórico na mesma transação. Não olha escala aberta. */
+    async gravarFuncoes(
+      tipoEventoId: string,
+      { antes, depois, usuarioId, instante }: { antes: readonly string[]; depois: readonly string[]; usuarioId: string; instante: Date },
+    ): Promise<void> {
+      await executor.update(tipoEvento).set({ funcoesHabilitadas: [...depois], atualizadoEm: instante }).where(eq(tipoEvento.id, tipoEventoId));
+      await registrarAcao(executor, {
+        entidade: "TIPO_EVENTO",
+        entidadeId: tipoEventoId,
+        acao: "FUNCOES_DO_TIPO_ALTERADAS",
+        usuarioId,
+        dados: { antes: [...antes], depois: [...depois] },
       });
     },
 

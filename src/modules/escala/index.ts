@@ -33,6 +33,7 @@ export {
   registroDasFuncoesDoTipo,
   treinadorHabilitado,
   vagasDeTreinador,
+  vagasTreinadorDaTela,
   vagasTreinadorGravadas,
 } from "./domain/funcoes-habilitadas";
 export { DivisaoPorZeroError, FormulaInvalidaError } from "./domain/formula";
@@ -185,6 +186,7 @@ export {
   recalcularVagasDoTipoSchema,
   registrarRespostaDoStaffSchema,
   removerVagaManualSchema,
+  salvarFuncoesHabilitadasSchema,
   salvarRegraDeVagasSchema,
   tirarDaVagaSchema,
 } from "./domain/schemas";

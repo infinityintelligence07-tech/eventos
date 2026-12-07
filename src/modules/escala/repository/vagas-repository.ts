@@ -33,9 +33,11 @@ export function criarRepositorioVagas(db: Executor, autoria: AutoriaDoRegistro):
             statusEscala: evento.statusEscala,
             expectativaPublico: evento.expectativaPublico,
             pessoasNaFila: evento.pessoasNaFila,
+            vagasTreinador: evento.vagasTreinador,
             // Primeiro dia do evento no horário de Brasília.
             dataInicio: sql<string>`to_char(${evento.inicio} AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM-DD')`,
             regraVagas: tipoEvento.regraVagas,
+            funcoesHabilitadas: tipoEvento.funcoesHabilitadas,
           })
           .from(evento)
           .leftJoin(tipoEvento, eq(tipoEvento.id, evento.tipoEventoId))
@@ -89,6 +91,7 @@ export function criarRepositorioVagas(db: Executor, autoria: AutoriaDoRegistro):
           evento: {
             ...linhaEvento,
             regraVagas: linhaEvento.regraVagas ?? {},
+            funcoesHabilitadas: linhaEvento.funcoesHabilitadas ?? [],
             convocacoes: convocacoesContaveisSchema.parse(lidas.rows[0]?.apoio ?? []),
           },
           linhasDaRegra: linhas,

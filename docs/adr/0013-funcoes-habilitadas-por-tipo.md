@@ -14,7 +14,7 @@ O texto do ADR 0012 não está neste repositório nem no PR #63. Este ADR não o
 1. `eventos.tipo_evento.funcoes_habilitadas` é `text[]` não nulo, com default `{}`.
    - Os códigos existem em `eventos.funcao` e não se repetem.
    - Ela é um conjunto, não uma ordem. A ordem de tela continua a constante do ADR 0003.
-2. O seed, na migration de `funcoes_habilitadas`, fica com o time de Dados:
+2. O seed, na migration `0029_funcoes-habilitadas`, fica com o time de Dados:
    - todos os tipos ativos recebem todas as funções ativas;
    - `TREINADOR` entra só onde `sigla = 'ASM'`; o IPR não recebe Treinador (decisão do usuário em 07/12, Q1).
 3. Desligar uma função num tipo para a geração automática das vagas dela (decisão do usuário em 07/12, Q4).
@@ -38,7 +38,7 @@ O texto do ADR 0012 não está neste repositório nem no PR #63. Este ADR não o
    - o array é lido nos `SELECT` que já trazem o tipo;
    - a página de Configurações faz um `Promise.all` de tipos e funções.
 
-Enquanto a coluna não está no `SELECT`, `funcoesHabilitadas` ausente mantém o cálculo e o "Adicionar função" de hoje. Lista vazia desliga todas as funções.
+As telas leem a coluna no `SELECT` que já traz o tipo. Lista vazia (`{}`, o caso de função criada depois do seed ou de tipo inativo reativado) desliga todas as funções até a líder habilitar. `funcoesHabilitadas` ausente só existe nos testes que ainda não montam a lista: aí o cálculo fica o de hoje.
 
 ## Alternativas
 
@@ -53,7 +53,7 @@ Enquanto a coluna não está no `SELECT`, `funcoesHabilitadas` ausente mantém o
   - `0029_funcoes-habilitadas`: coluna `eventos.tipo_evento.funcoes_habilitadas text[] NOT NULL DEFAULT '{}'`, o seed (funções ativas em todo tipo ativo; `TREINADOR` só no ASM) e `GRANT UPDATE (funcoes_habilitadas)` para `app_eventos`.
 - Os números 0030 e 0031 do desenho original não são estes arquivos.
 - Sem tabela nova e sem policy nova.
-- Função criada depois do seed fica fora de todos os tipos até alguém habilitá-la.
+- Função criada depois do seed fica fora de todos os tipos até a líder habilitá-la. Tipo inativo no seed fica com `{}`; se for reativado, continua sem função até a líder marcar. Não há habilitação automática.
 - O array não tem FK. A tela remove os códigos inativos ao salvar.
 - Desligar uma função passa a mudar a geração. Isso é intencional (Q4), e a tela avisa antes de salvar.
 

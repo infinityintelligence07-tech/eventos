@@ -112,4 +112,15 @@ export async function criarBancoDeTeste(): Promise<BancoDeTeste> {
  */
 export async function desfazerFuncoesDa0021(banco: Pick<BancoDeTeste, "sql">): Promise<void> {
   await banco.sql(`BEGIN;\n${readFileSync(path.join(MIGRATIONS, "0021_funcoes-da-escala.down.sql"), "utf8")}\n;COMMIT;`);
+  // A 0029 já semeou a lista com as funções de depois da 0021. O desfazer troca o catálogo;
+  // a lista volta a ser "toda função ativa, TREINADOR só no ASM", sem criar habilitação nova.
+  await banco.sql(`
+    UPDATE eventos.tipo_evento t
+       SET funcoes_habilitadas = (
+         SELECT coalesce(array_agg(f.codigo ORDER BY f.codigo), '{}')
+           FROM eventos.funcao f
+          WHERE f.ativo AND (f.codigo <> 'TREINADOR' OR t.sigla = 'ASM')
+       )
+     WHERE t.ativo
+  `);
 }

@@ -2,8 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 
-import { recalcularVagasDoTipo as recalcularNoFluxo, salvarRegraDeVagas as salvarNoFluxo } from "@/fluxos/escalas";
-import { recalcularVagasDoTipoSchema, salvarRegraDeVagasSchema } from "@/modules/escala";
+import { recalcularVagasDoTipo as recalcularNoFluxo, salvarFuncoesHabilitadas as salvarFuncoesNoFluxo, salvarRegraDeVagas as salvarNoFluxo } from "@/fluxos/escalas";
+import { recalcularVagasDoTipoSchema, salvarFuncoesHabilitadasSchema, salvarRegraDeVagasSchema } from "@/modules/escala";
 
 import { executarAcao, type ResultadoAcao } from "../../_servidor/acao";
 
@@ -12,6 +12,15 @@ export async function salvarRegraDeVagas(_estado: ResultadoAcao, form: FormData)
     const { nome } = await salvarNoFluxo(dados, { ator, agora: new Date() });
     revalidatePath("/configuracoes/vagas");
     return `Regra de vagas de ${nome} salva. Use "Recalcular vagas" para aplicar aos eventos em montagem.`;
+  });
+}
+
+export async function salvarFuncoesHabilitadas(_estado: ResultadoAcao, form: FormData): Promise<ResultadoAcao> {
+  return executarAcao(form, salvarFuncoesHabilitadasSchema, "config.regras_vagas", async (dados, ator) => {
+    const { nome } = await salvarFuncoesNoFluxo(dados, { ator, agora: new Date() });
+    revalidatePath("/configuracoes/vagas");
+    revalidatePath("/eventos", "layout");
+    return `Funções de ${nome} atualizadas. A geração dos eventos em montagem muda no recálculo.`;
   });
 }
 

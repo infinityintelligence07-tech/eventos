@@ -14,6 +14,7 @@ import {
   prepararFuncoesDoTipo,
   registroDasFuncoesDoTipo,
   vagasDeTreinador,
+  vagasTreinadorDaTela,
   vagasTreinadorGravadas,
 } from "../funcoes-habilitadas";
 import { planejarVagas } from "../plano-vagas";
@@ -124,11 +125,11 @@ describe("função fora da lista não gera vaga", () => {
     expect(resultado.vagas).toEqual([]);
   });
 
-  it("lista vazia não gera vaga nenhuma", () => {
-    expect(calcularVagas(asm, { expectativa_publico: 420 }, escaladosDe([]), { funcoesHabilitadas: [] })).toEqual({
-      vagas: [],
-      pendencias: [],
-    });
+  it("lista vazia não gera vaga nenhuma, nem Treinador com quantidade gravada", () => {
+    // Tipo reativado ou função nascida depois do seed: funcoes_habilitadas fica {} até a líder habilitar.
+    expect(
+      calcularVagas(asm, { expectativa_publico: 420 }, escaladosDe([]), { funcoesHabilitadas: [], vagasTreinador: 4 }),
+    ).toEqual({ vagas: [], pendencias: [] });
   });
 
   it("sem a lista, o cálculo de hoje não muda", () => {
@@ -246,6 +247,10 @@ describe("Adicionar função e a gravação da lista", () => {
     expect(vagasTreinadorGravadas(false, 8, null)).toBe(8);
     expect(vagasTreinadorGravadas(true, 8, 3)).toBe(3);
     expect(vagasTreinadorGravadas(true, 8, null)).toBeNull();
+    expect(vagasTreinadorDaTela(false, 8, true, null)).toBe(8);
+    expect(vagasTreinadorDaTela(true, 8, false, null)).toBe(8);
+    expect(vagasTreinadorDaTela(true, 8, true, null)).toBeNull();
+    expect(vagasTreinadorDaTela(true, 8, true, 4)).toBe(4);
     expect(vagasDeTreinador(0)).toBeNull();
     expect(vagasDeTreinador(500)).toBe(500);
   });

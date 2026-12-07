@@ -1228,15 +1228,17 @@ banco para ordenar. A ordem do array `regra_vagas` continua sendo a ordem de cá
 anterior), não a de tela. `TREINADOR` entra na constante antes da linha existir; a linha é migration de dado de outra
 equipe. Sem ela, a função simplesmente não aparece.
 
-**Funções habilitadas (ADR 0013) e Treinador (ADR 0012).** `calcularVagas` recebe a lista do tipo quando a
-consulta que já traz o tipo também traz `funcoes_habilitadas`. Função fora da lista não entra em `vagas` nem em
-`pendencias`; o número continua valendo para a fórmula seguinte. O plano que já existia remove a linha `REGRA` sem
-convocação e sem confirmação, e mantém, com aviso, a linha confirmada ou com gente. Treinador não vem de
-`regra_vagas`: a vaga é `evento.vagas_treinador` entre 1 e 500, e só se a lista contém `TREINADOR`. Fora disso não
-há vaga nova. Com a função desligada, o valor gravado permanece. Sem a lista (a coluna ainda não está no `SELECT`),
-o cálculo é o de hoje. "Adicionar função" oferece a interseção das funções ativas com a lista; `adicionarVagaManual`
-recusa o código que não está nela. A gravação da lista tira código inativo, não recusa escala aberta e registra
-`TIPO_EVENTO` / `FUNCOES_DO_TIPO_ALTERADAS` com `{ antes, depois }`. A ordem de tela não muda.
+**Funções habilitadas (ADR 0013, migration 0029) e Treinador (ADR 0012, migration 0028).** O `SELECT` que já traz o
+tipo também traz `funcoes_habilitadas`. Função fora da lista não entra em `vagas` nem em `pendencias`; o número
+continua valendo para a fórmula seguinte. Lista vazia (`{}`) não gera vaga nenhuma: é o estado de função criada
+depois do seed e de tipo que estava inativo no seed e foi reativado. Não há habilitação automática. O plano que já
+existia remove a linha `REGRA` sem convocação e sem confirmação, e mantém, com aviso, a linha confirmada ou com
+gente. Treinador não vem de `regra_vagas`: a vaga é `evento.vagas_treinador` entre 1 e 500, e só se a lista contém
+`TREINADOR`. Fora disso não há vaga nova. Com a função desligada, o valor gravado permanece. "Adicionar função"
+oferece a interseção das funções ativas com a lista; `adicionarVagaManual` recusa o código que não está nela. A
+gravação da lista tira código inativo, não recusa escala aberta e registra `TIPO_EVENTO` /
+`FUNCOES_DO_TIPO_ALTERADAS` com `{ antes, depois }`. A ordem de tela não muda. Configurações mostra "Nenhuma função
+habilitada neste tipo." quando a interseção com as funções ativas está vazia.
 
 **Resumo de atenção da aprovação:** vagas sem pessoa, funções sem confirmação, pessoas com `deslocamento = 'VOO'` sem
 pedido, pessoas sem resposta na enquete. "Sem PIX" fica fora (dado em `sensivel`).
