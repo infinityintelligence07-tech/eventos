@@ -42,7 +42,7 @@ Titulares: pessoas escaladas em evento (staff). No 0007, só quem tem pedido de 
 
 ## Retenção
 
-**A definir.** Até a decisão, o log de acesso a dado pessoal e o `registro_acao` da exportação não têm expurgo. O cache de rota expira em 90 dias (ADR 0006).
+O log de acesso da SDC (`eventos.tentativa_leitura_sdc` e `eventos.acesso_dado_pessoal`) fica **5 anos** contados de `criado_em` em `America/Sao_Paulo`. O usuário delegou a decisão ao time com a Segurança. O desenho (partição mensal, recibo sem dado pessoal, hold do encarregado ou da líder, sem `DELETE` nem `TRUNCATE` na tabela pai, `pessoa_id` sem pseudonimização antes do prazo) está no [ADR 0007](adr/0007-dados-minimos-da-sdc.md), seção Retenção. **A validar com jurídico.** `registro_acao` não entra nesse prazo; as linhas de exportação ficam para um ADR futuro. O cache de rota expira em 90 dias (ADR 0006).
 
 ## Governança ainda pendente
 
@@ -50,9 +50,10 @@ Tudo abaixo está **pendente do usuário**. Este rascunho não decide nenhum ite
 
 - Aviso ao staff de que o CPF (e o nascimento, o telefone e a cidade, quando a leitura existir) vai à agência para a compra do voo.
 - Canal para eliminação e para os outros direitos do titular (LGPD, art. 18): quem recebe o pedido, em que prazo responde, e como o log de acesso entra nessa resposta.
-- Plano de incidente: quem é avisado, em quanto tempo, e o que se faz se o CPF vazou fora da função.
+- Plano de incidente: quem é avisado, em quanto tempo, e o que se faz se o CPF vazou fora da função. O lugar previsto é `docs/INCIDENTES.md`, backlog da Segurança. Este PR não cria esse arquivo.
+- Encarregado (DPO) ainda não definido. Sem ele, o hold legal do ADR 0007 não tem quem encerre o mês suspenso.
 - Quem decidiu a leitura, quando, e por qual canal. O campo fica vazio até o usuário preencher.
 
 ## O que este rascunho não fecha
 
-Janela de acesso (N dias), retenção do log, necessidade de CPF, nascimento e cidade no bilhete, contrato de operador com a agência, colunas da exportação e quem exporta. Também pendente (ADR 0007): a confirmação no catálogo de que a pessoa de produção é `core.pessoa` (hipótese principal; `public.pessoa` só se o catálogo mostrar o contrário) e a ciência ao GH sobre as colunas lidas, o `GRANT`, a policy e a branch `feat/banco-iam-pessoas`.
+Janela de acesso (N dias), necessidade de CPF, nascimento e cidade no bilhete, contrato de operador com a agência, colunas da exportação e quem exporta. O prazo de 5 anos do log da SDC está no ADR 0007; continuam pendentes a validação jurídica desse prazo e do termo inicial, o plano de incidente em `docs/INCIDENTES.md`, o encarregado (DPO) e o canal do art. 18. Também pendente: a confirmação no catálogo de que a pessoa de produção é `core.pessoa` (hipótese principal; `public.pessoa` só se o catálogo mostrar o contrário) e a ciência ao GH sobre as colunas lidas, o `GRANT`, a policy e a branch `feat/banco-iam-pessoas`.
