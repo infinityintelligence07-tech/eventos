@@ -146,7 +146,7 @@ qual tabela: isso fica na revisão de código (e, depois, num teste que procura 
 
 ```text
 src/app/(time)/
-  _componentes/            painel.tsx + componentes da doc 08 §3 (Cabecalho, Cartao, Botao, Chip, Tabela, Campo, ...)
+  _componentes/            painel.tsx + componentes da doc 08 §3 (Cabecalho, Cartao, Botao, Chip, Tabela, Campo, SecaoRecolhivel, ...)
   _servidor/               usuario-atual.ts, acao.ts (lerFormulario + ResultadoAcao), sem rota
   inicio/                  page.tsx
   eventos/[eventoId]/      layout.tsx (cabeçalho + abas), page.tsx (Resumo), acoes.ts
