@@ -82,6 +82,9 @@ src/
 Arquitetura das abas: [docs/07-arquitetura-abas-do-time.md](docs/07-arquitetura-abas-do-time.md).
 Telas: [docs/08-telas-do-time.md](docs/08-telas-do-time.md).
 
+No menu lateral, o bloco Operação lista Calendário, Disponibilidade e Escalas, nesta ordem (`ROTAS_DO_MENU`).
+Os históricos de tela abrem recolhidos (`SecaoRecolhivel`, doc 08 §3.14): escala do evento, detalhe do custo, ficha da pessoa e valores anteriores da regra de custo.
+
 O seletor de período (início e fim, fuso `America/Sao_Paulo`) fica em `modules/indicadores/domain/intervalo.ts`
 e no componente `SeletorDePeriodo`. A dashboard da agência aplica o intervalo no `WHERE` da consulta de pedidos
 que já existia (pelo início do evento) e ignora `periodo`/`ref` (`lerIntervalo` com `mesAno: false`).
@@ -108,7 +111,7 @@ Regras puras já prontas, com testes:
 
 | Módulo | Regra |
 |---|---|
-| `escala` | Vagas por tipo de evento a partir de `tipo_evento.regra_vagas` (Confronto, ASM). Fórmulas editáveis, avaliadas sem `eval`; dado faltando vira pendência, não 0. |
+| `escala` | Vagas por tipo de evento a partir de `tipo_evento.regra_vagas` (Confronto, ASM). Fórmulas editáveis, avaliadas sem `eval`; dado faltando vira pendência, não 0. A ordem de exibição das funções é a constante `ORDEM_DAS_FUNCOES` (treinador, palestrante, coordenação, líder do evento, líder, DJ, social media, fotógrafo, staff líder, staff); o resto vai depois, por nome, sem distinguir maiúscula nem acento. TREINADOR já está na constante: sem a linha no banco, as telas seguem e não inventam a função. A ordem do array `regra_vagas` continua sendo a de cálculo. |
 | `comunicacao` | Motor de copy: `{{evento.cidade}}`, `{{genero:ESCALADO\|ESCALADA}}`, lista do que falta, hash dos dados para marcar copy desatualizada, saudação e período em português. |
 | `eventos` | Código `SIGLA_POLO_EDIÇÃO`: montar, separar e normalizar o que foi digitado nas planilhas. |
 

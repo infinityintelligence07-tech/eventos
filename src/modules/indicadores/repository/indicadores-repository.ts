@@ -282,7 +282,7 @@ export function criarConsultaIndicadores(executor: Executor): ConsultaIndicadore
           polo_da_pessoa.codigo as polo_codigo,
           polo_da_pessoa.nome as polo_nome,
           coalesce((
-            select json_agg(json_build_object('codigo', f.codigo, 'nome', f.nome) order by f.nome)
+            select json_agg(json_build_object('codigo', f.codigo, 'nome', f.nome))
             from eventos.pessoa_funcao pf
             join eventos.funcao f on f.id = pf.funcao_id and f.cargo_do_evento = false
             where pf.pessoa_id = pes.id
@@ -341,7 +341,7 @@ export function criarConsultaIndicadores(executor: Executor): ConsultaIndicadore
         executor.select({ codigo: polo.codigo, nome: polo.nome }).from(polo).where(and(eq(polo.ativo, true), isNull(polo.deletedAt))).orderBy(asc(polo.nome)),
         executor.select({ sigla: tipoEvento.sigla, nome: tipoEvento.nome }).from(tipoEvento).where(eq(tipoEvento.ativo, true)).orderBy(asc(tipoEvento.nome)),
         // Funções que uma pessoa pode ter: sem os cargos do evento.
-        executor.select({ codigo: funcao.codigo, nome: funcao.nome }).from(funcao).where(and(eq(funcao.ativo, true), eq(funcao.cargoDoEvento, false))).orderBy(asc(funcao.nome)),
+        executor.select({ codigo: funcao.codigo, nome: funcao.nome }).from(funcao).where(and(eq(funcao.ativo, true), eq(funcao.cargoDoEvento, false))),
       ]);
       return { polos, tipos, funcoes };
     },

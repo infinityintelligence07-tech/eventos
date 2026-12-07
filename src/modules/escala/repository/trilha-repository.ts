@@ -88,7 +88,16 @@ export type EventoComTrilhas = {
 };
 
 /** Pessoas da escala por evento, trilha e função (convocação principal ativa). `tipo` nulo: sem deslocamento informado. */
-export type PessoasDaFuncao = { eventoId: string; tipo: TipoDaTrilha | null; funcao: string; pessoas: number; /** Destas, quantas estão marcadas com Hotel. */ hotel: number };
+export type PessoasDaFuncao = {
+  eventoId: string;
+  tipo: TipoDaTrilha | null;
+  /** Nulo quando a convocação não tem função (linha antiga por cargo). */
+  codigo: string | null;
+  funcao: string;
+  pessoas: number;
+  /** Destas, quantas estão marcadas com Hotel. */
+  hotel: number;
+};
 
 // Quem fez aparece pelo nome: o da pessoa ligada ao usuário; sem pessoa, o nome de usuário; por último, o e-mail.
 const nomeDoUsuario = (id: SQL) => sql`(select coalesce(
@@ -529,16 +538,24 @@ export function criarRepositorioTrilhas(executor: Executor) {
     /** Quantas pessoas cada função tem em cada trilha, nos eventos pedidos. Cada pessoa conta uma vez, na função principal. */
     async pessoasPorFuncao(eventoIds: readonly string[]): Promise<PessoasDaFuncao[]> {
       if (eventoIds.length === 0) return [];
-      const resultado = await executor.execute<{ evento_id: string; deslocamento: string | null; funcao: string; pessoas: number; hotel: number }>(sql`
-        select e.evento_id, c.deslocamento, coalesce(f.nome, 'Função sem nome') as funcao, count(distinct c.pessoa_id)::int as pessoas,
+      // A ordem da tela é ordenarContagem, em memória. Esta consulta não ganha ida ao banco para ordenar.
+      const resultado = await executor.execute<{ evento_id: string; deslocamento: string | null; codigo: string | null; funcao: string; pessoas: number; hotel: number }>(sql`
+        select e.evento_id, c.deslocamento, f.codigo as codigo, coalesce(f.nome, 'Função sem nome') as funcao, count(distinct c.pessoa_id)::int as pessoas,
                count(distinct c.pessoa_id) filter (where c.precisa_hotel)::int as hotel
           from eventos.convocacao c
           join eventos.escala e on e.id = c.escala_id and e.deleted_at is null
           left join eventos.funcao f on f.id = e.funcao_id
          where e.evento_id in (${sql.join(eventoIds.map((id) => sql`${id}::uuid`), sql`, `)}) and c.principal and c.status in ('SUGERIDA', 'CONVIDADA', 'ACEITA')
-         group by e.evento_id, c.deslocamento, f.nome
-         order by e.evento_id, pessoas desc, funcao`);
-      return resultado.rows.map((linha) => ({ eventoId: linha.evento_id, tipo: trilhaDoDeslocamento(linha.deslocamento), funcao: linha.funcao, pessoas: linha.pessoas, hotel: linha.hotel }));
+         group by e.evento_id, c.deslocamento, f.codigo, f.nome
+         order by e.evento_id`);
+      return resultado.rows.map((linha) => ({
+        eventoId: linha.evento_id,
+        tipo: trilhaDoDeslocamento(linha.deslocamento),
+        codigo: linha.codigo,
+        funcao: linha.funcao,
+        pessoas: linha.pessoas,
+        hotel: linha.hotel,
+      }));
     },
 
     /** A última vez em que a data do evento mudou na sincronização (docs/07 §4.14): quando, de quando e para quando. */

@@ -2,6 +2,9 @@ import path from "node:path";
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
+  // O tsconfig do Next deixa jsx em "preserve". O Vitest (Vite 8) então não transforma o JSX e o teste do
+  // componente não importa o .tsx. Este arquivo só muda o jsx na hora do teste; o build do Next continua no outro.
+  tsconfig: "./vitest.tsconfig.json",
   // O tsconfig deixa `jsx: preserve` para o Next. Sem isto o Vitest não compila o JSX e o teste do componente não roda.
   oxc: { jsx: { runtime: "automatic" } },
   test: {
