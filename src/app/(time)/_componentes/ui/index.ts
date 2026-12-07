@@ -59,6 +59,7 @@ export { FaixaSemPermissao, motivoSemPermissao, SemPermissaoNaAcao } from "./per
 export { ResumoDeErros } from "./resumo-de-erros";
 export { SecaoRecolhivel } from "./secao-recolhivel";
 export { type PropsDoSeletor, Seletor } from "./seletor";
+export { parametrosOcultosDoSeletor, type PropsDoSeletorDePeriodo, SeletorDePeriodo } from "./seletor-de-periodo";
 export type { OpcaoDoSeletor } from "./seletor-logica";
 export { SeloRegistradoPeloTime } from "./selo";
 export { Chip, ChipDaEscala, iconeDaSituacao, rotuloDaSituacao, type TomDoChip } from "./situacao";

@@ -79,8 +79,16 @@ src/
   worker.ts            processo do pg-boss
 ```
 
+Arquitetura das abas: [docs/07-arquitetura-abas-do-time.md](docs/07-arquitetura-abas-do-time.md).
+Telas: [docs/08-telas-do-time.md](docs/08-telas-do-time.md).
+
 No menu lateral, o bloco Operação lista Calendário, Disponibilidade e Escalas, nesta ordem (`ROTAS_DO_MENU`).
 Os históricos de tela abrem recolhidos (`SecaoRecolhivel`, doc 08 §3.14): escala do evento, detalhe do custo, ficha da pessoa e valores anteriores da regra de custo.
+
+O seletor de período (início e fim, fuso `America/Sao_Paulo`) fica em `modules/indicadores/domain/intervalo.ts`
+e no componente `SeletorDePeriodo`. A dashboard da agência aplica o intervalo no `WHERE` da consulta de pedidos
+que já existia (pelo início do evento) e ignora `periodo`/`ref` (`lerIntervalo` com `mesAno: false`).
+O mês/ano da aba Geral (`lerPeriodo`) não lê `inicio`/`fim`. Custos e Voos podem ligar `mesAno: true` (docs/08 §4.5).
 
 ## Turmas do IAM Control → eventos → vagas
 
