@@ -1,4 +1,5 @@
 import { bancoParaLeitura } from "@/fluxos/_base";
+import { ordenarFuncoes } from "@/modules/escala";
 import {
   criarConsultaIndicadores,
   dataEmSaoPaulo,
@@ -58,14 +59,15 @@ export async function carregarDashboardDoStaff(pedido: PedidoDaDashboardDoStaff,
       limite: verTodasSemServir(pedido.semServir ?? undefined) ? null : TETO_DO_BLOCO_SEM_SERVIR,
     }),
   ]);
-  const filtros = lerFiltrosDoStaff(pedido, opcoes);
+  const filtros = lerFiltrosDoStaff(pedido, { ...opcoes, funcoes: ordenarFuncoes(opcoes.funcoes) });
+  const staffNaOrdem = staff.map((pessoa) => ({ ...pessoa, funcoes: ordenarFuncoes(pessoa.funcoes) }));
   return {
-    ...montarIndicadoresDoStaff(staff, filtros),
+    ...montarIndicadoresDoStaff(staffNaOrdem, filtros),
     semServir: ordenarSemServir(sequencia.pessoas),
     totalSemServir: sequencia.total,
     periodo,
     filtros,
-    opcoes: { polos: opcoes.polos, funcoes: opcoes.funcoes },
+    opcoes: { polos: opcoes.polos, funcoes: ordenarFuncoes(opcoes.funcoes) },
     totalDoStaff: staff.length,
     hoje,
   };

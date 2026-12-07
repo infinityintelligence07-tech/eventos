@@ -108,8 +108,7 @@ export function criarConsultaDisponibilidade(executor: Executor): ConsultaDispon
         .select({ pessoaId: pessoaFuncao.pessoaId, codigo: funcao.codigo, nome: funcao.nome })
         .from(pessoaFuncao)
         // Cargo do evento (Pai / mãe) não é função da pessoa.
-        .innerJoin(funcao, and(eq(funcao.id, pessoaFuncao.funcaoId), eq(funcao.cargoDoEvento, false)))
-        .orderBy(asc(funcao.nome));
+        .innerJoin(funcao, and(eq(funcao.id, pessoaFuncao.funcaoId), eq(funcao.cargoDoEvento, false)));
       const porPessoa = Map.groupBy(funcoes, (linha) => linha.pessoaId);
       return pessoas.map((linha) => ({
         ...linha,
@@ -157,8 +156,7 @@ export function criarConsultaDisponibilidade(executor: Executor): ConsultaDispon
         executor
           .select({ codigo: funcao.codigo, nome: funcao.nome })
           .from(funcao)
-          .where(and(eq(funcao.ativo, true), eq(funcao.cargoDoEvento, false)))
-          .orderBy(asc(funcao.nome)),
+          .where(and(eq(funcao.ativo, true), eq(funcao.cargoDoEvento, false))),
       ]);
       return { polos, tipos, funcoes };
     },

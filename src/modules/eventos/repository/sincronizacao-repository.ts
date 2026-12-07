@@ -13,6 +13,7 @@ import {
   type TipoDeLocal,
   TIPOS_DE_LOCAL_DO_IAM_CONTROL,
 } from "../domain/local";
+import { deveRegistrarMudancaDeOrigem } from "../domain/origem-do-publico";
 import type { EventoDaTurma, LocalDaTurma } from "../domain/turma";
 
 /** SEM_MUDANCA: a turma chegou igual ao que o evento já tinha; só a hora da sincronização foi anotada. */
@@ -196,6 +197,8 @@ export function criarRepositorioSincronizacao(db: Db): RepositorioSincronizacao 
             poloId: evento.poloId,
             localId: evento.localId,
             expectativaPublico: evento.expectativaPublico,
+            publicoOrigem: evento.publicoOrigem,
+            metaTurma: evento.metaTurma,
             alunosConfirmados: evento.alunosConfirmados,
           })
           .from(evento)
@@ -273,24 +276,49 @@ export function criarRepositorioSincronizacao(db: Db): RepositorioSincronizacao 
             existente.edicao !== campos.edicao ||
             existente.poloId !== campos.poloId ||
             existente.localId !== campos.localId ||
-            (existente.expectativaPublico === null && dados.expectativaPublico !== null);
+            // MANUAL: o público digitado pelo time fica, mesmo vazio. Sem essa marca, o vazio ainda recebe a sugestão.
+            (existente.publicoOrigem !== "MANUAL" && existente.expectativaPublico === null && dados.expectativaPublico !== null);
+          const metaMudou = existente.metaTurma !== dados.metaTurma;
+          const publico = existente.publicoOrigem === "MANUAL" ? {} : { expectativaPublico: sql`coalesce(${evento.expectativaPublico}, ${dados.expectativaPublico})` };
           // Os confirmados mudam a toda hora na semana do evento e são só informativos: gravam sem renovar a versão.
           const confirmadosMudaram = existente.alunosConfirmados !== dados.alunosConfirmados;
-
-          await tx
+          // O ramo que preenche o público recusa a linha que a tela já marcou MANUAL, mesmo que a leitura desta
+          // transação ainda não tivesse visto a marca. IS DISTINCT FROM também vale para NULL.
+          const preenchendoPublico = mudou && existente.publicoOrigem !== "MANUAL";
+          const gravados = await tx
             .update(evento)
             .set(
               mudou
                 ? {
                     ...campos,
                     alunosConfirmados: dados.alunosConfirmados,
-                    expectativaPublico: sql`coalesce(${evento.expectativaPublico}, ${dados.expectativaPublico})`,
+                    metaTurma: dados.metaTurma,
+                    ...publico,
                     sincronizadoEm: agora,
                     atualizadoEm: agora,
                   }
-                : { alunosConfirmados: dados.alunosConfirmados, sincronizadoEm: agora },
+                : { alunosConfirmados: dados.alunosConfirmados, metaTurma: dados.metaTurma, sincronizadoEm: agora },
             )
-            .where(eq(evento.id, existente.id));
+            .where(
+              preenchendoPublico
+                ? and(eq(evento.id, existente.id), sql`${evento.publicoOrigem} is distinct from 'MANUAL'`)
+                : eq(evento.id, existente.id),
+            )
+            .returning({ id: evento.id });
+          // 0 linhas: o UPDATE não subiu a versão e não há registro SISTEMA. Sem outra consulta.
+          const gravou = gravados.length > 0;
+          // A origem não é reclassificada aqui. O registro da sincronização só existe se ela mudar; meta sozinha não gera.
+          const origemDepois = existente.publicoOrigem;
+          if (gravou && deveRegistrarMudancaDeOrigem(existente.publicoOrigem, origemDepois)) {
+            await registrarAcao(tx, {
+              origem: "SISTEMA",
+              entidade: "EVENTO",
+              entidadeId: existente.id,
+              eventoId: existente.id,
+              acao: "DADOS_DO_EVENTO_ALTERADOS",
+              dados: { de: { publicoOrigem: existente.publicoOrigem }, para: { publicoOrigem: origemDepois } },
+            });
+          }
           // O que a logística precisa saber: o dia mudou (mudar só a hora não conta) ou o evento foi cancelado.
           const de = { inicio: diaEmSaoPaulo(existente.inicio), fim: diaEmSaoPaulo(existente.fim) };
           const para = { inicio: diaEmSaoPaulo(campos.inicio), fim: diaEmSaoPaulo(campos.fim) };
@@ -298,9 +326,9 @@ export function criarRepositorioSincronizacao(db: Db): RepositorioSincronizacao 
           const cancelou = existente.status !== "CANCELADO" && campos.status === "CANCELADO";
           const voltou = existente.status === "CANCELADO" && campos.status !== "CANCELADO";
           const excecao: ExcecaoDoEvento | null = dataMudou || cancelou || voltou ? { codigo, nome: campos.nome, data: dataMudou ? { de, para } : null, cancelou, voltou } : null;
-          if (excecao && aoMudar) await aoMudar(tx, existente.id, excecao);
+          if (gravou && excecao && aoMudar) await aoMudar(tx, existente.id, excecao);
           return {
-            acao: mudou || confirmadosMudaram ? "ATUALIZADO" : "SEM_MUDANCA",
+            acao: gravou && (mudou || confirmadosMudaram || metaMudou) ? "ATUALIZADO" : "SEM_MUDANCA",
             eventoId: existente.id,
             codigoEmConflito,
             poloNaoEncontrado: !!dados.poloSigla && !poloId,
@@ -317,6 +345,7 @@ export function criarRepositorioSincronizacao(db: Db): RepositorioSincronizacao 
             atualizadoEm: agora,
             iamControlTurmaId: dados.iamControlTurmaId,
             expectativaPublico: dados.expectativaPublico,
+            metaTurma: dados.metaTurma,
           })
           .returning({ id: evento.id });
         return { acao: "CRIADO", eventoId: criado!.id, codigoEmConflito, poloNaoEncontrado: !!dados.poloSigla && !poloId };

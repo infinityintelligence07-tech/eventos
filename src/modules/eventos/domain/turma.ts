@@ -63,6 +63,8 @@ export type EventoDaTurma = {
   status: StatusEvento;
   /** Sugestão de público: o maior entre a meta e os inscritos ativos. O time pode ajustar. */
   expectativaPublico: number | null;
+  /** Meta que o IAM Control mandou nesta turma. Nula quando ele não informa. */
+  metaTurma: number | null;
   /** Alunos confirmados na turma. Nulo quando o IAM Control não informa. */
   alunosConfirmados: number | null;
   poloSigla: string | null;
@@ -263,6 +265,7 @@ export function eventoDaTurma(
       dataFim,
       status: statusDoEvento(turma, dataInicio, dataFim, hoje),
       expectativaPublico: publico > 0 ? publico : null,
+      metaTurma: turma.meta,
       alunosConfirmados: turma.confirmados ?? null,
       poloSigla,
       local,
