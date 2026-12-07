@@ -9,6 +9,8 @@ import {
   type EncerrarEnquete,
   EnqueteJaEncerradaError,
   EnqueteNaoEncontradaError,
+  MENSAGEM_DE_EVENTO_CANCELADO,
+  EventoCanceladoError,
   EventoForaDaEnqueteError,
   EventoInexistenteError,
   FechamentoNoPassadoError,
@@ -23,6 +25,7 @@ function traduzir(erro: unknown): never {
   if (erro instanceof EnqueteJaEncerradaError) throw new RegraDeNegocioError("A enquete já estava encerrada.");
   if (erro instanceof FechamentoNoPassadoError) throw new RegraDeNegocioError("Escolha uma data a partir de hoje.");
   if (erro instanceof EventoInexistenteError) throw new RegraDeNegocioError("Algum evento escolhido não existe mais. Recarregue a página.");
+  if (erro instanceof EventoCanceladoError) throw new RegraDeNegocioError(MENSAGEM_DE_EVENTO_CANCELADO);
   if (erro instanceof EventoForaDaEnqueteError) throw new RegraDeNegocioError("Algum evento não faz parte desta enquete. Recarregue a página.");
   if (erro instanceof PessoaForaDaEnqueteError) throw new RegraDeNegocioError("Esta pessoa não está no staff ativo.");
   throw erro;
