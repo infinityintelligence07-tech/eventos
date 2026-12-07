@@ -1,5 +1,5 @@
 import { type AtorDaEscrita, ConflitoDeVersaoError, type Executor, type LinhaDaFila, RegraDeNegocioError, transacao } from "@/fluxos/_base";
-import { ErroDaEscala, EscalaMudouError, RegraVagasInvalidaError } from "@/modules/escala";
+import { ErroDaEscala, EscalaMudouError, mensagemDaListaRecusada, RegraVagasInvalidaError } from "@/modules/escala";
 
 /** Mesmo formato em todos os fluxos (docs/07 §7.3). */
 export type ItemDoInicio = {
@@ -27,6 +27,8 @@ export function traduzirErro(erro: unknown): never {
   if (erro instanceof ErroDaEscala) throw new RegraDeNegocioError(erro.mensagem);
   if (erro instanceof EscalaMudouError) throw new ConflitoDeVersaoError(erro.message);
   if (erro instanceof RegraVagasInvalidaError) throw new RegraDeNegocioError(`A regra de vagas não é válida: ${erro.erros.join("; ")}.`);
+  const listaRecusada = mensagemDaListaRecusada(erro);
+  if (listaRecusada) throw new RegraDeNegocioError(listaRecusada);
   throw erro;
 }
 

@@ -3,6 +3,8 @@ import { and, asc, eq, inArray, isNull, notInArray, sql } from "drizzle-orm";
 import type { Executor } from "@/core/db/database";
 import { registrarAcao } from "@/core/db/registro-acao";
 import { evento, tipoEvento } from "@/core/db/schema/eventos";
+import { normalizarCodigos } from "../domain/funcoes-habilitadas";
+import { travarListaDoTipo } from "./trava-do-tipo";
 
 // tipo_evento.regra_vagas é do módulo escala (docs/07 §2.3); o resto do tipo é do módulo eventos.
 
@@ -33,6 +35,7 @@ export function criarRepositorioRegras(executor: Executor) {
     },
 
     async travarTipo(tipoEventoId: string): Promise<TipoComRegra | null> {
+      await travarListaDoTipo(executor, tipoEventoId);
       const [linha] = await executor
         .select({
           id: tipoEvento.id,
@@ -68,7 +71,8 @@ export function criarRepositorioRegras(executor: Executor) {
       tipoEventoId: string,
       { antes, depois, usuarioId, instante }: { antes: readonly string[]; depois: readonly string[]; usuarioId: string; instante: Date },
     ): Promise<void> {
-      await executor.update(tipoEvento).set({ funcoesHabilitadas: [...depois], atualizadoEm: instante }).where(eq(tipoEvento.id, tipoEventoId));
+      const lista = normalizarCodigos(depois);
+      await executor.update(tipoEvento).set({ funcoesHabilitadas: lista, atualizadoEm: instante }).where(eq(tipoEvento.id, tipoEventoId));
       await registrarAcao(executor, {
         entidade: "TIPO_EVENTO",
         entidadeId: tipoEventoId,

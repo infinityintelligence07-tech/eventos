@@ -13,6 +13,42 @@ export const ACAO_FUNCOES_DO_TIPO_ALTERADAS = "FUNCOES_DO_TIPO_ALTERADAS";
 export const AVISO_AO_DESLIGAR_FUNCAO =
   "As vagas desta função deixam de ser geradas. Vaga já confirmada ou com gente permanece na escala.";
 
+/** O CHECK da 0029 aceita no máximo 80 códigos. */
+export const LIMITE_DE_FUNCOES_DO_TIPO = 80;
+
+const CODIGO_DE_FUNCAO = /^[A-Z0-9_]{2,30}$/;
+
+export const MENSAGEM_LISTA_RECUSADA = "A lista de funções não foi aceita. Escolha só funções cadastradas, sem repetir.";
+
+/**
+ * O que pode ir para `funcoes_habilitadas`: maiúsculas, sem vazio, sem código inválido e sem repetir.
+ * A ordem da primeira ocorrência fica. Passa de 80, o resto sai.
+ */
+export function normalizarCodigos(codigos: readonly string[]): string[] {
+  const depois: string[] = [];
+  const vistos = new Set<string>();
+  for (const bruto of codigos) {
+    const codigo = bruto.trim().toUpperCase();
+    if (!CODIGO_DE_FUNCAO.test(codigo) || vistos.has(codigo)) continue;
+    vistos.add(codigo);
+    depois.push(codigo);
+    if (depois.length === LIMITE_DE_FUNCOES_DO_TIPO) break;
+  }
+  return depois;
+}
+
+/** 23514 do CHECK da lista. A mensagem do Postgres fica de fora: ela traz o SQL. */
+export function mensagemDaListaRecusada(erro: unknown): string | null {
+  return codigoPostgres(erro) === "23514" ? MENSAGEM_LISTA_RECUSADA : null;
+}
+
+function codigoPostgres(erro: unknown): string | undefined {
+  if (!erro || typeof erro !== "object") return undefined;
+  if ("code" in erro && erro.code === "23514") return "23514";
+  if ("cause" in erro) return codigoPostgres(erro.cause);
+  return undefined;
+}
+
 export type ContextoDasVagas = {
   /** Códigos do tipo. Array vazio desliga todas. Ausente: a consulta ainda não leu a coluna. */
   funcoesHabilitadas?: readonly string[];
@@ -63,9 +99,8 @@ export function funcoesParaAdicionar<T extends { codigo: string }>(ativas: reado
   return ativas.filter((funcao) => permitidas.has(funcao.codigo));
 }
 
-/** O servidor recusa `funcaoId` cujo código não está na lista. Lista ausente: a coluna ainda não foi lida. */
-export function funcaoPermitidaNoTipo(codigo: string, habilitadas: readonly string[] | undefined): boolean {
-  if (habilitadas === undefined) return true;
+/** O servidor recusa `funcaoId` cujo código não está na lista. Lista vazia não libera ninguém. */
+export function funcaoPermitidaNoTipo(codigo: string, habilitadas: readonly string[]): boolean {
   return habilitadas.includes(codigo);
 }
 
@@ -88,13 +123,7 @@ export function prepararFuncoesDoTipo(
   ativas: readonly string[],
 ): FuncoesPreparadas {
   const cadastradas = new Set(ativas);
-  const depois: string[] = [];
-  const vistas = new Set<string>();
-  for (const codigo of selecionados) {
-    if (!cadastradas.has(codigo) || vistas.has(codigo)) continue;
-    vistas.add(codigo);
-    depois.push(codigo);
-  }
+  const depois = normalizarCodigos(selecionados).filter((codigo) => cadastradas.has(codigo));
   const ficaram = new Set(depois);
   const desligadas: string[] = [];
   const jaVistas = new Set<string>();

@@ -124,7 +124,7 @@ export async function adicionarVagaManual(
   const evento = await travarEventoEditavel(repo, entrada.eventoId, entrada.instante);
   const funcao = await repo.funcaoPorId(entrada.funcaoId);
   if (!funcao) throw new NaoEncontradoError("A função não está cadastrada.");
-  if (!funcaoPermitidaNoTipo(funcao.codigo, evento.funcoesHabilitadas)) {
+  if (!funcaoPermitidaNoTipo(funcao.codigo, evento.funcoesHabilitadas ?? [])) {
     throw new TransicaoInvalidaError(`${funcao.nome} não está habilitada neste tipo de evento.`);
   }
   // A função acrescentada vale para o evento inteiro: a linha nasce no primeiro dia, como as linhas da regra.

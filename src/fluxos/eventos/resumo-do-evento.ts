@@ -75,7 +75,7 @@ export async function salvarDadosDoEvento(
     pessoasNaFila: number | null;
     atualizadoEm: string;
     vagasTreinadorInformado?: "1";
-    vagasTreinador?: number;
+    vagasTreinador?: number | null;
   },
   ator: AtorDaEscrita,
   agora: Date,

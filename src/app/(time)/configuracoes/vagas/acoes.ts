@@ -20,7 +20,7 @@ export async function salvarFuncoesHabilitadas(_estado: ResultadoAcao, form: For
     const { nome } = await salvarFuncoesNoFluxo(dados, { ator, agora: new Date() });
     revalidatePath("/configuracoes/vagas");
     revalidatePath("/eventos", "layout");
-    return `Funções de ${nome} atualizadas. A geração dos eventos em montagem muda no recálculo.`;
+    return `Funções de ${nome} atualizadas. Use Recalcular vagas para aplicar aos eventos em montagem.`;
   });
 }
 

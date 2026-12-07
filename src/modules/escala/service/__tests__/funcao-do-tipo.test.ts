@@ -38,12 +38,13 @@ describe("adicionar função fora da lista do tipo", () => {
     expect(inserirLinha).not.toHaveBeenCalled();
   });
 
-  it("aceita código da lista e, sem a coluna, mantém o comportamento de hoje", async () => {
+  it("aceita código da lista e recusa quando a lista não veio", async () => {
     const habilitada = repositorio(["DJ", "STAFF"]);
     await expect(adicionarVagaManual(habilitada.repo, entrada)).resolves.toMatchObject({ nomeDaFuncao: "DJ" });
     expect(habilitada.inserirLinha).toHaveBeenCalledOnce();
 
-    const semColuna = repositorio(undefined);
-    await expect(adicionarVagaManual(semColuna.repo, entrada)).resolves.toMatchObject({ nomeDaFuncao: "DJ" });
+    const semLista = repositorio(undefined);
+    await expect(adicionarVagaManual(semLista.repo, entrada)).rejects.toBeInstanceOf(TransicaoInvalidaError);
+    expect(semLista.inserirLinha).not.toHaveBeenCalled();
   });
 });

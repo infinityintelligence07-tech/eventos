@@ -9,6 +9,7 @@ import type { StatusConvocacao, StatusEscala } from "../domain/convite";
 import type { Deslocamento } from "../domain/schemas";
 import type { LinhaTravada, RepositorioMontagem } from "../service/portas";
 import { criarRepositorioTrilhas } from "./trilha-repository";
+import { funcoesHabilitadasTravadas } from "./trava-do-tipo";
 import { HORARIO_PADRAO } from "./vagas-repository";
 
 const ATIVAS: StatusConvocacao[] = ["SUGERIDA", "CONVIDADA", "ACEITA"];
@@ -59,11 +60,13 @@ export function criarRepositorioMontagem(executor: Executor): RepositorioMontage
     async travarEvento(eventoId) {
       // O Postgres não aceita FOR UPDATE OF com schema no nome: trava sem join e lê depois.
       const [travado] = await executor
-        .select({ id: evento.id })
+        .select({ id: evento.id, tipoEventoId: evento.tipoEventoId })
         .from(evento)
         .where(and(eq(evento.id, eventoId), isNull(evento.deletedAt)))
         .for("update");
       if (!travado) return null;
+      // Sem join: FOR SHARE no lado nulo de um LEFT JOIN é recusado, e OF com schema no nome também.
+      const funcoesHabilitadas = await funcoesHabilitadasTravadas(executor, travado.tipoEventoId);
       const [linha] = await executor
         .select({
           id: evento.id,
@@ -72,7 +75,6 @@ export function criarRepositorioMontagem(executor: Executor): RepositorioMontage
           statusEscala: evento.statusEscala,
           tipoSigla: tipoEvento.sigla,
           regraVagas: tipoEvento.regraVagas,
-          funcoesHabilitadas: tipoEvento.funcoesHabilitadas,
           vagasTreinador: evento.vagasTreinador,
           expectativaPublico: evento.expectativaPublico,
           pessoasNaFila: evento.pessoasNaFila,
@@ -90,7 +92,7 @@ export function criarRepositorioMontagem(executor: Executor): RepositorioMontage
         statusEscala: linha.statusEscala as StatusEscala,
         masterclass: tipoSigla === "MC",
         regraVagas: linha.regraVagas ?? {},
-        funcoesHabilitadas: linha.funcoesHabilitadas ?? [],
+        funcoesHabilitadas,
       };
     },
 

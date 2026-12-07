@@ -11,6 +11,9 @@ import {
   CODIGO_TREINADOR,
   funcoesParaAdicionar,
   funcaoPermitidaNoTipo,
+  mensagemDaListaRecusada,
+  MENSAGEM_LISTA_RECUSADA,
+  normalizarCodigos,
   prepararFuncoesDoTipo,
   registroDasFuncoesDoTipo,
   vagasDeTreinador,
@@ -210,6 +213,23 @@ describe("plano existente ao desligar a função", () => {
   });
 });
 
+describe("lista gravada no tipo", () => {
+  it("normaliza, tira inválido e não repete", () => {
+    expect(normalizarCodigos([" dj ", "DJ", "dj", "", "!!!", "A", "AB", "AB"])).toEqual(["DJ", "AB"]);
+  });
+
+  it("o CHECK 23514 vira texto sem o SQL do Postgres", () => {
+    const sql = 'update "eventos"."tipo_evento" set "funcoes_habilitadas" = \'{DJ,DJ}\'';
+    const erro = { code: "23514", message: `new row for relation violates check constraint tipo_evento_funcoes_habilitadas_check ${sql}`, cause: { code: "23514" } };
+    const mensagem = mensagemDaListaRecusada(erro);
+    expect(mensagem).toBe(MENSAGEM_LISTA_RECUSADA);
+    expect(mensagem).not.toContain("update");
+    expect(mensagem).not.toContain("funcoes_habilitadas");
+    expect(mensagemDaListaRecusada({ cause: { code: "23514", message: sql } })).toBe(MENSAGEM_LISTA_RECUSADA);
+    expect(mensagemDaListaRecusada(new Error("outra coisa"))).toBeNull();
+  });
+});
+
 describe("Adicionar função e a gravação da lista", () => {
   const ativas = [
     { codigo: "TREINADOR", nome: "Treinador" },
@@ -228,7 +248,6 @@ describe("Adicionar função e a gravação da lista", () => {
     expect(funcaoPermitidaNoTipo("DJ", ["STAFF"])).toBe(false);
     expect(funcaoPermitidaNoTipo("STAFF", ["STAFF"])).toBe(true);
     expect(funcaoPermitidaNoTipo("DJ", [])).toBe(false);
-    expect(funcaoPermitidaNoTipo("DJ", undefined)).toBe(true);
   });
 
   it("ao salvar, código inativo sai e desligar avisa, sem olhar escala aberta", () => {
