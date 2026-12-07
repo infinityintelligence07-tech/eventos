@@ -201,8 +201,15 @@
     {
       "idx": 28,
       "version": "7",
-      "when": 1796386439659,
-      "tag": "0031_vagas-treinador",
+      "when": 1796663999809,
+      "tag": "0028_vagas-treinador",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1796664018405,
+      "tag": "0029_funcoes-habilitadas",
       "breakpoints": true
     }
   ]

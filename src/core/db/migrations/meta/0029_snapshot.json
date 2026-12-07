@@ -1,6 +1,6 @@
 {
-  "id": "341cbcc9-a018-4014-b4dd-900f3f72d187",
-  "prevId": "53f2676e-9879-49fb-82e2-33314f85b991",
+  "id": "6e402856-66c3-4d35-abfa-abeaf8dd26ad",
+  "prevId": "5e4beedb-b92a-443d-8c13-8ba128e085f2",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -712,6 +712,13 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'{}'::jsonb"
+        },
+        "funcoes_habilitadas": {
+          "name": "funcoes_habilitadas",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::text[]"
         },
         "ativo": {
           "name": "ativo",
@@ -3613,7 +3620,7 @@
         },
         "evento_vagas_treinador_check": {
           "name": "evento_vagas_treinador_check",
-          "value": "\"eventos\".\"evento\".\"vagas_treinador\" IS NULL OR \"eventos\".\"evento\".\"vagas_treinador\" >= 0"
+          "value": "\"eventos\".\"evento\".\"vagas_treinador\" IS NULL OR \"eventos\".\"evento\".\"vagas_treinador\" BETWEEN 1 AND 500"
         },
         "evento_publico_origem_check": {
           "name": "evento_publico_origem_check",

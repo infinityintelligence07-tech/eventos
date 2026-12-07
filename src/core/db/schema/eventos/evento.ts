@@ -43,7 +43,7 @@ export const evento = eventosSchema.table(
     // De onde veio expectativa_publico: META, INSCRITOS ou MANUAL (ADR 0002). Nulo nos eventos que já
     // existiam: a migration não preenche, para não reclassificar uma edição antiga.
     publicoOrigem: text("publico_origem"),
-    // Quantidade de Treinador deste evento (ADR 0012 proposto, opção 2). Nulo: não gera vaga. Sem default.
+    // Quantidade de Treinador deste evento (ADR 0013). Nulo: não gera vaga. Preenchida, fica entre 1 e 500.
     vagasTreinador: integer("vagas_treinador"),
     // Alunos confirmados na turma, contados pelo IAM Control. Nulo enquanto ele não informa.
     alunosConfirmados: integer("alunos_confirmados"),
@@ -85,7 +85,7 @@ export const evento = eventosSchema.table(
     check("evento_meta_turma_check", sql`${table.metaTurma} >= 0`),
     check(
       "evento_vagas_treinador_check",
-      sql`${table.vagasTreinador} IS NULL OR ${table.vagasTreinador} >= 0`,
+      sql`${table.vagasTreinador} IS NULL OR ${table.vagasTreinador} BETWEEN 1 AND 500`,
     ),
     check(
       "evento_publico_origem_check",
