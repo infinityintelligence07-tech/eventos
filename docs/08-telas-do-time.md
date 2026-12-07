@@ -1054,7 +1054,7 @@ stateDiagram-v2
 | Horário | "08:00–18:00" + selo neutro "provisório" (enquanto a regra de horário não estiver definida) |
 | Preenchidas | "6 de 8" |
 
-   Rodapé do cartão: "+ Adicionar função" (botão texto) → painel lateral com a lista de funções e o campo de número. **Sem campo "Dia"** (26/11/2026): a função acrescentada vale para o evento inteiro, com o mesmo número de vagas.
+   Rodapé do cartão: "+ Adicionar função" (botão texto) → painel lateral com a lista de funções e o campo de número. A lista é a interseção das funções ativas com `funcoes_habilitadas` do tipo (ADR 0013), na ordem de exibição; o servidor recusa função fora dela. Enquanto a coluna não vier no `SELECT` do tipo, o painel continua com as funções ativas. **Sem campo "Dia"** (26/11/2026): a função acrescentada vale para o evento inteiro, com o mesmo número de vagas.
    Evento de vários dias: por padrão cada função vale para todos os dias. Link por linha "Ajustar por dia" expande sub-linhas `12/11`, `13/11`… com o mesmo campo de vagas.
    Uma ação no cabeçalho do cartão: "Confirmar todas as sugestões" (secundário) — confirma de uma vez as funções que têm sugestão e não foram alteradas; **não** confirma Staff do Confronto.
 
@@ -1809,6 +1809,8 @@ Cabeçalho: "Configurações" / "Valores e modelos usados pelo sistema. Mudança
 - Tipo sem regra: faixa de atenção no cartão "Sem regra: estes eventos não recebem vagas sugeridas." (hoje Masterclass e Imersão de Negócios).
 - **Editar** (painel): uma linha por função com "Como calcular" (rádio): "Número fixo" (campo N) / "1 a cada N pessoas do público" / "1 a cada N pessoas na fila" / "Definido em cada evento". Nada de fórmula digitada.
   Prévia: "Com 180 pessoas de público e 90 na fila, e ninguém escalado, 8 vagas." Na linha de Staff, o aviso "No evento" descreve os controles (`aria-describedby`, `aria-live`). Staff definido em cada evento diz que não desconta. Ajuda: "Vale para eventos novos e para escalas ainda sem número confirmado."
+- **Funções do tipo** (ADR 0013): a líder (`config.regras_vagas`) marca quais funções o tipo tem; o time vê a mesma lista só para leitura. Antes de salvar um desligamento, a tela avisa: "As vagas desta função deixam de ser geradas. Vaga já confirmada ou com gente permanece na escala." Escala aberta não impede o desligamento. Código inativo sai ao salvar. A leitura usa o `Promise.all` que já busca tipos e funções; não há uma terceira ida ao banco. A coluna é da migration do time de Dados: até ela existir, esta tela continua só com a regra de cálculo.
+- **Treinador no resumo do evento** (ADR 0012): o campo de quantidade aparece quando o tipo contém `TREINADOR`. Inteiro de 1 a 500 gera a vaga; vazio, 0 ou acima de 500 não gera. Com a função desligada o campo fica escondido, sem aviso, e o número já gravado permanece. O campo entra no `SELECT` do evento que a página já faz.
 
 ### 12.3 Modelos de copy
 

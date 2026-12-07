@@ -6,6 +6,7 @@ import { resumoDaMontagem } from "../domain/montagem";
 import { ordenarLinhasDaEscala } from "../domain/ordem-das-funcoes";
 import { escalaEditavel, eventoEncerrado } from "../domain/status-escala";
 import { motivoDaTravaDaTrilha, type TipoDaTrilha, trilhaDaPessoa, trilhaEditavel } from "../domain/trilha";
+import { contextoDasVagas, funcaoPermitidaNoTipo } from "../domain/funcoes-habilitadas";
 import { calcularVagas, RegraVagasInvalidaError } from "../domain/vagas";
 import { recalcularStatusDoEvento } from "./aprovacao";
 import type { AoTrocarPrincipal, ConvocacaoTravada, EventoTravado, LinhaTravada, RepositorioMontagem } from "./portas";
@@ -89,7 +90,7 @@ export async function definirVagaDigitada(
   const evento = await travarEventoEditavel(repo, eventoId, instante);
   let digitada = false;
   try {
-    digitada = calcularVagas(evento.regraVagas, {}).pendencias.some((pendencia) => pendencia.funcao === funcao && "digitar" in pendencia);
+    digitada = calcularVagas(evento.regraVagas, {}, undefined, contextoDasVagas(evento)).pendencias.some((pendencia) => pendencia.funcao === funcao && "digitar" in pendencia);
   } catch (cause: unknown) {
     if (!(cause instanceof RegraVagasInvalidaError)) throw cause;
   }
@@ -123,6 +124,9 @@ export async function adicionarVagaManual(
   const evento = await travarEventoEditavel(repo, entrada.eventoId, entrada.instante);
   const funcao = await repo.funcaoPorId(entrada.funcaoId);
   if (!funcao) throw new NaoEncontradoError("A função não está cadastrada.");
+  if (!funcaoPermitidaNoTipo(funcao.codigo, evento.funcoesHabilitadas)) {
+    throw new TransicaoInvalidaError(`${funcao.nome} não está habilitada neste tipo de evento.`);
+  }
   // A função acrescentada vale para o evento inteiro: a linha nasce no primeiro dia, como as linhas da regra.
   const data = evento.dataInicio;
   const repetida = (await repo.linhasDoEvento(entrada.eventoId)).some((linha) => linha.funcaoId === funcao.id && linha.data === data);
@@ -173,6 +177,7 @@ async function exigirVagasConfirmadas(repo: RepositorioMontagem, evento: EventoT
     { expectativa_publico: evento.expectativaPublico, pessoas_na_fila: evento.pessoasNaFila },
     linhas,
     (codigo) => linhas.find((linha) => linha.funcao === codigo)?.nomeDaFuncao ?? codigo,
+    contextoDasVagas(evento),
   );
   if (!resumo.envio.pode) throw new EscalaTravadaError(`A etapa Escala abre quando as vagas estiverem confirmadas. ${resumo.envio.motivos.join(" ")}`);
 }

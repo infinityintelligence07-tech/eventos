@@ -20,6 +20,21 @@ export {
   type Vaga,
   VARIAVEIS_DO_EVENTO,
 } from "./domain/vagas";
+export {
+  ACAO_FUNCOES_DO_TIPO_ALTERADAS,
+  AVISO_AO_DESLIGAR_FUNCAO,
+  CODIGO_TREINADOR,
+  type ContextoDasVagas,
+  contextoDasVagas,
+  funcaoPermitidaNoTipo,
+  type FuncoesPreparadas,
+  funcoesParaAdicionar,
+  prepararFuncoesDoTipo,
+  registroDasFuncoesDoTipo,
+  treinadorHabilitado,
+  vagasDeTreinador,
+  vagasTreinadorGravadas,
+} from "./domain/funcoes-habilitadas";
 export { DivisaoPorZeroError, FormulaInvalidaError } from "./domain/formula";
 export { type LinhaDaRegra, type PlanoVagas, planejarVagas, planoVazio } from "./domain/plano-vagas";
 export {
