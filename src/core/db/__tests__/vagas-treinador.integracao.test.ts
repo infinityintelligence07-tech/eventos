@@ -114,6 +114,20 @@ describe.skipIf(!TEST_DATABASE_URL)("migrations 0028 e 0029 (vagas de treinador 
     await recusa(`ARRAY['A']`);
     await recusa(`ARRAY['${"A".repeat(31)}']`);
     await recusa(`ARRAY[['AB','CD']]`);
+    await recusa(`ARRAY['AB,CD']`);
+    await recusa(`ARRAY['AB,CD','EF']`);
+    expect(
+      await banco.comoPapel(
+        "app_eventos",
+        `update eventos.tipo_evento set funcoes_habilitadas = ARRAY['AB','ABC'] where sigla = 'IPR' returning funcoes_habilitadas`,
+      ),
+    ).toEqual([{ funcoes_habilitadas: ["AB", "ABC"] }]);
+    expect(
+      await banco.comoPapel(
+        "app_eventos",
+        `update eventos.tipo_evento set funcoes_habilitadas = ARRAY['AB_X','AB'] where sigla = 'IPR' returning funcoes_habilitadas`,
+      ),
+    ).toEqual([{ funcoes_habilitadas: ["AB_X", "AB"] }]);
     expect(
       await banco.comoPapel(
         "app_eventos",
