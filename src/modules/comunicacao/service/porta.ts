@@ -28,7 +28,10 @@ export type PessoaDaEquipe = {
   nome: string;
   telefone: string | null;
   sexo: "F" | "M" | null;
+  /** Texto da copy e da mensagem ("Social media e Fotógrafo"). A ordem sai de juntarFuncoes, no fluxo. */
   funcao: string | null;
+  /** Funções da pessoa no evento, como vieram do banco, para o fluxo montar `funcao`. */
+  funcoes: { codigo: string | null; nome: string }[];
   /** Dia da vaga (AAAA-MM-DD). */
   data: string;
   horaInicio: string;

@@ -30,7 +30,7 @@ describe("item ativo do menu", () => {
     const porGrupo = GRUPOS_DO_MENU.map((grupo) => [grupo, ROTAS_DO_MENU.filter((rota) => rota.grupo === grupo).map((rota) => rota.nome)]);
     expect(porGrupo).toEqual([
       [null, ["Painel de controle", "Dashboard"]],
-      ["Operação", ["Calendário", "Escalas", "Disponibilidade"]],
+      ["Operação", ["Calendário", "Disponibilidade", "Escalas"]],
       ["Comunicação e logística", ["Central de conversas", "Comunicação", "Voos", "Hospedagem"]],
       ["Gestão", ["Pessoas", "Custos", "Configurações", "Visão da agência"]],
     ]);

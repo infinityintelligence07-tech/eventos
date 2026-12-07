@@ -38,6 +38,11 @@ export const evento = eventosSchema.table(
     iamControlTurmaId: bigint("iam_control_turma_id", { mode: "number" }).unique(),
     localId: uuid("local_id").references(() => local.id, { onDelete: "set null" }),
     expectativaPublico: integer("expectativa_publico"),
+    // Meta que o IAM Control mandou (ADR 0002). Só a sincronização escreve. Nulo até a próxima rodada.
+    metaTurma: integer("meta_turma"),
+    // De onde veio expectativa_publico: META, INSCRITOS ou MANUAL (ADR 0002). Nulo nos eventos que já
+    // existiam: a migration não preenche, para não reclassificar uma edição antiga.
+    publicoOrigem: text("publico_origem"),
     // Alunos confirmados na turma, contados pelo IAM Control. Nulo enquanto ele não informa.
     alunosConfirmados: integer("alunos_confirmados"),
     // Confronto: base do cálculo de pai/mãe (fila ÷ 15).
@@ -74,6 +79,11 @@ export const evento = eventosSchema.table(
     check(
       "evento_publico_check",
       sql`(${table.expectativaPublico} IS NULL OR ${table.expectativaPublico} >= 0) AND (${table.pessoasNaFila} IS NULL OR ${table.pessoasNaFila} >= 0)`,
+    ),
+    check("evento_meta_turma_check", sql`${table.metaTurma} >= 0`),
+    check(
+      "evento_publico_origem_check",
+      sql`${table.publicoOrigem} IS NULL OR ${table.publicoOrigem} IN ('META', 'INSCRITOS', 'MANUAL')`,
     ),
   ],
 );

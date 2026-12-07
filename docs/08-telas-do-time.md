@@ -90,9 +90,9 @@ porque texto selecionado e copiado à mão sai como está na tela. Para um caso 
 
 ## 2. Navegação e rotas
 
-O menu lateral (`painel.tsx`) vem em blocos (30/11/2026): **Painel de controle** e **Dashboard** no topo, sem título de bloco; **Operação** (Calendário,
-Escalas, Disponibilidade); **Comunicação e logística** (Central de conversas, Comunicação, Voos, Hospedagem); **Gestão** (Pessoas, Custos,
-Configurações e, só para quem está na lista, Visão da agência). A Central de conversas leva a etiqueta "em breve" embaixo do nome (campo `emBreve` de `menu.ts`). Ao lado de Escalas, Disponibilidade, Comunicação, Voos e Custos aparece o número de pendências da área
+O menu lateral (`painel.tsx`) vem em blocos (30/11/2026; ordem da Operação ajustada em 04/12/2026): **Painel de controle** e **Dashboard** no topo, sem título de bloco; **Operação** (Calendário,
+Disponibilidade, Escalas); **Comunicação e logística** (Central de conversas, Comunicação, Voos, Hospedagem); **Gestão** (Pessoas, Custos,
+Configurações e, só para quem está na lista, Visão da agência). A ordem é a de `ROTAS_DO_MENU` em `menu.ts`. A Central de conversas leva a etiqueta "em breve" embaixo do nome (campo `emBreve` de `menu.ts`). Ao lado de Disponibilidade, Escalas, Comunicação, Voos e Custos aparece o número de pendências da área
 (as mesmas da fila do Painel de controle). O número é refeito na carga da página e depois de uma ação que grava; navegando entre
 telas ele pode ficar para trás. No rodapé do menu ficam o selo do ambiente, o usuário (iniciais, nome e perfil, na largura toda) e, na linha de
 baixo, os botões "Tema escuro" e "Sair", com o nome escrito: no computador
@@ -503,6 +503,16 @@ Acrescentar `scroll-padding-bottom` no `main` com a altura da barra, para o foco
 - **Tema escuro:** testar cada tela. Atenção: as classes `.situacao-*` hoje têm só cores do tema claro (ver Handoffs).
 - **Movimento:** o `design-system.css` já zera animações com `prefers-reduced-motion`; não usar animação para chamar atenção além do destaque de 1,5 s do "ao vivo".
 
+### 3.14 Seção recolhível — `SecaoRecolhivel`
+
+Históricos abrem fechados e expandem no título (`ui/secao-recolhivel.tsx`, 04/12/2026). O título é um `<button type="button">` dentro do heading (`h2` ou `h3`), com `aria-expanded` e `aria-controls` apontando para o painel. Enter e Espaço são os do botão nativo (o componente não trata a tecla de novo, para não alternar duas vezes). O foco do teclado desenha o anel (`:focus-visible`, sem `outline-none`). Recolhido, o painel leva `hidden`: some da tela e da árvore de acessibilidade, e um link lá dentro não recebe Tab.
+
+O estado inicial é fechado no servidor e no cliente. Não busca dado ao abrir: o conteúdo já veio na página.
+
+O título leva a contagem em pt-BR, no padrão "Disseram que não podem (N)": "Histórico (N)", "Histórico da escala (N)" e "Valores anteriores (N)". Neste último, N é o tamanho da lista já carregada menos a vigência atual e menos a próxima (`proxima`), as duas já escolhidas por `vigenciaNaData` e por `listarRegrasDeCusto`. Criar um valor novo não desativa o anterior, então a conta não usa `ativo`. A lista aberta mostra exatamente essas N. Ficha sem evento: "Histórico (0)".
+
+Usos: "Histórico da escala" (cartão, no fim de `/eventos/[id]/escala`); "Histórico" no detalhe do custo (`/custos` e `/eventos/[id]/custos`, o mesmo `SecaoDeCustos`); "Histórico" da ficha (`/pessoas/[pessoaId]`, `h2`); "Valores anteriores" no painel de editar regra de custo.
+
 ---
 
 ## 4. Painel de controle (a antiga "Início", depois "Dashboard")
@@ -796,7 +806,7 @@ Grade `lg:grid-cols-3 gap-3`:
 2. **Dados da turma** (2/3): somente leitura, ícone `Lock` + "Vem do IAM Control. Atualiza a cada 30 minutos (última: 28/10 às 19:30)."
    Lista de definição (`dl`) em 2 colunas: Tipo, Edição, Código, Polo, Datas, Local, Meta da turma, Inscritos ativos, Situação no IAM Control.
 3. **Público e fila** (1/3), editável, salva ao sair do campo (3.6 e 3.12):
-   - "Expectativa de público" — ajuda: "Vem do IAM Control (o maior entre a meta e os inscritos ativos). Corrija se souber de um número melhor. Muda a sugestão de líderes."
+   - "Expectativa de público" — com origem `MANUAL`, a ajuda é: "A sincronização preenche com o maior entre a meta e os inscritos ativos. Se você corrigir, o número fica o que você informou e deixa de atualizar sozinho. Muda a sugestão de líderes." Com origem `META` ou `INSCRITOS`, a ajuda continua: "Vem do IAM Control (o maior entre a meta e os inscritos ativos). Corrija se souber de um número melhor. Muda a sugestão de líderes."
    - "Pessoas na fila" (só Confronto) — ajuda: "Usada para calcular as vagas de pai e mãe (1 a cada 15 pessoas)."
    - Depois de salvar, se mudar a sugestão de vagas e a escala já tiver número confirmado: faixa de atenção "A sugestão de vagas mudou: Staff líder agora é 8 (antes 7). Revise em Escala." + link "Revisar vagas".
 4. **Vagas sugeridas** (largura total): acima da tabela, quando há gente, "17 pessoas na escala. Cada função abaixo continua com as vagas dela." Escala vazia omite essa frase. Tabela simples Função | Sugerido | Confirmado | Preenchidas (esta coluna continua por função). Rodapé: link "Abrir escala".
@@ -985,7 +995,9 @@ stateDiagram-v2
    - Sem expectativa de público: atenção — "Falta a expectativa de público. Sem ela, as vagas de líderes não são sugeridas." + "Informar público".
    - Não aprovada (no código, DEVOLVIDA): informação — "A líder não aprovou esta escala em 06/11 às 10:12." + comentário entre aspas, se houver. Some depois de reenviar.
    - Aprovada: informação — "Escala aprovada em 05/11 às 16:40." Trocar gente depois da aprovação é **reabrir a trilha** (fase 6, abaixo): a trilha reaberta mostra "Alterada depois da aprovação".
-3. **Vagas por função** (`h2`, cartão com tabela):
+3. **Vagas por função** (`h2`, cartão com tabela). A ordem das linhas, da equipe e de "+ Adicionar função" é a ordem de
+   exibição (treinador, palestrante, coordenação, líder do evento, líder, DJ, social media, fotógrafo, staff líder, staff;
+   as demais por nome), não a ordem em que a vaga foi criada nem a ordem de cálculo da regra:
 
 | Coluna | Conteúdo |
 |---|---|
@@ -1023,6 +1035,8 @@ stateDiagram-v2
    - Fica com `aria-disabled` e o motivo visível enquanto houver função sem número confirmado: "Confirme o número de vagas de: Staff." (a lista é link e leva ao campo).
    - Se houver vaga aberta, o envio é permitido com confirmação: "Enviar com 4 vagas abertas? A líder vai ver quais funções estão incompletas." (Enviar mesmo assim / Continuar montando).
    - Depois de aprovada a barra mostra só o resumo + link "Ir para Comunicação".
+
+6. **Histórico da escala (N)** (só quando há registro): cartão no fim da página, fechado. O título é o botão que expande (`SecaoRecolhivel`, §3.14) e N é o tamanho da lista já carregada. Cada linha: ação, data e hora, quem fez e o comentário, quando houver.
 
 **Painel lateral "Adicionar pessoa"** (520 px):
 - Título: "Adicionar pessoa" / subtítulo "Staff líder · 12/11 a 14/11 · 2 vagas abertas".
@@ -1072,8 +1086,9 @@ stateDiagram-v2
 
 > **Por trilha (30/11/2026, aprovado pelo Vitor no FigCraft).** A fila passa a ter **um cartão por trilha enviada**, o
 > prazo de aprovação mais apertado primeiro, com: selo da trilha, evento e código, período e cidade, quem enviou e se
-> foi no prazo, as pessoas por função e os pontos de atenção (vagas abertas ficam com a trilha sem voo; voo sem pedido,
-> com a com voo). No topo, três números: aguardando aprovação, atrasadas e vencendo em até 2 dias. No fim, **"Ainda não
+> foi no prazo, as pessoas por função (na ordem de exibição, não a função com mais gente primeiro) e os pontos de
+> atenção (vagas abertas ficam com a trilha sem voo; voo sem pedido, com a com voo). No topo, três números: aguardando
+> aprovação, atrasadas e vencendo em até 2 dias. No fim, **"Ainda não
 > enviadas"**: trilhas liberadas, com gente, cujo envio está vencendo ou vencido, com o prazo da líder. **Não aprovar
 > pede o motivo** (obrigatório, até 500 caracteres) e o diálogo lembra que o prazo de envio não recomeça.
 >
@@ -1287,7 +1302,7 @@ A camiseta (modelo e tamanho) não aparece na lista: fica só na ficha da pessoa
 - **Camiseta e experiência** (editável): Modelo (Camiseta / Baby look), Tamanho (PP a XG), "Já tem a camiseta do staff", "Fez o Confronto", "Tem CNPJ".
 - **Endereço** (somente leitura): cidade/UF e mapa estático com o ponto; rua e número escondidos por padrão com o botão "Mostrar endereço completo" (privacidade). Sem localização: "Endereço sem localização no mapa. A distância até os eventos não é calculada."
 - **Pagamento** (somente leitura): "PIX cadastrado" (sucesso) ou "Sem PIX: os custos desta pessoa ficam travados no financeiro." (atenção). Nunca mostrar a chave PIX inteira nem o CPF.
-- **Histórico** (largura total, tabela): Data | Evento (link) | Função | Situação na escala | Presença. Ordem: mais recente primeiro. Vazio: "Ainda não serviu em nenhum evento pelo sistema."
+- **Histórico (N)** (largura total, `h2`, tabela): abre fechado (§3.14). N é o tamanho da lista; vazio fica "Histórico (0)". Data | Evento (link) | Função | Situação na escala | Presença. Ordem: mais recente primeiro. Vazio, ao expandir: "Ainda não serviu em nenhum evento pelo sistema."
 
 **Estados:** carregando (esqueleto dos cartões); não encontrada ("Pessoa não encontrada." + "Voltar para Pessoas"); erro ao salvar um campo (mensagem no campo, valor mantido).
 
@@ -1585,7 +1600,7 @@ O staff envia a solicitação pelo **formulário dele** (`/solicitar-custo`, §1
    **Comprovantes** (seção própria, antes do total): os arquivos que a pessoa anexou à solicitação (§11.4), cada um com nome,
    tamanho e data. O link abre em nova aba por `/custos/comprovantes/[id]`, que confere o perfil do Eventos e redireciona para um
    endereço do armazenamento que vale 5 minutos. Sem anexo: "Nenhum comprovante anexado." O visitante da demo não abre anexo.
-5. **Total** em destaque (20 px semibold, direita).
+5. **Total** em destaque (20 px semibold, direita). Abaixo, o **Histórico (N)** da solicitação (data, ação, quem e comentário) abre fechado (§3.14), quando há registro. N é o tamanho dessa lista.
 6. **Parecer anterior** (se reprovada antes e reenviada): "Reprovada em 15/11: falta o comprovante do pedágio."
 7. **Barra de ação fixa do painel:** perigo contorno **"Reprovar"** e primário **"Aprovar"**.
    - **Aprovar sem alerta:** aprova direto. Toast "STF-202611-0012 aprovada. Seguiu para o financeiro." O painel **fica na solicitação**
@@ -1736,7 +1751,7 @@ Cabeçalho: "Configurações" / "Valores e modelos usados pelo sistema. Mudança
 - Depreciação e limites mostram os parâmetros em texto: "de 100 a 249 km → R$ 80,00"; "Crítico: consumo abaixo de 7,5 km/l".
 - **Editar** (painel): Valor (R$), "Vale a partir de" (data; padrão hoje), Observação. Ajuda: "O valor antigo fica guardado. Solicitações já registradas não mudam."
   Toast: "Novo valor de Alimentação (Confronto) vale a partir de 01/12."
-- Histórico por regra: link "Ver valores anteriores" (lista no painel).
+- Histórico por regra: no painel de editar, acima do recolhível, a linha fixa "Valor atual: R$ X desde dd/mm/aaaa". Se já existe vigência futura, outra linha: "Próximo valor: R$ Y a partir de dd/mm/aaaa". "Valores anteriores (N)" abre fechado (§3.14) só quando sobra vigência além da atual e da próxima. A lista aberta é exatamente essas N. Limite de alerta mostra o texto dos parâmetros no lugar do R$.
 
 ### 12.2 Vagas por tipo de evento
 

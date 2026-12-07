@@ -32,8 +32,8 @@ describe("resumo da montagem", () => {
       ["DJ", 1],
     ]);
     expect(resumo.pendencias).toEqual([
-      { funcao: "PAI_MAE", nomeDaFuncao: "Pai / mãe", motivo: "FALTA_FILA" },
       { funcao: "STAFF", nomeDaFuncao: "Staff", motivo: "DIGITAR" },
+      { funcao: "PAI_MAE", nomeDaFuncao: "Pai / mãe", motivo: "FALTA_FILA" },
     ]);
     expect(resumo.envio.pode).toBe(false);
   });

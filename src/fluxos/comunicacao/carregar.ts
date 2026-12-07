@@ -2,7 +2,6 @@ import { bancoParaLeitura, type LinhaDaFila, situacaoDaEscrita } from "@/fluxos/
 import {
   contarSituacoes,
   type ContagemDeSituacoes,
-  criarRepositorioComunicacao,
   type EventoDaComunicacao,
   gerarCopysDaEquipe,
   listarEmPortugues,
@@ -14,6 +13,7 @@ import {
 import { podeComunicar, type StatusEscala } from "@/modules/escala";
 
 import { type CopyNaTela, copyNaTela, ordenarPorSituacao } from "./copys-na-tela";
+import { criarRepositorioDaComunicacao } from "./repositorio";
 
 const ESCALAS_COMUNICAVEIS: StatusEscala[] = ["APROVADA", "COMUNICADA"];
 
@@ -36,7 +36,7 @@ export type ComunicacaoDoEvento = {
 
 /** Copys de um evento para a tela de Comunicação do evento. Nulo = evento não encontrado. */
 export async function carregarComunicacaoDoEvento(eventoId: string, tipo: TipoDaEscala, agora: Date): Promise<ComunicacaoDoEvento | null> {
-  const repo = criarRepositorioComunicacao(await bancoParaLeitura());
+  const repo = criarRepositorioDaComunicacao(await bancoParaLeitura());
   const [[evento], modelos, escrita] = await Promise.all([repo.eventos({ eventoId }), repo.modelos(), situacaoDaEscrita()]);
   if (!evento) return null;
 
@@ -85,7 +85,7 @@ type CopysPorEvento = { eventos: EventoDaComunicacao[]; copys: CopyNaTela[]; sem
 
 /** Copys de escalação dos eventos com escala aprovada ou comunicada que ainda não terminaram. */
 async function copysDeEscalacao(agora: Date): Promise<CopysPorEvento> {
-  const repo = criarRepositorioComunicacao(await bancoParaLeitura());
+  const repo = criarRepositorioDaComunicacao(await bancoParaLeitura());
   const [eventos, modelos] = await Promise.all([repo.eventos({ statusEscala: ESCALAS_COMUNICAVEIS, fimDesde: agora }), repo.modelos()]);
   const modelo = modeloEmUso(modelos, "ESCALACAO");
   if (!modelo) return { eventos, copys: [], semModelo: true };

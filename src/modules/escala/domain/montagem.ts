@@ -1,5 +1,6 @@
 import { quantidadeDe } from "@/app/(time)/_componentes/ui/formatos";
 
+import { compararFuncoes } from "./ordem-das-funcoes";
 import { conferirEnvio, type ConferenciaDoEnvio, type MotivoDaPendencia, motivoDaPendencia } from "./status-escala";
 import { calcularVagas, type DadosDoEvento, RegraVagasInvalidaError, type ResultadoVagas } from "./vagas";
 
@@ -102,9 +103,11 @@ export function resumoDaMontagem(
     };
   });
 
+  // A regra calcula na ordem do array; a tela mostra na ordem de produto.
   const pendencias = resultado.pendencias
     .filter((pendencia) => !comLinha.has(pendencia.funcao))
-    .map((pendencia) => ({ funcao: pendencia.funcao, nomeDaFuncao: nomeDaFuncao(pendencia.funcao), motivo: motivoDaPendencia(pendencia) }));
+    .map((pendencia) => ({ funcao: pendencia.funcao, nomeDaFuncao: nomeDaFuncao(pendencia.funcao), motivo: motivoDaPendencia(pendencia) }))
+    .sort((a, b) => compararFuncoes({ codigo: a.funcao, nome: a.nomeDaFuncao }, { codigo: b.funcao, nome: b.nomeDaFuncao }));
 
   const sugestoesMudadas = resumidas.flatMap((linha) =>
     linha.confirmada && linha.sugerido !== null && linha.sugerido !== linha.quantidade

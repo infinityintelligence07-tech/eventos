@@ -3,6 +3,7 @@ import { transicaoDaConvocacao } from "../domain/convocacao";
 import { ConflitoDeAgendaError, EscalaTravadaError, NaoEncontradoError, TransicaoInvalidaError, VagasEsgotadasError } from "../domain/erros";
 import type { Deslocamento, MudancaDaConvocacao } from "../domain/schemas";
 import { resumoDaMontagem } from "../domain/montagem";
+import { ordenarLinhasDaEscala } from "../domain/ordem-das-funcoes";
 import { escalaEditavel, eventoEncerrado } from "../domain/status-escala";
 import { motivoDaTravaDaTrilha, type TipoDaTrilha, trilhaDaPessoa, trilhaEditavel } from "../domain/trilha";
 import { calcularVagas, RegraVagasInvalidaError } from "../domain/vagas";
@@ -166,11 +167,11 @@ export async function removerVagaManual(
  */
 async function exigirVagasConfirmadas(repo: RepositorioMontagem, evento: EventoTravado): Promise<void> {
   if (evento.masterclass) return;
-  const linhas = await repo.linhasDoEvento(evento.id);
+  const linhas = ordenarLinhasDaEscala(await repo.linhasDoEvento(evento.id));
   const resumo = resumoDaMontagem(
     evento.regraVagas,
     { expectativa_publico: evento.expectativaPublico, pessoas_na_fila: evento.pessoasNaFila },
-    linhas.map((linha) => ({ ...linha })),
+    linhas,
     (codigo) => linhas.find((linha) => linha.funcao === codigo)?.nomeDaFuncao ?? codigo,
   );
   if (!resumo.envio.pode) throw new EscalaTravadaError(`A etapa Escala abre quando as vagas estiverem confirmadas. ${resumo.envio.motivos.join(" ")}`);
