@@ -36,7 +36,7 @@ export const tipoEvento = eventosSchema.table(
     // Códigos de eventos.funcao, no máximo 80, sem nulo, sem vazio, sem duplicata e sem array 2D (ADR 0013).
     check(
       "tipo_evento_funcoes_habilitadas_check",
-      sql`cardinality(${table.funcoesHabilitadas}) <= 80 AND (array_ndims(${table.funcoesHabilitadas}) IS NULL OR array_ndims(${table.funcoesHabilitadas}) = 1) AND array_position(${table.funcoesHabilitadas}, NULL) IS NULL AND array_position(${table.funcoesHabilitadas}, '') IS NULL AND array_to_string(${table.funcoesHabilitadas}, ',') ~ '^([A-Z0-9_]{2,30}(,[A-Z0-9_]{2,30})*)?$' AND array_to_string(${table.funcoesHabilitadas}, ',') !~ '(^|,)([A-Z0-9_]+),(.*,)?\\2(,|$)'`,
+      sql`cardinality(${table.funcoesHabilitadas}) <= 80 AND (array_ndims(${table.funcoesHabilitadas}) IS NULL OR array_ndims(${table.funcoesHabilitadas}) = 1) AND array_position(${table.funcoesHabilitadas}, NULL) IS NULL AND array_position(${table.funcoesHabilitadas}, '') IS NULL AND array_to_string(${table.funcoesHabilitadas}, ',') ~ '^([A-Z0-9_]{2,30}(,[A-Z0-9_]{2,30})*)?$' AND array_to_string(${table.funcoesHabilitadas}, ',') !~ '(^|,)([A-Z0-9_]+),(.*,)?\\2(,|$)' AND strpos(array_to_string(${table.funcoesHabilitadas}, ''), ',') = 0`,
     ),
   ],
 );

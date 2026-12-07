@@ -766,7 +766,7 @@
         },
         "tipo_evento_funcoes_habilitadas_check": {
           "name": "tipo_evento_funcoes_habilitadas_check",
-          "value": "cardinality(\"eventos\".\"tipo_evento\".\"funcoes_habilitadas\") <= 80 AND (array_ndims(\"eventos\".\"tipo_evento\".\"funcoes_habilitadas\") IS NULL OR array_ndims(\"eventos\".\"tipo_evento\".\"funcoes_habilitadas\") = 1) AND array_position(\"eventos\".\"tipo_evento\".\"funcoes_habilitadas\", NULL) IS NULL AND array_position(\"eventos\".\"tipo_evento\".\"funcoes_habilitadas\", '') IS NULL AND array_to_string(\"eventos\".\"tipo_evento\".\"funcoes_habilitadas\", ',') ~ '^([A-Z0-9_]{2,30}(,[A-Z0-9_]{2,30})*)?$' AND array_to_string(\"eventos\".\"tipo_evento\".\"funcoes_habilitadas\", ',') !~ '(^|,)([A-Z0-9_]+),(.*,)?\\2(,|$)'"
+          "value": "cardinality(\"eventos\".\"tipo_evento\".\"funcoes_habilitadas\") <= 80 AND (array_ndims(\"eventos\".\"tipo_evento\".\"funcoes_habilitadas\") IS NULL OR array_ndims(\"eventos\".\"tipo_evento\".\"funcoes_habilitadas\") = 1) AND array_position(\"eventos\".\"tipo_evento\".\"funcoes_habilitadas\", NULL) IS NULL AND array_position(\"eventos\".\"tipo_evento\".\"funcoes_habilitadas\", '') IS NULL AND array_to_string(\"eventos\".\"tipo_evento\".\"funcoes_habilitadas\", ',') ~ '^([A-Z0-9_]{2,30}(,[A-Z0-9_]{2,30})*)?$' AND array_to_string(\"eventos\".\"tipo_evento\".\"funcoes_habilitadas\", ',') !~ '(^|,)([A-Z0-9_]+),(.*,)?\\2(,|$)' AND strpos(array_to_string(\"eventos\".\"tipo_evento\".\"funcoes_habilitadas\", ''), ',') = 0"
         }
       },
       "isRLSEnabled": false
