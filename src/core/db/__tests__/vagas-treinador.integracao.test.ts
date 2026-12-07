@@ -100,6 +100,34 @@ describe.skipIf(!TEST_DATABASE_URL)("migrations 0028 e 0029 (vagas de treinador 
     expect(await um(`select vagas_treinador from eventos.evento where id = $1`, [eventoId])).toEqual({ vagas_treinador: null });
   });
 
+  it("app_eventos só grava códigos válidos em funcoes_habilitadas", async () => {
+    const gravar = (valor: string) =>
+      banco.comoPapel("app_eventos", `update eventos.tipo_evento set funcoes_habilitadas = ${valor} where sigla = 'IPR'`);
+    const recusa = (valor: string) => expect(gravar(valor)).rejects.toMatchObject({ code: "23514" });
+    await recusa(`ARRAY['XXX','XXX']`);
+    await recusa(`ARRAY['<script>']`);
+    await recusa(`ARRAY['']`);
+    await recusa(`ARRAY[NULL,'A1']`);
+    await recusa(`(select array_agg('F' || lpad(i::text, 2, '0')) from generate_series(1, 81) i)`);
+    await recusa(`(select array_agg('C' || lpad(i::text, 4, '0')) from generate_series(1, 5000) i)`);
+    await recusa(`ARRAY['ab']`);
+    await recusa(`ARRAY['A']`);
+    await recusa(`ARRAY['${"A".repeat(31)}']`);
+    await recusa(`ARRAY[['AB','CD']]`);
+    expect(
+      await banco.comoPapel(
+        "app_eventos",
+        `update eventos.tipo_evento set funcoes_habilitadas = '{}' where sigla = 'IPR' returning funcoes_habilitadas`,
+      ),
+    ).toEqual([{ funcoes_habilitadas: [] }]);
+    expect(
+      await banco.comoPapel(
+        "app_eventos",
+        `update eventos.tipo_evento set funcoes_habilitadas = ARRAY['DJ','STAFF'] where sigla = 'IPR' returning funcoes_habilitadas`,
+      ),
+    ).toEqual([{ funcoes_habilitadas: ["DJ", "STAFF"] }]);
+  });
+
   it("desce e sobe de novo, e tipo inativo continua vazio", async () => {
     await descer("0029_funcoes-habilitadas.down.sql");
     await descer("0028_vagas-treinador.down.sql");

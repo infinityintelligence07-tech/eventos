@@ -13,6 +13,11 @@ UPDATE eventos.tipo_evento t
         AND (f.codigo <> 'TREINADOR' OR t.sigla = 'ASM')
    )
  WHERE t.ativo;--> statement-breakpoint
+-- Conteúdo, depois do seed (a tabela de tipo é pequena: o CHECK entra já validado, sem NOT VALID).
+-- array_to_string pula NULL e também reduz {''} a texto vazio, igual a {}: array_position cobre os dois.
+-- A última cláusula é regex ARE: \2 recusa o mesmo código de novo ({A1,A1}, {A1,B2,A1}) e deixa
+-- prefixo distinto ({AB,ABC}, {ABC,AB}, {AB_X,AB}).
+ALTER TABLE "eventos"."tipo_evento" ADD CONSTRAINT "tipo_evento_funcoes_habilitadas_check" CHECK (cardinality("eventos"."tipo_evento"."funcoes_habilitadas") <= 80 AND (array_ndims("eventos"."tipo_evento"."funcoes_habilitadas") IS NULL OR array_ndims("eventos"."tipo_evento"."funcoes_habilitadas") = 1) AND array_position("eventos"."tipo_evento"."funcoes_habilitadas", NULL) IS NULL AND array_position("eventos"."tipo_evento"."funcoes_habilitadas", '') IS NULL AND array_to_string("eventos"."tipo_evento"."funcoes_habilitadas", ',') ~ '^([A-Z0-9_]{2,30}(,[A-Z0-9_]{2,30})*)?$' AND array_to_string("eventos"."tipo_evento"."funcoes_habilitadas", ',') !~ '(^|,)([A-Z0-9_]+),(.*,)?\2(,|$)');--> statement-breakpoint
 -- Mesmo modelo da 0005:66-67. SELECT da tabela já existe. O app não cria tipo de evento.
 GRANT UPDATE (funcoes_habilitadas) ON eventos.tipo_evento TO app_eventos;--> statement-breakpoint
 SET LOCAL lock_timeout = DEFAULT;
