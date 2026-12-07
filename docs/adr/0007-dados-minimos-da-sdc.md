@@ -48,7 +48,7 @@ O `CHECK` de `registro_acao.entidade` na migration 0023 tem **19** valores, não
 
 Decisão do usuário, registrada aqui: a leitura restrita está autorizada só para a compra do voo. Não se pede aprovação ao Lucas. O gerente confirmou que voo `CANCELADO` fica de fora.
 
-Pendentes do usuário: **confirmar no catálogo** que a pessoa de produção é `core.pessoa` (as duas consultas já escritas); ciência ao GH sobre as colunas, o `GRANT` e a policy da opção B, e sobre subir `feat/banco-iam-pessoas` com a `gh_0004`; o número N da janela (recomendação 30); se o CPF mascarado com revelação por passageiro entra; 2FA ou reautenticação antes de revelar o CPF (risco aberto). A 0029 não sai antes dessa confirmação de catálogo. O prazo de 5 anos está decidido na seção Retenção; continuam abertos, a validar com jurídico, o prazo e o termo inicial, o plano de incidente em `docs/INCIDENTES.md` (backlog da Segurança), o encarregado (DPO), ainda não definido, e o canal do art. 18.
+Pendentes do usuário: **confirmar no catálogo** que a pessoa de produção é `core.pessoa` (as duas consultas já escritas); ciência ao GH sobre as colunas, o `GRANT` e a policy da opção B, e sobre subir `feat/banco-iam-pessoas` com a `gh_0004`; o número N da janela (recomendação 30); se o CPF mascarado com revelação por passageiro entra; 2FA ou reautenticação antes de revelar o CPF (risco aberto). A 0029 não sai antes dessa confirmação de catálogo. O prazo de 5 anos está decidido na seção Retenção e não bloqueia a 0029. A validar com jurídico ficam só a conferência desse prazo e o termo inicial: o CDC conta o prazo a partir da ciência do dano. Se o jurídico pedir margem, o próximo degrau é 10 anos (Código Civil, art. 205), e não 3. O art. 205 não é adotado hoje. O plano de incidente em `docs/INCIDENTES.md` (backlog da Segurança), o encarregado (DPO), ainda não definido, e o canal do art. 18 são pendências próprias: «a validar com jurídico» não se aplica a elas.
 
 A migration é a **0029, PR-16**, isolada. A fila é 0027 = PR #59 (TREINADOR, `meta_turma`, `publico_origem`), 0028 = PR-6, 0029 = PR-16, 0030 = PR-15. A 0029 espera a 0027 e a 0028 na fila.
 
@@ -106,7 +106,7 @@ Teste: `UPDATE`, `DELETE` e `TRUNCATE` falham mesmo com `SET ROLE` no dono da ta
 
 ### Retenção
 
-O usuário delegou a decisão ao time com a Segurança. O prazo é de **5 anos** contados de `criado_em` no fuso `America/Sao_Paulo`, em `eventos.tentativa_leitura_sdc` e em `eventos.acesso_dado_pessoal`. **A validar com jurídico.**
+O usuário delegou a decisão ao time com a Segurança. O prazo é de **5 anos** contados de `criado_em` no fuso `America/Sao_Paulo`, em `eventos.tentativa_leitura_sdc` e em `eventos.acesso_dado_pessoal`. O CDC conta o prazo a partir da ciência do dano. Se o jurídico pedir margem, o próximo degrau é 10 anos (Código Civil, art. 205), e não 3. O art. 205 não é adotado hoje. **A validar com jurídico:** a conferência dos 5 anos e esse termo inicial. Essa ressalva não cobre o plano de incidente nem o encarregado.
 
 Base legal desta escolha. O Código Civil, art. 205, não é adotado.
 
@@ -114,7 +114,7 @@ Base legal desta escolha. O Código Civil, art. 205, não é adotado.
 - Código de Defesa do Consumidor, art. 27.
 - Código Civil, art. 206, § 3º, V.
 - Piso do Marco Civil da Internet, art. 15.
-- Alinhamento prudencial à Resolução CD/ANPD nº 15/2024, art. 6º e 10.
+- Alinhamento prudencial à Resolução CD/ANPD nº 15/2024, art. 6º e 10. O art. 10 trata do prazo de guarda do registro de incidente, e não de uma obrigação de guardar log de acesso. O uso aqui é analogia, a validar com o jurídico.
 
 No fim do prazo o dado sai por partição `RANGE` mensal, no mês civil de `criado_em` em `America/Sao_Paulo`. Não há partição `DEFAULT`. Um job, com papel dedicado, grava antes um recibo agregado sem dado pessoal (período, contagem, hash, timestamp e id do job) numa tabela append-only. Só depois faz `DETACH` e `DROP` da partição do mês. Não há expurgo por `DELETE` nem por `TRUNCATE` na tabela pai. O gatilho de só inclusão continua valendo para a pai.
 
@@ -124,7 +124,7 @@ Hold legal suspende o expurgo daquele mês. Ativam o encarregado (DPO) ou a líd
 
 `registro_acao` fica fora deste prazo. Só as linhas de exportação serão avaliadas num ADR futuro.
 
-Continuam abertos: a validação jurídica dos 5 anos e do termo inicial; o plano de incidente em `docs/INCIDENTES.md` (backlog da Segurança; este PR não cria o arquivo); o encarregado (DPO), ainda não definido; o canal do art. 18.
+Continuam abertos, sem reabrir os 5 anos: a validação jurídica desse prazo e do termo inicial (o CDC conta da ciência do dano; se o jurídico pedir margem, o próximo degrau é 10 anos, Código Civil, art. 205, que não é adotado hoje). São pendências próprias, fora dessa validação: o plano de incidente em `docs/INCIDENTES.md` (backlog da Segurança; este PR não cria o arquivo); o encarregado (DPO), ainda não definido; o canal do art. 18.
 
 ### Dono da função
 
@@ -301,7 +301,7 @@ A lista faz uma chamada com no máximo 50 ids, não uma por passageiro. O log in
 
 ## Ordem por especialista
 
-1. **Usuário** — confirmar o schema no `iam-pessoas`; responder as duas consultas de catálogo (ou pedir isso ao DevOps); N da janela (recomendação 30); revelação do CPF; validação jurídica dos 5 anos e do termo inicial; ciência ao GH antes do `GRANT` e da policy da opção (B).
+1. **Usuário** — confirmar o schema no `iam-pessoas`; responder as duas consultas de catálogo (ou pedir isso ao DevOps); N da janela (recomendação 30); revelação do CPF; validação jurídica dos 5 anos e do termo inicial (o CDC conta da ciência do dano; se o jurídico pedir margem, o próximo degrau é 10 anos, Código Civil, art. 205, que não é adotado hoje); ciência ao GH antes do `GRANT` e da policy da opção (B).
 2. **Segurança** — rever este texto. A PR-16 segue bloqueada até esse aceite e até o schema confirmado.
 3. **Dados** — não escrever a 0029 antes do schema confirmado. Seguem levantando a origem de `core.pessoa` na fixture. Com o schema em mãos, a 0029 e o `.down.sql` vêm depois da 0027 (PR #59) e da 0028, com dono dedicado (B) se a consulta mostrar que o papel da migration pode dar `GRANT` e policy. Testar no `eventos_local`. Não aplicar no `iam-pessoas`. Handoff seguinte: `GRANT` por coluna de `app_eventos_leitura` em `pessoa_evento`.
 4. **Dev** — modos `LISTA` e, se aceito, `REVELACAO`; log de tentativa commitado antes; redator; teste do “Entrar como”; teste do CPF sentinela `90000000191`. Atualizar a lista fechada de campos de propósito.
