@@ -2,7 +2,19 @@ import { quantidadeDe } from "@/app/(time)/_componentes/ui/formatos";
 
 import { compararFuncoes } from "./ordem-das-funcoes";
 import { conferirEnvio, type ConferenciaDoEnvio, type MotivoDaPendencia, motivoDaPendencia } from "./status-escala";
-import { calcularVagas, type DadosDoEvento, RegraVagasInvalidaError, type ResultadoVagas } from "./vagas";
+import type { StatusConvocacao } from "./convite";
+import {
+  calcularVagas,
+  contarApoioEscalado,
+  type ConvocacaoContavel,
+  type DadosDoEvento,
+  type EscaladosNoEvento,
+  escaladosDe,
+  funcoesDoApoioEscalado,
+  RegraVagasInvalidaError,
+  type ResultadoVagas,
+  staffDescontaApoio,
+} from "./vagas";
 
 // O que a Montar escala (e o Resumo do evento) mostram sobre as vagas: "sugerido N" pela regra,
 // número confirmado, funções digitadas ainda sem número e o que impede o envio para aprovação.
@@ -22,6 +34,11 @@ export type LinhaDaMontagem = {
    * distinto sai de `contarPessoas`. Ausente quando a leitura não trouxe os ids (o total fica nulo).
    */
   pessoaIds?: readonly string[];
+  /**
+   * Pessoas com convocação ACEITA nesta função. O desconto de Staff só lê daqui.
+   * Ausente quando a consulta não separou a escala final (a sugestão de Staff fica pendente).
+   */
+  aceitaIds?: readonly string[];
 };
 
 export type LinhaResumida = LinhaDaMontagem & {
@@ -32,9 +49,14 @@ export type LinhaResumida = LinhaDaMontagem & {
 
 export type ResumoDaMontagem = {
   linhas: LinhaResumida[];
-  /** Funções da regra sem linha ainda: digitadas (Staff do Confronto) ou esperando dado (fila, público). */
+  /**
+   * Funções da regra sem linha, ou Staff com fórmula e sem sugestão mesmo com a linha já criada.
+   * Staff digitado não entra aqui quando a linha existe: a linha diz "sem sugestão".
+   */
   pendencias: { funcao: string; nomeDaFuncao: string; motivo: MotivoDaPendencia }[];
-  /** Linhas confirmadas cujo número ficou diferente da sugestão (o público ou a fila mudou). */
+  /** Pessoas e funções que o desconto de Staff usou. Nulo sem desconto ou sem ninguém no apoio. */
+  descontoDoStaff: { pessoas: number; funcoes: readonly string[] } | null;
+  /** Linhas confirmadas cujo número ficou diferente da sugestão (público, fila ou apoio escalado mudou). */
   sugestoesMudadas: { nomeDaFuncao: string; sugerido: number; confirmado: number }[];
   vagas: number;
   /** Vagas ocupadas, somadas por função. Quem está em duas funções ocupa duas. */
@@ -74,13 +96,35 @@ export function resumoDaBarra(resumo: Pick<ResumoDaMontagem, "preenchidas" | "va
   return partes.join(" · ");
 }
 
-function calcular(regra: unknown, dados: DadosDoEvento): { resultado: ResultadoVagas; erros: string[] | null } {
+function calcular(regra: unknown, dados: DadosDoEvento, escalados: EscaladosNoEvento | undefined): { resultado: ResultadoVagas; erros: string[] | null } {
   try {
-    return { resultado: calcularVagas(regra, dados), erros: null };
+    return { resultado: calcularVagas(regra, dados, escalados), erros: null };
   } catch (cause: unknown) {
     if (cause instanceof RegraVagasInvalidaError) return { resultado: { vagas: [], pendencias: [] }, erros: cause.erros };
     throw cause;
   }
+}
+
+/**
+ * Os aceitos já vêm na consulta das linhas (filtro SQL `status = 'ACEITA'`), no mesmo comando
+ * dos ids do total de pessoas. Sem esse campo, Staff fica pendente: usar os ids ativos esconderia
+ * sugerida e convidada como se estivessem na escala final. Escala sem linha não tem ninguém aceito.
+ */
+function convocacoesDasLinhas(linhas: readonly LinhaDaMontagem[]): ConvocacaoContavel[] | undefined {
+  if (linhas.length === 0) return [];
+  if (!linhas.some((linha) => linha.aceitaIds !== undefined)) return undefined;
+  return linhas.flatMap((linha) =>
+    (linha.aceitaIds ?? []).map((pessoaId) => ({
+      pessoaId,
+      funcao: linha.funcao ?? "",
+      status: "ACEITA" as StatusConvocacao,
+    })),
+  );
+}
+
+function escaladosDasLinhas(linhas: readonly LinhaDaMontagem[]): EscaladosNoEvento | undefined {
+  const convocacoes = convocacoesDasLinhas(linhas);
+  return convocacoes === undefined ? undefined : escaladosDe(convocacoes);
 }
 
 export function resumoDaMontagem(
@@ -89,7 +133,7 @@ export function resumoDaMontagem(
   linhas: readonly LinhaDaMontagem[],
   nomeDaFuncao: (codigo: string) => string,
 ): ResumoDaMontagem {
-  const { resultado, erros } = calcular(regra, dados);
+  const { resultado, erros } = calcular(regra, dados, escaladosDasLinhas(linhas));
   const sugeridas = new Map(resultado.vagas.map((vaga) => [vaga.funcao, vaga.quantidade]));
   const digitadas = new Set(resultado.pendencias.filter((pendencia) => "digitar" in pendencia).map((pendencia) => pendencia.funcao));
   const comLinha = new Set(linhas.map((linha) => linha.funcao));
@@ -105,9 +149,20 @@ export function resumoDaMontagem(
 
   // A regra calcula na ordem do array; a tela mostra na ordem de produto.
   const pendencias = resultado.pendencias
-    .filter((pendencia) => !comLinha.has(pendencia.funcao))
+    .filter((pendencia) => {
+      if (!comLinha.has(pendencia.funcao)) return true;
+      const linha = resumidas.find((item) => item.funcao === pendencia.funcao && item.origem === "REGRA");
+      return pendencia.funcao === "STAFF" && linha !== undefined && linha.sugerido === null && !linha.digitada;
+    })
     .map((pendencia) => ({ funcao: pendencia.funcao, nomeDaFuncao: nomeDaFuncao(pendencia.funcao), motivo: motivoDaPendencia(pendencia) }))
     .sort((a, b) => compararFuncoes({ codigo: a.funcao, nome: a.nomeDaFuncao }, { codigo: b.funcao, nome: b.nomeDaFuncao }));
+
+  const convocacoes = convocacoesDasLinhas(linhas);
+  const pessoasDoApoio = convocacoes === undefined ? 0 : contarApoioEscalado(convocacoes);
+  const descontoDoStaff =
+    convocacoes !== undefined && staffDescontaApoio(regra) && pessoasDoApoio > 0
+      ? { pessoas: pessoasDoApoio, funcoes: funcoesDoApoioEscalado(convocacoes).map((codigo) => nomeDaFuncao(codigo)) }
+      : null;
 
   const sugestoesMudadas = resumidas.flatMap((linha) =>
     linha.confirmada && linha.sugerido !== null && linha.sugerido !== linha.quantidade
@@ -123,6 +178,7 @@ export function resumoDaMontagem(
   return {
     linhas: resumidas,
     pendencias,
+    descontoDoStaff,
     sugestoesMudadas,
     vagas,
     preenchidas,

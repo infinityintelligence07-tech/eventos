@@ -853,8 +853,8 @@ Grade `lg:grid-cols-3 gap-3`:
 3. **Público e fila** (1/3), editável, salva ao sair do campo (3.6 e 3.12):
    - "Expectativa de público" — com origem `MANUAL`, a ajuda é: "A sincronização preenche com o maior entre a meta e os inscritos ativos. Se você corrigir, o número fica o que você informou e deixa de atualizar sozinho. Muda a sugestão de líderes." Com origem `META` ou `INSCRITOS`, a ajuda continua: "Vem do IAM Control (o maior entre a meta e os inscritos ativos). Corrija se souber de um número melhor. Muda a sugestão de líderes."
    - "Pessoas na fila" (só Confronto) — ajuda: "Usada para calcular as vagas de pai e mãe (1 a cada 15 pessoas)."
-   - Depois de salvar, se mudar a sugestão de vagas e a escala já tiver número confirmado: faixa de atenção "A sugestão de vagas mudou: Staff líder agora é 8 (antes 7). Revise em Escala." + link "Revisar vagas".
-4. **Vagas sugeridas** (largura total): acima da tabela, quando há gente, "17 pessoas na escala. Cada função abaixo continua com as vagas dela." Escala vazia omite essa frase. Tabela simples Função | Sugerido | Confirmado | Preenchidas (esta coluna continua por função). Rodapé: link "Abrir escala".
+   - Depois de salvar, se mudar a sugestão de vagas e a escala já tiver número confirmado: faixa de atenção "A sugestão de vagas mudou: Staff líder agora é 8 (antes 7). Revise em Escala." + link "Revisar vagas". Escalar ou tirar DJ, fotógrafo, social media ou palestrante também muda a sugestão de Staff; o número confirmado fica, e a escala mostra a faixa.
+4. **Vagas sugeridas** (largura total): acima da tabela, quando há gente, "17 pessoas na escala. Cada função abaixo continua com as vagas dela." Escala vazia omite essa frase. Quem está em duas funções conta uma vez. Tabela simples Função | Sugerido | Confirmado | Preenchidas (esta coluna continua por função). Rodapé: link "Abrir escala".
 
 > **Escala e logística (fase 3, 30/11/2026, aprovado pelo Vitor no FigCraft).** Logo abaixo de Andamento, um cartão de
 > largura total diz se o evento está **concluído**: "O evento fica concluído com as trilhas aprovadas, os voos emitidos
@@ -1038,6 +1038,7 @@ stateDiagram-v2
 2. **Faixas de pendência** (só quando houver), antes de tudo:
    - Confronto sem fila: atenção — "Falta o número de pessoas na fila. Sem ele, as vagas de pai e mãe não são sugeridas." + ação "Informar fila" (abre campo inline).
    - Sem expectativa de público: atenção — "Falta a expectativa de público. Sem ela, as vagas de líderes não são sugeridas." + "Informar público".
+   - Staff com fórmula e sem sugestão (mesmo com a linha já criada): atenção — "Não foi possível calcular a sugestão de Staff. Recarregue a página. Se continuar, avise o time." + ação "Recarregar", no mesmo lugar do "Informar fila".
    - Não aprovada (no código, DEVOLVIDA): informação — "A líder não aprovou esta escala em 06/11 às 10:12." + comentário entre aspas, se houver. Some depois de reenviar.
    - Aprovada: informação — "Escala aprovada em 05/11 às 16:40." Trocar gente depois da aprovação é **reabrir a trilha** (fase 6, abaixo): a trilha reaberta mostra "Alterada depois da aprovação".
 3. **Vagas por função** (`h2`, cartão com tabela). A ordem das linhas, da equipe e de "+ Adicionar função" é a ordem de
@@ -1047,7 +1048,7 @@ stateDiagram-v2
 | Coluna | Conteúdo |
 |---|---|
 | Função | nome da função |
-| Sugerido | "sugerido 8" em 13 px `text-[var(--ds-label-2)]`, com ícone `Info` que explica a regra no foco/hover ("Público 180 ÷ 25, arredondado para cima"). Staff do Confronto: "sem sugestão" |
+| Sugerido | "sugerido 8" em 13 px `text-[var(--ds-label-2)]`, com ícone `Info` que explica a regra no foco/hover ("Público 180 ÷ 25, arredondado para cima"). Staff com fórmula mostra o texto "Descontou N pessoa(s) já escalada(s) como DJ e Fotógrafo. A sugestão não fica abaixo de 0." (N em pt-BR; só as funções com alguém aceito; sugerida e convidada não entram; a mesma pessoa aceita em duas funções conta uma vez, escolha provisória). O campo de vagas aponta esse texto com `aria-describedby`. Sem sugestão, a célula e a faixa dizem para recarregar. Número confirmado diferente ganha destaque na linha e a faixa (`aria-live`) com os números em pt-BR. Staff do Confronto: "sem sugestão" |
 | Vagas | campo numérico com botões − e + (`aria-label="Diminuir vagas de Staff líder"`), largura 120 px. Começa com o sugerido; Staff do Confronto começa vazio |
 | Número confirmado | checkbox "Confirmar" (`aria-label="Confirmar 8 vagas de Staff líder"`). Ao mudar o número depois de confirmar, a confirmação é desfeita e o campo pede de novo |
 | Horário | "08:00–18:00" + selo neutro "provisório" (enquanto a regra de horário não estiver definida) |
@@ -1804,9 +1805,10 @@ Cabeçalho: "Configurações" / "Valores e modelos usados pelo sistema. Mudança
 
 - Lista de tipos (cartões): "Confronto (CONF)", "Imersão Prosperar (ASM)"… Cada cartão mostra as funções em linguagem simples:
   "Staff líder: 1 a cada 25 pessoas do público, arredondando para cima" · "Pai/mãe: 1 a cada 15 pessoas na fila" · "DJ: 1 fixo" · "Staff: definido em cada evento".
+  Quando Staff tem fórmula (o ASM), o cartão traz um aviso "No evento": a sugestão desconta DJ, fotógrafo, social media e palestrante aceitos na escala, uma vez por pessoa, e não fica abaixo de 0. Sugestão e convite não descontam. A prévia lista as vagas com `listarEmPortugues` e números em pt-BR, com ninguém escalado. Staff "Definido em cada evento" avisa que não há desconto. Fórmula personalizada que não cita `escalados_` também avisa. A fórmula gravada não leva esse desconto.
 - Tipo sem regra: faixa de atenção no cartão "Sem regra: estes eventos não recebem vagas sugeridas." (hoje Masterclass e Imersão de Negócios).
 - **Editar** (painel): uma linha por função com "Como calcular" (rádio): "Número fixo" (campo N) / "1 a cada N pessoas do público" / "1 a cada N pessoas na fila" / "Definido em cada evento". Nada de fórmula digitada.
-  Prévia: "Com 180 pessoas de público: 8 Staff líder." Ajuda: "Vale para eventos novos e para escalas ainda sem número confirmado."
+  Prévia: "Com 180 pessoas de público e 90 na fila, e ninguém escalado, 8 vagas." Na linha de Staff, o aviso "No evento" descreve os controles (`aria-describedby`, `aria-live`). Staff definido em cada evento diz que não desconta. Ajuda: "Vale para eventos novos e para escalas ainda sem número confirmado."
 
 ### 12.3 Modelos de copy
 

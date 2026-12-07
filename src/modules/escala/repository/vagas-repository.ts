@@ -4,6 +4,7 @@ import type { Executor } from "@/core/db/database";
 import { type AutoriaDoRegistro, registrarAcao } from "@/core/db/registro-acao";
 import { convocacao, escala, evento, funcao, tipoEvento } from "@/core/db/schema/eventos";
 
+import { convocacoesContaveisSchema } from "../domain/vagas";
 import type { RepositorioVagas, TransacaoVagas } from "../service/gerar-vagas";
 
 /** Horário das vagas geradas pela regra até o time ajustar a escala. */
@@ -42,21 +43,54 @@ export function criarRepositorioVagas(db: Executor, autoria: AutoriaDoRegistro):
 
         if (!linhaEvento) return trabalho(null);
 
-        const linhas = await tx
-          .select({
-            id: escala.id,
-            funcao: funcao.codigo,
-            quantidade: escala.quantidadeVagas,
-            convocacoes: sql<number>`(select count(*)::int from ${convocacao} where ${convocacao.escalaId} = ${escala.id})`,
-            confirmada: sql<boolean>`${escala.confirmadaEm} is not null`,
-          })
-          .from(escala)
-          .innerJoin(funcao, eq(funcao.id, escala.funcaoId))
-          .where(and(eq(escala.eventoId, eventoId), eq(escala.origem, "REGRA"), isNull(escala.deletedAt)))
-          .orderBy(escala.criadoEm, escala.id);
+        // Uma consulta só: as linhas da regra e, no mesmo comando, as convocações do evento
+        // (também as manuais). Sem linhas, o full join ainda devolve a contagem. O domínio filtra
+        // apoio, status e pessoa repetida. Outra ida ao banco custaria ~115 ms na VPS.
+        const lidas = await tx.execute<{
+          id: string | null;
+          funcao: string | null;
+          quantidade: number | null;
+          convocacoes: number | null;
+          confirmada: boolean | null;
+          apoio: unknown;
+        }>(sql`
+          select linhas.id, linhas.funcao, linhas.quantidade, linhas.convocacoes, linhas.confirmada, apoio.lista as apoio
+            from (
+              select ${escala.id} as id, ${funcao.codigo} as funcao, ${escala.quantidadeVagas} as quantidade,
+                     (select count(*)::int from ${convocacao} where ${convocacao.escalaId} = ${escala.id}) as convocacoes,
+                     (${escala.confirmadaEm} is not null) as confirmada, ${escala.criadoEm} as criado_em
+                from ${escala}
+                inner join ${funcao} on ${funcao.id} = ${escala.funcaoId}
+               where ${escala.eventoId} = ${eventoId} and ${escala.origem} = 'REGRA' and ${escala.deletedAt} is null
+            ) linhas
+            full join (
+              select coalesce(json_agg(json_build_object(
+                       'pessoaId', c.pessoa_id::text,
+                       'funcao', f.codigo,
+                       'status', c.status
+                     )), '[]'::json) as lista
+                from ${convocacao} c
+                join ${escala} e on e.id = c.escala_id and e.deleted_at is null
+                join ${funcao} f on f.id = e.funcao_id
+               where e.evento_id = ${eventoId} and c.status = 'ACEITA'
+            ) apoio on true
+           order by linhas.criado_em nulls last, linhas.id
+        `);
+        if (lidas.rows.length === 0) {
+          throw new Error("A consulta da escala não devolveu a contagem de escalados.");
+        }
+        const linhas = lidas.rows.flatMap((linha) =>
+          linha.id === null || linha.funcao === null || linha.quantidade === null || linha.convocacoes === null
+            ? []
+            : [{ id: linha.id, funcao: linha.funcao, quantidade: linha.quantidade, convocacoes: linha.convocacoes, confirmada: linha.confirmada === true }],
+        );
 
         const transacao: TransacaoVagas = {
-          evento: { ...linhaEvento, regraVagas: linhaEvento.regraVagas ?? {} },
+          evento: {
+            ...linhaEvento,
+            regraVagas: linhaEvento.regraVagas ?? {},
+            convocacoes: convocacoesContaveisSchema.parse(lidas.rows[0]?.apoio ?? []),
+          },
           linhasDaRegra: linhas,
           async aplicar(plano) {
             const codigos = plano.inserir.map((item) => item.funcao);

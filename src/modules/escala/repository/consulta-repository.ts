@@ -211,15 +211,22 @@ export function criarConsultaDaEscala(executor: Executor) {
           confirmadaPor: nomeDoUsuario,
           ativas: sql<number>`(select count(*)::int from ${convocacao}
             where ${convocacao.escalaId} = ${escala.id} and ${convocacao.status} in ('SUGERIDA', 'CONVIDADA', 'ACEITA'))`,
-          // Os ids viajam na consulta que já lia as linhas: o total de pessoas distinto é feito no domínio, sem outra ida ao banco.
+          // Os ids viajam na consulta que já lia as linhas. O total de pessoas usa os ativos;
+          // o desconto de Staff usa só ACEITA, no mesmo comando.
           pessoaIds: sql<string[]>`(select coalesce(array_agg(${convocacao.pessoaId}::text) filter (where ${convocacao.status} in ('SUGERIDA', 'CONVIDADA', 'ACEITA')), '{}') from ${convocacao} where ${convocacao.escalaId} = ${escala.id})`,
+          aceitaIds: sql<string[]>`(select coalesce(array_agg(${convocacao.pessoaId}::text) filter (where ${convocacao.status} = 'ACEITA'), '{}') from ${convocacao} where ${convocacao.escalaId} = ${escala.id})`,
         })
         .from(escala)
         .leftJoin(funcao, eq(funcao.id, escala.funcaoId))
         .leftJoin(usuario, eq(usuario.id, escala.confirmadaPor))
         .where(and(eq(escala.eventoId, eventoId), isNull(escala.deletedAt)))
         .orderBy(escala.data, escala.criadoEm, escala.id);
-      return linhas.map((linha) => ({ ...linha, origem: linha.origem as LinhaDaTela["origem"], pessoaIds: idsDePessoa(linha.pessoaIds) }));
+      return linhas.map((linha) => ({
+        ...linha,
+        origem: linha.origem as LinhaDaTela["origem"],
+        pessoaIds: idsDePessoa(linha.pessoaIds),
+        aceitaIds: idsDePessoa(linha.aceitaIds),
+      }));
     },
 
     async convocacoesDaTela(eventoId: string): Promise<ConvocacaoDaTela[]> {

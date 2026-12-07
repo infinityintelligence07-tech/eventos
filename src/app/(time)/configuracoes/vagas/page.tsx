@@ -3,6 +3,8 @@ import type { Metadata } from "next";
 import { permissoesDoAtor } from "@/app/(time)/_servidor/usuario-atual";
 import { situacaoDaEscrita } from "@/fluxos/_base";
 import { FILA_DE_EXEMPLO, listarRegrasDeVagas, PUBLICO_DE_EXEMPLO } from "@/fluxos/escalas";
+import { listarEmPortugues } from "@/modules/comunicacao";
+import { TEXTO_DO_DESCONTO_DE_STAFF, TEXTO_SEM_DESCONTO_DE_STAFF } from "@/modules/escala";
 
 import { Aviso, FaixaSomenteLeitura } from "../../_componentes/ui/aviso";
 import { Cartao } from "../../_componentes/ui/cartao";
@@ -38,6 +40,8 @@ export default async function PaginaRegrasDeVagas() {
                   publicoDeExemplo={PUBLICO_DE_EXEMPLO}
                   filaDeExemplo={FILA_DE_EXEMPLO}
                   escritaLiberada={edita}
+                  avisoDoStaff={TEXTO_DO_DESCONTO_DE_STAFF}
+                  avisoSemDesconto={TEXTO_SEM_DESCONTO_DE_STAFF}
                 />
               )
             }
@@ -59,9 +63,14 @@ export default async function PaginaRegrasDeVagas() {
                 </ul>
                 {tipo.previa.length > 0 && (
                   <p className="mt-3 text-[13px] text-[var(--ds-label-2)]">
-                    Com {PUBLICO_DE_EXEMPLO} pessoas de público e {FILA_DE_EXEMPLO} na fila:{" "}
-                    {tipo.previa.map((vaga) => `${vaga.quantidade} ${nomes.get(vaga.funcao) ?? vaga.funcao}`).join(", ")}.
+                    Com {PUBLICO_DE_EXEMPLO.toLocaleString("pt-BR")} pessoas de público e {FILA_DE_EXEMPLO.toLocaleString("pt-BR")} na fila, e ninguém escalado:{" "}
+                    {listarEmPortugues(tipo.previa.map((vaga) => `${vaga.quantidade.toLocaleString("pt-BR")} ${nomes.get(vaga.funcao) ?? vaga.funcao}`))}.
                   </p>
+                )}
+                {tipo.descontaApoio && (
+                  <Aviso tom="informacao" titulo="No evento" className="mt-3">
+                    {TEXTO_DO_DESCONTO_DE_STAFF}
+                  </Aviso>
                 )}
               </>
             )}

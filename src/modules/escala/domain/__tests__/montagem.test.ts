@@ -99,6 +99,40 @@ describe("resumo da montagem", () => {
     expect(dicaDaContagem(1, 2)).toBe("Quem está em duas funções preenche as duas vagas e conta uma vez no total de pessoas.");
   });
 
+  it("Staff sugerido desconta a mesma pessoa em duas funções de apoio e mantém o número confirmado", () => {
+    const regra = {
+      funcoes: [
+        { funcao: "STAFF_LIDER", fixo: 4 },
+        { funcao: "STAFF", formula: "2 * STAFF_LIDER" },
+        { funcao: "DJ", fixo: 1 },
+      ],
+    };
+    const resumo = resumoDaMontagem(
+      regra,
+      {},
+      [
+        linha("a", "STAFF_LIDER", 4, { confirmada: true, pessoaIds: [] }),
+        linha("b", "STAFF", 8, { confirmada: true, pessoaIds: [] }),
+        linha("c", "DJ", 1, { confirmada: true, ativas: 1, pessoaIds: ["ana"], aceitaIds: ["ana"] }),
+        linha("d", "FOTOGRAFO", 1, { origem: "MANUAL", confirmada: true, ativas: 1, pessoaIds: ["ana", "bia"], aceitaIds: ["ana"] }),
+        linha("e", "SOCIAL_MEDIA", 1, { confirmada: true, ativas: 1, pessoaIds: ["caio"], aceitaIds: [] }),
+        linha("f", "PALESTRANTE", 1, { confirmada: true, ativas: 1, pessoaIds: ["duda"], aceitaIds: [] }),
+      ],
+      nome,
+    );
+    expect(resumo.linhas.find((item) => item.funcao === "STAFF")!.sugerido).toBe(7);
+    expect(resumo.sugestoesMudadas).toEqual([{ nomeDaFuncao: "Staff", sugerido: 7, confirmado: 8 }]);
+    expect(resumo.descontoDoStaff).toEqual({ pessoas: 1, funcoes: ["DJ", "FOTOGRAFO"] });
+  });
+
+  it("Staff sem mapa continua pendência da faixa mesmo com a linha já criada", () => {
+    const resumo = resumoDaMontagem({ funcoes: [{ funcao: "STAFF", formula: "4" }] }, {}, [linha("a", "STAFF", 4)], nome);
+    expect(resumo.linhas[0]!.sugerido).toBeNull();
+    expect(resumo.linhas[0]!.quantidade).toBe(4);
+    expect(resumo.pendencias).toEqual([{ funcao: "STAFF", nomeDaFuncao: "Staff", motivo: "FALTA_ESCALADOS" }]);
+    expect(resumo.descontoDoStaff).toBeNull();
+  });
+
   it("tipo sem regra e regra inválida", () => {
     expect(resumoDaMontagem({}, {}, [], nome)).toMatchObject({ semRegra: true, regraInvalida: null });
     const invalida = resumoDaMontagem({ funcoes: [{ funcao: "X" }] }, {}, [], nome);
