@@ -106,6 +106,7 @@ Regras puras já prontas, com testes:
 | `escala` | Vagas por tipo de evento a partir de `tipo_evento.regra_vagas` (Confronto, ASM). Fórmulas editáveis, avaliadas sem `eval`; dado faltando vira pendência, não 0. A ordem de exibição das funções é a constante `ORDEM_DAS_FUNCOES` (treinador, palestrante, coordenação, líder do evento, líder, DJ, social media, fotógrafo, staff líder, staff); o resto vai depois, por nome, sem distinguir maiúscula nem acento. TREINADOR já está na constante: sem a linha no banco, as telas seguem e não inventam a função. A ordem do array `regra_vagas` continua sendo a de cálculo. |
 | `comunicacao` | Motor de copy: `{{evento.cidade}}`, `{{genero:ESCALADO\|ESCALADA}}`, lista do que falta, hash dos dados para marcar copy desatualizada, saudação e período em português. |
 | `eventos` | Código `SIGLA_POLO_EDIÇÃO`: montar, separar e normalizar o que foi digitado nas planilhas. |
+| `indicadores` | Sequência atual de eventos do polo sem servir (2 ou mais) e a coluna Serviu do período. Serviu = aceitou (`ACEITA`); sugerida e convidada não contam. Polo do cadastro, com fallback no vínculo, só no cálculo. Cancelado fica de fora. Só entra evento cujo início já passou (`America/Sao_Paulo` na data mostrada). Ordem: maior sequência, depois o último serviço mais antigo (quem nunca serviu vem antes), depois o nome. A tela mostra nome, quantidade e data, no máximo 8, com `semServir=todos` para abrir o resto. |
 
 Os testes leem os tipos de evento e os modelos de copy direto da migration `0002`, então um dado inicial inválido quebra o CI.
 

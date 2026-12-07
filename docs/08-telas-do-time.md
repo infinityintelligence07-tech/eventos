@@ -661,16 +661,34 @@ polo). Polo e função filtram números, destaques e tabela; a busca filtra só 
 
 **Como é contado** (definições em `modules/indicadores/domain/staff.ts`; só entra o staff ativo):
 
-- **Serviu:** eventos do período, que já começaram, em que a pessoa está na escala. Duas funções no mesmo evento
-  contam uma vez.
+- **Serviu:** eventos do período, que já começaram, em que a pessoa aceitou (`ACEITA`, o mesmo
+  `contaComoServiu` da sequência). Sugerida e convidada não contam, nem recusada nem cancelada. O último
+  evento da linha usa a mesma conta. Duas funções no mesmo evento contam uma vez.
 - **Desmarcou:** eventos em que a pessoa recusou ou foi tirada da escala depois de avisada e não ficou em nenhuma
   outra função do evento. O sistema não guarda se foi a pessoa que pediu ou o time que tirou.
 - **Enquetes:** respondidas sobre recebidas. Toda enquete aberta no período vai para o staff ativo; para quem se
   cadastrou depois, só contam as que ainda estavam abertas. "Nunca responde" = recebeu e não respondeu nenhuma.
+- **Sem servir, em sequência** (fora do período da tela): eventos do polo da pessoa que já começaram. O polo é o do
+  cadastro (`pessoa_evento.polo_id`); se estiver vazio, o do vínculo ativo mais recente (`core.vinculo.polo_id`).
+  "Já começou" é o instante de início, anterior ou igual a agora — não o dia. O dia mostrado é esse início em
+  São Paulo. Evento que ainda não começou não soma, não quebra e não conta como último serviço. Cancelado também
+  não: nem soma, nem quebra. Evento apagado não entra na leitura. A sequência é a atual, do evento mais recente
+  para trás, até um em que a pessoa serviu (aceitou: convocação `ACEITA`). Sugerida e convidada não contam. Um buraco antigo, antes
+  de um serviço, não entra. Quem nunca serviu no polo acumula todos os já ocorridos; a tela diz "Nunca serviu".
+  Servir em outro polo não conta. Entram na lista só quem está em 2 ou mais. A maior sequência vem primeiro; no
+  empate, o último serviço mais antigo (quem nunca serviu vem antes); o nome fecha. No mesmo instante, o id maior é o
+  mais recente. Polo e função da tela filtram o bloco no servidor e não aparecem na linha; a busca por nome e o
+  período não filtram o bloco. A linha diz "serviu em dd/mm/aaaa" ou "Nunca serviu". O bloco mostra 8 pessoas
+  (`TETO_DO_BLOCO_SEM_SERVIR`, também como `limit` da consulta); o chip traz o total ("1 pessoa" ou "N pessoas"). "Ver todas (N)" põe `semServir=todos`
+  na URL e abre o restante no mesmo bloco; "Ver menos" tira o parâmetro. Outro valor de `semServir` fica no teto.
+  Vazio, sem polo nem função: "Todo o staff deste recorte já serviu recentemente no próprio polo." Com polo ou função:
+  "Ninguém com este polo ou função está há 2 ou mais eventos seguidos sem servir." e o link "Limpar polo e função".
 
 **Layout:** quatro números no topo; quatro blocos de destaque com os cinco primeiros de cada lista (o "Ver todos"
-leva à tabela já na ordem do bloco); a tabela "Todos os staffs", em blocos por polo (ou todos juntos), com as colunas
-de número ordenáveis pelo título e 50 linhas por vez; e o aviso da próxima etapa (sugestão de staff na escala).
+leva à tabela já na ordem do bloco); o bloco "Há 2 ou mais eventos seguidos sem servir", só com nome, quantos eventos
+na sequência e a data em que serviu, ou "Nunca serviu"; a tabela "Todos os staffs", em blocos por polo
+(ou todos juntos), com as colunas de número ordenáveis pelo título e 50 linhas por vez; e o aviso da próxima etapa
+(sugestão de staff na escala).
 
 ## 4.3 Dashboard · Operacional (fase 4, 30/11/2026)
 
