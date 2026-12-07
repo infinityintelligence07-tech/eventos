@@ -27,7 +27,7 @@ Função pura, com o tempo já em mãos:
 - tempo maior ou igual a limite menos margem, e menor que o limite → alerta, sem marcar;
 - abaixo disso → não marca por esta regra.
 
-Limite e margem moram em `tipo_evento`: `hospedagem_limite_min` e `hospedagem_margem_min`, os dois nulos. Nulo usa o padrão do código: ASM 90, CONF 30, MC 150, qualquer outra sigla 90; margem 10. IPR cai nos 90, o mesmo número do ASM. Configurações grava por tipo, na tela que já edita o tipo. A migration dessas colunas é aditiva, número **a definir pelo gerente**. Não usa a fila reservada: 0027 = PR #59 (TREINADOR, `meta_turma`, `publico_origem`), 0028 = PR-6, 0029 = PR-16, 0030 = PR-15. Sem as colunas preenchidas o padrão do código já vale.
+Limite e margem moram em `tipo_evento`: `hospedagem_limite_min` e `hospedagem_margem_min`, os dois nulos. Nulo usa o padrão do código: ASM 90, CONF 30, MC 150, qualquer outra sigla 90; margem 10. IPR cai nos 90, o mesmo número do ASM. Configurações grava por tipo, na tela que já edita o tipo. A migration dessas colunas é aditiva, número **a definir pelo gerente**: o próximo número livre na fila serial na hora do PR. Não reusa a 0027 (PR #59). A 0028 (`vagas_treinador`) e a 0029 (`funcoes_habilitadas`) já saíram no PR #63. Sem as colunas preenchidas o padrão do código já vale.
 
 ### Coordenada na rede e no cache
 
@@ -74,7 +74,7 @@ A tela lê o cache em lote, na mesma consulta das pessoas da escala (junção pe
 ## Ordem por especialista
 
 1. **Dev** — função pura da decisão, com os quatro resultados e os limites padrão. Sem rede.
-2. **Dados** — colunas nulas em `tipo_evento`, `CHECK` de `origem`/`destino`, papel do job com `SELECT` só em `(id, lat, lng)` e escrita só em `rota_cache`. Número da migration das colunas de limite a definir pelo gerente, fora de 0027–0030. O `GRANT UPDATE` por coluna de `app_eventos` em `tipo_evento` inclui as duas colunas de limite.
+2. **Dados** — colunas nulas em `tipo_evento`, `CHECK` de `origem`/`destino`, papel do job com `SELECT` só em `(id, lat, lng)` e escrita só em `rota_cache`. Número da migration das colunas de limite a definir pelo gerente: o próximo número livre na fila serial na hora do PR, fora da 0027 (PR #59) e das 0028 e 0029 do PR #63. O `GRANT UPDATE` por coluna de `app_eventos` em `tipo_evento` inclui as duas colunas de limite.
 3. **Dev** — adaptador (`redirect: 'error'`, códigos fixos, HMAC), cache e job diário de expurgo. Sem URL allowlisted, só o alerta manual. Acrescentar `latitude`, `longitude` e `coordenadas` ao redator.
 4. **DevOps** — OSRM na rede privada, access log desligado no OSRM e no proxy, sem APM na URL, `OSRM_BASE_URL` na allowlist, `OSRM_CACHE_SEGREDO` e `OSRM_MAX_TABLE_SIZE` no worker.
 5. **Segurança** — revisar allowlist, redator e que `rota_cache.origem/destino` não carregam coordenada.

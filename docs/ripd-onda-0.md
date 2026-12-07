@@ -1,6 +1,8 @@
 # RIPD — rascunho da onda 0 (ADRs 0006, 0007 e 0008)
 
-Rascunho para o relatório de impacto à proteção de dados. Não substitui o registro oficial. Pontos marcados **a definir** esperam o usuário. Os ADRs são [0006](adr/0006-osrm-hospedagem.md), [0007](adr/0007-dados-minimos-da-sdc.md) e [0008](adr/0008-exportacao-de-custos.md).
+Rascunho para o relatório de impacto à proteção de dados. Não substitui o registro oficial. Pontos marcados **a definir** ou **PENDENTE** esperam o usuário. Nenhum item **PENDENTE** vale como decisão. As ADRs [0006](adr/0006-osrm-hospedagem.md) e [0008](adr/0008-exportacao-de-custos.md) estão aprovadas. Este RIPD continua rascunho. O [0007](adr/0007-dados-minimos-da-sdc.md) continua proposto.
+
+Travam o PR-16: a confirmação no catálogo de que a pessoa de produção é `core.pessoa`; a autoria da decisão (quem decidiu a leitura, quando e por qual canal); o aviso ao staff; o contrato com a agência. A pendência (d), sobre as colunas da exportação e quem exporta, trava só a ADR 0008 e não o PR-16.
 
 ## Finalidade
 
@@ -33,7 +35,7 @@ Titulares: pessoas escaladas em evento (staff). No 0007, só quem tem pedido de 
 | Risco | Medida já desenhada |
 |---|---|
 | Coordenada de residência vazar em URL, log ou APM | Allowlist, access log desligado, redator com `latitude`/`longitude`/`coordenadas`, HMAC no cache, `CHECK` nos textos |
-| CPF lido em massa ou de pessoa antiga, inativa ou apagada | Janela (N **a definir**, recomendação 30 dias), `ativo` e `deleted_at` no schema confirmado, no máximo 50 ids, taxa por acesso da SDC, voo cancelado de fora |
+| CPF lido em massa ou de pessoa antiga, inativa ou apagada | Decisão do usuário em 07/12/2026, repassada pelo Gerente de Projetos: no máximo 30 dias depois da data do voo. O prazo é fixo. Qualquer valor maior é recusado. O limite é imposto no banco ou no servidor, e não só na interface. `ativo` e `deleted_at` no schema confirmado, no máximo 50 ids, taxa por acesso da SDC, voo cancelado de fora. Isso é requisito de implementação do PR-16, não deste PR |
 | Hard delete da pessoa apaga o CPF | `pessoa_dado_sensivel.pessoa_id` é `ON DELETE CASCADE` no GH-System (`406356e8`): apagar a pessoa apaga o CPF. O log do Eventos guarda só `pessoa_id`, sem CPF e sem FK para essa tabela, para o rastro não sumir nem impedir o delete |
 | Schema de produção do GH sem fonte no remoto | A branch `feat/banco-iam-pessoas` não foi enviada (ADR 0001). Migrar o `main` atual criaria `public.pessoa` ao lado de `core.pessoa`. Mitigação no GH: subir essa branch, a `gh_0004` e um `schemaFilter` sem `eventos`, e não usar `push` |
 | Rastro da leitura desfeito por `ROLLBACK` | Log de aplicação commitado antes da chamada, sem CPF; pgaudit no papel, se o DevOps ligar a extensão. A tabela interna sozinha não basta |
@@ -46,13 +48,16 @@ O log de acesso da SDC (`eventos.tentativa_leitura_sdc` e `eventos.acesso_dado_p
 
 ## Governança ainda pendente
 
-Tudo abaixo está **pendente do usuário**. Este rascunho não decide nenhum item.
+Tudo abaixo está **pendente do usuário**. Este rascunho não decide nenhum item. Nenhum **PENDENTE** vale como decisão. As ADRs 0006 e 0008 estão aprovadas. Este RIPD continua rascunho.
 
 - Aviso ao staff de que o CPF (e o nascimento, o telefone e a cidade, quando a leitura existir) vai à agência para a compra do voo.
 - Plano de incidente: quem é avisado, em quanto tempo, e o que se faz se o CPF vazou fora da função. O lugar previsto é `docs/INCIDENTES.md`, backlog da Segurança. Este PR não cria esse arquivo.
 - Encarregado: advogado da empresa, a nomear. Até a nomeação, o encerramento de um hold legal fica pendente. Isso não bloqueia nenhum PR.
-- Quem decidiu a leitura, quando, e por qual canal. O campo fica vazio até o usuário preencher.
+- Quem decidiu a leitura, quando, e por qual canal. O campo fica vazio até o usuário preencher. Esta autoria trava o PR-16.
+- 2FA ou reautenticação antes de revelar o CPF: **PENDENTE**. A decisão do usuário ainda não foi tomada.
+
+Dessas pendências, travam o PR-16 o aviso ao staff, a autoria da decisão e, na seção Operadores, o contrato com a agência, mais a confirmação de catálogo de `core.pessoa`. O plano de incidente e a nomeação do encarregado não bloqueiam PR. A pendência (d), colunas da exportação e quem exporta, trava só a ADR 0008 e não o PR-16.
 
 ## O que este rascunho não fecha
 
-Janela de acesso (N dias), necessidade de CPF, nascimento e cidade no bilhete, contrato de operador com a agência, colunas da exportação e quem exporta. O prazo de 5 anos do log da SDC está decidido no ADR 0007 e não bloqueia. A conferência jurídica dos 5 anos e do termo inicial é recomendação futura e não bloqueia o PR-16: o CDC conta da ciência do dano; se o jurídico pedir margem, o próximo degrau é 10 anos (Código Civil, art. 205), e não 3. O art. 205 não é adotado hoje. As pendências que continuam abertas são o plano de incidente em `docs/INCIDENTES.md` e a nomeação do encarregado (advogado da empresa, a nomear); nenhuma das duas bloqueia PR. Os direitos do art. 18 se exercem pelo contato do controlador (GH) ou pelo nosso contato, fora do sistema, sem funcionalidade nova no produto. Também pendente: a confirmação no catálogo de que a pessoa de produção é `core.pessoa` (hipótese principal; `public.pessoa` só se o catálogo mostrar o contrário) e a ciência ao GH sobre as colunas lidas, o `GRANT`, a policy e a branch `feat/banco-iam-pessoas`.
+Necessidade de CPF, nascimento e cidade no bilhete, contrato de operador com a agência, colunas da exportação e quem exporta, e 2FA ou reautenticação antes de revelar o CPF. O 2FA está **PENDENTE**: a decisão do usuário ainda não foi tomada. Decisão do usuário em 07/12/2026, repassada pelo Gerente de Projetos: a agência vê o CPF e a data de nascimento por no máximo 30 dias depois da data do voo. O prazo é fixo. Qualquer valor maior é recusado. O limite é imposto no banco ou no servidor, e não só na interface (constante ou `CHECK`, com o filtro data do voo + 30 dias na função). Isso é requisito de implementação do PR-16, não deste PR. O prazo de 5 anos do log da SDC está decidido no ADR 0007 e não bloqueia. A conferência jurídica dos 5 anos e do termo inicial é recomendação futura e não bloqueia o PR-16: o CDC conta da ciência do dano; se o jurídico pedir margem, o próximo degrau é 10 anos (Código Civil, art. 205), e não 3. O art. 205 não é adotado hoje. As pendências que continuam abertas são o plano de incidente em `docs/INCIDENTES.md` e a nomeação do encarregado (advogado da empresa, a nomear); nenhuma das duas bloqueia PR. Os direitos do art. 18 se exercem pelo contato do controlador (GH) ou pelo nosso contato, fora do sistema, sem funcionalidade nova no produto. Também pendente: a confirmação no catálogo de que a pessoa de produção é `core.pessoa` (hipótese principal; `public.pessoa` só se o catálogo mostrar o contrário) e a ciência ao GH sobre as colunas lidas, o `GRANT`, a policy e a branch `feat/banco-iam-pessoas`.

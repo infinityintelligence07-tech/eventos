@@ -24,7 +24,7 @@ Decisão de produto já confirmada: geocodificar locais. Coordenada digitada à 
 
 Job `geocodificar-locais` no worker que já existe. A tela não chama o Nominatim.
 
-Coluna nova `eventos.local.coordenada_origem`, texto, nulo ou `MANUAL` ou `GEOCODIFICADA`. Na migration, linha que já tem `lat` ou `lng` nasce `MANUAL`. Número da migration **a definir pelo gerente** (não é 0027–0030). A coluna é aditiva.
+Coluna nova `eventos.local.coordenada_origem`, texto, nulo ou `MANUAL` ou `GEOCODIFICADA`. Na migration, linha que já tem `lat` ou `lng` nasce `MANUAL`. Número da migration **a definir pelo gerente**: o próximo número livre na fila serial na hora do PR. Não é a 0027 (PR #59). A 0028 (`vagas_treinador`) e a 0029 (`funcoes_habilitadas`) já saíram no PR #63. A coluna é aditiva.
 
 O job só preenche local com as duas coordenadas nulas e com cidade e UF. Antes de gravar, lê de novo: se a origem é `MANUAL`, ou se já há coordenada, não grava. Quem edita `lat`/`lng` na tela marca `MANUAL`. Endereço geocodificado que muda depois pode ser buscado de novo; endereço com origem `MANUAL` não.
 

@@ -52,7 +52,7 @@ Preenchimento dos eventos existentes, idempotente, fora do `UPDATE` cego da migr
 
 Evento fora da janela do worker continua como está até um `sync:turmas` com `--a-partir-de` que o alcance. Esse comando já existe. Primeiro no `eventos_local`.
 
-`app_eventos` hoje tem `UPDATE` por coluna em `evento`. A tela precisa de `UPDATE` em `publico_origem`. `meta_turma` fica com o worker (`app_eventos_worker` já atualiza a tabela inteira). Esta migration é a **0027** (PR #59), junto com o `INSERT` do TREINADOR (ADR 0003). A fila é 0027 = PR #59, 0028 = PR-6, 0029 = PR-16, 0030 = PR-15.
+`app_eventos` hoje tem `UPDATE` por coluna em `evento`. A tela precisa de `UPDATE` em `publico_origem`. `meta_turma` fica com o worker (`app_eventos_worker` já atualiza a tabela inteira). Esta migration é a **0027** (PR #59), junto com o `INSERT` do TREINADOR (ADR 0003). A 0028 (`vagas_treinador`) e a 0029 (`funcoes_habilitadas`) já saíram no PR #63. PR-6, PR-15 e PR-16 levam o próximo número livre na fila serial na hora do PR.
 
 ## Alternativas
 
