@@ -12,7 +12,9 @@ import {
   resumoDaMontagem,
   type ResumoDaMontagem,
   type ResultadoGerarVagas,
+  TipoDoEventoMudou,
   treinadorHabilitado,
+  travarEventoNaOrdem,
   vagasTreinadorDaTela,
 } from "@/modules/escala";
 import { criarRepositorioEvento, dadosEditados, type EventoDoResumo, origemGravadaPelaTela, usaFila } from "@/modules/eventos";
@@ -80,10 +82,14 @@ export async function salvarDadosDoEvento(
   ator: AtorDaEscrita,
   agora: Date,
 ): Promise<ResultadoDosDados> {
-  return transacao(ator, async (tx) => {
+  try {
+    return await transacao(ator, async (tx) => {
     const repositorio = criarRepositorioEvento(tx);
     const atual = await repositorio.dadosDoEvento(entrada.eventoId);
     if (!atual) throw new RegraDeNegocioError("Evento não encontrado.");
+    // O advisory do tipo vem antes do UPDATE. Se o tipo mudou, o savepoint desfaz e tenta de novo.
+    const travado = await tx.transaction((savepoint) => travarEventoNaOrdem(savepoint, entrada.eventoId));
+    if (!travado) throw new RegraDeNegocioError("Evento não encontrado.");
     const dados = {
       ...dadosEditados(atual.tipoSigla, atual, entrada),
       vagasTreinador: vagasTreinadorDaTela(
@@ -108,4 +114,8 @@ export async function salvarDadosDoEvento(
     const { situacao } = await gerarVagasDoEvento(criarRepositorioVagas(tx, { usuarioId: ator.usuarioId }), entrada.eventoId);
     return { vagas: situacao };
   });
+  } catch (erro: unknown) {
+    if (erro instanceof TipoDoEventoMudou) throw new RegraDeNegocioError(erro.message);
+    throw erro;
+  }
 }

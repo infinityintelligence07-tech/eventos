@@ -97,7 +97,7 @@ export function EditorDeFuncoes({
 
   return (
     <>
-      <Botao type="button" onClick={abrir} aria-label={`Funções habilitadas de ${sigla}`} aria-describedby={idDoAviso}>
+      <Botao type="button" onClick={abrir} aria-label={`Funções deste tipo de ${nomeDoTipo}`} aria-describedby={idDoAviso}>
         Funções deste tipo
       </Botao>
       <PainelLateral
@@ -106,16 +106,16 @@ export function EditorDeFuncoes({
         titulo={`Funções de ${nomeDoTipo}`}
         subtitulo="Só as marcadas geram vaga neste tipo."
         alteracoesNaoSalvas={sujo}
-        rodape={
+        rodape={(fechar) => (
           <>
-            <Botao type="button" onClick={() => setAberto(false)}>
+            <Botao type="button" onClick={fechar} data-fechar-painel="descarte">
               Cancelar
             </Botao>
             <Botao variante="primario" type="button" onClick={pedirSalvar} carregando={salvar.pendente} textoCarregando="Salvando…">
               Salvar funções
             </Botao>
           </>
-        }
+        )}
       >
         <form ref={formulario} action={salvar.despachar}>
           <input type="hidden" name="tipoEventoId" value={tipoEventoId} />
@@ -126,7 +126,7 @@ export function EditorDeFuncoes({
         aberto={confirmando}
         aoFechar={() => setConfirmando(false)}
         titulo={tituloDaConfirmacao(sigla, nomes, marcadas.length === 0)}
-        descricao={descricaoDaConfirmacao(nomes, avisoAoDesligar)}
+        descricao={descricaoDaConfirmacao(nomes, avisoAoDesligar, marcadas.length === 0)}
         rotuloConfirmar="Salvar mesmo assim"
         aoConfirmar={() => {
           setConfirmando(false);

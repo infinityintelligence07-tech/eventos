@@ -7,6 +7,7 @@ import { regrasVagasDaMigration } from "@/test/seeds";
 
 import {
   ACAO_FUNCOES_DO_TIPO_ALTERADAS,
+  ACAO_FUNCOES_DO_TIPO_RECUSADAS,
   AVISO_AO_DESLIGAR_FUNCAO,
   CODIGO_TREINADOR,
   funcoesParaAdicionar,
@@ -15,6 +16,7 @@ import {
   MENSAGEM_LISTA_RECUSADA,
   normalizarCodigos,
   prepararFuncoesDoTipo,
+  registroDaRecusa,
   registroDasFuncoesDoTipo,
   vagasDeTreinador,
   vagasTreinadorDaTela,
@@ -214,18 +216,30 @@ describe("plano existente ao desligar a função", () => {
 });
 
 describe("lista gravada no tipo", () => {
-  it("normaliza, tira inválido e não repete", () => {
-    expect(normalizarCodigos([" dj ", "DJ", "dj", "", "!!!", "A", "AB", "AB"])).toEqual(["DJ", "AB"]);
+  it("em silêncio, só tira espaço, põe maiúsculas e não repete", () => {
+    expect(normalizarCodigos([" dj ", "DJ", "dj"])).toMatchObject({ depois: ["DJ"], invalidos: 0, recebidos: 3, unicos: 1 });
   });
 
-  it("o CHECK 23514 vira texto sem o SQL do Postgres", () => {
+  it("código inválido não sai da lista em silêncio", () => {
+    const normal = normalizarCodigos([" dj ", "DJ", "!!!", "", "A"]);
+    expect(normal.depois).toEqual(["DJ"]);
+    expect(normal.invalidos).toBe(3);
+  });
+
+  it("o CHECK da lista vira texto sem o SQL, e outro 23514 não", () => {
     const sql = 'update "eventos"."tipo_evento" set "funcoes_habilitadas" = \'{DJ,DJ}\'';
-    const erro = { code: "23514", message: `new row for relation violates check constraint tipo_evento_funcoes_habilitadas_check ${sql}`, cause: { code: "23514" } };
+    const erro = {
+      code: "23514",
+      constraint: "tipo_evento_funcoes_habilitadas_check",
+      message: `new row for relation violates check constraint "tipo_evento_funcoes_habilitadas_check" ${sql}`,
+    };
     const mensagem = mensagemDaListaRecusada(erro);
     expect(mensagem).toBe(MENSAGEM_LISTA_RECUSADA);
     expect(mensagem).not.toContain("update");
     expect(mensagem).not.toContain("funcoes_habilitadas");
-    expect(mensagemDaListaRecusada({ cause: { code: "23514", message: sql } })).toBe(MENSAGEM_LISTA_RECUSADA);
+    expect(mensagemDaListaRecusada({ cause: { message: `check constraint "tipo_evento_funcoes_habilitadas_check" ${sql}` } })).toBe(MENSAGEM_LISTA_RECUSADA);
+    expect(mensagemDaListaRecusada({ code: "23514", constraint: "evento_vagas_treinador_check", message: sql })).toBeNull();
+    expect(mensagemDaListaRecusada({ code: "23514", message: sql })).toBeNull();
     expect(mensagemDaListaRecusada(new Error("outra coisa"))).toBeNull();
   });
 });
@@ -250,16 +264,45 @@ describe("Adicionar função e a gravação da lista", () => {
     expect(funcaoPermitidaNoTipo("DJ", [])).toBe(false);
   });
 
-  it("ao salvar, código inativo sai e desligar avisa, sem olhar escala aberta", () => {
-    const preparado = prepararFuncoesDoTipo(
-      ["DJ", "PALCO", "STAFF", "DJ"],
-      ["STAFF", "PALCO", "STAFF", "LIDER"],
-      ["DJ", "STAFF", "LIDER", "TREINADOR"],
-    );
-    expect(preparado.depois).toEqual(["STAFF", "LIDER"]);
-    expect(preparado.desligadas).toEqual(["DJ", "PALCO"]);
-    expect(preparado.aviso).toBe(AVISO_AO_DESLIGAR_FUNCAO);
-    expect(prepararFuncoesDoTipo(["STAFF"], ["STAFF", "DJ"], ["STAFF", "DJ"]).aviso).toBeNull();
+  it("ao salvar, normaliza em silêncio e desligar avisa, sem olhar escala aberta", () => {
+    const preparado = prepararFuncoesDoTipo(["DJ", "PALCO", "STAFF", "DJ"], [" staff ", "LIDER", "STAFF"], ["DJ", "STAFF", "LIDER", "TREINADOR"]);
+    expect(preparado).toEqual({ ok: true, depois: ["STAFF", "LIDER"], desligadas: ["DJ", "PALCO"], aviso: AVISO_AO_DESLIGAR_FUNCAO });
+    expect(prepararFuncoesDoTipo(["STAFF"], ["STAFF", "DJ"], ["STAFF", "DJ"])).toMatchObject({ ok: true, aviso: null });
+  });
+
+  it("lista vazia escolhida pela líder continua válida", () => {
+    expect(prepararFuncoesDoTipo(["DJ"], [], ["DJ"])).toEqual({
+      ok: true,
+      depois: [],
+      desligadas: ["DJ"],
+      aviso: AVISO_AO_DESLIGAR_FUNCAO,
+    });
+  });
+
+  it("código inválido, código inativo, mais de 80 e lista só de lixo recusam com contagem", () => {
+    const invalido = prepararFuncoesDoTipo(["DJ"], ["DJ", "!!!"], ["DJ"]);
+    expect(invalido).toMatchObject({ ok: false, contagem: { recebidos: 2, unicos: 2, invalidos: 1, inativos: 0, acimaDoLimite: 0 } });
+
+    const inativo = prepararFuncoesDoTipo(["DJ"], ["DJ", "PALCO"], ["DJ", "STAFF"]);
+    expect(inativo).toMatchObject({ ok: false, contagem: { invalidos: 0, inativos: 1, acimaDoLimite: 0 } });
+
+    const lixo = prepararFuncoesDoTipo(["DJ"], ["!!!", "", "  "], ["DJ"]);
+    expect(lixo).toMatchObject({ ok: false, contagem: { recebidos: 3, unicos: 2, invalidos: 2, inativos: 0 } });
+
+    const muitos = Array.from({ length: 81 }, (_, indice) => `F${String(indice).padStart(2, "0")}`);
+    const acima = prepararFuncoesDoTipo([], muitos, muitos);
+    expect(acima).toMatchObject({ ok: false, contagem: { recebidos: 81, unicos: 81, invalidos: 0, inativos: 0, acimaDoLimite: 1 } });
+  });
+
+  it("a trilha da recusa leva só contagens", () => {
+    const registro = registroDaRecusa({ recebidos: 3, unicos: 2, invalidos: 2, inativos: 0, acimaDoLimite: 0 });
+    expect(registro).toEqual({
+      entidade: "TIPO_EVENTO",
+      acao: ACAO_FUNCOES_DO_TIPO_RECUSADAS,
+      dados: { recebidos: 3, unicos: 2, invalidos: 2, inativos: 0, acimaDoLimite: 0 },
+    });
+    expect(Object.keys(registro.dados).sort()).toEqual(["acimaDoLimite", "inativos", "invalidos", "recebidos", "unicos"]);
+    expect(Object.values(registro.dados).every((valor) => typeof valor === "number")).toBe(true);
   });
 
   it("campo de Treinador escondido não apaga o valor gravado", () => {

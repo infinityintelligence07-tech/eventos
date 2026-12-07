@@ -22,18 +22,22 @@ export {
 } from "./domain/vagas";
 export {
   ACAO_FUNCOES_DO_TIPO_ALTERADAS,
+  ACAO_FUNCOES_DO_TIPO_RECUSADAS,
   AVISO_AO_DESLIGAR_FUNCAO,
   CODIGO_TREINADOR,
+  type ContagemDaRecusa,
   type ContextoDasVagas,
   contextoDasVagas,
   funcaoPermitidaNoTipo,
   type FuncoesPreparadas,
   funcoesParaAdicionar,
   LIMITE_DE_FUNCOES_DO_TIPO,
+  ListaDeFuncoesRecusadaError,
   MENSAGEM_LISTA_RECUSADA,
   mensagemDaListaRecusada,
   normalizarCodigos,
   prepararFuncoesDoTipo,
+  registroDaRecusa,
   registroDasFuncoesDoTipo,
   treinadorHabilitado,
   vagasDeTreinador,
@@ -50,6 +54,7 @@ export {
   type TransacaoVagas,
 } from "./service/gerar-vagas";
 export { criarRepositorioVagas, HORARIO_PADRAO } from "./repository/vagas-repository";
+export { TipoDoEventoMudou, travarEventoNaOrdem, type Transacao } from "./repository/trava-do-tipo";
 export {
   ConvocacaoInativaError,
   ConvocacaoNaoEncontradaError,

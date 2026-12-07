@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 
 import type { Executor } from "@/core/db/database";
 import { type AutoriaDoRegistro, registrarAcao } from "@/core/db/registro-acao";
@@ -6,7 +6,7 @@ import { convocacao, escala, evento, funcao, tipoEvento } from "@/core/db/schema
 
 import { convocacoesContaveisSchema } from "../domain/vagas";
 import type { RepositorioVagas, TransacaoVagas } from "../service/gerar-vagas";
-import { funcoesHabilitadasTravadas } from "./trava-do-tipo";
+import { travarEventoNaOrdem } from "./trava-do-tipo";
 
 /** Horário das vagas geradas pela regra até o time ajustar a escala. */
 export const HORARIO_PADRAO = { inicio: "08:00", fim: "18:00" } as const;
@@ -19,14 +19,10 @@ export function criarRepositorioVagas(db: Executor, autoria: AutoriaDoRegistro):
   return {
     comEventoTravado(eventoId, trabalho) {
       return db.transaction(async (tx) => {
-        // Trava o evento antes de ler (o Postgres não aceita FOR UPDATE OF com schema no nome).
-        const [travado] = await tx
-          .select({ id: evento.id, tipoEventoId: evento.tipoEventoId })
-          .from(evento)
-          .where(and(eq(evento.id, eventoId), isNull(evento.deletedAt)))
-          .for("update");
+        // Lê o tipo sem travar, toma o advisory e só então trava a linha do evento.
+        const travado = await travarEventoNaOrdem(tx, eventoId);
         if (!travado) return trabalho(null);
-        const funcoesHabilitadas = await funcoesHabilitadasTravadas(tx, travado.tipoEventoId);
+        const { funcoesHabilitadas } = travado;
 
         const [linhaEvento] = await tx
           .select({

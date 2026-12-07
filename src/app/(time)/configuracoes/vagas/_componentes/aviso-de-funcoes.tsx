@@ -15,12 +15,14 @@ export function AvisoDeFuncoesHabilitadas({
   habilitadas,
   funcoes,
   edita,
+  nomeDoTipo,
   idDoAviso,
   idDaSecao,
 }: {
   habilitadas: readonly string[];
   funcoes: readonly { codigo: string; nome: string }[];
   edita: boolean;
+  nomeDoTipo: string;
   idDoAviso: string;
   idDaSecao: string;
 }) {
@@ -35,7 +37,7 @@ export function AvisoDeFuncoesHabilitadas({
       </div>
     );
   }
-  const titulo = visiveis.length === 1 ? "1 função habilitada" : `${visiveis.length} funções habilitadas`;
+  const titulo = visiveis.length === 1 ? `1 função habilitada em ${nomeDoTipo}` : `${visiveis.length} funções habilitadas em ${nomeDoTipo}`;
   return (
     <SecaoRecolhivel id={idDaSecao} titulo={titulo} nivel="h3">
       <ul className="grid grid-cols-1 gap-1 text-[14px]">

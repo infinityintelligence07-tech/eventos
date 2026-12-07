@@ -3,7 +3,7 @@ import { and, asc, eq, inArray, isNull, notInArray, sql } from "drizzle-orm";
 import type { Executor } from "@/core/db/database";
 import { registrarAcao } from "@/core/db/registro-acao";
 import { evento, tipoEvento } from "@/core/db/schema/eventos";
-import { normalizarCodigos } from "../domain/funcoes-habilitadas";
+import { LIMITE_DE_FUNCOES_DO_TIPO, ListaDeFuncoesRecusadaError, normalizarCodigos, type ContagemDaRecusa } from "../domain/funcoes-habilitadas";
 import { travarListaDoTipo } from "./trava-do-tipo";
 
 // tipo_evento.regra_vagas é do módulo escala (docs/07 §2.3); o resto do tipo é do módulo eventos.
@@ -35,7 +35,10 @@ export function criarRepositorioRegras(executor: Executor) {
     },
 
     async travarTipo(tipoEventoId: string): Promise<TipoComRegra | null> {
-      await travarListaDoTipo(executor, tipoEventoId);
+      // O advisory sobe para esta transação quando o savepoint confirma, e só então a linha é travada.
+      await executor.transaction(async (tx) => {
+        await travarListaDoTipo(tx, tipoEventoId);
+      });
       const [linha] = await executor
         .select({
           id: tipoEvento.id,
@@ -71,14 +74,33 @@ export function criarRepositorioRegras(executor: Executor) {
       tipoEventoId: string,
       { antes, depois, usuarioId, instante }: { antes: readonly string[]; depois: readonly string[]; usuarioId: string; instante: Date },
     ): Promise<void> {
-      const lista = normalizarCodigos(depois);
+      const normal = normalizarCodigos(depois);
+      if (normal.invalidos > 0 || normal.depois.length > LIMITE_DE_FUNCOES_DO_TIPO) throw new ListaDeFuncoesRecusadaError();
+      const lista = normal.depois;
       await executor.update(tipoEvento).set({ funcoesHabilitadas: lista, atualizadoEm: instante }).where(eq(tipoEvento.id, tipoEventoId));
       await registrarAcao(executor, {
         entidade: "TIPO_EVENTO",
         entidadeId: tipoEventoId,
         acao: "FUNCOES_DO_TIPO_ALTERADAS",
         usuarioId,
-        dados: { antes: [...antes], depois: [...depois] },
+        dados: { antes: [...antes], depois: lista },
+      });
+    },
+
+    /** A lista não foi gravada. O registro leva só contagens, para a transação poder confirmar. */
+    async registrarRecusa(tipoEventoId: string, contagem: ContagemDaRecusa, usuarioId: string): Promise<void> {
+      await registrarAcao(executor, {
+        entidade: "TIPO_EVENTO",
+        entidadeId: tipoEventoId,
+        acao: "FUNCOES_DO_TIPO_RECUSADAS",
+        usuarioId,
+        dados: {
+          recebidos: contagem.recebidos,
+          unicos: contagem.unicos,
+          invalidos: contagem.invalidos,
+          inativos: contagem.inativos,
+          acimaDoLimite: contagem.acimaDoLimite,
+        },
       });
     },
 
@@ -103,7 +125,7 @@ export function criarRepositorioRegras(executor: Executor) {
             sql`${evento.fim} >= ${agora}`,
           ),
         )
-        .orderBy(asc(evento.inicio));
+        .orderBy(asc(evento.inicio), asc(evento.id));
       return linhas.map((linha) => linha.id);
     },
   };

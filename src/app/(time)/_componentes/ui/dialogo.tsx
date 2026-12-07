@@ -65,8 +65,8 @@ export function PainelLateral({
   subtitulo?: ReactNode;
   /** 520 (padrão) ou 720 (detalhe de custo). */
   largura?: 520 | 720;
-  /** Botões do rodapé fixo (primário à direita). */
-  rodape?: ReactNode;
+  /** Botões do rodapé fixo (primário à direita). A função recebe o mesmo fechar do Esc e do X. */
+  rodape?: ReactNode | ((fechar: () => void) => ReactNode);
   /** Pede "Descartar as alterações?" antes de fechar. */
   alteracoesNaoSalvas?: boolean;
   children: ReactNode;
@@ -108,12 +108,14 @@ export function PainelLateral({
             </h2>
             {subtitulo && <p className="mt-0.5 text-[13px] text-[var(--ds-label-2)]">{subtitulo}</p>}
           </div>
-          <Botao variante="icone" aria-label="Fechar" onClick={pedirParaFechar} icone={<X size={18} aria-hidden />} />
+          <Botao variante="icone" aria-label="Fechar" onClick={pedirParaFechar} data-fechar-painel="descarte" icone={<X size={18} aria-hidden />} />
         </div>
         {/* Fechado, o conteúdo não fica na página: vários painéis com o mesmo formulário repetiam os ids dos campos. */}
         <div className="flex-1 overflow-y-auto px-5 py-4">{aberto && children}</div>
         {rodape && (
-          <div className="sticky bottom-0 flex justify-end gap-2 border-t border-[var(--ds-separator)] bg-[var(--ds-surface)] px-5 py-3">{rodape}</div>
+          <div className="sticky bottom-0 flex justify-end gap-2 border-t border-[var(--ds-separator)] bg-[var(--ds-surface)] px-5 py-3">
+            {typeof rodape === "function" ? rodape(pedirParaFechar) : rodape}
+          </div>
         )}
       </div>
       <Confirmacao

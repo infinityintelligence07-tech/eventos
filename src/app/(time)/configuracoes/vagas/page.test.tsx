@@ -16,6 +16,7 @@ function aviso(habilitadas: string[], edita: boolean): string {
       habilitadas,
       funcoes,
       edita,
+      nomeDoTipo: "Confronto",
       idDoAviso: "sem-funcao-ASM",
       idDaSecao: "funcoes-habilitadas-ASM",
     }),
@@ -44,7 +45,7 @@ describe("Configurações › funções habilitadas do tipo", () => {
 
   it("mostra a contagem e guarda os nomes recolhidos", () => {
     const html = aviso(["STAFF", "TREINADOR"], false);
-    expect(html).toContain("2 funções habilitadas");
+    expect(html).toContain("2 funções habilitadas em Confronto");
     expect(html).toContain("Treinador");
     expect(html).toContain("Staff");
     expect(html).toContain("hidden");

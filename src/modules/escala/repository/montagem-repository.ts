@@ -9,7 +9,7 @@ import type { StatusConvocacao, StatusEscala } from "../domain/convite";
 import type { Deslocamento } from "../domain/schemas";
 import type { LinhaTravada, RepositorioMontagem } from "../service/portas";
 import { criarRepositorioTrilhas } from "./trilha-repository";
-import { funcoesHabilitadasTravadas } from "./trava-do-tipo";
+import { travarEventoNaOrdem } from "./trava-do-tipo";
 import { HORARIO_PADRAO } from "./vagas-repository";
 
 const ATIVAS: StatusConvocacao[] = ["SUGERIDA", "CONVIDADA", "ACEITA"];
@@ -54,19 +54,14 @@ const comOrigem = (linha: Omit<LinhaTravada, "origem" | "pessoaIds" | "aceitaIds
   aceitaIds: idsDePessoa(linha.aceitaIds),
 });
 
-/** Recebe o executor da transação do fluxo. O evento é travado antes de qualquer linha ou convocação. */
+/** Recebe o executor da transação do fluxo. O advisory do tipo vem antes da linha do evento, e a linha antes de convocação. */
 export function criarRepositorioMontagem(executor: Executor): RepositorioMontagem {
   return {
     async travarEvento(eventoId) {
-      // O Postgres não aceita FOR UPDATE OF com schema no nome: trava sem join e lê depois.
-      const [travado] = await executor
-        .select({ id: evento.id, tipoEventoId: evento.tipoEventoId })
-        .from(evento)
-        .where(and(eq(evento.id, eventoId), isNull(evento.deletedAt)))
-        .for("update");
+      // Advisory do tipo, e só então FOR UPDATE. O savepoint confirma e as travas ficam nesta transação.
+      const travado = await executor.transaction((tx) => travarEventoNaOrdem(tx, eventoId));
       if (!travado) return null;
-      // Sem join: FOR SHARE no lado nulo de um LEFT JOIN é recusado, e OF com schema no nome também.
-      const funcoesHabilitadas = await funcoesHabilitadasTravadas(executor, travado.tipoEventoId);
+      const { funcoesHabilitadas } = travado;
       const [linha] = await executor
         .select({
           id: evento.id,

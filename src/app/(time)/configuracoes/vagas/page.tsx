@@ -69,6 +69,7 @@ export default async function PaginaRegrasDeVagas() {
                 habilitadas={tipo.funcoesHabilitadas}
                 funcoes={funcoes}
                 edita={edita}
+                nomeDoTipo={tipo.nome}
                 idDoAviso={idDoAviso}
                 idDaSecao={`funcoes-habilitadas-${tipo.sigla}`}
               />

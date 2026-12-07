@@ -9,6 +9,7 @@ export const MINIMO_VAGAS_TREINADOR = 1;
 export const MAXIMO_VAGAS_TREINADOR = 500;
 
 export const ACAO_FUNCOES_DO_TIPO_ALTERADAS = "FUNCOES_DO_TIPO_ALTERADAS";
+export const ACAO_FUNCOES_DO_TIPO_RECUSADAS = "FUNCOES_DO_TIPO_RECUSADAS";
 
 export const AVISO_AO_DESLIGAR_FUNCAO =
   "As vagas desta função deixam de ser geradas. Vaga já confirmada ou com gente permanece na escala.";
@@ -17,36 +18,59 @@ export const AVISO_AO_DESLIGAR_FUNCAO =
 export const LIMITE_DE_FUNCOES_DO_TIPO = 80;
 
 const CODIGO_DE_FUNCAO = /^[A-Z0-9_]{2,30}$/;
+const NOME_DO_CHECK_DA_LISTA = "tipo_evento_funcoes_habilitadas_check";
 
-export const MENSAGEM_LISTA_RECUSADA = "A lista de funções não foi aceita. Escolha só funções cadastradas, sem repetir.";
+export const MENSAGEM_LISTA_RECUSADA = "Não foi possível gravar a lista. Recarregue a página e tente de novo.";
+
+/** Contagens da recusa. Sem os códigos e sem dado pessoal: o registro é imutável. */
+export type ContagemDaRecusa = {
+  recebidos: number;
+  unicos: number;
+  invalidos: number;
+  inativos: number;
+  acimaDoLimite: number;
+};
 
 /**
- * O que pode ir para `funcoes_habilitadas`: maiúsculas, sem vazio, sem código inválido e sem repetir.
- * A ordem da primeira ocorrência fica. Passa de 80, o resto sai.
+ * Trim, maiúsculas e dedup, em silêncio. Código fora do CHECK fica contado em `invalidos` e fora de `depois`.
+ * Não corta em 80: passar do limite é recusa, não descarte.
  */
-export function normalizarCodigos(codigos: readonly string[]): string[] {
+export function normalizarCodigos(codigos: readonly string[]): { depois: string[]; recebidos: number; unicos: number; invalidos: number } {
   const depois: string[] = [];
   const vistos = new Set<string>();
+  let invalidos = 0;
   for (const bruto of codigos) {
     const codigo = bruto.trim().toUpperCase();
-    if (!CODIGO_DE_FUNCAO.test(codigo) || vistos.has(codigo)) continue;
+    if (vistos.has(codigo)) continue;
     vistos.add(codigo);
+    if (!CODIGO_DE_FUNCAO.test(codigo)) {
+      invalidos += 1;
+      continue;
+    }
     depois.push(codigo);
-    if (depois.length === LIMITE_DE_FUNCOES_DO_TIPO) break;
   }
-  return depois;
+  return { depois, recebidos: codigos.length, unicos: vistos.size, invalidos };
 }
 
-/** 23514 do CHECK da lista. A mensagem do Postgres fica de fora: ela traz o SQL. */
+/** Só o CHECK `tipo_evento_funcoes_habilitadas_check`. Outro 23514 segue para a mensagem genérica. */
 export function mensagemDaListaRecusada(erro: unknown): string | null {
-  return codigoPostgres(erro) === "23514" ? MENSAGEM_LISTA_RECUSADA : null;
+  return violaOCheckDaLista(erro) ? MENSAGEM_LISTA_RECUSADA : null;
 }
 
-function codigoPostgres(erro: unknown): string | undefined {
-  if (!erro || typeof erro !== "object") return undefined;
-  if ("code" in erro && erro.code === "23514") return "23514";
-  if ("cause" in erro) return codigoPostgres(erro.cause);
-  return undefined;
+function violaOCheckDaLista(erro: unknown): boolean {
+  if (!erro || typeof erro !== "object") return false;
+  if ("constraint" in erro && erro.constraint === NOME_DO_CHECK_DA_LISTA) return true;
+  if ("message" in erro && typeof erro.message === "string" && erro.message.includes(NOME_DO_CHECK_DA_LISTA)) return true;
+  if ("cause" in erro) return violaOCheckDaLista(erro.cause);
+  return false;
+}
+
+/** A gravação recusou a lista antes do UPDATE. A transação que só registrou a recusa já commitou. */
+export class ListaDeFuncoesRecusadaError extends Error {
+  constructor() {
+    super(MENSAGEM_LISTA_RECUSADA);
+    this.name = "ListaDeFuncoesRecusadaError";
+  }
 }
 
 export type ContextoDasVagas = {
@@ -104,26 +128,41 @@ export function funcaoPermitidaNoTipo(codigo: string, habilitadas: readonly stri
   return habilitadas.includes(codigo);
 }
 
-export type FuncoesPreparadas = {
-  /** O que será gravado: seleção sem código inativo e sem repetir, na ordem recebida. */
-  depois: string[];
-  /** O que saiu da lista anterior, inclusive código que ficou inativo. */
-  desligadas: string[];
-  /** Texto da tela antes de salvar um desligamento. Nulo quando nada sai. */
-  aviso: string | null;
-};
+export type FuncoesPreparadas =
+  | {
+      ok: true;
+      /** O que será gravado: trim, maiúsculas e sem repetir, na ordem da primeira ocorrência. */
+      depois: string[];
+      /** O que saiu da lista anterior. Código inativo que a líder não reenviou também sai. */
+      desligadas: string[];
+      /** Texto da tela antes de salvar um desligamento. Nulo quando nada sai. */
+      aviso: string | null;
+    }
+  | { ok: false; contagem: ContagemDaRecusa };
 
 /**
- * Prepara a gravação. Não olha escala aberta: desligar com escala em montagem não é recusa.
- * Código inativo sai mesmo que a tela ainda o mande.
+ * Prepara a gravação. Lista vazia escolhida pela líder permanece válida.
+ * Código inválido, código inativo, mais de 80 únicos ou lista só de lixo recusam, sem gravar.
+ * Desligar com escala em montagem não é recusa.
  */
 export function prepararFuncoesDoTipo(
   antes: readonly string[],
   selecionados: readonly string[],
   ativas: readonly string[],
 ): FuncoesPreparadas {
+  const normal = normalizarCodigos(selecionados);
   const cadastradas = new Set(ativas);
-  const depois = normalizarCodigos(selecionados).filter((codigo) => cadastradas.has(codigo));
+  const inativos = normal.depois.filter((codigo) => !cadastradas.has(codigo));
+  const contagem: ContagemDaRecusa = {
+    recebidos: normal.recebidos,
+    unicos: normal.unicos,
+    invalidos: normal.invalidos,
+    inativos: inativos.length,
+    acimaDoLimite: Math.max(0, normal.depois.length - LIMITE_DE_FUNCOES_DO_TIPO),
+  };
+  if (contagem.invalidos > 0 || contagem.inativos > 0 || contagem.acimaDoLimite > 0) return { ok: false, contagem };
+
+  const depois = normal.depois;
   const ficaram = new Set(depois);
   const desligadas: string[] = [];
   const jaVistas = new Set<string>();
@@ -132,7 +171,26 @@ export function prepararFuncoesDoTipo(
     jaVistas.add(codigo);
     desligadas.push(codigo);
   }
-  return { depois, desligadas, aviso: desligadas.length > 0 ? AVISO_AO_DESLIGAR_FUNCAO : null };
+  return { ok: true, depois, desligadas, aviso: desligadas.length > 0 ? AVISO_AO_DESLIGAR_FUNCAO : null };
+}
+
+/** Trilha da recusa: só as contagens. */
+export function registroDaRecusa(contagem: ContagemDaRecusa): {
+  entidade: "TIPO_EVENTO";
+  acao: typeof ACAO_FUNCOES_DO_TIPO_RECUSADAS;
+  dados: ContagemDaRecusa;
+} {
+  return {
+    entidade: "TIPO_EVENTO",
+    acao: ACAO_FUNCOES_DO_TIPO_RECUSADAS,
+    dados: {
+      recebidos: contagem.recebidos,
+      unicos: contagem.unicos,
+      invalidos: contagem.invalidos,
+      inativos: contagem.inativos,
+      acimaDoLimite: contagem.acimaDoLimite,
+    },
+  };
 }
 
 /** `registro_acao`: entidade que já existe e a ação nova, com a lista anterior e a nova. */

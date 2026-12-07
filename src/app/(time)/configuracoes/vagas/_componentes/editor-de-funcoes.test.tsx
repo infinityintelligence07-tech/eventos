@@ -13,7 +13,7 @@ describe("editor de funções do tipo", () => {
     const html = renderToStaticMarkup(
       createElement(EditorDeFuncoes, {
         tipoEventoId: "tipo-1",
-        nomeDoTipo: "ASM",
+        nomeDoTipo: "Assembleia",
         sigla: "ASM",
         habilitadas: ["DJ"],
         funcoes: [
@@ -24,10 +24,13 @@ describe("editor de funções do tipo", () => {
         idDoAviso: "sem-funcao-ASM",
       }),
     );
-    expect(html).toContain('aria-label="Funções habilitadas de ASM"');
+    expect(html).toContain('aria-label="Funções deste tipo de Assembleia"');
+    expect(html).toContain(">Funções deste tipo<");
     expect(html).toContain("h-10");
     expect(html).toContain('aria-describedby="sem-funcao-ASM"');
     expect(html).toContain("Salvar funções");
+    expect(html.split('data-fechar-painel="descarte"').length - 1).toBe(2);
+    expect(html).toContain("Descartar as alterações?");
   });
 
   it("a lista tem legenda, linha alta e foco no primeiro checkbox", () => {

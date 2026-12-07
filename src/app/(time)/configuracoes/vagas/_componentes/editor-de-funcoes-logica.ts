@@ -5,10 +5,14 @@ export function tituloDaConfirmacao(sigla: string, nomes: readonly string[], nen
   return `Desligar ${nomes.length} funções em ${sigla}?`;
 }
 
-/** A lista dos nomes que saem, e o aviso de que vaga confirmada ou com gente permanece. */
-export function descricaoDaConfirmacao(nomes: readonly string[], aviso: string): string {
-  if (nomes.length === 0) return aviso;
-  return `${nomes.join(", ")}. ${aviso}`;
+/** Várias funções, ou todas: o aviso vai no plural. Com todas desmarcadas, os nomes não entram. */
+export const AVISO_AO_DESLIGAR_VARIAS =
+  "As vagas destas funções deixam de ser geradas. Vagas já confirmadas ou com gente permanecem na escala.";
+
+export function descricaoDaConfirmacao(nomes: readonly string[], avisoDeUma: string, todas: boolean): string {
+  if (todas) return AVISO_AO_DESLIGAR_VARIAS;
+  if (nomes.length <= 1) return nomes[0] ? `${nomes[0]}. ${avisoDeUma}` : avisoDeUma;
+  return `${nomes.join(", ")}. ${AVISO_AO_DESLIGAR_VARIAS}`;
 }
 
 export function nomesDesligados(

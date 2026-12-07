@@ -1,5 +1,5 @@
 import { type AtorDaEscrita, ConflitoDeVersaoError, type Executor, type LinhaDaFila, RegraDeNegocioError, transacao } from "@/fluxos/_base";
-import { ErroDaEscala, EscalaMudouError, mensagemDaListaRecusada, RegraVagasInvalidaError } from "@/modules/escala";
+import { ErroDaEscala, EscalaMudouError, ListaDeFuncoesRecusadaError, MENSAGEM_LISTA_RECUSADA, mensagemDaListaRecusada, RegraVagasInvalidaError, TipoDoEventoMudou } from "@/modules/escala";
 
 /** Mesmo formato em todos os fluxos (docs/07 §7.3). */
 export type ItemDoInicio = {
@@ -22,14 +22,26 @@ export type ItemDoInicio = {
 
 export const EXEMPLOS_NO_INICIO = 6;
 
+export const MENSAGEM_DE_DEADLOCK = "Outra alteração neste tipo ou neste evento está em andamento. Espere um instante e tente de novo.";
+
 /** Erro de regra vira mensagem da tela; compare-and-set perdido vira "recarregue". */
 export function traduzirErro(erro: unknown): never {
   if (erro instanceof ErroDaEscala) throw new RegraDeNegocioError(erro.mensagem);
   if (erro instanceof EscalaMudouError) throw new ConflitoDeVersaoError(erro.message);
   if (erro instanceof RegraVagasInvalidaError) throw new RegraDeNegocioError(`A regra de vagas não é válida: ${erro.erros.join("; ")}.`);
+  if (erro instanceof ListaDeFuncoesRecusadaError) throw new RegraDeNegocioError(MENSAGEM_LISTA_RECUSADA);
+  if (erro instanceof TipoDoEventoMudou) throw new RegraDeNegocioError(erro.message);
   const listaRecusada = mensagemDaListaRecusada(erro);
   if (listaRecusada) throw new RegraDeNegocioError(listaRecusada);
+  if (codigoPostgres(erro) === "40P01") throw new RegraDeNegocioError(MENSAGEM_DE_DEADLOCK);
   throw erro;
+}
+
+function codigoPostgres(erro: unknown): string | undefined {
+  if (!erro || typeof erro !== "object") return undefined;
+  if ("code" in erro && typeof erro.code === "string") return erro.code;
+  if ("cause" in erro) return codigoPostgres(erro.cause);
+  return undefined;
 }
 
 export async function escrever<T>(ator: AtorDaEscrita, trabalho: (tx: Executor) => Promise<T>): Promise<T> {

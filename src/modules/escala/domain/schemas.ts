@@ -156,10 +156,11 @@ export const salvarRegraDeVagasSchema = z.object({
 
 export const recalcularVagasDoTipoSchema = z.object({ tipoEventoId: id });
 
-const codigoDaLista = z.string().regex(/^[A-Z0-9_]{2,30}$/, "código de função em MAIÚSCULAS");
-
-/** Códigos marcados na tela. Ausente = nenhuma função marcada. O servidor tira os inativos. */
+/**
+ * Códigos marcados na tela. Ausente = nenhuma função marcada (lista vazia válida).
+ * Formato, código inativo e o teto de 80 são recusa do domínio, com trilha. O teto daqui só corta um payload enorme.
+ */
 export const salvarFuncoesHabilitadasSchema = z.object({
   tipoEventoId: id,
-  codigos: z.array(codigoDaLista).max(80, "Até 80 funções.").default([]),
+  codigos: z.array(z.string().max(80)).max(400).default([]),
 });

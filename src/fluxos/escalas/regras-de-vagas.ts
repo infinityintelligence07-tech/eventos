@@ -10,6 +10,7 @@ import {
   gerarVagasDoEvento,
   type LinhaGuiada,
   lerRegraGuiada,
+  MENSAGEM_LISTA_RECUSADA,
   prepararFuncoesDoTipo,
   RegraVagasInvalidaError,
   regraDasLinhas,
@@ -105,27 +106,34 @@ export async function salvarRegraDeVagas(
 }
 
 /**
- * Grava o conjunto de funções do tipo. Código inativo sai. Escala aberta não recusa.
- * O aviso de que a geração para é da tela, antes deste save.
+ * Grava o conjunto de funções do tipo. Lista vazia escolhida pela líder permanece válida.
+ * Código inválido, inativo, acima de 80 ou lista só de lixo recusa, registra a contagem e não grava.
+ * Escala aberta não recusa um desligamento válido. O aviso de que a geração para é da tela, antes deste save.
  */
 export async function salvarFuncoesHabilitadas(
   { tipoEventoId, codigos }: { tipoEventoId: string; codigos: string[] },
   { ator, agora }: { ator: AtorDaEscrita; agora: Date },
 ): Promise<{ nome: string; desligadas: string[] }> {
-  return escrever(ator, async (tx) => {
+  const resultado = await escrever(ator, async (tx) => {
     const repositorio = criarRepositorioRegras(tx);
     const tipo = await repositorio.travarTipo(tipoEventoId);
     if (!tipo) throw new RegraDeNegocioError("Tipo de evento não encontrado.");
     const ativas = (await criarConsultaDaEscala(tx).funcoesAtivas()).map((funcao) => funcao.codigo);
     const preparado = prepararFuncoesDoTipo(tipo.funcoesHabilitadas, codigos, ativas);
+    if (!preparado.ok) {
+      await repositorio.registrarRecusa(tipoEventoId, preparado.contagem, ator.usuarioId);
+      return { recusada: true as const, nome: tipo.nome };
+    }
     await repositorio.gravarFuncoes(tipoEventoId, {
       antes: tipo.funcoesHabilitadas,
       depois: preparado.depois,
       usuarioId: ator.usuarioId,
       instante: agora,
     });
-    return { nome: tipo.nome, desligadas: preparado.desligadas };
+    return { recusada: false as const, nome: tipo.nome, desligadas: preparado.desligadas };
   });
+  if (resultado.recusada) throw new RegraDeNegocioError(MENSAGEM_LISTA_RECUSADA);
+  return { nome: resultado.nome, desligadas: resultado.desligadas };
 }
 
 export type ResultadoDoRecalculo = { eventos: number; alterados: number; avisos: string[] };
