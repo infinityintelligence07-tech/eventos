@@ -1,7 +1,9 @@
 import { diasEntre } from "./datas";
 
-// Dashboard · Agência (doc 08 §4.5): os pedidos de voo e de hospedagem dos eventos que ainda vão acontecer. O prazo da
-// agência ainda não foi definido: a tela mostra há quanto tempo cada pedido está aberto, sem marcar atraso.
+// Dashboard · Agência (doc 08 §4.5): os pedidos de voo e de hospedagem. Sem período na URL, são os dos eventos que ainda
+// vão acontecer (o repositório corta pelo fim). Com período, a mesma lista já vem cortada pela data de referência;
+// esta função repete a regra em memória, para o caso de uso não depender só do SQL. O prazo da agência ainda não foi
+// definido: a tela mostra há quanto tempo cada pedido está aberto, sem marcar atraso.
 // Puro: recebe as linhas do banco já lidas.
 
 export type PedidoDaAgencia = {
@@ -34,6 +36,42 @@ export type PedidoEmAberto = PedidoDaAgencia & { diasEmAberto: number };
 
 /** Pendente: pedido (ou alterado depois da emissão) esperando a agência confirmar. */
 export const pedidoPendente = (pedido: Pick<PedidoDaAgencia, "situacao">) => pedido.situacao === "PEDIDO" || pedido.situacao === "ALTERADO";
+
+/**
+ * Qual data o período corta. A dashboard da agência usa `dataInicio` (dia em que o evento começa, em São Paulo).
+ * Custos e Voos usarão `dataSolicitacao` (dia do pedido). O nome não vem da URL: quem chama escolhe.
+ */
+export const CAMPOS_DE_REFERENCIA_DA_AGENCIA = ["dataInicio", "dataSolicitacao"] as const;
+export type CampoDeReferenciaDaAgencia = (typeof CAMPOS_DE_REFERENCIA_DA_AGENCIA)[number];
+
+export function dataDeReferenciaDoPedido(pedido: PedidoDaAgencia, campo: CampoDeReferenciaDaAgencia): string {
+  switch (campo) {
+    case "dataInicio":
+      return pedido.evento.dataInicio;
+    case "dataSolicitacao":
+      return pedido.dataSolicitacao;
+    default: {
+      const desconhecido: never = campo;
+      throw new Error(`campo de referência desconhecido: ${String(desconhecido)}`);
+    }
+  }
+}
+
+/**
+ * `intervalo` nulo devolve a lista como chegou (na agência, o SQL já deixou só os eventos que ainda não terminaram).
+ * Com intervalo, os dois limites entram. A ordem não muda.
+ */
+export function filtrarPedidosDaAgencia(
+  pedidos: readonly PedidoDaAgencia[],
+  intervalo: { inicio: string; fim: string } | null,
+  campo: CampoDeReferenciaDaAgencia,
+): PedidoDaAgencia[] {
+  if (!intervalo) return [...pedidos];
+  return pedidos.filter((pedido) => {
+    const dia = dataDeReferenciaDoPedido(pedido, campo);
+    return dia >= intervalo.inicio && dia <= intervalo.fim;
+  });
+}
 
 /** Os pedidos pendentes do número clicado (sem recorte, todos), o mais antigo primeiro. */
 export function pedidosEmAberto(pedidos: readonly PedidoDaAgencia[], recorte: RecorteDaAgencia | null, hoje: string): PedidoEmAberto[] {

@@ -5,6 +5,7 @@ export {
   EnqueteFechadaParaRespostaError,
   EnqueteJaEncerradaError,
   EnqueteNaoEncontradaError,
+  MENSAGEM_DE_EVENTO_CANCELADO,
   type EventoDoConvite,
   EventoInexistenteError,
   FechamentoNoPassadoError,
@@ -19,6 +20,7 @@ export {
   tituloSugerido,
 } from "./domain/enquete";
 export {
+  EventoCanceladoError,
   EventoForaDaEnqueteError,
   filtrarLinhas,
   type FiltrosDaMatriz,

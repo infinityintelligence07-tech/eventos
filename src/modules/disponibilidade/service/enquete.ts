@@ -2,15 +2,18 @@ import {
   EnqueteFechadaParaRespostaError,
   EnqueteJaEncerradaError,
   EnqueteNaoEncontradaError,
+  eventoCancelado,
   EventoInexistenteError,
   FechamentoNoPassadoError,
   situacaoDaEnquete,
 } from "../domain/enquete";
 import {
-  EventoForaDaEnqueteError,
   type MudancaDeResposta,
   PessoaForaDaEnqueteError,
+  EventoCanceladoError,
+  planoDaRespostaDaPessoa,
   planoDoRegistro,
+  recusarEventoCancelado,
   type Resposta,
   type RespostaAtual,
   respostaDe,
@@ -20,7 +23,8 @@ import {
 export type RepositorioEnquete = {
   eventosExistentes(eventoIds: string[]): Promise<string[]>;
   criarEnquete(dados: { titulo: string; fechaEm: Date; eventoIds: string[]; criadoPor: string }): Promise<string>;
-  travarEnquete(enqueteId: string): Promise<{ fechaEm: Date; eventoIds: string[] } | null>;
+  /** Trava a enquete e devolve os eventos já com status (o join é o select que já existia). */
+  travarEnquete(enqueteId: string): Promise<{ fechaEm: Date; eventos: { id: string; status: string }[] } | null>;
   alterarEnquete(enqueteId: string, dados: { titulo?: string; fechaEm?: Date }): Promise<void>;
   /** Compare-and-set: só encerra se ainda estiver aberta. false = já tinha fechado. */
   encerrarEnquete(enqueteId: string, agora: Date): Promise<boolean>;
@@ -118,8 +122,10 @@ export async function registrarDisponibilidade(
   const staff = await repo.staffAtivo(pessoaId);
   if (!staff) throw new PessoaForaDaEnqueteError(pessoaId);
 
+  recusarEventoCancelado(enquete.eventos, respostas.map((item) => item.eventoId));
+  const ativos = enquete.eventos.filter((item) => !eventoCancelado(item.status)).map((item) => item.id);
   const foraDoPrazo = situacaoDaEnquete(enquete.fechaEm, agora) === "ENCERRADA";
-  const mudancas = await aplicarRespostas(repo, { enqueteId, eventosDaEnquete: enquete.eventoIds, pessoaId, respostas, usuarioId, agora, foraDoPrazo, propria: false });
+  const mudancas = await aplicarRespostas(repo, { enqueteId, eventosDaEnquete: ativos, pessoaId, respostas, usuarioId, agora, foraDoPrazo, propria: false });
 
   return {
     nome: staff.nome,
@@ -174,8 +180,9 @@ async function aplicarRespostas(
 export type ResultadoDaResposta = { podem: number; total: number; mudou: boolean };
 
 /**
- * A própria pessoa responde pelo link: só com a enquete aberta. Os eventos marcados viram "pode" e os outros da
- * enquete, "não pode"; `registrado_por` fica nulo.
+ * A própria pessoa responde pelo link: só com a enquete aberta. Os eventos marcados viram "pode" e os outros que ainda
+ * aceitam resposta, "não pode". Evento cancelado é recusado com o status que a trava já trouxe; a resposta antiga fica.
+ * `registrado_por` fica nulo.
  */
 export async function responderEnquete(
   repo: RepositorioEnquete,
@@ -186,12 +193,18 @@ export async function responderEnquete(
   if (situacaoDaEnquete(enquete.fechaEm, agora) === "ENCERRADA") throw new EnqueteFechadaParaRespostaError(enqueteId);
   if (!(await repo.staffAtivo(pessoaId))) throw new PessoaForaDaEnqueteError(pessoaId);
 
-  const daEnquete = new Set(enquete.eventoIds);
-  const fora = eventoIds.filter((eventoId) => !daEnquete.has(eventoId));
-  if (fora.length > 0) throw new EventoForaDaEnqueteError(fora);
-
-  const marcados = new Set(eventoIds);
-  const respostas = enquete.eventoIds.map((eventoId) => ({ eventoId, resposta: (marcados.has(eventoId) ? "PODE" : "NAO_PODE") as Resposta }));
-  const mudancas = await aplicarRespostas(repo, { enqueteId, eventosDaEnquete: enquete.eventoIds, pessoaId, respostas, usuarioId, agora, foraDoPrazo: false, propria: true });
-  return { podem: marcados.size, total: enquete.eventoIds.length, mudou: mudancas.length > 0 };
+  const respostas = planoDaRespostaDaPessoa(enquete.eventos, eventoIds);
+  // Sem evento ativo, lista vazia não pode virar "não pode em nenhum" nem registro de conferência.
+  if (respostas.length === 0) throw new EventoCanceladoError(enquete.eventos.map((evento) => evento.id));
+  const mudancas = await aplicarRespostas(repo, {
+    enqueteId,
+    eventosDaEnquete: respostas.map((item) => item.eventoId),
+    pessoaId,
+    respostas,
+    usuarioId,
+    agora,
+    foraDoPrazo: false,
+    propria: true,
+  });
+  return { podem: eventoIds.length, total: respostas.length, mudou: mudancas.length > 0 };
 }

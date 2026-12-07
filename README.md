@@ -79,8 +79,16 @@ src/
   worker.ts            processo do pg-boss
 ```
 
+Arquitetura das abas: [docs/07-arquitetura-abas-do-time.md](docs/07-arquitetura-abas-do-time.md).
+Telas: [docs/08-telas-do-time.md](docs/08-telas-do-time.md).
+
 No menu lateral, o bloco Operação lista Calendário, Disponibilidade e Escalas, nesta ordem (`ROTAS_DO_MENU`).
 Os históricos de tela abrem recolhidos (`SecaoRecolhivel`, doc 08 §3.14): escala do evento, detalhe do custo, ficha da pessoa e valores anteriores da regra de custo.
+
+O seletor de período (início e fim, fuso `America/Sao_Paulo`) fica em `modules/indicadores/domain/intervalo.ts`
+e no componente `SeletorDePeriodo`. A dashboard da agência aplica o intervalo no `WHERE` da consulta de pedidos
+que já existia (pelo início do evento) e ignora `periodo`/`ref` (`lerIntervalo` com `mesAno: false`).
+O mês/ano da aba Geral (`lerPeriodo`) não lê `inicio`/`fim`. Custos e Voos podem ligar `mesAno: true` (docs/08 §4.5).
 
 ## Turmas do IAM Control → eventos → vagas
 
@@ -106,6 +114,8 @@ Regras puras já prontas, com testes:
 | `escala` | Vagas por tipo de evento a partir de `tipo_evento.regra_vagas` (Confronto, ASM). Fórmulas editáveis, avaliadas sem `eval`; dado faltando vira pendência, não 0. A ordem de exibição das funções é a constante `ORDEM_DAS_FUNCOES` (treinador, palestrante, coordenação, líder do evento, líder, DJ, social media, fotógrafo, staff líder, staff); o resto vai depois, por nome, sem distinguir maiúscula nem acento. TREINADOR já está na constante: sem a linha no banco, as telas seguem e não inventam a função. A ordem do array `regra_vagas` continua sendo a de cálculo. Pessoa em duas funções conta uma vez no total de pessoas; a vaga preenchida continua por função. |
 | `comunicacao` | Motor de copy: `{{evento.cidade}}`, `{{genero:ESCALADO\|ESCALADA}}`, lista do que falta, hash dos dados para marcar copy desatualizada, saudação e período em português. |
 | `eventos` | Código `SIGLA_POLO_EDIÇÃO`: montar, separar e normalizar o que foi digitado nas planilhas. |
+| `indicadores` | Sequência atual de eventos do polo sem servir (2 ou mais) e a coluna Serviu do período. Serviu = aceitou (`ACEITA`); sugerida e convidada não contam. Polo do cadastro, com fallback no vínculo, só no cálculo. Cancelado fica de fora. Só entra evento cujo início já passou (`America/Sao_Paulo` na data mostrada). Ordem: maior sequência, depois o último serviço mais antigo (quem nunca serviu vem antes), depois o nome. A tela mostra nome, quantidade e data, no máximo 8, com `semServir=todos` para abrir o resto. |
+| `disponibilidade` | Evento cancelado sai da enquete e do link. Resposta nova para ele é recusada; a já gravada permanece no histórico. |
 
 Os testes leem os tipos de evento e os modelos de copy direto da migration `0002`, então um dado inicial inválido quebra o CI.
 
