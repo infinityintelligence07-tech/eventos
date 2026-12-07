@@ -70,6 +70,7 @@ export {
   type ServicoNaSequencia,
   type StaffDosIndicadores,
   STATUS_DA_CONVOCACAO,
+  STATUS_QUE_CONTA_COMO_SERVIU,
   TETO_DO_BLOCO_SEM_SERVIR,
   verTodasSemServir,
 } from "./domain/staff";

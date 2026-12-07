@@ -947,6 +947,10 @@ Bloco da dash do staff (docs/08 §4.2). Não cria tabela nem mexe em vaga ou esc
   início é um instante (comparado com `agora`), e o dia exibido é esse instante em `America/Sao_Paulo`. Evento futuro
   — inclusive o que começa mais tarde no mesmo dia — não soma, não quebra e não é "último serviço", mesmo com a pessoa
   já na escala. Cancelado não soma e não quebra, mesmo que ela estivesse escalada nele. Apagado não sai na consulta.
+- **Serviu, na tabela do período e na sequência:** o mesmo critério, `STATUS_QUE_CONTA_COMO_SERVIU` /
+  `contaComoServiu`. Só `ACEITA`. `SUGERIDA` e `CONVIDADA` não entram na coluna "Serviu" nem no último evento
+  dessa linha. Ocupar vaga (vagas preenchidas, pessoas na escala, desmarcou) continua `SUGERIDA`, `CONVIDADA` ou
+  `ACEITA`. Não é a presença (`eventos.presenca`).
 - **Sequência atual:** do evento mais recente para trás, até um em que a pessoa serviu. Serviu = aceitou (`ACEITA`)
   numa escala não apagada. `SUGERIDA` e `CONVIDADA` não contam, nem `RECUSADA` nem
   `CANCELADA`. Não é a presença (`eventos.presenca`). No mesmo

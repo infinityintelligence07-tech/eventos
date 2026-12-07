@@ -651,8 +651,9 @@ polo). Polo e função filtram números, destaques e tabela; a busca filtra só 
 
 **Como é contado** (definições em `modules/indicadores/domain/staff.ts`; só entra o staff ativo):
 
-- **Serviu:** eventos do período, que já começaram, em que a pessoa está na escala. Duas funções no mesmo evento
-  contam uma vez.
+- **Serviu:** eventos do período, que já começaram, em que a pessoa aceitou (`ACEITA`, o mesmo
+  `contaComoServiu` da sequência). Sugerida e convidada não contam, nem recusada nem cancelada. O último
+  evento da linha usa a mesma conta. Duas funções no mesmo evento contam uma vez.
 - **Desmarcou:** eventos em que a pessoa recusou ou foi tirada da escala depois de avisada e não ficou em nenhuma
   outra função do evento. O sistema não guarda se foi a pessoa que pediu ou o time que tirou.
 - **Enquetes:** respondidas sobre recebidas. Toda enquete aberta no período vai para o staff ativo; para quem se

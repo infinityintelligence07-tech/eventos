@@ -3,7 +3,8 @@ import { dataEmSaoPaulo } from "./datas";
 // Dashboard · Staff (doc 08 §4.2): os apontamentos por pessoa num período. Puro: recebe as linhas já contadas.
 //
 // Como cada número é contado (o repositório segue estas definições):
-// - serviu: eventos do período, que já começaram, em que a pessoa está na escala (convocação que ocupa vaga);
+// - serviu: eventos do período, que já começaram, em que a pessoa aceitou (contaComoServiu: só ACEITA).
+//   Sugerida e convidada não contam, nem recusada nem cancelada. Não é presença;
 // - desmarcou: eventos do período em que a pessoa recusou ou foi tirada da escala depois de avisada e não ficou
 //   em nenhuma outra função do evento. O sistema não guarda se foi a pessoa que pediu ou o time que tirou;
 // - convocações: eventos do período em que a pessoa entrou na escala (ficando ou não);
@@ -209,12 +210,19 @@ export const MINIMO_DE_EVENTOS_SEM_SERVIR = 2;
 /** Status de `convocacao.status`. Confirmado na escala = aceitou. Não existe status CONFIRMADA. */
 export const STATUS_DA_CONVOCACAO = ["SUGERIDA", "CONVIDADA", "ACEITA", "RECUSADA", "CANCELADA"] as const;
 
-/** Só ACEITA quebra a sequência e vira data do último serviço. */
+/**
+ * Único status que conta como serviu: a pessoa aceitou e está na escala final.
+ * A coluna do período, o último evento dessa tabela e a sequência sem servir usam este valor.
+ * Sugerida e convidada não contam. Não é presença.
+ */
+export const STATUS_QUE_CONTA_COMO_SERVIU = "ACEITA" as const;
+
+/** Verdadeiro só para `STATUS_QUE_CONTA_COMO_SERVIU`. */
 export function contaComoServiu(status: string): boolean {
-  return status === "ACEITA";
+  return status === STATUS_QUE_CONTA_COMO_SERVIU;
 }
 
-/** Quantas pessoas o bloco mostra antes de "Ver todas". A consulta não usa este teto. */
+/** Quantas pessoas o bloco mostra antes de "Ver todas". A sentença da sequência usa o mesmo número, salvo `semServir=todos`. */
 export const TETO_DO_BLOCO_SEM_SERVIR = 8;
 
 /** Só o valor `todos` na URL abre a lista inteira. Qualquer outro texto fica no teto. */
@@ -250,7 +258,7 @@ export type EventoDaSequencia = {
   cancelado: boolean;
 };
 
-/** A pessoa ocupa vaga neste evento (a leitura é que decide o que é ocupar vaga). */
+/** Evento em que a pessoa serviu. A leitura só manda convocação que `contaComoServiu` aceita. */
 export type ServicoNaSequencia = { pessoaId: string; eventoId: string };
 
 export type BaseDaSequenciaSemServir = {

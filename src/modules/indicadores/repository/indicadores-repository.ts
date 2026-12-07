@@ -6,7 +6,7 @@ import { funcao, tipoEvento } from "@/core/db/schema/eventos";
 
 import type { PedidoDaAgencia } from "../domain/agencia";
 import type { EventoDosIndicadores, PedidoDosIndicadores, StatusDaEscala } from "../domain/geral";
-import { MINIMO_DE_EVENTOS_SEM_SERVIR, type PessoaSemServir, type StaffDosIndicadores } from "../domain/staff";
+import { MINIMO_DE_EVENTOS_SEM_SERVIR, STATUS_QUE_CONTA_COMO_SERVIU, type PessoaSemServir, type StaffDosIndicadores } from "../domain/staff";
 
 // Só leitura (docs/07 §7.4). As contas da Dashboard atravessam várias tabelas, então as consultas são SQL direto.
 // Em todas: evento apagado ou cancelado fica de fora, e o dia do evento é o dia em São Paulo.
@@ -43,7 +43,7 @@ export type ConsultaIndicadores = {
 };
 
 const DIA_DO_EVENTO = sql`(e.inicio at time zone 'America/Sao_Paulo')::date`;
-/** Convocação que ocupa vaga (o mesmo recorte da escala). */
+/** Convocação que ocupa vaga (preenchidas, pessoas na escala, desmarcou). Não é o critério de "serviu". */
 const OCUPA_VAGA = sql`('SUGERIDA', 'CONVIDADA', 'ACEITA')`;
 
 function eventosDoFiltro({ de, ate, poloCodigo, tipoSigla }: FiltroDeEventos) {
@@ -230,6 +230,7 @@ export function criarConsultaIndicadores(executor: Executor): ConsultaIndicadore
         por_evento as (
           select c.pessoa_id, ev.id as evento_id, ev.inicio, ev.codigo, ev.nome,
                  bool_or(c.status in ${OCUPA_VAGA}) as na_escala,
+                 bool_or(c.status = ${STATUS_QUE_CONTA_COMO_SERVIU}) as serviu_no_evento,
                  bool_or(c.status in ('RECUSADA', 'CANCELADA')) as saiu
           from eventos.convocacao c
           join eventos.escala s on s.id = c.escala_id and s.deleted_at is null
@@ -238,7 +239,7 @@ export function criarConsultaIndicadores(executor: Executor): ConsultaIndicadore
         ),
         contas as (
           select pessoa_id,
-                 count(*) filter (where na_escala and inicio <= ${instante}::timestamptz)::int as serviu,
+                 count(*) filter (where serviu_no_evento and inicio <= ${instante}::timestamptz)::int as serviu,
                  count(*)::int as convocacoes,
                  count(*) filter (where saiu and not na_escala)::int as desmarcou
           from por_evento
@@ -296,7 +297,7 @@ export function criarConsultaIndicadores(executor: Executor): ConsultaIndicadore
         left join lateral (
           select pv.codigo, pv.nome, pv.inicio
           from por_evento pv
-          where pv.pessoa_id = pes.id and pv.na_escala and pv.inicio <= ${instante}::timestamptz
+          where pv.pessoa_id = pes.id and pv.serviu_no_evento and pv.inicio <= ${instante}::timestamptz
           order by pv.inicio desc
           limit 1
         ) ultimo on true
@@ -354,7 +355,7 @@ export function criarConsultaIndicadores(executor: Executor): ConsultaIndicadore
           select distinct c.pessoa_id, s.evento_id
           from eventos.convocacao c
           join eventos.escala s on s.id = c.escala_id and s.deleted_at is null
-          where c.status = ${"ACEITA"}
+          where c.status = ${STATUS_QUE_CONTA_COMO_SERVIU}
         ),
         eventos_da_pessoa as (
           select p.pessoa_id, p.nome, ev.id as evento_id, ev.inicio, (sv.evento_id is not null) as serviu
