@@ -113,8 +113,10 @@ describe("resumo da montagem", () => {
       [
         linha("a", "STAFF_LIDER", 4, { confirmada: true, pessoaIds: [] }),
         linha("b", "STAFF", 8, { confirmada: true, pessoaIds: [] }),
-        linha("c", "DJ", 1, { confirmada: true, ativas: 1, pessoaIds: ["ana"] }),
-        linha("d", "FOTOGRAFO", 1, { origem: "MANUAL", confirmada: true, ativas: 1, pessoaIds: ["ana"] }),
+        linha("c", "DJ", 1, { confirmada: true, ativas: 1, pessoaIds: ["ana"], aceitaIds: ["ana"] }),
+        linha("d", "FOTOGRAFO", 1, { origem: "MANUAL", confirmada: true, ativas: 1, pessoaIds: ["ana", "bia"], aceitaIds: ["ana"] }),
+        linha("e", "SOCIAL_MEDIA", 1, { confirmada: true, ativas: 1, pessoaIds: ["caio"], aceitaIds: [] }),
+        linha("f", "PALESTRANTE", 1, { confirmada: true, ativas: 1, pessoaIds: ["duda"], aceitaIds: [] }),
       ],
       nome,
     );

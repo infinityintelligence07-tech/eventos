@@ -72,7 +72,7 @@ export function criarRepositorioVagas(db: Executor, autoria: AutoriaDoRegistro):
                 from ${convocacao} c
                 join ${escala} e on e.id = c.escala_id and e.deleted_at is null
                 join ${funcao} f on f.id = e.funcao_id
-               where e.evento_id = ${eventoId}
+               where e.evento_id = ${eventoId} and c.status = 'ACEITA'
             ) apoio on true
            order by linhas.criado_em nulls last, linhas.id
         `);

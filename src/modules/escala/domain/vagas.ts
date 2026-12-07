@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { convocacaoAtiva, type StatusConvocacao } from "./convite";
+import type { StatusConvocacao } from "./convite";
 import {
   avaliarFormula,
   compilarFormula,
@@ -74,25 +74,30 @@ function ehApoio(codigo: string): codigo is FuncaoDeApoio {
   return (FUNCOES_DE_APOIO as readonly string[]).includes(codigo);
 }
 
+/** Escala final: só quem aceitou. Sugerida e convidada ainda não descontam Staff. */
+function naEscalaFinal(status: StatusConvocacao): boolean {
+  return status === "ACEITA";
+}
+
 /**
  * Quantas pessoas o desconto de Staff tira. Único ponto desta conta.
  *
- * Escolha provisória: pessoas distintas, não a soma das funções. Ana como DJ e fotógrafa
- * conta 1. Se o produto passar a somar as funções, a mudança fica só aqui.
- * RECUSADA e CANCELADA não ocupam vaga.
+ * Escolha provisória: pessoas distintas, não a soma das funções. Ana aceita como DJ e
+ * fotógrafa conta 1. Se o produto passar a somar as funções, a mudança fica só aqui.
+ * Só entra status ACEITA.
  */
 export function contarApoioEscalado(convocacoes: readonly ConvocacaoContavel[]): number {
   const pessoas = new Set<string>();
   for (const convocacao of convocacoes) {
-    if (!ehApoio(convocacao.funcao) || !convocacaoAtiva(convocacao.status)) continue;
+    if (!ehApoio(convocacao.funcao) || !naEscalaFinal(convocacao.status)) continue;
     pessoas.add(convocacao.pessoaId);
   }
   return pessoas.size;
 }
 
-/** Funções de apoio com alguém ativo. O número de pessoas não é calculado aqui. */
+/** Funções de apoio com alguém aceito. O número de pessoas não é calculado aqui. */
 export function funcoesDoApoioEscalado(convocacoes: readonly ConvocacaoContavel[]): FuncaoDeApoio[] {
-  return FUNCOES_DE_APOIO.filter((funcao) => convocacoes.some((item) => item.funcao === funcao && convocacaoAtiva(item.status)));
+  return FUNCOES_DE_APOIO.filter((funcao) => convocacoes.some((item) => item.funcao === funcao && naEscalaFinal(item.status)));
 }
 
 /** Mapa do motor. As quatro funções de apoio entram com zero quando ninguém está nelas. */
@@ -103,7 +108,7 @@ export function escaladosDe(convocacoes: readonly ConvocacaoContavel[]): Escalad
     if (!CODIGO_DE_FUNCAO.test(convocacao.funcao)) continue;
     const pessoas = porFuncao.get(convocacao.funcao) ?? new Set<string>();
     porFuncao.set(convocacao.funcao, pessoas);
-    if (!convocacaoAtiva(convocacao.status)) continue;
+    if (!naEscalaFinal(convocacao.status)) continue;
     pessoas.add(convocacao.pessoaId);
   }
   const mapa: Record<string, number> = {};

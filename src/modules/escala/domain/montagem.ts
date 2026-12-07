@@ -33,6 +33,11 @@ export type LinhaDaMontagem = {
    * distinto sai de `contarPessoas`. Ausente quando a leitura não trouxe os ids (o total fica nulo).
    */
   pessoaIds?: readonly string[];
+  /**
+   * Pessoas com convocação ACEITA nesta função. O desconto de Staff só lê daqui.
+   * Ausente quando a consulta não separou a escala final (a sugestão de Staff fica pendente).
+   */
+  aceitaIds?: readonly string[];
 };
 
 export type LinhaResumida = LinhaDaMontagem & {
@@ -100,15 +105,15 @@ function calcular(regra: unknown, dados: DadosDoEvento, escalados: EscaladosNoEv
 }
 
 /**
- * Os ids já vêm na consulta das linhas, só das convocações ativas (o filtro SQL é o de `convocacaoAtiva`).
- * Linha sem o campo significa que a leitura esqueceu o mapa: Staff fica pendente, não zera escondido.
- * Escala sem nenhuma linha não tem ninguém escalado.
+ * Os aceitos já vêm na consulta das linhas (filtro SQL `status = 'ACEITA'`), no mesmo comando
+ * dos ids do total de pessoas. Sem esse campo, Staff fica pendente: usar os ids ativos esconderia
+ * sugerida e convidada como se estivessem na escala final. Escala sem linha não tem ninguém aceito.
  */
 function convocacoesDasLinhas(linhas: readonly LinhaDaMontagem[]): ConvocacaoContavel[] | undefined {
   if (linhas.length === 0) return [];
-  if (!linhas.some((linha) => linha.pessoaIds !== undefined)) return undefined;
+  if (!linhas.some((linha) => linha.aceitaIds !== undefined)) return undefined;
   return linhas.flatMap((linha) =>
-    (linha.pessoaIds ?? []).map((pessoaId) => ({
+    (linha.aceitaIds ?? []).map((pessoaId) => ({
       pessoaId,
       funcao: linha.funcao ?? "",
       status: "ACEITA" as StatusConvocacao,

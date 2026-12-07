@@ -70,16 +70,20 @@ describe.skipIf(!TEST_DATABASE_URL)("sugestão de Staff desconta o apoio na mesm
     ]);
   };
 
-  it("desconta uma vez a pessoa em duas funções, ignora recusa e cancelamento, e não reescreve o confirmado", async () => {
+  it("desconta uma vez quem está aceito em duas funções e ignora sugerida, convidada, recusa e cancelamento", async () => {
     expect((await gerar()).situacao).toBe("GERADA");
     expect(await quantidade("STAFF")).toEqual({ quantidade_vagas: 4 });
 
     const ana = await pessoa("Ana Apoio");
     const bia = await pessoa("Bia Recusou");
     const caio = await pessoa("Caio Saiu");
+    const eva = await pessoa("Eva Sugerida");
+    const felipe = await pessoa("Felipe Convidado");
     await convocar(ana, "DJ", "ACEITA");
     await convocar(ana, "FOTOGRAFO", "ACEITA");
     await convocar(bia, "SOCIAL_MEDIA", "RECUSADA");
+    await convocar(eva, "SOCIAL_MEDIA", "SUGERIDA");
+    await convocar(felipe, "DJ", "CONVIDADA");
 
     const palestrante = (await um(`select id from eventos.funcao where codigo = 'PALESTRANTE'`)).id as string;
     await banco.sql(
@@ -93,6 +97,7 @@ describe.skipIf(!TEST_DATABASE_URL)("sugestão de Staff desconta o apoio na mesm
     const staff = naTela.resumo.linhas.find((linha) => linha.funcao === "STAFF")!;
     expect(staff.sugerido).toBe(3);
     expect(staff.quantidade).toBe(4);
+    expect(naTela.resumo.descontoDoStaff).toEqual({ pessoas: 1, funcoes: ["DJ", "Fotógrafo"] });
     expect(naTela.resumo.sugestoesMudadas).toEqual([]);
 
     expect((await gerar()).situacao).toBe("GERADA");

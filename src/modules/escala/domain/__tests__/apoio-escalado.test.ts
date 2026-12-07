@@ -2,10 +2,10 @@ import { describe, expect, it } from "vitest";
 
 import { contarApoioEscalado, calcularVagas, compilarRegraVagas, escaladosDe, formulaCitaEscalados, funcoesDoApoioEscalado, type ConvocacaoContavel } from "../vagas";
 
-// A sugestão de STAFF é a fórmula atual menos as pessoas já escaladas em DJ, fotógrafo,
-// social media e palestrante. A mesma pessoa em duas dessas funções conta uma vez (PR #60):
-// o desconto responde quantas pessoas já estão no evento, não quantas vagas de apoio
-// estão preenchidas. Somar as quatro funções tiraria essa pessoa duas vezes.
+// A sugestão de STAFF é a fórmula atual menos as pessoas aceitas (status ACEITA) em DJ,
+// fotógrafo, social media e palestrante. Sugerida e convidada não descontam. A mesma
+// pessoa aceita em duas dessas funções conta uma vez (PR #60): o desconto responde
+// quantas pessoas estão na escala final, não quantas vagas de apoio estão preenchidas.
 
 const REGRA = {
   funcoes: [
@@ -40,25 +40,26 @@ describe("apoio já escalado na sugestão de Staff", () => {
     expect(staff(nove)).toBe(0);
   });
 
-  it("escolha provisória: a mesma pessoa em duas funções conta uma vez, e só contarApoioEscalado define o número", () => {
-    const convocacoes = [pessoa("ana", "DJ", "ACEITA"), pessoa("ana", "FOTOGRAFO", "ACEITA"), pessoa("bia", "SOCIAL_MEDIA", "CONVIDADA")];
-    // Soma das funções seria 3. A escolha atual, fácil de trocar, é 2 pessoas distintas.
-    expect(contarApoioEscalado(convocacoes)).toBe(2);
-    expect(funcoesDoApoioEscalado(convocacoes)).toEqual(["DJ", "FOTOGRAFO", "SOCIAL_MEDIA"]);
+  it("escolha provisória: a mesma pessoa aceita em duas funções conta uma vez, e só contarApoioEscalado define o número", () => {
+    const convocacoes = [pessoa("ana", "DJ", "ACEITA"), pessoa("ana", "FOTOGRAFO", "ACEITA")];
+    // Soma das funções seria 2. A escolha atual, fácil de trocar, é 1 pessoa distinta.
+    expect(contarApoioEscalado(convocacoes)).toBe(1);
+    expect(funcoesDoApoioEscalado(convocacoes)).toEqual(["DJ", "FOTOGRAFO"]);
     expect(escaladosDe(convocacoes).apoio).toBe(contarApoioEscalado(convocacoes));
-    expect(staff(convocacoes)).toBe(6);
+    expect(staff(convocacoes)).toBe(7);
   });
 
-  it("convocação recusada ou cancelada não conta; sugerida e convidada ocupam vaga", () => {
+  it("só ACEITA desconta; sugerida, convidada, recusada e cancelada não", () => {
     const convocacoes = [
       pessoa("ana", "DJ", "RECUSADA"),
       pessoa("bia", "FOTOGRAFO", "CANCELADA"),
       pessoa("caio", "SOCIAL_MEDIA", "SUGERIDA"),
-      pessoa("duda", "CAMARIM", "ACEITA"),
+      pessoa("duda", "PALESTRANTE", "CONVIDADA"),
       pessoa("eli", "STAFF", "ACEITA"),
     ];
-    expect(contarApoioEscalado(convocacoes)).toBe(1);
-    expect(staff(convocacoes)).toBe(7);
+    expect(contarApoioEscalado(convocacoes)).toBe(0);
+    expect(funcoesDoApoioEscalado(convocacoes)).toEqual([]);
+    expect(staff(convocacoes)).toBe(8);
   });
 
   it("fórmula que já cita escalados_ não desconta de novo", () => {

@@ -32,8 +32,9 @@ const COLUNAS_DA_LINHA = {
   origem: escala.origem,
   confirmada: sql<boolean>`${escala.confirmadaEm} is not null`,
   ativas: ativasDaLinha,
-  // Mesmo filtro de convocacaoAtiva. O total distinto (e o desconto de Staff) fica no domínio.
+  // Total de pessoas: ativos. Desconto de Staff: só ACEITA, na mesma seleção.
   pessoaIds: sql<string[]>`(select coalesce(array_agg(${convocacao.pessoaId}::text) filter (where ${convocacao.status} in ('SUGERIDA', 'CONVIDADA', 'ACEITA')), '{}') from ${convocacao} where ${convocacao.escalaId} = ${escala.id})`,
+  aceitaIds: sql<string[]>`(select coalesce(array_agg(${convocacao.pessoaId}::text) filter (where ${convocacao.status} = 'ACEITA'), '{}') from ${convocacao} where ${convocacao.escalaId} = ${escala.id})`,
 };
 
 /** `array_agg` chega como lista; texto `{a,b}` só se o driver não parsear. */
@@ -45,10 +46,11 @@ function idsDePessoa(valor: unknown): string[] {
 }
 
 // origem tem CHECK no banco ('REGRA', 'MANUAL').
-const comOrigem = (linha: Omit<LinhaTravada, "origem" | "pessoaIds"> & { origem: string; pessoaIds: unknown }): LinhaTravada => ({
+const comOrigem = (linha: Omit<LinhaTravada, "origem" | "pessoaIds" | "aceitaIds"> & { origem: string; pessoaIds: unknown; aceitaIds: unknown }): LinhaTravada => ({
   ...linha,
   origem: linha.origem as LinhaTravada["origem"],
   pessoaIds: idsDePessoa(linha.pessoaIds),
+  aceitaIds: idsDePessoa(linha.aceitaIds),
 });
 
 /** Recebe o executor da transação do fluxo. O evento é travado antes de qualquer linha ou convocação. */
