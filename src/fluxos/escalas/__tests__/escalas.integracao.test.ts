@@ -106,7 +106,7 @@ describe.skipIf(!TEST_DATABASE_URL)("fluxos da escala no banco", () => {
   it("Resumo: informar a fila grava e gera as vagas; versão velha é recusada", async () => {
     const resumo = (await carregarResumoDoEvento(eventoId))!;
     expect(resumo.usaFila).toBe(true);
-    expect(resumo.vagas.pendencias.map((pendencia) => pendencia.motivo)).toEqual(["FALTA_FILA", "DIGITAR"]);
+    expect(resumo.vagas.pendencias.map((pendencia) => pendencia.motivo)).toEqual(["DIGITAR", "FALTA_FILA"]);
 
     await expect(salvarDadosDoEvento({ eventoId, expectativaPublico: 180, pessoasNaFila: 90, atualizadoEm: resumo.evento.atualizadoEm }, quem().ator, agora)).resolves.toEqual({
       vagas: "GERADA",
@@ -123,6 +123,7 @@ describe.skipIf(!TEST_DATABASE_URL)("fluxos da escala no banco", () => {
   it("Montar escala: sem Staff digitado e sem confirmar, não vai para a líder", async () => {
     const montagem = (await escalas.carregarMontagem(eventoId))!;
     expect(montagem.editavel).toBe(true);
+    expect(montagem.linhas.map((linha) => linha.funcao)).toEqual(["LIDER", "DJ", "SOCIAL_MEDIA", "FOTOGRAFO", "PAI_MAE", "CAMARIM"]);
     expect(montagem.resumo.pendencias).toEqual([{ funcao: "STAFF", nomeDaFuncao: "Staff", motivo: "DIGITAR" }]);
     await expect(escalas.enviarParaAprovacao({ eventoId, statusEsperado: "RASCUNHO" }, quem())).rejects.toThrow(/Confirme o número de vagas/);
   });
@@ -186,6 +187,26 @@ describe.skipIf(!TEST_DATABASE_URL)("fluxos da escala no banco", () => {
     expect(naTela).toMatchObject({ nivel: null, cargoDoEvento: true, status: "ACEITA" });
     await escalas.tirarDaVaga({ eventoId, convocacaoId: caio.convocacaoId }, quem());
     expect(await banco.sql(`select 1 from eventos.convocacao where id = $1`, [caio.convocacaoId])).toEqual([]);
+  });
+
+  it("Adicionar função segue a ordem de produto, com TREINADOR na frente quando a migration 0027 o inseriu", async () => {
+    const codigos = (await escalas.carregarMontagem(eventoId))!.funcoes.map((funcao) => funcao.codigo);
+    expect(codigos[0]).toBe("TREINADOR");
+    const indice = (codigo: string) => {
+      const posicao = codigos.indexOf(codigo);
+      expect(posicao, codigo).toBeGreaterThanOrEqual(0);
+      return posicao;
+    };
+    expect(indice("PALESTRANTE")).toBeLessThan(indice("COORDENACAO"));
+    expect(indice("COORDENACAO")).toBeLessThan(indice("LIDER_EVENTO"));
+    expect(indice("LIDER_EVENTO")).toBeLessThan(indice("LIDER"));
+    expect(indice("LIDER")).toBeLessThan(indice("DJ"));
+    expect(indice("DJ")).toBeLessThan(indice("SOCIAL_MEDIA"));
+    expect(indice("SOCIAL_MEDIA")).toBeLessThan(indice("FOTOGRAFO"));
+    expect(indice("FOTOGRAFO")).toBeLessThan(indice("STAFF_LIDER"));
+    expect(indice("STAFF_LIDER")).toBeLessThan(indice("STAFF"));
+    expect(indice("STAFF")).toBeLessThan(indice("CAMARIM"));
+    expect(indice("CAMARIM")).toBeLessThan(indice("TUTOR"));
   });
 
   it("Trainee de líder é função do cadastro: entra em Adicionar função e é sugerida como qualquer outra", async () => {

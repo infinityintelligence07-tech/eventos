@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { MENSAGEM_ORIGEM_PROIBIDA } from "./origem-do-publico";
+
 // Entradas das server actions do Resumo do evento (docs/07 §6.1).
 
 const contagem = z.preprocess(
@@ -18,6 +20,8 @@ export const salvarDadosDoEventoSchema = z.object({
   expectativaPublico: contagem,
   pessoasNaFila: contagem,
   atualizadoEm: z.iso.datetime({ offset: true, error: "Versão do evento inválida. Recarregue a página." }),
+  // META e INSCRITOS não entram: a chave, se vier no formulário, é recusada. O servidor grava MANUAL.
+  publicoOrigem: z.never({ error: MENSAGEM_ORIGEM_PROIBIDA }).optional(),
 });
 
 export type SalvarDadosDoEvento = z.output<typeof salvarDadosDoEventoSchema>;

@@ -6,6 +6,7 @@ import {
   type EtapaDoEvento,
   etapasDoEventoDoQuadro,
   type EventoDaLista,
+  ordenarLinhasDaEscala,
   pontosDeAtencao,
   type PontoDeAtencao,
   type StatusEscala,
@@ -152,7 +153,7 @@ export async function carregarFilaDeAprovacao(): Promise<EscalaNaFila[]> {
   const [linhas, situacoes] = await Promise.all([consulta.linhasDosEventos(ids), consulta.situacaoParaAtencao(ids)]);
 
   return fila.map((evento) => {
-    const doEvento = linhas.filter((linha) => linha.eventoId === evento.id);
+    const doEvento = ordenarLinhasDaEscala(linhas.filter((linha) => linha.eventoId === evento.id));
     const situacao = situacoes.find((item) => item.eventoId === evento.id);
     return {
       ...evento,
