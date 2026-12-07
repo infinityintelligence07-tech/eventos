@@ -3,6 +3,13 @@
 const FUSO = "America/Sao_Paulo";
 const UM_DIA_MS = 86_400_000;
 
+/** `AAAA-MM-DD` que existe no calendário (29/02 só em ano bissexto). A conferência é em UTC, sem o fuso da máquina. */
+export function diaDeCalendario(texto: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(texto)) return false;
+  const data = new Date(`${texto}T12:00:00Z`);
+  return !Number.isNaN(data.getTime()) && data.toISOString().slice(0, 10) === texto;
+}
+
 /** Dia (AAAA-MM-DD) do instante em São Paulo. */
 export function dataEmSaoPaulo(instante: Date): string {
   const partes = new Intl.DateTimeFormat("en-CA", { timeZone: FUSO, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(instante);

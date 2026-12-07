@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { montarIndicadoresDaAgencia, type PedidoDaAgencia, pedidosEmAberto } from "../agencia";
+import { filtrarPedidosDaAgencia, montarIndicadoresDaAgencia, type PedidoDaAgencia, pedidosEmAberto } from "../agencia";
 
 const HOJE = "2026-11-30";
 
@@ -61,5 +61,23 @@ describe("indicadores da agência", () => {
 
   it("sem pedido pendente não há tempo para mostrar", () => {
     expect(montarIndicadoresDaAgencia([], HOJE)).toMatchObject({ pessoas: 0, pedidosPendentes: 0, tempo: { mediaDias: null, maiorDias: null } });
+  });
+
+  it("sem intervalo a lista inteira permanece; com intervalo, os limites entram e a data de referência muda o recorte", () => {
+    const evento = (dataInicio: string, dataFim = dataInicio) => ({ id: "e1", codigo: "CONF_POA_62", nome: "Confronto", dataInicio, dataFim });
+    const pedidos = [
+      pedido("A", { dataSolicitacao: "2026-01-01", evento: evento("2026-11-01", "2026-11-03") }),
+      pedido("B", { dataSolicitacao: "2026-11-15", evento: evento("2026-11-30", "2026-12-02") }),
+      pedido("C", { dataSolicitacao: "2026-11-02", evento: evento("2026-12-01") }),
+      pedido("D", { dataSolicitacao: "2026-10-01", evento: evento("2026-10-31") }),
+    ];
+    const intervalo = { inicio: "2026-11-01", fim: "2026-11-30" };
+
+    expect(filtrarPedidosDaAgencia(pedidos, null, "dataInicio").map((item) => item.referencia)).toEqual(["A", "B", "C", "D"]);
+    // A agência corta pelo dia em que o evento começa.
+    expect(filtrarPedidosDaAgencia(pedidos, intervalo, "dataInicio").map((item) => item.referencia)).toEqual(["A", "B"]);
+    // Custos e Voos, depois, cortam pelo dia do pedido. O mesmo intervalo não mistura as duas datas.
+    expect(filtrarPedidosDaAgencia(pedidos, intervalo, "dataSolicitacao").map((item) => item.referencia)).toEqual(["B", "C"]);
+    expect(filtrarPedidosDaAgencia(pedidos, { inicio: "2026-11-30", fim: "2026-11-30" }, "dataInicio").map((item) => item.referencia)).toEqual(["B"]);
   });
 });

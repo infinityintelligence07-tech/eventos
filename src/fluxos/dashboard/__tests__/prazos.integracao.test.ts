@@ -222,4 +222,41 @@ describe.skipIf(!TEST_DATABASE_URL)("Painel de controle e Dashboard por prazo da
     expect(emMarco.cumprimento.envios.total).toBe(0);
     expect(emMarco.lista).toEqual([]);
   });
+
+  it("agência: o período corta pelo dia em que o evento começa, em São Paulo, inclusive nas bordas", async () => {
+    const tipo = (await um(`select id from eventos.tipo_evento where sigla = 'IPR' and regra_vagas = '{}'::jsonb`)).id as string;
+    const pessoa = pessoas["Vera Voa"]!;
+    // 03:00Z é meia-noite em America/Sao_Paulo (UTC−3). 02:30Z ainda é o dia anterior.
+    const casos = [
+      ["FORA_ANTES", "2027-06-10T02:30:00Z"],
+      ["BORDA_INICIO", "2027-06-10T03:00:00Z"],
+      ["DENTRO", "2027-06-11T15:00:00Z"],
+      ["BORDA_FIM", "2027-06-13T02:30:00Z"],
+      ["FORA_DEPOIS", "2027-06-13T03:00:00Z"],
+    ] as const;
+    for (const [codigo, inicio] of casos) {
+      const id = (await um(
+        `insert into eventos.evento (nome, codigo, inicio, fim, status, tipo_evento_id)
+         values ($1, $2, $3, $3::timestamptz + interval '2 hours', 'PLANEJADO', $4) returning id`,
+        [codigo, codigo, inicio, tipo],
+      )).id as string;
+      await banco.sql(`insert into eventos.pedido_sdc (tipo, evento_id, pessoa_id) values ('VOO', $1, $2)`, [id, pessoa]);
+    }
+
+    const agencia = await carregarDashboardAgencia(
+      {
+        intervalo: {
+          inicio: "2027-06-10",
+          fim: "2027-06-12",
+          de: "2027-06-10",
+          ate: "2027-06-13",
+          fuso: "America/Sao_Paulo",
+          rotulo: "10/06/2027 a 12/06/2027",
+        },
+      },
+      no("2027-01-20"),
+    );
+    expect(agencia.pedidos.map((pedido) => pedido.evento.codigo).sort()).toEqual(["BORDA_FIM", "BORDA_INICIO", "DENTRO"]);
+    expect(agencia.indicadores.pedidosPendentes).toBe(3);
+  });
 });
