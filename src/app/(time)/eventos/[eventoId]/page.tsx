@@ -237,6 +237,7 @@ export default async function PaginaResumoDoEvento({ params }: { params: Promise
           atualizadoEm={evento.atualizadoEm}
           expectativaPublico={evento.expectativaPublico}
           pessoasNaFila={evento.pessoasNaFila}
+          publicoOrigem={evento.publicoOrigem}
           usaFila={resumo.usaFila}
           editavel={editavel}
         />

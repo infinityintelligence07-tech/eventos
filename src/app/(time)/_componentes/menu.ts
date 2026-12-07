@@ -44,8 +44,8 @@ export const ROTAS_DO_MENU: RotaDoMenu[] = [
   // Indicadores: a visão Geral (/dashboard) e a do Staff (/dashboard/staff) são abas dentro da página.
   { nome: "Dashboard", href: "/dashboard", raizes: ["/dashboard"], grupo: null },
   { nome: "Calendário", href: "/calendario", raizes: ["/calendario"], grupo: "Operação" },
-  { nome: "Escalas", href: "/escalas", raizes: ["/escalas"], grupo: "Operação" },
   { nome: "Disponibilidade", href: "/disponibilidade", raizes: ["/disponibilidade"], grupo: "Operação" },
+  { nome: "Escalas", href: "/escalas", raizes: ["/escalas"], grupo: "Operação" },
   // Conversar com o staff pelo sistema (números corporativos ligados pelo WAHA). Por enquanto só a prévia.
   { nome: "Central de conversas", href: "/central-de-conversas", raizes: ["/central-de-conversas"], grupo: "Comunicação e logística", emBreve: true },
   { nome: "Comunicação", href: "/comunicacao", raizes: ["/comunicacao"], grupo: "Comunicação e logística" },

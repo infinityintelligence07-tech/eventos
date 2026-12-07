@@ -1,5 +1,6 @@
 import { quantidadeDe } from "@/app/(time)/_componentes/ui/formatos";
 
+import { compararFuncoes } from "./ordem-das-funcoes";
 import { conferirEnvio, type ConferenciaDoEnvio, type MotivoDaPendencia, motivoDaPendencia } from "./status-escala";
 import type { StatusConvocacao } from "./convite";
 import {
@@ -146,13 +147,15 @@ export function resumoDaMontagem(
     };
   });
 
+  // A regra calcula na ordem do array; a tela mostra na ordem de produto.
   const pendencias = resultado.pendencias
     .filter((pendencia) => {
       if (!comLinha.has(pendencia.funcao)) return true;
       const linha = resumidas.find((item) => item.funcao === pendencia.funcao && item.origem === "REGRA");
       return pendencia.funcao === "STAFF" && linha !== undefined && linha.sugerido === null && !linha.digitada;
     })
-    .map((pendencia) => ({ funcao: pendencia.funcao, nomeDaFuncao: nomeDaFuncao(pendencia.funcao), motivo: motivoDaPendencia(pendencia) }));
+    .map((pendencia) => ({ funcao: pendencia.funcao, nomeDaFuncao: nomeDaFuncao(pendencia.funcao), motivo: motivoDaPendencia(pendencia) }))
+    .sort((a, b) => compararFuncoes({ codigo: a.funcao, nome: a.nomeDaFuncao }, { codigo: b.funcao, nome: b.nomeDaFuncao }));
 
   const convocacoes = convocacoesDasLinhas(linhas);
   const pessoasDoApoio = convocacoes === undefined ? 0 : contarApoioEscalado(convocacoes);

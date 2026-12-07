@@ -6,6 +6,7 @@ import { convocacao, escala, evento, funcao, pessoaFuncao, registroAcao, tipoEve
 
 import type { StatusConvocacao, StatusEscala } from "../domain/convite";
 import type { LinhaDaMontagem } from "../domain/montagem";
+import { nomesNaOrdem, ordenarFuncoes } from "../domain/ordem-das-funcoes";
 
 // Leituras das telas da escala (Montar escala, lista, aprovação, Início). Lê também pessoa_evento,
 // pessoa_funcao, disponibilidade e pedido_sdc só para consulta (docs/07 §2.3).
@@ -154,6 +155,19 @@ function idsDePessoa(valor: unknown): string[] {
   return miolo === "" ? [] : miolo.split(",");
 }
 
+type FuncaoListada = { codigo: string | null; nome: string };
+
+function listaDeFuncoes(valor: FuncaoListada[] | null): string[] {
+  return nomesNaOrdem(valor ?? []);
+}
+
+function traineesNaOrdem(valor: { codigo: string | null; funcao: string; quantidade: number }[] | null): { funcao: string; quantidade: number }[] {
+  return ordenarFuncoes((valor ?? []).map((item) => ({ codigo: item.codigo, nome: item.funcao, quantidade: item.quantidade }))).map(({ nome, quantidade }) => ({
+    funcao: nome,
+    quantidade,
+  }));
+}
+
 export function criarConsultaDaEscala(executor: Executor) {
   return {
     async eventoDaMontagem(eventoId: string): Promise<EventoDaMontagem | null> {
@@ -231,7 +245,7 @@ export function criarConsultaDaEscala(executor: Executor) {
         distancia_km: string | null;
         conflitos: string[] | null;
         principal: boolean;
-        outras_funcoes: string[] | null;
+        outras_funcoes: FuncaoListada[] | null;
         da_principal: { deslocamento: string | null; precisa_hotel: boolean } | null;
         cargo_do_evento: boolean | null;
         cidade: string | null;
@@ -249,12 +263,13 @@ export function criarConsultaDaEscala(executor: Executor) {
                  where c2.pessoa_id = c.pessoa_id and c2.status in ('SUGERIDA', 'CONVIDADA', 'ACEITA')
                    and outro.id <> ev.id and outro.inicio <= ev.fim and outro.fim >= ev.inicio) as conflitos,
                c.principal,
-               (select array_agg(distinct coalesce(f3.nome, 'Função sem nome'))
-                  from ${convocacao} c3
-                  join ${escala} e3 on e3.id = c3.escala_id and e3.deleted_at is null
-                  left join ${funcao} f3 on f3.id = e3.funcao_id
-                 where c3.pessoa_id = c.pessoa_id and e3.evento_id = e.evento_id and c3.id <> c.id
-                   and c3.status in ('SUGERIDA', 'CONVIDADA', 'ACEITA')) as outras_funcoes,
+               (select coalesce(json_agg(json_build_object('codigo', codigo, 'nome', nome)), '[]'::json)
+                  from (select distinct f3.codigo as codigo, coalesce(f3.nome, 'Função sem nome') as nome
+                          from ${convocacao} c3
+                          join ${escala} e3 on e3.id = c3.escala_id and e3.deleted_at is null
+                          left join ${funcao} f3 on f3.id = e3.funcao_id
+                         where c3.pessoa_id = c.pessoa_id and e3.evento_id = e.evento_id and c3.id <> c.id
+                           and c3.status in ('SUGERIDA', 'CONVIDADA', 'ACEITA')) distintas) as outras_funcoes,
                (select json_build_object('deslocamento', c4.deslocamento, 'precisa_hotel', c4.precisa_hotel)
                   from ${convocacao} c4
                   join ${escala} e4 on e4.id = c4.escala_id and e4.deleted_at is null
@@ -292,7 +307,7 @@ export function criarConsultaDaEscala(executor: Executor) {
         distanciaKm: numero(linha.distancia_km),
         conflitos: linha.conflitos ?? [],
         principal: linha.principal,
-        outrasFuncoes: linha.outras_funcoes ?? [],
+        outrasFuncoes: listaDeFuncoes(linha.outras_funcoes),
         cargoDoEvento: linha.cargo_do_evento ?? false,
         cidade: linha.cidade,
         // situacao tem CHECK no banco; o cancelado ficou de fora na consulta.
@@ -318,11 +333,11 @@ export function criarConsultaDaEscala(executor: Executor) {
     },
 
     async funcoesAtivas(): Promise<{ id: string; codigo: string; nome: string }[]> {
-      return executor
+      const linhas = await executor
         .select({ id: funcao.id, codigo: funcao.codigo, nome: funcao.nome })
         .from(funcao)
-        .where(eq(funcao.ativo, true))
-        .orderBy(asc(funcao.nome));
+        .where(eq(funcao.ativo, true));
+      return ordenarFuncoes(linhas);
     },
 
     async linhaParaSugestao(escalaId: string): Promise<LinhaParaSugestao | null> {
@@ -385,7 +400,7 @@ export function criarConsultaDaEscala(executor: Executor) {
         ultimo_evento: string | null;
         dias_desde_ultima: number | null;
         ja_na_linha: boolean;
-        funcoes_no_evento: string[] | null;
+        funcoes_no_evento: FuncaoListada[] | null;
         conflitos: string[] | null;
       }>(sql`
         with este as (select id, inicio, fim from ${evento} where id = ${linha.eventoId}),
@@ -405,12 +420,13 @@ export function criarConsultaDaEscala(executor: Executor) {
                exists (select 1 from ${convocacao} c
                         where c.pessoa_id = pe.pessoa_id and c.escala_id = ${linha.escalaId}
                           and c.status in ('SUGERIDA', 'CONVIDADA', 'ACEITA')) as ja_na_linha,
-               (select array_agg(distinct coalesce(f.nome, 'Função sem nome'))
-                  from ${convocacao} c
-                  join ${escala} e on e.id = c.escala_id and e.deleted_at is null
-                  left join ${funcao} f on f.id = e.funcao_id
-                 where c.pessoa_id = pe.pessoa_id and e.evento_id = ${linha.eventoId} and e.id <> ${linha.escalaId}
-                   and c.status in ('SUGERIDA', 'CONVIDADA', 'ACEITA')) as funcoes_no_evento,
+               (select coalesce(json_agg(json_build_object('codigo', codigo, 'nome', nome)), '[]'::json)
+                  from (select distinct f.codigo as codigo, coalesce(f.nome, 'Função sem nome') as nome
+                          from ${convocacao} c
+                          join ${escala} e on e.id = c.escala_id and e.deleted_at is null
+                          left join ${funcao} f on f.id = e.funcao_id
+                         where c.pessoa_id = pe.pessoa_id and e.evento_id = ${linha.eventoId} and e.id <> ${linha.escalaId}
+                           and c.status in ('SUGERIDA', 'CONVIDADA', 'ACEITA')) distintas) as funcoes_no_evento,
                (select array_agg(distinct coalesce(outro.codigo, outro.nome))
                   from ${convocacao} c
                   join ${escala} e on e.id = c.escala_id and e.deleted_at is null
@@ -435,7 +451,7 @@ export function criarConsultaDaEscala(executor: Executor) {
         ultimoEvento: linhaDoBanco.ultimo_evento,
         diasDesdeUltima: linhaDoBanco.dias_desde_ultima,
         jaNaLinha: linhaDoBanco.ja_na_linha,
-        funcoesNoEvento: linhaDoBanco.funcoes_no_evento ?? [],
+        funcoesNoEvento: listaDeFuncoes(linhaDoBanco.funcoes_no_evento),
         conflitos: linhaDoBanco.conflitos ?? [],
       }));
     },
@@ -542,7 +558,7 @@ export function criarConsultaDaEscala(executor: Executor) {
         nao_podem: number;
         sem_resposta: number;
         voo_sem_pedido: number;
-        trainees: { funcao: string; quantidade: number }[] | null;
+        trainees: { codigo: string | null; funcao: string; quantidade: number }[] | null;
       }>(sql`
         with ativas as (
           select e.evento_id, c.pessoa_id, c.deslocamento, e.funcao_id
@@ -561,13 +577,13 @@ export function criarConsultaDaEscala(executor: Executor) {
                  where a.evento_id = ev.id and a.deslocamento = 'VOO'
                    and not exists (select 1 from eventos.pedido_sdc ps
                                     where ps.evento_id = a.evento_id and ps.pessoa_id = a.pessoa_id and ps.tipo = 'VOO' and ps.situacao <> 'CANCELADO')) as voo_sem_pedido,
-               (select json_agg(json_build_object('funcao', x.nome, 'quantidade', x.quantidade))
-                  from (select coalesce(f.nome, 'Função sem nome') as nome, count(*)::int as quantidade
+               (select coalesce(json_agg(json_build_object('codigo', x.codigo, 'funcao', x.nome, 'quantidade', x.quantidade)), '[]'::json)
+                  from (select f.codigo as codigo, coalesce(f.nome, 'Função sem nome') as nome, count(*)::int as quantidade
                           from ativas a
                           join ${pessoaFuncao} pf on pf.pessoa_id = a.pessoa_id and pf.funcao_id = a.funcao_id and pf.nivel = 'TRAINEE'
                           left join ${funcao} f on f.id = a.funcao_id
                          where a.evento_id = ev.id
-                         group by f.nome) x) as trainees
+                         group by f.codigo, f.nome) x) as trainees
           from ${evento} ev
          where ev.id in (${ids})`);
       return resultado.rows.map((linha) => ({
@@ -575,7 +591,7 @@ export function criarConsultaDaEscala(executor: Executor) {
         disseramQueNaoPodem: linha.nao_podem,
         semRespostaNaEnquete: linha.sem_resposta,
         vooSemPedido: linha.voo_sem_pedido,
-        trainees: linha.trainees ?? [],
+        trainees: traineesNaOrdem(linha.trainees),
       }));
     },
 

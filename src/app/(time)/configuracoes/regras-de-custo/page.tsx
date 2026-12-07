@@ -41,6 +41,14 @@ function valorDaRegra(regra: RegraDeCusto): string {
   return regra.valorCentavos === null ? "—" : dinheiro(regra.valorCentavos);
 }
 
+function textoDaVigencia(vigencia: RegraDeCusto): string {
+  return vigencia.categoria === "LIMITE" ? (descricaoDosParametros(vigencia) ?? "—") : valorDaRegra(vigencia);
+}
+
+function resumoDaVigencia(vigencia: RegraDeCusto) {
+  return { vigenteDesde: vigencia.vigenteDesde, ativo: vigencia.ativo, texto: textoDaVigencia(vigencia) };
+}
+
 function hojeEmSaoPaulo(agora: Date): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit" }).format(agora);
 }
@@ -84,11 +92,9 @@ function LinhaDaRegra({ regra, escrita, hoje }: { regra: RegraNaTela; escrita: b
               nome={[atual.nome, atual.tipoEventoNome].filter(Boolean).join(" · ")}
               hoje={hoje}
               campos={camposDaRegra(atual)}
-              historico={regra.historico.map((vigencia) => ({
-                vigenteDesde: vigencia.vigenteDesde,
-                ativo: vigencia.ativo,
-                texto: vigencia.categoria === "LIMITE" ? (descricaoDosParametros(vigencia) ?? "—") : valorDaRegra(vigencia),
-              }))}
+              atual={resumoDaVigencia(atual)}
+              proxima={regra.proxima ? resumoDaVigencia(regra.proxima) : null}
+              historico={regra.historico.map(resumoDaVigencia)}
             />
             {regra.valeHoje && (
               <FormularioDeAcao acao={desativarRegraAcao} aria-label={`Desativar ${atual.nome}`}>

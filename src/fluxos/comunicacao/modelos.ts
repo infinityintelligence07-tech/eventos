@@ -1,7 +1,6 @@
 import { bancoParaLeitura, RegraDeNegocioError, situacaoDaEscrita, transacao, type AtorDaEscrita } from "@/fluxos/_base";
 import {
   CHAVE_LINK_CUSTOS,
-  criarRepositorioComunicacao,
   type ExemploDePrevia,
   gerarCopy,
   gerarCopysDaEquipe,
@@ -18,6 +17,7 @@ import {
 } from "@/modules/comunicacao";
 
 import { type FaltaNaCopy, faltasDaCopy } from "./copys-na-tela";
+import { criarRepositorioDaComunicacao } from "./repositorio";
 
 // Configurações › Modelos de copy (docs/07 §6.8) e o link do formulário de custos (§11.1).
 
@@ -26,7 +26,7 @@ export type ModeloNaLista = { id: string; tipo: TipoDeModelo; nome: string; ativ
 export type ModelosDeCopy = { modelos: ModeloNaLista[]; linkCustos: string | null; escritaLiberada: boolean };
 
 export async function listarModelos(): Promise<ModelosDeCopy> {
-  const repo = criarRepositorioComunicacao(await bancoParaLeitura());
+  const repo = criarRepositorioDaComunicacao(await bancoParaLeitura());
   const modelos = await repo.modelos();
   return {
     modelos: modelos.map((modelo) => ({
@@ -56,7 +56,7 @@ const LIMITE_DE_EXEMPLOS = 40;
 
 /** Nulo = o modelo pedido não existe. */
 export async function carregarEditorDeModelo(modeloId: string | null, agora: Date): Promise<EditorDeModelo | null> {
-  const repo = criarRepositorioComunicacao(await bancoParaLeitura());
+  const repo = criarRepositorioDaComunicacao(await bancoParaLeitura());
   const modelo = modeloId ? await repo.modelo(modeloId) : null;
   if (modeloId && !modelo) return null;
   return {
@@ -75,7 +75,7 @@ export type PreviaNaTela = { partes: ParteDaCopy[]; faltando: FaltaNaCopy[]; err
 
 /** Prévia do texto em edição com uma pessoa de exemplo (sem pessoa: só saudação e link de custos). Não grava nada. */
 export async function previaDoModelo({ corpo, convocacaoId, eventoId }: PreviaDoModelo, agora: Date): Promise<PreviaNaTela> {
-  const repo = criarRepositorioComunicacao(await bancoParaLeitura());
+  const repo = criarRepositorioDaComunicacao(await bancoParaLeitura());
   // Modelo de reprovação de custo: os campos vêm da solicitação, não da escala. A prévia usa um exemplo fixo.
   if (/\{\{\s*custo\./.test(corpo)) {
     const copy = gerarCopy(corpo, {
@@ -105,7 +105,7 @@ export type ModeloSalvo = { id: string; ativo: boolean };
 export async function salvarModelo({ modeloId, ativar, ...texto }: SalvarModelo, ator: AtorDaEscrita, agora: Date): Promise<ModeloSalvo> {
   const registro = { usuarioId: ator.usuarioId, instante: agora };
   return transacao(ator, async (tx) => {
-    const repo = criarRepositorioComunicacao(tx);
+    const repo = criarRepositorioDaComunicacao(tx);
     let id: string;
     let ativo = false;
     if (modeloId) {
@@ -132,11 +132,11 @@ export async function salvarModelo({ modeloId, ativar, ...texto }: SalvarModelo,
 export async function definirModeloAtivo(modeloId: string, ativo: boolean, ator: AtorDaEscrita, agora: Date): Promise<void> {
   const registro = { usuarioId: ator.usuarioId, instante: agora };
   // Já no estado pedido: não há o que gravar nem registrar (toda transação de escrita precisa de um registro).
-  const atual = await criarRepositorioComunicacao(await bancoParaLeitura()).modelo(modeloId);
+  const atual = await criarRepositorioDaComunicacao(await bancoParaLeitura()).modelo(modeloId);
   if (!atual) throw new RegraDeNegocioError(MODELO_SUMIU);
   if (atual.ativo === ativo) return;
   await transacao(ator, async (tx) => {
-    const repo = criarRepositorioComunicacao(tx);
+    const repo = criarRepositorioDaComunicacao(tx);
     const existe = ativo ? (await repo.ativarModelo(modeloId, registro)) !== null : await repo.desativarModelo(modeloId, registro);
     if (!existe) throw new RegraDeNegocioError(MODELO_SUMIU);
   });
@@ -144,5 +144,5 @@ export async function definirModeloAtivo(modeloId: string, ativo: boolean, ator:
 
 /** Vazio apaga: a copy que usa {{link_custos}} fica bloqueada até alguém preencher (docs/07 §11.1). */
 export async function salvarLinkDeCustos(linkCustos: string | null, ator: AtorDaEscrita, agora: Date): Promise<void> {
-  await transacao(ator, (tx) => criarRepositorioComunicacao(tx).salvarConfiguracao(CHAVE_LINK_CUSTOS, linkCustos, { usuarioId: ator.usuarioId, instante: agora }));
+  await transacao(ator, (tx) => criarRepositorioDaComunicacao(tx).salvarConfiguracao(CHAVE_LINK_CUSTOS, linkCustos, { usuarioId: ator.usuarioId, instante: agora }));
 }

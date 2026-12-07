@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { MENSAGEM_ORIGEM_PROIBIDA } from "../origem-do-publico";
 import { salvarDadosDoEventoSchema } from "../schemas";
 import { dadosEditados, usaFila } from "../resumo";
 
@@ -26,8 +27,19 @@ describe("público e fila do evento", () => {
     [{ eventoId: ID, expectativaPublico: "1,5", atualizadoEm: "2026-10-28T12:00:00Z" }, false],
     [{ eventoId: ID, expectativaPublico: "10" }, false],
     [{ eventoId: "x", atualizadoEm: "2026-10-28T12:00:00Z" }, false],
+    [{ eventoId: ID, atualizadoEm: "2026-10-28T12:00:00Z", publicoOrigem: "META" }, false],
+    [{ eventoId: ID, atualizadoEm: "2026-10-28T12:00:00Z", publicoOrigem: "INSCRITOS" }, false],
+    [{ eventoId: ID, atualizadoEm: "2026-10-28T12:00:00Z", publicoOrigem: "MANUAL" }, false],
   ])("schema %#", (entrada, valido) => {
     expect(salvarDadosDoEventoSchema.safeParse(entrada).success).toBe(valido);
+  });
+
+  it("a borda recusa META e INSCRITOS com a mensagem da tela", () => {
+    for (const publicoOrigem of ["META", "INSCRITOS"]) {
+      const lido = salvarDadosDoEventoSchema.safeParse({ eventoId: ID, atualizadoEm: "2026-10-28T12:00:00Z", publicoOrigem });
+      expect(lido.success).toBe(false);
+      if (!lido.success) expect(lido.error.issues.some((issue) => issue.message === MENSAGEM_ORIGEM_PROIBIDA)).toBe(true);
+    }
   });
 
   it("vazio vira nulo", () => {

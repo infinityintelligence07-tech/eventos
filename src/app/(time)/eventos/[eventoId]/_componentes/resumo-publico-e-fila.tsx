@@ -7,6 +7,7 @@ import { useAtividade } from "../../../_componentes/ui/atividade";
 import { CampoDeTexto } from "../../../_componentes/ui/campo";
 import { type EstadoDoSalvamento, IndicadorDeSalvamento } from "../../../_componentes/ui/indicador-de-salvamento";
 import { useToastDoResultado } from "../../../_componentes/ui/toast";
+import { ajudaDaExpectativa } from "./ajuda-do-publico";
 
 type Acao = (estado: ResultadoAcao, form: FormData) => Promise<ResultadoAcao>;
 
@@ -19,6 +20,7 @@ export function PublicoEFila({
   atualizadoEm,
   expectativaPublico,
   pessoasNaFila,
+  publicoOrigem,
   usaFila,
   editavel,
 }: {
@@ -27,6 +29,7 @@ export function PublicoEFila({
   atualizadoEm: string;
   expectativaPublico: number | null;
   pessoasNaFila: number | null;
+  publicoOrigem: string | null;
   usaFila: boolean;
   editavel: boolean;
 }) {
@@ -97,7 +100,7 @@ export function PublicoEFila({
         onBlur={salvarSeMudou}
         onKeyDown={salvarComEnter}
         erros={erros.expectativaPublico}
-        ajuda="Vem do IAM Control (o maior entre a meta e os inscritos ativos). Corrija se souber de um número melhor. Muda a sugestão de líderes."
+        ajuda={ajudaDaExpectativa(publicoOrigem)}
       />
       {usaFila && (
         <div id="fila">

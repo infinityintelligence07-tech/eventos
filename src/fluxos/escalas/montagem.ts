@@ -13,6 +13,7 @@ import {
   type LinhaResumida,
   lerRegraGuiada,
   nivelParaSugestao,
+  ordenarLinhasDaEscala,
   ordenarSugestoes,
   pontosDeAtencao,
   type PontoDeAtencao,
@@ -77,13 +78,14 @@ export async function carregarMontagem(eventoId: string): Promise<MontagemDaEsca
   const evento = await consulta.eventoDaMontagem(eventoId);
   if (!evento) return null;
 
-  const [linhasDaTela, convocacoes, historico, funcoes, [atencao]] = await Promise.all([
+  const [linhasBrutas, convocacoes, historico, funcoes, [atencao]] = await Promise.all([
     consulta.linhasDaTela(eventoId),
     consulta.convocacoesDaTela(eventoId),
     consulta.historicoDaEscala(eventoId),
     consulta.funcoesAtivas(),
     consulta.situacaoParaAtencao([eventoId]),
   ]);
+  const linhasDaTela = ordenarLinhasDaEscala(linhasBrutas);
 
   const nomes = new Map(funcoes.map((funcao) => [funcao.codigo, funcao.nome]));
   const nomeDaFuncao = (codigo: string) => nomes.get(codigo) ?? codigo;
