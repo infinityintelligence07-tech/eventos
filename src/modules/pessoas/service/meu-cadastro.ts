@@ -1,6 +1,7 @@
 import { camposAlterados } from "../domain/auditoria";
 import { FuncaoInvalidaError, PessoaNaoEncontradaError } from "../domain/cadastro";
 import { type FuncaoDoStaff, funcoesDepoisDoStaff, type MeuCadastro } from "../domain/meu-cadastro";
+import { alteracoesEfetivas, ConflitoDeCadastroError } from "../domain/patch-booleano";
 import type { Autoria, RepositorioPerfil } from "./perfil";
 
 // "Meu cadastro" (docs/10): uma transação com tudo o que o staff preencheu. O registro_acao guarda só os nomes dos
@@ -37,18 +38,27 @@ export async function atualizarMeuCadastro(repo: RepositorioMeuCadastro, dados: 
   const invalidas = dados.funcoes.filter((funcaoId) => !ativas.has(funcaoId));
   if (invalidas.length > 0) throw new FuncaoInvalidaError(invalidas);
 
-  // Perfil: só o que o staff vê no formulário; o resto (fez Confronto, CNPJ, já tem camiseta) é do time.
+  // Sexo e modelo/tamanho: só o que mudou. Os três booleanos são PATCH com compare-and-set (ADR 0015, em revisão):
+  // o que não veio, ou veio com antes === depois, não entra no UPDATE e não apaga a correção do time.
   const perfilAntes = await repo.perfilAtual(pessoaId);
   const perfil = { sexo: dados.sexo, camisetaModelo: dados.camisetaModelo, camisetaTamanho: dados.camisetaTamanho };
-  const campos = camposAlterados(perfilAntes, perfil);
-  await repo.salvarPerfil({
-    pessoaId,
-    ...perfil,
-    possuiCamiseta: (perfilAntes?.possuiCamiseta as boolean | null | undefined) ?? null,
-    fezConfronto: (perfilAntes?.fezConfronto as boolean | null | undefined) ?? null,
-    temCnpj: (perfilAntes?.temCnpj as boolean | null | undefined) ?? null,
-    instante,
+  const efetivas = alteracoesEfetivas({
+    possuiCamiseta: dados.possuiCamiseta,
+    fezConfronto: dados.fezConfronto,
+    temCnpj: dados.temCnpj,
   });
+  const campos = [...camposAlterados(perfilAntes, perfil), ...efetivas.map((alteracao) => alteracao.campo)];
+  if (campos.length > 0) {
+    const linhas = await repo.salvarPerfil({
+      pessoaId,
+      instante,
+      ...(campos.includes("sexo") ? { sexo: dados.sexo } : {}),
+      ...(campos.includes("camisetaModelo") ? { camisetaModelo: dados.camisetaModelo } : {}),
+      ...(campos.includes("camisetaTamanho") ? { camisetaTamanho: dados.camisetaTamanho } : {}),
+      booleanos: efetivas,
+    });
+    if (linhas === 0) throw efetivas.length > 0 ? new ConflitoDeCadastroError() : new PessoaNaoEncontradaError(pessoaId);
+  }
 
   const funcoesAntes = await repo.funcoesComId(pessoaId);
   const funcoes = funcoesDepoisDoStaff(funcoesAntes, dados.funcoes);

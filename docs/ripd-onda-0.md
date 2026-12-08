@@ -10,6 +10,7 @@ Travam o PR-16, cada um **PENDENTE** (decisão do usuário ainda não tomada): c
 - **0007.** Entregar à agência (SDC), só para comprar o voo, os dados do passageiro que o bilhete pede. Decisão do usuário: essa leitura está autorizada para a compra, sem pedido de aprovação a outra pessoa. Não serve a outra tela.
 - **0008.** Exportar custos do staff para o financeiro, no período pedido.
 - **0014.** O titular vê o próprio dado (nascimento e foto), sem registro em `acesso_dado_pessoal` por ser acesso do próprio titular. [ADR 0014](adr/0014-leitura-do-proprio-dado-pessoal.md).
+- **0015.** O titular confere e corrige três dados do próprio cadastro de staff: se já tem a camiseta, se fez o Confronto e se tem CNPJ. Só sim ou não; o número do CNPJ não é pedido. O time também pode corrigir esses três. ADR 0015 (em revisão).
 
 ## Base legal proposta
 
@@ -24,6 +25,7 @@ Titulares: pessoas escaladas em evento (staff). No 0007, só quem tem pedido de 
 | 0006 | Coordenada de residência (`pessoa_evento.lat/lng`) e do local. Dado pessoal. Sai arredondada, para o OSRM na rede nossa. O cache guarda HMAC, não o número. | Endereço por extenso, nome, CPF |
 | 0007 | Nome completo, telefone, cidade de origem, CPF, data de nascimento. Na tela, o CPF fica mascarado (`***.***.***-**`). A revelação do CPF completo é **risco aceito pelo usuário**: decisão do usuário (responsável pelo produto), 08/12/2026, 09:36 (UTC-3), no chat do agente Mourinho, repassada pelo Gerente de Projetos. Opção escolhida pelo usuário no cartão de pergunta (texto da opção): "Basta estar logado, com registro no log". Paráfrase repassada pelo agente Mourinho: "Basta estar logado para revelar o CPF completo, com registro no log". Cada revelação será registrada (a implementar no PR-16): a linha em `eventos.acesso_dado_pessoal` desfaz com o `ROLLBACK` da chamada; o rastro durável é `eventos.tentativa_leitura_sdc`, commitada antes da chamada com `modo = REVELACAO`, mais o pgaudit quando o DevOps ligar a extensão (ver seção Teto, taxa e rastro). Não há 2FA. O CPF não vai para logs de aplicação (requisito do PR-16: redator e teste do CPF sentinela). | E-mail, rua, PIX, documento de identidade além do CPF, escala, custos |
 | 0008 | Proposta de colunas, **PENDENTE** (decisão do usuário ainda não tomada): protocolo, função, código do evento, status, nível de exceção, total, `criado_em`, `pago_em`. Quem exporta também está **PENDENTE** (decisão do usuário ainda não tomada). | CPF, e-mail, telefone, PIX, endereço, nome, parecer |
+| 0015 | `pessoa_evento.possui_camiseta`, `pessoa_evento.fez_confronto` e `pessoa_evento.tem_cnpj`. Dado pessoal do staff, só sim ou não. O titular edita no Meu cadastro; o time corrige na ficha (`pessoas.editar`). A trilha (`registro_acao`) guarda quem, quando e o nome do campo, nunca o valor nem o `antes`. ADR 0015 (em revisão). | Número de CNPJ, CPF, e-mail, telefone, nome, valores anteriores |
 
 ## Operadores
 
@@ -42,6 +44,7 @@ Titulares: pessoas escaladas em evento (staff). No 0007, só quem tem pedido de 
 | Rastro da leitura desfeito por `ROLLBACK` | Log de aplicação commitado antes da chamada, sem CPF; pgaudit no papel, se o DevOps ligar a extensão. A tabela interna sozinha não basta |
 | Planilha com fórmula ou dado pessoal | CSV RFC 4180, XLS só `String`/`Number`, lista fechada, hash do arquivo, `Cache-Control: no-store` |
 | Quem exporta além do necessário | **PENDENTE** (decisão do usuário ainda não tomada): só a líder, ou os dois perfis. As colunas da exportação também estão **PENDENTE** (decisão do usuário ainda não tomada). Nada disso foi decidido aqui |
+| Staff e time se sobrescrevem em camiseta, Confronto ou CNPJ | Compare-and-set por valor (`IS NOT DISTINCT FROM`). 0 linhas desfaz a transação inteira, inclusive o `registro_acao`. O 409 devolve só o sim ou não atual desses três campos a quem já pode vê-los: o titular, ou quem tem `pessoas.editar`. A trilha continua sem o valor e sem o `antes`. Depois de respondido, o sim/não não volta a 'não informado'. |
 
 ## Retenção
 

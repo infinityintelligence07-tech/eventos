@@ -9,9 +9,6 @@ export type DadosSomenteLeitura = {
   nomeCompleto: string | null;
   email: string | null;
   telefone: string | null;
-  possuiCamiseta: boolean | null;
-  fezConfronto: boolean | null;
-  temCnpj: boolean | null;
 };
 
 function informado(valor: string | null): string {
@@ -25,16 +22,6 @@ function Campo({ id, rotulo, children }: { id: string; rotulo: string; children:
       <dt id={id}>{rotulo}</dt>
       <dd aria-labelledby={id}>{children}</dd>
     </div>
-  );
-}
-
-function Confirmado({ valor }: { valor: boolean | null | undefined }) {
-  if (valor === null || valor === undefined) return "Aguardando confirmação do time";
-  return (
-    <>
-      {valor ? "Sim" : "Não"}
-      <span className="cadastro-ajuda"> confirmado pelo time</span>
-    </>
   );
 }
 
@@ -86,18 +73,6 @@ export function FichaSomenteLeitura({ dados, nascimentoEFoto }: { dados: DadosSo
         </Campo>
         <Campo id="cadastro-foto" rotulo="Foto">
           {fotoDo(nascimentoEFoto)}
-        </Campo>
-      </dl>
-      <h2>Dados que o time confirma</h2>
-      <dl>
-        <Campo id="cadastro-possui-camiseta" rotulo="Já tem a camiseta do staff">
-          <Confirmado valor={dados.possuiCamiseta} />
-        </Campo>
-        <Campo id="cadastro-fez-confronto" rotulo="Fez o Confronto">
-          <Confirmado valor={dados.fezConfronto} />
-        </Campo>
-        <Campo id="cadastro-tem-cnpj" rotulo="Tem CNPJ">
-          <Confirmado valor={dados.temCnpj} />
         </Campo>
       </dl>
     </section>

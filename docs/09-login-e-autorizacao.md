@@ -512,7 +512,7 @@ e na lista da revisão:
 
 | Action / fluxo | Entidade | Ação a registrar | `dados` (sem dado pessoal) |
 |---|---|---|---|
-| `salvarPerfilAcao` | `PESSOA` | `PERFIL_ALTERADO` | nomes dos campos mudados (`["sexo","camisetaTamanho"]`), nunca os valores |
+| `salvarPerfilAcao` | `PESSOA` | `PERFIL_ALTERADO` | nomes dos campos mudados (`["sexo","possuiCamiseta"]`), nunca os valores nem o `antes`. Camiseta, Confronto e CNPJ são PATCH com compare-and-set (ADR 0015, em revisão): 0 linhas = 409 e a transação desfaz, inclusive este registro |
 | `salvarCoordenadasAcao` | `PESSOA` | `COORDENADAS_ALTERADAS` | `{}` (as coordenadas não entram) |
 | `definirFuncoesAcao` | `PESSOA` | `FUNCOES_DEFINIDAS` | códigos e níveis das funções (de/para) |
 | `salvarVeiculoAcao` / remover | `PESSOA` | `VEICULO_SALVO` / `VEICULO_REMOVIDO` | só os nomes dos campos mudados (decisão de 29/10: o registro é imutável, então valores não entram) |

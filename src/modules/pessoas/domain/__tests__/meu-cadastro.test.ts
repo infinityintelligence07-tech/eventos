@@ -49,24 +49,24 @@ describe("meu cadastro: formulário", () => {
     expect(TAMANHOS_DE_CAMISETA).toContain("G1");
   });
 
-  it("não grava nome, e-mail, telefone nem o que o time confirma", () => {
-    const lido = meuCadastroSchema.parse({
-      ...valido,
-      email: "ana@exemplo.test",
-      telefone: "11999999999",
-      nomeCompleto: "Ana Souza",
-      nomeSocial: "Ana",
-      possuiCamiseta: true,
-      fezConfronto: false,
-      temCnpj: true,
+  it("recusa nome, e-mail, telefone, pessoaId e booleano sem antes/depois", () => {
+    for (const extra of [
+      { email: "ana@exemplo.test" },
+      { telefone: "11999999999" },
+      { nomeCompleto: "Ana Souza" },
+      { nomeSocial: "Ana" },
+      { pessoaId: A },
+      { possuiCamiseta: true },
+    ]) {
+      expect(meuCadastroSchema.safeParse({ ...valido, ...extra }).success).toBe(false);
+    }
+  });
+
+  it("aceita o PATCH dos booleanos com antes e depois", () => {
+    expect(meuCadastroSchema.parse({ ...valido, possuiCamiseta: { antes: false, depois: "true" }, temCnpj: { antes: "null", depois: null } })).toMatchObject({
+      possuiCamiseta: { antes: false, depois: true },
+      temCnpj: { antes: null, depois: null },
     });
-    expect(lido).not.toHaveProperty("email");
-    expect(lido).not.toHaveProperty("telefone");
-    expect(lido).not.toHaveProperty("nomeCompleto");
-    expect(lido).not.toHaveProperty("nomeSocial");
-    expect(lido).not.toHaveProperty("possuiCamiseta");
-    expect(lido).not.toHaveProperty("fezConfronto");
-    expect(lido).not.toHaveProperty("temCnpj");
   });
 });
 
