@@ -1,6 +1,22 @@
 -- PROPOSTA (não aplicada em lugar nenhum). Manifesto do seed de demonstração + papel app_eventos_seed.
 -- Expand puro: tabela nova e papel novo. Nenhuma linha existente é alterada.
 -- 1) Manifesto: o que o seed INSERIU (só INSERT; não há UPDATE). Nunca apagado; a limpeza marca removido_em.
+-- Leitura do manifesto pelos filtros do app (avisos-do-dia, excecoes-do-evento, linkDoWhatsApp): só SELECT.
+-- Ordem: no origin/main, app_eventos nasce na 0005 e app_eventos_worker na 0009; ambas vêm antes desta 0030.
+-- FAIL CLOSED (retrabalho 3): se app_eventos ou app_eventos_worker faltar, RAISE EXCEPTION (SQLSTATE 42704, undefined_object).
+-- A checagem vem ANTES de qualquer DDL, então a 0030 inteira aborta sem deixar nada criado, mesmo fora de transação.
+DO $$
+DECLARE faltam text[] := ARRAY[]::text[]; p text;
+BEGIN
+  FOREACH p IN ARRAY ARRAY['app_eventos','app_eventos_worker'] LOOP
+    IF to_regrole(p) IS NULL THEN faltam := faltam || p; END IF;
+  END LOOP;
+  IF cardinality(faltam) > 0 THEN
+    RAISE EXCEPTION '0030 abortada: papel(éis) ausente(s): %. Aplique antes a migration que cria o papel (0005/0009 do main).', array_to_string(faltam, ', ')
+      USING ERRCODE = 'undefined_object';
+  END IF;
+END $$;
+--> statement-breakpoint
 CREATE TABLE "eventos"."seed_item" (
 	"execucao" uuid NOT NULL,
 	"tabela" text NOT NULL,
@@ -69,26 +85,7 @@ CREATE POLICY app_eventos_seed_marcar ON eventos.seed_item FOR UPDATE TO app_eve
 --> statement-breakpoint
 CREATE POLICY app_eventos_seed_historico_insert ON eventos.registro_acao FOR INSERT TO app_eventos_seed WITH CHECK (true);
 --> statement-breakpoint
--- Leitura do manifesto pelos filtros do app (avisos-do-dia, excecoes-do-evento, linkDoWhatsApp): só SELECT.
--- Ordem: no origin/main, app_eventos nasce na 0005 e app_eventos_worker na 0009; ambas vêm antes desta 0030.
--- Mesmo assim o bloco é condicional (to_regrole): se um papel não existir, a 0030 NÃO falha; emite NOTICE e segue.
--- Nesse caso, o GRANT e a policy para o papel que faltou precisam ser reaplicados depois que ele existir, rodando de novo só este bloco (ele derruba e recria a policy).
-DO $$
-DECLARE papeis text[] := ARRAY[]::text[];
-BEGIN
-  IF to_regrole('app_eventos') IS NOT NULL THEN
-    papeis := papeis || 'app_eventos'::text;
-  ELSE
-    RAISE NOTICE '0030: papel app_eventos não existe; SELECT em eventos.seed_item não concedido a ele';
-  END IF;
-  IF to_regrole('app_eventos_worker') IS NOT NULL THEN
-    papeis := papeis || 'app_eventos_worker'::text;
-  ELSE
-    RAISE NOTICE '0030: papel app_eventos_worker não existe; SELECT em eventos.seed_item não concedido a ele';
-  END IF;
-  DROP POLICY IF EXISTS seed_item_leitura_app ON eventos.seed_item;  -- reaplicar o bloco é seguro
-  IF cardinality(papeis) > 0 THEN
-    EXECUTE format('GRANT SELECT ON eventos.seed_item TO %s', (SELECT string_agg(quote_ident(p), ', ') FROM unnest(papeis) p));
-    EXECUTE format('CREATE POLICY seed_item_leitura_app ON eventos.seed_item FOR SELECT TO %s USING (true)', (SELECT string_agg(quote_ident(p), ', ') FROM unnest(papeis) p));
-  END IF;
-END $$;
+-- Leitura do manifesto pelo app/worker (os dois papéis já foram exigidos no início desta migration).
+GRANT SELECT ON eventos.seed_item TO app_eventos, app_eventos_worker;
+--> statement-breakpoint
+CREATE POLICY seed_item_leitura_app ON eventos.seed_item FOR SELECT TO app_eventos, app_eventos_worker USING (true);
