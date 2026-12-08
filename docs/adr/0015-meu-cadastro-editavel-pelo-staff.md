@@ -1,6 +1,6 @@
 # ADR 0015 — Meu cadastro editável pelo staff (contato no GH e dados do Eventos)
 
-- **Status:** Aceito em 2026-12-08 pelo Gerente de Projetos, com respostas às perguntas 1 a 5. Aprovado com condições pela Segurança em 08/12/2026 (parecer M1 a M14, sem achado Crítico ou Alto). **Aplicar no GH segue PENDENTE** e só acontece depois de, nesta ordem: (1) **V9** (web e worker do Eventos fora do `postgres`, ver CDG-20); (2) **revisão do responsável pelo GH** (regra 3 do ADR 0001), que confirma se `core.pessoa.email` é usado para login, recuperação de senha ou notificação: se for, o achado sobe para **ALTO** e o e-mail de contato **deixa de ser editável**; (3) **OK explícito do usuário**. O prazo de retenção da `registro_acao` está **PENDENTE** com o usuário. O SQL é proposta e precisa de revisão do Dados (dono do SQL) e da Segurança.
+- **Status:** Aceito em 2026-12-08 pelo Gerente de Projetos, com respostas às perguntas 1 a 5. Aprovado com condições pela Segurança em 08/12/2026 (parecer M1 a M14, sem achado Crítico ou Alto). **Aplicar no GH segue PENDENTE** e só acontece depois de, nesta ordem: (1) **V9** (web e worker do Eventos fora do `postgres`, ver CDG-20); (2) **revisão do responsável pelo GH** (regra 3 do ADR 0001), que confirma se `core.pessoa.email` é usado para login, recuperação de senha ou notificação: se for, o achado sobe para **ALTO** e o e-mail de contato **deixa de ser editável**; (3) **OK explícito do usuário**. O prazo de retenção da `registro_acao` e a confirmação do uso de `core.pessoa.email` no GH vão na **pergunta única ao usuário**, junto com a revisão do GH (levada pelo Gerente). O dono dedicado da função (E10) é **condição**. O SQL é proposta e precisa de revisão do Dados (dono do SQL) e da Segurança.
 - **Arquivo sugerido:** `docs/adr/0015-meu-cadastro-editavel-pelo-staff.md`, com `docs/gh-proposta-editar-meu-cadastro.sql` e `docs/gh-proposta-editar-meu-cadastro.down.sql`.
 - **Relaciona:** [ADR 0001](0001-banco-pessoas-gh-eventos.md) (exceção às regras 3, 4 e 6), [ADR 0014](0014-leitura-do-proprio-dado-pessoal.md) (mesmo padrão de identidade), [ADR 0007](0007-dados-minimos-da-sdc.md) (CPF fora daqui; a SDC lê `nome_completo` como nome civil), [ADR 0016](0016-papel-do-job-colaboradores.md) (o sync grava em `core` só pela função `eventos.sincronizar_colaborador`).
 
@@ -28,7 +28,7 @@ Fatos do repositório (`main` 22cbe1b):
 
 ### 1. Escrita do grupo B: função `core.editar_meu_contato(...)`
 
-- `SECURITY DEFINER`, `VOLATILE`, `search_path = pg_catalog, pg_temp`, dono herdado de `core.pessoa` (dívida C6 do 0014, repetida).
+- `SECURITY DEFINER`, `VOLATILE`, `search_path = pg_catalog, pg_temp`, **dono dedicado** `gh_dono_editar_meu_contato` (nome provisório, do Dados), igual em tipo ao dono do 0016: `NOLOGIN`, `NOINHERIT`, sem `SUPERUSER`, sem `BYPASSRLS`, com grants por coluna e policies só no que a função lê e grava (condição **E10**). Não é o dono de `core.pessoa`.
 - Identidade só por `app.usuario_id` (setting de transação); exige pessoa e usuário ativos, sem `deleted_at`, e com `eventos.pessoa_evento`. Setting ausente ou inválido devolve `SEM_PESSOA`.
 - Recebe `p_alterar text[]` (só os campos mudados), os valores novos e os `p_antes_*`: o valor **cru** que a tela leu do banco. Trava a linha, compara valor a valor e devolve `CONFLITO` sem gravar (e sem o valor atual) se algum `antes` divergir; senão grava só os campos que de fato mudaram.
 - **Devolve o alvo real** (M4): `(resultado, campos, alvo_pessoa_id, alvo_usuario_id)`. O app grava `registro_acao.entidade_id` com `alvo_pessoa_id` e **falha, desfazendo a transação**, se divergir da pessoa esperada da sessão.
@@ -96,7 +96,7 @@ Decisão do Gerente de Projetos (resposta à pergunta 2, 08/12/2026): **o time n
 - Telefone (regra do Gerente de Projetos, 08/12/2026): gravado em **E.164**.
 - **Brasileiro:** normalizado para E.164. Sem DDI recebe `+55` (normalização derivada do leitor `telefoneParaWhatsApp`). Ganha o link do `wa.me`.
 - **Exterior:** aceito se vier com `+` e de 8 a 15 dígitos (`^\+[1-9][0-9]{7,14}$`, a mesma checagem da função). É gravado como foi digitado e fica **sem** link do `wa.me`.
-- **Suposição (conservadora, a confirmar):** "como foi digitado" quer dizer `+` e os dígitos, sem reformatação; só se tiram espaços, hífens e parênteses, para o valor passar na checagem da função.
+- **Decisão do Gerente de Projetos (08/12/2026, resposta ao ajuste 1):** "como foi digitado" quer dizer `+` e os dígitos, sem reformatação; o app tira só espaços, hífens e parênteses, para o valor passar na checagem da função. A função não remove separadores: se o app mandar o telefone com eles, recusa (22023).
 - Fora desses casos (sem `+` e não reconhecido como BR, ou `+` com menos de 8 ou mais de 15 dígitos), recusado (422). Vazio vira `NULL`. A tela mostra o BR com máscara.
 - O telefone e o e-mail não têm verificação de posse (M12): o time vê, ao lado do campo, "informado pelo próprio staff em dd/mm" (marcas `*_editado_em`), e a mensagem do `wa.me` não leva valores financeiros.
 
@@ -126,7 +126,13 @@ A SoD-3 compara `core.pessoa.email` da pessoa da solicitação com o e-mail do a
 - **E6 (ordem de entrada em produção).** Antes de ligar a edição do grupo B entram, nesta ordem: a migration das marcas; a mudança do sync (função do 0016, R3); o `coalesce` da SoD-3 (M3); o helper do C1 (E1). Senão a edição dura no máximo 30 min ou a SoD-3 se confunde. A **aplicação da função no iam-pessoas** só depois de V9, da revisão do GH e do OK explícito do usuário (ver Status).
 - **E7 (testes).** Só em **banco descartável local** (porta configurável, ex.: 55499), seed sintético; **nunca** na 55432 do usuário nem em banco remoto (M11). Roteiro: `/workspace/briefings/editar-meu-cadastro-testes-local.sh`. Cobrem: identidade (setting ausente, vazio, malformado e injeção → `SEM_PESSOA`; depois do `COMMIT` a mesma conexão volta a `SEM_PESSOA`; inativo ou sem `pessoa_evento` → `SEM_PESSOA`; o alvo devolvido é o do setting e o app o compara); permissões (`PUBLIC` e papéis ≠ `app_eventos` → 42501; V1b e V3); `search_path` sequestrado em `pg_temp`/`public`; `FORCE RLS` com dono comum → `SEM_PESSOA`; nome (vazio, espaços, NBSP, U+3000, ZWSP, RLO, BEL, sem letra, longo; aceita "José da Silva", "Zoë", "李雷"); e-mail e telefone (BR sem DDI com `+55`, exterior com `+` e 8 a 15 dígitos aceito, o resto recusado, `wa.me` só BR); CAS e 409 (antes cru, `NULL` contra `NULL`, tudo ou nada, sem valor na resposta, corrida entre duas sessões); marcas (`nome_completo_editado_em` e as outras); regra do sync (atualiza o nunca editado, vazio ou preenchido; não toca no editado, nem no esvaziado; nulo do IAM não apaga); SoD-3 com `coalesce(login, contato)`; **ordem de locks e deadlock com duas sessões** (a ordem antiga deadlocka; a nova não); `.down.sql`. Os testes de R2 (`CONFLITO_DE_VINCULO`) e R4 (`REATIVACAO_BLOQUEADA`) são da função do 0016.
 - **E8 (idas).** Medir no local com latência simulada (~115 ms): salvar com grupo B alterado não passa de **15** comandos (13 só com o grupo A).
-- **E9 (aplicação e registro).** Aplicação no GH pelo `apply_migration` do conector, VERIFICAR logo depois (V1 a V9) e registro fora do journal do GH (quem, quando, sha256), como S6 e S7 do 0014.
+- **E9 (aplicação e registro).** Aplicação no GH pelo `apply_migration` do conector, VERIFICAR logo depois (V1 a V9, com V1c, V3b, V3c e V5b) e registro fora do journal do GH (quem, quando, sha256), como S6 e S7 do 0014.
+- **E10 (dono dedicado da função; decisão do Gerente de Projetos, 08/12/2026, 12:44 UTC-3; antes "endurecimento opcional").** A função `core.editar_meu_contato` pertence a um papel **próprio** `gh_dono_editar_meu_contato` (nome provisório; o Dados define): `NOLOGIN`, `NOINHERIT`, sem `SUPERUSER`, sem `BYPASSRLS`, sem `CREATEDB`/`CREATEROLE`, sem membership com outros papéis, sem ser dono de tabela.
+  - Grants por coluna, só o necessário: `USAGE` em `core` e `eventos`; `SELECT` em `core.pessoa` (`id, usuario_id, nome_completo, nome_social, email, telefone, ativo, deleted_at`) e em `core.usuario` (`id, ativo, deleted_at`); `UPDATE` nas 4 colunas de contato e em `atualizado_em` de `core.pessoa`; `SELECT` e `UPDATE` em `eventos.pessoa_evento (pessoa_id)` só porque `SELECT ... FOR UPDATE` exige `UPDATE`. Ele **não** lê `core.usuario.email` e **não** grava as marcas.
+  - Policies, uma por comando usado, só `TO` o dono: `SELECT` e `UPDATE` em `core.pessoa`, `SELECT` em `core.usuario`, `SELECT` e `UPDATE` (trava) em `eventos.pessoa_evento` (5 policies). O recorte "só a própria linha" continua na função (`WHERE u.id = v_usuario`), não na RLS.
+  - **Um papel por função.** O 0016 (Decisão 2) só diz "um papel dedicado, nome a definir pelo Dados" e não define um papel compartilhado; o dono da `eventos.sincronizar_colaborador` precisa de `INSERT`/`UPDATE` em `core.usuario` e da trilha, que esta função não usa. Compartilhar somaria privilégios a quem não precisa deles. O papel NOLOGIN não gasta vaga no pooler.
+  - O SQL proposto cria o papel, os grants e as policies, e troca o dono da função. A pré-checagem aborta se o papel já existir com atributo proibido (`BYPASSRLS`, `LOGIN`, `INHERIT`…) ou com membership. O `.down.sql` remove a função, as 5 policies e o papel.
+  - Sem a policy, a função falha fechada (`SEM_PESSOA`) e não grava em silêncio (testado).
 
 ### Exceção às regras 3, 4 e 6 do ADR 0001
 
@@ -134,7 +140,7 @@ A regra 4 manda o que só o Eventos precisa para o schema `eventos`; a 6 dá a c
 
 **Acoplamento (M10).** A função do `core` referencia `eventos.pessoa_evento` (é o primeiro objeto do `core` que depende do schema do Eventos). Como o plpgsql liga tarde, renomear essa tabela no Eventos só quebra em tempo de execução (`42P01`). A baseline do GH-System deve declarar o acoplamento, e o Eventos ganha um teste de contrato (a função existe e roda com um seed). A alternativa sem acoplamento (passar o "é staff" por outra via) fica registrada e não é adotada.
 
-**Dependência de papel (M5, CDG-20).** Se o Eventos conectar como `postgres`, o `REVOKE`/`GRANT` desta função não protege nada: o dono executa qualquer função e escreve em qualquer tabela. Por isso o V9 é condição bloqueante, e o aceite de risco do usuário de 08/12/2026 **não** cobre a aplicação de permissões no iam-pessoas. Um dono dedicado (`NOLOGIN`, sem `BYPASSRLS`, com grants por coluna e policies próprias) reduz o dano e fica como endurecimento opcional, não como condição; sem as policies a função cai em `SEM_PESSOA` em silêncio.
+**Dependência de papel (M5, CDG-20).** Se o Eventos conectar como `postgres`, o `REVOKE`/`GRANT` desta função não protege nada: o dono executa qualquer função e escreve em qualquer tabela. Por isso o V9 é condição bloqueante, e o aceite de risco do usuário de 08/12/2026 **não** cobre a aplicação de permissões no iam-pessoas. O dono dedicado (`NOLOGIN`, `NOINHERIT`, sem `BYPASSRLS`, com grants por coluna e policies próprias) reduz o dano e passou a ser **condição** (E10, decisão do Gerente de 08/12/2026). Ele não substitui o V9: com o Eventos conectado como `postgres`, quem tem a credencial continua podendo tudo. Sem as policies do dono, a função cai em `SEM_PESSOA` (falha fechada).
 
 ## Alternativas
 
@@ -165,7 +171,8 @@ A pergunta foi ao usuário. Resposta do Gerente de Projetos (pergunta 5, 08/12/2
 - (+) O IAM Control continua atualizando os campos de contato que o staff nunca editou, pela função do 0016.
 - (+) A trilha prova quem, quando, quais campos e (por HMAC) o conteúdo, amarrada à pessoa realmente alterada.
 - (−) Salvar com o grupo B alterado custa 15 comandos (+1 em relação a hoje); abrir não ganha ida.
-- (−) Mais uma função no GH fora do journal (drift), com a dívida C6 repetida e um acoplamento com `eventos.pessoa_evento`.
+- (−) Mais uma função no GH fora do journal (drift), com os grants e as policies do dono dedicado, e um acoplamento com `eventos.pessoa_evento`.
+- (+) **C6:** esta função **não soma** à dívida C6 (dono `postgres` com `BYPASSRLS`), porque o dono é dedicado e sem `BYPASSRLS`. O C6 das demais funções e tabelas (dono `postgres`) continua como dívida, como no 0016.
 - (−) O HMAC é dado pseudonimizado: pede aviso no RIPD e, para eliminação do titular, a aposentadoria da versão da chave.
 - (−) O nome completo editável muda o dado que a SDC usa como nome civil (ADR 0007): a SDC deve ler com a marca e o time ver "informado pelo staff".
 - (−) Sem a troca de papel do CDG-20, a garantia desta função não vale (V9).
@@ -188,20 +195,21 @@ A pergunta foi ao usuário. Resposta do Gerente de Projetos (pergunta 5, 08/12/2
 | M12 BAIXO | Selo "informado pelo próprio staff em dd/mm" e `wa.me` sem valores financeiros (§4). |
 | M13 sem achado | O 409 mostra o valor atual ao titular: aceito; confirmado em §3. |
 | M14 BAIXO | Texto da tela: "sem os valores em claro" (Handoff para UI/UX). |
+| E10 (Gerente, 08/12/2026) | Dono dedicado da função: papel próprio `NOLOGIN`, `NOINHERIT`, sem `BYPASSRLS`, grants por coluna, 5 policies só dele (E10; SQL: passo 2, V1c, V3b, V3c, V5b; `.down`). |
 
 ## Handoffs
 
 - **Privacidade/RIPD** (não edito o RIPD): registrar que (a) o HMAC e qualquer máscara são **dado pessoal pseudonimizado** (LGPD art. 12 e art. 13 §4º); (b) o **nome completo editável** muda o dado usado pela SDC; (c) base legal e finalidade da trilha; (d) a eliminação do titular se faz aposentando a versão da chave, sem tocar a trilha imutável; (e) retenção da `registro_acao` **PENDENTE** com o usuário (hoje só a sugestão de `docs/09` §578-580, pendente em §775): a tela não promete prazo.
 - **UI/UX:** trocar "sem os valores" por "sem os valores em claro" e dizer a finalidade da trilha (auditoria e prestação de contas), sem prazo (M14); selo "informado pelo próprio staff em dd/mm" no time (M12); o 409 como em §3.
 - **Dev:** E1 a E8: helper do C1 e extensão do teste de fronteira, ordem função → `travarStaff`, HMAC e `entidade_id`, PATCH com `antes` cru, regras de validação numa fonte única, mapa de erros 42883/42501/22023/40P01 para a tela, `coalesce` da SoD-3, chamada de `eventos.sincronizar_colaborador`.
-- **Dados:** revisar o SQL (função, V1 a V9, `.down`), a migration das marcas, os ramos R2/R4 do 0016 sem inverter a ordem dos locks, e o dono dedicado opcional.
+- **Dados:** revisar o SQL (função, V1 a V9, `.down`), a migration das marcas, os ramos R2/R4 do 0016 sem inverter a ordem dos locks, e o dono dedicado (E10: nome do papel, grants e policies).
 - **Responsável pelo GH:** revisão da regra 3 do ADR 0001 e **confirmação de que `core.pessoa.email` não é usado para login, recuperação de senha ou notificação** (se for: achado ALTO e e-mail de contato não editável).
 - **DevOps:** V9 e a troca de papel do CDG-20 (runbook `eventos-troca-papel-banco.md`).
 
 ## PENDENTES
 
 - Aplicação no iam-pessoas: V9, revisão do responsável pelo GH (regra 3) e OK explícito do usuário.
-- Confirmação do uso de `core.pessoa.email` no GH (login, recuperação de senha, notificação).
-- Prazo de retenção da `registro_acao` (com o usuário).
+- **Pergunta única ao usuário** (levada pelo Gerente), com três itens: (a) a revisão do responsável pelo GH; (b) se `core.pessoa.email` é usado no GH para login, recuperação de senha ou notificação (se for, o achado sobe para ALTO e o e-mail de contato deixa de ser editável); (c) o prazo de retenção da `registro_acao`.
+- Dono dedicado (E10): nome definitivo do papel (Dados) e revisão do SQL do dono, dos grants e das policies (Dados e Segurança).
 - Baseline do GH-System incorporar a função (com o acoplamento declarado).
 - Decisão do upload de foto (usuário).

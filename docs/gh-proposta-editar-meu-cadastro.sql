@@ -1,7 +1,8 @@
 -- =====================================================================================
 -- docs/gh-proposta-editar-meu-cadastro.sql
 -- PROPOSTA do Arquiteto (ADR 0015), ainda SEM revisão do Dados (dono do SQL) e da Segurança de produção.
--- Revisada após o parecer da Segurança de 08/12/2026 (M1 a M14, sem Crítico nem Alto).
+-- Revisada após o parecer da Segurança de 08/12/2026 (M1 a M14, sem Crítico nem Alto) e após as respostas do Gerente
+--   de Projetos de 08/12/2026 (12:44 UTC-3): dono dedicado da função é CONDIÇÃO (E10).
 -- Função no iam-pessoas (banco do GH) para o Meu cadastro do Eventos: o staff edita o PRÓPRIO contato
 -- (nome_completo, nome_social, email de contato, telefone) em core.pessoa. Não mexe em core.usuario (login).
 -- NÃO é migration do Eventos e não roda no deploy.
@@ -38,12 +39,18 @@
 --     e-mail e telefone vazios viram NULL. O app grava nome_completo_editado_em (e as demais marcas) para os campos devolvidos.
 --   - Telefone chega normalizado pelo app em E.164: BR sem DDI recebe +55; estrangeiro só é aceito se já vier em
 --     E.164 válido com "+". Aqui só se confere o formato geral (sem exigir 55); estrangeiro válido não é recusado.
+--     Exterior (decisão do Gerente de Projetos, 08/12/2026): o valor gravado fica "+" e os dígitos; o app tira só espaços,
+--     hífens e parênteses. A função não normaliza separadores do telefone: recusa se o app mandar com eles.
 --   - Mensagens de erro nunca trazem o valor recebido (LGPD; nada de dado pessoal em log).
 -- LIMITE ASSUMIDO (M6): A identidade vem de um GUC (app.usuario_id) que o chamador grava e que pode ser forjado: a função protege contra escrita acidental em outra pessoa, não contra código malicioso nem injeção de SQL com o papel app_eventos.
--- DÍVIDA (C6 do ADR 0014, repetida): dono herdado de core.pessoa (em produção, postgres com BYPASSRLS). Um dono dedicado
---   NOLOGIN, sem BYPASSRLS, com grants por coluna e policies próprias (SELECT em pessoa/usuario/pessoa_evento, UPDATE em
---   core.pessoa) é endurecimento opcional (parecer M5); sem as policies a função cai em SEM_PESSOA em silêncio.
---   Dono comum com FORCE RLS e sem policy => o SELECT ... FOR UPDATE não acha a linha => 'SEM_PESSOA' (falha fechada).
+-- DONO DEDICADO (condição E10 do ADR 0015; igual em tipo ao do ADR 0016, Decisão 2): a função é de um papel próprio,
+--   gh_dono_editar_meu_contato (nome provisório, do Dados): NOLOGIN, NOINHERIT, sem SUPERUSER, sem BYPASSRLS, sem CREATEDB/CREATEROLE.
+--   Ele recebe só o necessário: USAGE nos schemas core e eventos; SELECT por coluna no que lê; UPDATE por coluna no que
+--   grava (4 colunas de contato e atualizado_em de core.pessoa); UPDATE (pessoa_id) em eventos.pessoa_evento só porque
+--   o SELECT ... FOR UPDATE exige UPDATE; e uma policy para ele (TO gh_dono_editar_meu_contato) por comando usado em cada uma das 3 tabelas.
+--   Não é o dono de core.pessoa nem de eventos.pessoa_evento e não é membro de nenhum papel de app. Um papel por função:
+--   NÃO é o papel do dono de eventos.sincronizar_colaborador (0016), que precisa de INSERT/UPDATE em core.usuario e de trilha.
+--   Atributos proibidos do papel (SUPERUSER, BYPASSRLS, LOGIN, herança) e membership fazem a pré-checagem abortar.
 -- ACOPLAMENTO (M10): esta é a primeira função do core que lê um objeto do Eventos (eventos.pessoa_evento). plpgsql liga
 --   tarde: renomear essa tabela quebra em tempo de execução (42P01). Teste de contrato no Eventos: a função existe e roda
 --   com um seed. A função entra na baseline do GH-System com esse acoplamento declarado.
@@ -70,13 +77,63 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = 'app_eventos') THEN
     RAISE EXCEPTION 'Pré-checagem falhou: papel app_eventos não existe';
   END IF;
+  -- Dono dedicado (E10): se o papel já existe, ele precisa ser o papel certo. Se não existe, o passo 2 o cria.
+  IF EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = 'gh_dono_editar_meu_contato'
+             AND (rolsuper OR rolbypassrls OR rolcanlogin OR rolinherit OR rolcreatedb OR rolcreaterole OR rolreplication)) THEN
+    RAISE EXCEPTION 'Pré-checagem falhou: o papel gh_dono_editar_meu_contato existe com atributo proibido (precisa ser NOLOGIN, NOINHERIT, sem SUPERUSER, sem BYPASSRLS)';
+  END IF;
+  IF EXISTS (SELECT 1 FROM pg_catalog.pg_auth_members m JOIN pg_catalog.pg_roles r ON r.oid = m.member
+              WHERE r.rolname = 'gh_dono_editar_meu_contato')
+     OR EXISTS (SELECT 1 FROM pg_catalog.pg_auth_members m JOIN pg_catalog.pg_roles r ON r.oid = m.roleid
+                 WHERE r.rolname = 'gh_dono_editar_meu_contato') THEN
+    RAISE EXCEPTION 'Pré-checagem falhou: o papel gh_dono_editar_meu_contato participa de membership (deve ser isolado)';
+  END IF;
   -- A validação de nome usa [[:alpha:]]: o locale do banco precisa classificar letras Unicode.
   IF NOT (E'\u00e9' ~ '[[:alpha:]]' AND E'\u674e' ~ '[[:alpha:]]') THEN
     RAISE EXCEPTION 'Pré-checagem falhou: o locale do banco não classifica letras Unicode em [[:alpha:]]';
   END IF;
 END $$;
 
--- 2) Função: altera só a pessoa ligada a app.usuario_id (setting de transação gravado pelo app).
+-- 2) Dono dedicado da função (E10). Criação idempotente; os atributos são reafirmados.
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = 'gh_dono_editar_meu_contato') THEN
+    CREATE ROLE gh_dono_editar_meu_contato NOLOGIN NOINHERIT NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION;
+  END IF;
+END $$;
+ALTER ROLE gh_dono_editar_meu_contato NOLOGIN NOINHERIT NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION;
+
+GRANT USAGE ON SCHEMA core, eventos TO gh_dono_editar_meu_contato;
+-- Leitura: colunas usadas pela identidade e pela comparação valor a valor.
+GRANT SELECT (id, usuario_id, nome_completo, nome_social, email, telefone, ativo, deleted_at) ON core.pessoa TO gh_dono_editar_meu_contato;
+GRANT SELECT (id, ativo, deleted_at) ON core.usuario TO gh_dono_editar_meu_contato;
+-- Escrita: só as 4 colunas de contato e atualizado_em.
+GRANT UPDATE (nome_completo, nome_social, email, telefone, atualizado_em) ON core.pessoa TO gh_dono_editar_meu_contato;
+-- pessoa_evento: só a trava (SELECT ... FOR UPDATE exige UPDATE na coluna). O dono NÃO grava marcas.
+GRANT SELECT (pessoa_id), UPDATE (pessoa_id) ON eventos.pessoa_evento TO gh_dono_editar_meu_contato;
+
+-- Policies do dono, só para ele (TO gh_dono_editar_meu_contato) e só nos comandos usados. USING/WITH CHECK (true): o recorte "só a própria
+-- linha" é feito pela função (WHERE u.id = v_usuario), não pela RLS. Sem policy => a função cai em SEM_PESSOA (falha fechada).
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_catalog.pg_policies WHERE schemaname='core' AND tablename='pessoa' AND policyname='editar_meu_contato_dono_select') THEN
+    CREATE POLICY editar_meu_contato_dono_select ON core.pessoa FOR SELECT TO gh_dono_editar_meu_contato USING (true);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_catalog.pg_policies WHERE schemaname='core' AND tablename='pessoa' AND policyname='editar_meu_contato_dono_update') THEN
+    CREATE POLICY editar_meu_contato_dono_update ON core.pessoa FOR UPDATE TO gh_dono_editar_meu_contato USING (true) WITH CHECK (true);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_catalog.pg_policies WHERE schemaname='core' AND tablename='usuario' AND policyname='editar_meu_contato_dono_select') THEN
+    CREATE POLICY editar_meu_contato_dono_select ON core.usuario FOR SELECT TO gh_dono_editar_meu_contato USING (true);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_catalog.pg_policies WHERE schemaname='eventos' AND tablename='pessoa_evento' AND policyname='editar_meu_contato_dono_select') THEN
+    CREATE POLICY editar_meu_contato_dono_select ON eventos.pessoa_evento FOR SELECT TO gh_dono_editar_meu_contato USING (true);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_catalog.pg_policies WHERE schemaname='eventos' AND tablename='pessoa_evento' AND policyname='editar_meu_contato_dono_lock') THEN
+    CREATE POLICY editar_meu_contato_dono_lock ON eventos.pessoa_evento FOR UPDATE TO gh_dono_editar_meu_contato USING (true) WITH CHECK (true);
+  END IF;
+END $$;
+
+-- 3) Função: altera só a pessoa ligada a app.usuario_id (setting de transação gravado pelo app).
 CREATE OR REPLACE FUNCTION core.editar_meu_contato(
   p_alterar             text[],
   p_nome_completo       text DEFAULT NULL,
@@ -204,19 +261,10 @@ $$;
 COMMENT ON FUNCTION core.editar_meu_contato(text[], text, text, text, text, text, text, text, text) IS
   'Meu cadastro do Eventos: o staff altera o próprio contato (nome completo, nome social, e-mail de contato, telefone) na pessoa do usuário em app.usuario_id. Não toca core.usuario. A identidade vem de um GUC (app.usuario_id) que o chamador grava e que pode ser forjado: a função protege contra escrita acidental em outra pessoa, não contra código malicioso nem injeção de SQL com o papel app_eventos. ADR 0015.';
 
--- 3) Dono = dono de core.pessoa (o definer escreve com os direitos dele).
-DO $$
-DECLARE dono name;
-BEGIN
-  SELECT r.rolname INTO dono
-    FROM pg_catalog.pg_class c
-    JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
-    JOIN pg_catalog.pg_roles r ON r.oid = c.relowner
-   WHERE n.nspname = 'core' AND c.relname = 'pessoa';
-  EXECUTE format('ALTER FUNCTION core.editar_meu_contato(text[], text, text, text, text, text, text, text, text) OWNER TO %I', dono);
-END $$;
+-- 4) Dono da função = dono dedicado (E10), NÃO o dono de core.pessoa.
+ALTER FUNCTION core.editar_meu_contato(text[], text, text, text, text, text, text, text, text) OWNER TO gh_dono_editar_meu_contato;
 
--- 4) Grant mínimo: EXECUTE só para o papel de escrita do Eventos. Supabase concede EXECUTE por default privileges: revogar.
+-- 5) Grant mínimo: EXECUTE só para o papel de escrita do Eventos. Supabase concede EXECUTE por default privileges: revogar.
 REVOKE ALL ON FUNCTION core.editar_meu_contato(text[], text, text, text, text, text, text, text, text) FROM PUBLIC;
 DO $$
 DECLARE r text;
@@ -248,17 +296,18 @@ COMMIT;
 -- ======================== VERIFICAR (pós-aplicação, só catálogo) ========================
 -- Só catálogo: não chama a função, não lê dado pessoal. Qualquer divergência = rodar o .down e reportar.
 
--- V1) Função existe, SECURITY DEFINER, VOLATILE, search_path fixo, dono = dono de core.pessoa.
+-- V1) Função existe, SECURITY DEFINER, VOLATILE, search_path fixo, dono = DONO DEDICADO (E10), diferente do dono de core.pessoa.
 SELECT p.oid::regprocedure                           AS funcao,
        p.prosecdef                                   AS security_definer, -- true
        p.provolatile                                 AS volatilidade,     -- v
        p.proconfig                                   AS config,           -- {search_path=pg_catalog, pg_temp}
-       pg_catalog.pg_get_userbyid(p.proowner)        AS dono_funcao,
+       pg_catalog.pg_get_userbyid(p.proowner)        AS dono_funcao,      -- gh_dono_editar_meu_contato
        (SELECT pg_catalog.pg_get_userbyid(c.relowner) FROM pg_catalog.pg_class c
-         WHERE c.oid = 'core.pessoa'::regclass)      AS dono_pessoa       -- igual a dono_funcao
+         WHERE c.oid = 'core.pessoa'::regclass)      AS dono_pessoa       -- DIFERENTE de dono_funcao
   FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
  WHERE n.nspname = 'core' AND p.proname = 'editar_meu_contato';
 -- Esperado: exatamente 1 linha (sem sobrecarga).
+
 -- V1b) ASSERÇÃO (M9): a ACL de EXECUTE é exatamente {dono, app_eventos}; PUBLIC e qualquer outro papel ficam de fora.
 SELECT count(*) = 2
        AND count(*) FILTER (WHERE a.grantee = p.proowner) = 1
@@ -266,6 +315,14 @@ SELECT count(*) = 2
   FROM pg_catalog.pg_proc p, pg_catalog.aclexplode(p.proacl) a
  WHERE p.oid = 'core.editar_meu_contato(text[], text, text, text, text, text, text, text, text)'::regprocedure
    AND a.privilege_type = 'EXECUTE';
+
+-- V1c) Dono dedicado (E10): atributos e isolamento.
+SELECT r.rolname, r.rolcanlogin, r.rolinherit, r.rolsuper, r.rolbypassrls, r.rolcreatedb, r.rolcreaterole,
+       (SELECT count(*) FROM pg_catalog.pg_auth_members m WHERE m.roleid = r.oid OR m.member = r.oid) AS memberships,
+       (SELECT count(*) FROM pg_catalog.pg_class c WHERE c.relowner = r.oid)                          AS objetos_dono
+  FROM pg_catalog.pg_roles r WHERE r.rolname = 'gh_dono_editar_meu_contato';
+-- Esperado: 1 linha; canlogin, inherit, super, bypassrls, createdb, createrole = false; memberships = 0; objetos_dono = 0
+-- (dono só da função; se aparecer objeto, justificar no registro). Não pode ser o dono de eventos.sincronizar_colaborador (0016).
 
 -- V2) EXECUTE só para app_eventos.
 SELECT r.rolname,
@@ -277,7 +334,8 @@ SELECT r.rolname,
  ORDER BY r.rolname;
 -- Esperado: true só em app_eventos.
 
--- V3) Nenhum papel do Eventos ganhou UPDATE de coluna em core.pessoa (a escrita é só pela função).
+-- V3) Nenhum papel do Eventos nem papel público ganhou UPDATE de coluna em core.pessoa (a escrita é só pela função).
+-- O dono dedicado (gh_dono_editar_meu_contato) NÃO entra nesta lista: ele tem UPDATE nas 4 colunas e em atualizado_em (V3b).
 SELECT r.rolname, x.col,
        pg_catalog.has_column_privilege(r.rolname, 'core.pessoa', x.col, 'UPDATE') AS update_coluna
   FROM (SELECT rolname FROM pg_catalog.pg_roles UNION ALL SELECT 'public') r
@@ -287,6 +345,34 @@ SELECT r.rolname, x.col,
  ORDER BY r.rolname, x.col;
 -- Esperado: false em todas as linhas (até 8 papéis x 5 colunas; os papéis que não existirem não aparecem; PUBLIC sempre aparece).
 
+-- V3b) Grants por coluna do DONO DEDICADO: exatamente o necessário (grants diretos ao papel, via ACL das colunas).
+SELECT n.nspname || '.' || c.relname AS tabela, a.attname AS coluna, x.privilege_type AS privilegio
+  FROM pg_catalog.pg_attribute a
+  JOIN pg_catalog.pg_class c ON c.oid = a.attrelid
+  JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+  CROSS JOIN LATERAL pg_catalog.aclexplode(a.attacl) x
+ WHERE x.grantee = 'gh_dono_editar_meu_contato'::regrole::oid
+   AND (n.nspname, c.relname) IN (('core','pessoa'),('core','usuario'),('eventos','pessoa_evento'))
+ ORDER BY 1, 2, 3;
+-- Esperado, exatamente 13 linhas:
+--   core.pessoa: SELECT em id, usuario_id, nome_completo, nome_social, email, telefone, ativo, deleted_at (8);
+--                UPDATE em nome_completo, nome_social, email, telefone, atualizado_em (5) -> core.pessoa = 13.
+--   core.usuario: SELECT em id, ativo, deleted_at (3). eventos.pessoa_evento: SELECT e UPDATE em pessoa_id (2).
+--   Total = 18. Fora dessas tabelas: nenhum grant de coluna a mais. Conferir também grants de TABELA inteira (V3c).
+
+-- V3c) O dono dedicado não tem privilégio de TABELA inteira (SELECT/INSERT/UPDATE/DELETE/TRUNCATE) nem CREATE em schema.
+SELECT n.nspname || '.' || c.relname AS tabela, x.privilege_type
+  FROM pg_catalog.pg_class c
+  JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+  CROSS JOIN LATERAL pg_catalog.aclexplode(c.relacl) x
+ WHERE x.grantee = 'gh_dono_editar_meu_contato'::regrole::oid
+ ORDER BY 1, 2;
+-- Esperado: 0 linhas.
+SELECT n.nspname AS schema, x.privilege_type
+  FROM pg_catalog.pg_namespace n CROSS JOIN LATERAL pg_catalog.aclexplode(n.nspacl) x
+ WHERE x.grantee = 'gh_dono_editar_meu_contato'::regrole::oid ORDER BY 1, 2;
+-- Esperado: USAGE em core e USAGE em eventos (2 linhas).
+
 -- V4) PUBLIC sem EXECUTE (ACL explícita).
 SELECT p.proacl AS acl,
        EXISTS (SELECT 1 FROM pg_catalog.aclexplode(p.proacl) a
@@ -294,38 +380,37 @@ SELECT p.proacl AS acl,
   FROM pg_catalog.pg_proc p
  WHERE p.oid = 'core.editar_meu_contato(text[], text, text, text, text, text, text, text, text)'::regprocedure;
 
--- V5) RLS de core.pessoa igual ao de antes (on, sem FORCE) e nenhuma policy nova de UPDATE.
-SELECT c.relrowsecurity AS rls_on, c.relforcerowsecurity AS rls_force,           -- true, false
-       (SELECT count(*) FROM pg_catalog.pg_policy pol
-         WHERE pol.polrelid = c.oid AND pol.polcmd IN ('w','*')) AS policies_update -- 0
-  FROM pg_catalog.pg_class c WHERE c.oid = 'core.pessoa'::regclass;
+-- V5) RLS de core.pessoa, core.usuario e eventos.pessoa_evento continua ligada. Policies novas: SÓ as do dono dedicado.
+SELECT n.nspname || '.' || c.relname AS tabela, c.relrowsecurity AS rls_on
+  FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+ WHERE (n.nspname, c.relname) IN (('core','pessoa'),('core','usuario'),('eventos','pessoa_evento'))
+ ORDER BY 1;
+-- Esperado: 3 linhas, rls_on = true em todas.
 
--- V6) Dono da função x RLS (dívida C6).
-SELECT r.rolname AS dono, r.rolsuper AS superuser, r.rolbypassrls AS bypassrls,
-       c.relforcerowsecurity AS pessoa_force_rls
+-- V5b) ASSERÇÃO: as policies cujo nome começa por editar_meu_contato_dono_ são exatamente 5, todas TO {dono dedicado},
+--      e não há outra policy que cite o dono.
+SELECT count(*) = 5
+       AND bool_and(pol.polroles = ARRAY['gh_dono_editar_meu_contato'::regrole::oid]) AS policies_do_dono_ok   -- true
+  FROM pg_catalog.pg_policy pol
+ WHERE pol.polname LIKE 'editar\_meu\_contato\_dono\_%';
+SELECT n.nspname || '.' || c.relname AS tabela, pol.polname, pol.polcmd,
+       (SELECT string_agg(pg_catalog.pg_get_userbyid(x), ',') FROM unnest(pol.polroles) x) AS papeis
+  FROM pg_catalog.pg_policy pol
+  JOIN pg_catalog.pg_class c ON c.oid = pol.polrelid
+  JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+ WHERE 'gh_dono_editar_meu_contato'::regrole::oid = ANY (pol.polroles)
+ ORDER BY 1, 2;
+-- Esperado: 5 linhas, todas com papeis = gh_dono_editar_meu_contato:
+--   core.pessoa: editar_meu_contato_dono_select (r), editar_meu_contato_dono_update (w);
+--   core.usuario: editar_meu_contato_dono_select (r);
+--   eventos.pessoa_evento: editar_meu_contato_dono_lock (w), editar_meu_contato_dono_select (r).
+
+-- V6) RLS do dono da função (a dívida C6 das outras tabelas continua; esta função sai dela).
+SELECT r.rolname AS dono, r.rolsuper AS superuser, r.rolbypassrls AS bypassrls
   FROM pg_catalog.pg_proc p
   JOIN pg_catalog.pg_roles r ON r.oid = p.proowner
-  JOIN pg_catalog.pg_class c ON c.oid = 'core.pessoa'::regclass
  WHERE p.oid = 'core.editar_meu_contato(text[], text, text, text, text, text, text, text, text)'::regprocedure;
--- superuser ou bypassrls = true => a função ignora RLS (esperado hoje). Ambos false + FORCE sem policy => 'SEM_PESSOA'.
-
--- V7) TODOS os papéis com EXECUTE, pela ACL.
-SELECT CASE WHEN a.grantee = 0 THEN 'PUBLIC' ELSE pg_catalog.pg_get_userbyid(a.grantee) END AS papel,
-       pg_catalog.pg_get_userbyid(a.grantor) AS concedido_por, a.is_grantable
-  FROM pg_catalog.pg_proc p, pg_catalog.aclexplode(p.proacl) a
- WHERE p.oid = 'core.editar_meu_contato(text[], text, text, text, text, text, text, text, text)'::regprocedure
-   AND a.privilege_type = 'EXECUTE'
- ORDER BY 1;
--- Esperado: exatamente 2 linhas: o dono e app_eventos.
-
--- V8) Papéis NÃO superuser com EXECUTE efetivo (inclui herança por membership).
-SELECT r.rolname, r.rolinherit
-  FROM pg_catalog.pg_roles r
- WHERE NOT r.rolsuper
-   AND pg_catalog.has_function_privilege(r.oid,
-         'core.editar_meu_contato(text[], text, text, text, text, text, text, text, text)'::regprocedure, 'EXECUTE')
- ORDER BY 1;
--- Esperado: o dono, app_eventos e, se houver, membros deles (listar e justificar cada um no registro).
+-- Esperado: dono = gh_dono_editar_meu_contato, superuser = false, bypassrls = false. Qualquer true = NÃO aceitar.
 
 -- V9) PRÉ-CONDIÇÃO (M5; rodar ANTES de aplicar, e de novo depois): web e worker do Eventos fora do postgres.
 -- Só catálogo (pg_stat_activity); não lê dado pessoal. Sem a troca de papel (CDG-20), o REVOKE/GRANT desta função não
