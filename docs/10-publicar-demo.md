@@ -66,7 +66,8 @@ Peças:
 2. **Sincronização** (`src/jobs/sincronizar-colaboradores.ts`): no worker a cada 30 minutos (`15,45 6-23 * * *`) ou à
    mão com `npm run sync:colaboradores`. Cada colaborador é uma chamada a `eventos.sincronizar_colaborador` pelo
    `worker.db` (papel `app_eventos_worker`). O job não grava `core.*` nem `pessoa_*`. Não dá perfil do Eventos; perfil
-   e função dados à mão não são retirados. Corpo, dono e grants da função são do Dados e ainda não estão neste repositório.
+   e função dados à mão não são retirados. A função está na migration `0031`; o dono e os grants em `core` estão em
+   `docs/gh-proposta-worker-core.sql` e ainda não foram aplicados no iam-pessoas.
 3. **Login com senha** (`src/app/login/acoes.ts`): o Eventos manda e-mail e senha para `POST /api/auth/login` do IAM
    Control (servidor a servidor), descarta o token dele e guarda só o e-mail num cookie httpOnly assinado
    (`EVENTOS_SESSAO_SEGREDO`, 8 h). Limite: 5 falhas por e-mail e 20 por IP a cada 15 minutos. A senha nunca vai para

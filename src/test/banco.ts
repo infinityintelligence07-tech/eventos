@@ -26,6 +26,8 @@ export const TEST_DATABASE_URL = resolverUrlDeTeste(process.env.TEST_DATABASE_UR
 const FIXTURE = path.resolve(import.meta.dirname, "fixtures/gh-schema.sql");
 const MIGRATIONS = path.resolve(import.meta.dirname, "../core/db/migrations");
 const PROPOSTA_DO_GH = path.resolve(import.meta.dirname, "../../docs/gh-proposta-papeis-do-eventos.sql");
+// Proposta do GH para a sincronização de colaboradores (C-mínima): papel dono da função, grants e policies dele no core.
+const PROPOSTA_WORKER_CORE = path.resolve(import.meta.dirname, "../../docs/gh-proposta-worker-core.sql");
 
 export type PapelDoApp = "app_eventos" | "app_eventos_leitura" | "app_eventos_copia" | "app_eventos_worker";
 
@@ -58,6 +60,7 @@ export async function aplicarEstrutura(connectionString: string, db: Db): Promis
   const proposta = new Client({ connectionString });
   await proposta.connect();
   await proposta.query(readFileSync(PROPOSTA_DO_GH, "utf8"));
+  await proposta.query(readFileSync(PROPOSTA_WORKER_CORE, "utf8"));
   await proposta.end();
 }
 

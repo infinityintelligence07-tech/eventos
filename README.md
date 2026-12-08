@@ -200,9 +200,10 @@ migration em silêncio. Detalhe: [docs/runbook-migrations.md](docs/runbook-migra
 - Papéis (`0005_papeis-do-app`, doc 09 §6): `app_eventos` (escrita mínima das ações do time, pool `DATABASE_URL_ESCRITA`),
   `app_eventos_leitura` (só `SELECT`, pool `DATABASE_URL`), `app_eventos_copia` (só as tabelas copiadas pelo `banco:local`)
   e `app_eventos_worker` (jobs; porta 5432). A sincronização de colaboradores não escreve em `core.*` nem em `pessoa_*`:
-  chama `eventos.sincronizar_colaborador` pelo `worker.db`. Corpo, dono e grants dessa função são do Dados e ainda não
-  estão neste repositório. Nascem sem `LOGIN` e sem senha (ação manual no `iam-pessoas`).
+  chama `eventos.sincronizar_colaborador` pelo `worker.db` (migration `0031`). O dono e os grants em `core` estão na
+  proposta `docs/gh-proposta-worker-core.sql` (lado GH, ainda sem aplicar no iam-pessoas). Nascem sem `LOGIN` e sem senha (ação manual no `iam-pessoas`).
   **Tabela nova em `eventos` precisa, na própria migration, do `GRANT` e das políticas** dos papéis (não há privilégio padrão).
 - O acesso ao `core` é do GH: proposta em `docs/gh-proposta-papeis-do-eventos.sql`, aplicada depois da 0005.
+  A sincronização de colaboradores pede outra proposta, `docs/gh-proposta-worker-core.sql` (dono da função e grants por coluna).
   Em `core.pessoa` o app só vê quem tem `pessoa_evento`, quem tem perfil do Eventos ou quem já agiu no `registro_acao`;
   `evento`, `tipo_evento` e `local` têm `UPDATE` só nas colunas que as telas mudam, e o app não cria evento nem função.
