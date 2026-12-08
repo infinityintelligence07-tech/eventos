@@ -1,6 +1,6 @@
 # ADR 0013 — Funções habilitadas por tipo de evento
 
-- **Status:** aceito (desenho). Decisões do usuário em 07/12: Q1 e Q4. Decisões do gerente: Q2 e Q3.
+- **Status:** aceito (desenho). Decisões do usuário em 07/12: Q1 e Q4. Decisão (c) em 08/12/2026, 09:32 (UTC-3): o time define as vagas de Treinador. Decisões do gerente: Q2 e Q3.
 - **Complementa** o ADR 0012 (coluna `vagas_treinador`) e o ADR 0003 (ordem de exibição). Não altera o texto dos ADRs 0002, 0003 e 0004.
 
 ## Contexto
@@ -26,7 +26,8 @@ O texto do ADR 0012 não está neste repositório nem no PR #63. Este ADR não o
    - gera vaga quando o tipo contém `TREINADOR` e `vagas_treinador` está entre 1 e 500;
    - com Treinador desligado no tipo, o campo fica escondido, sem aviso e sem vaga nova;
    - o valor gravado em `vagas_treinador` permanece;
-   - uma entrada `TREINADOR` dentro de `regra_vagas` não substitui essa quantidade.
+   - uma entrada `TREINADOR` dentro de `regra_vagas` não substitui essa quantidade;
+   - quem grava a quantidade é o time, com `evento.editar`, como a tela já faz. Registro: decisão (c) do usuário (responsável pelo produto), 08/12/2026, 09:32 (UTC-3). Texto dito pelo usuário: "O time pode definir as vagas de Treinador, como está hoje". Fecha o achado MÉDIO de `evento.editar`. A permissão não muda.
 5. "Adicionar função" oferece só a interseção das funções ativas com a lista do tipo. O servidor recusa `funcaoId` fora dela.
 6. Tela e regras de edição (decisões do gerente, Q2 e Q3):
    - só a líder edita (`config.regras_vagas`), e o time vê só leitura;

@@ -1234,7 +1234,8 @@ continua valendo para a fórmula seguinte. Lista vazia (`{}`) não gera vaga nen
 depois do seed e de tipo que estava inativo no seed e foi reativado. Não há habilitação automática. O plano que já
 existia remove a linha `REGRA` sem convocação e sem confirmação, e mantém, com aviso, a linha confirmada ou com
 gente. Treinador não vem de `regra_vagas`: a vaga é `evento.vagas_treinador` entre 1 e 500, e só se a lista contém
-`TREINADOR`. Fora disso não há vaga nova. Com a função desligada, o valor gravado permanece. "Adicionar função"
+`TREINADOR`. Fora disso não há vaga nova. Quem tem `evento.editar` grava essa quantidade (decisão (c) do usuário em
+08/12/2026, 09:32 UTC-3: o time define as vagas de Treinador, como já está). Com a função desligada, o valor gravado permanece. "Adicionar função"
 oferece a interseção das funções ativas com a lista; `adicionarVagaManual` recusa o código que não está nela. A
 gravação da lista tira código inativo, não recusa escala aberta e registra `TIPO_EVENTO` /
 `FUNCOES_DO_TIPO_ALTERADAS` com `{ antes, depois }`. A ordem de tela não muda. Configurações mostra "Nenhuma função
