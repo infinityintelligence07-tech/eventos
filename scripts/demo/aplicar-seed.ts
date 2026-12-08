@@ -3,6 +3,7 @@ import type { Client } from "pg";
 
 import {
   ACAO_EXECUTADO,
+  type AceiteDePessoasIam,
   type AlvoDoSeed,
   type ContextoDaAuditoria,
   dadosDaExecucao,
@@ -249,6 +250,7 @@ export async function semearNoBanco(
   atorUsuarioId: string,
   precheck: Precheck,
   contexto: ContextoDaAuditoria,
+  aceite: AceiteDePessoasIam | null = null,
 ): Promise<ResultadoDoSeed> {
   const execucao = randomUUID();
   return transacaoDoSeed(cliente, async () => {
@@ -338,6 +340,8 @@ export async function semearNoBanco(
             execucao,
             contagens,
             manifestoSha256: hash.rows[0]?.hash ?? "",
+            aceite,
+            pessoasComIam: precheck.pessoasComIam,
             precheck: {
               sensivel: precheck.sensivel,
               mensagensEnviadasForaDoSeed: precheck.mensagensEnviadasForaDoSeed,

@@ -33,7 +33,9 @@
    - SELECT/INSERT nas 9; DELETE só de linha do manifesto, pela política; INSERT em registro_acao.
    - LOGIN só na janela, dado pelo DevOps.
 6. **Guardas:** `demo:semear --alvo=producao` + ref digitada igual a `SEED_REF_ESPERADA`. A URL é a direta (`db.<PROJECT_REF>.supabase.co`, papel `app_eventos_seed`) ou o pooler (`aws-*.pooler.supabase.com`, usuário `app_eventos_seed.<PROJECT_REF>`). Comentário do papel `eventos.ambiente=producao` (docs/10:34-37). Sem `--alvo`, só loopback e o marcador `local` ou `teste` no catálogo do banco.
-   - Decisão do usuário, citada na auditoria: "nao existe dado real, o que tem hoje é tudo inventado tambem", "Nem a SDC nem o GH usam essa base de verdade hoje" e "Não vieram do sync". Opção A: enriquecer as pessoas e os eventos existentes. A pré-checagem chama `eventos.seed_precheck()` (0030) e aborta se `pessoas_com_iam` for maior que zero. Esse inteiro conta `eventos.pessoa_evento.iam_control_user_id`. O gate continua falhando fechado.
+   - Decisão do usuário, citada na auditoria: "nao existe dado real, o que tem hoje é tudo inventado tambem", "Nem a SDC nem o GH usam essa base de verdade hoje" e "Não vieram do sync". A pré-checagem chama `eventos.seed_precheck()` (0030). Esse inteiro conta `eventos.pessoa_evento.iam_control_user_id`. Sem `--aceitar-pessoas-iam`, `pessoas_com_iam > 0` aborta.
+   - Opção A: `--aceitar-pessoas-iam=<N>` junto de `--aprovacao="<texto>"`. O texto é o da execução e não fica no código. Contagem 0 sempre segue. Contagem maior que zero só segue se for exatamente N; qualquer diferença aborta, com N e o valor contado na mensagem. A auditoria grava `aceitar_pessoas_iam`, `pessoas_com_iam` e `aprovacao` (o texto, junto das decisões já citadas). O seed não altera `eventos.pessoa_evento` nem `core.pessoa`.
+   - A URL de produção só aceita o papel `app_eventos_seed`. `postgres` na direta ou `postgres.<PROJECT_REF>` no pooler é `role-errado`, antes de conectar.
    - Uma transação, `lock_timeout` 5 s. Qualquer falha aborta.
 7. **Snapshot cifrado antes de rodar:** `pg_dump --data-only` das tabelas afetadas, direto para o `age` (gratuito), com sha256 à parte.
    - A chave privada fica com o dono, fora do repo e do box.
@@ -44,7 +46,7 @@
 9. **Contatos e avisos:**
    - Nenhum contato novo. `linkDoWhatsApp` fica nulo para convocação do manifesto.
    - avisos-do-dia e excecoes-do-evento ignoram os eventos que têm linha no manifesto. O filtro entra na consulta que já existe, sem consulta sequencial extra.
-10. **Jobs pausados na janela:** o DevOps para o serviço worker no Easypanel e não roda os syncs à mão.
+10. **Ordem da janela:** parar o worker, snapshot cifrado, 0030, arquivo de GRANT do GH, `COMMENT ON ROLE app_eventos_seed IS 'ator=<uuid>'`, `LOGIN` com `VALID UNTIL`, seed, `NOLOGIN` e `COMMENT ON ROLE app_eventos_seed IS NULL`, religar o worker. O DevOps não roda os syncs à mão.
     - Confirma a pausa pelo serviço parado e por nenhum job `active`.
     - Confirma a retomada pelo log de boot e pela próxima rodada concluída.
 11. **Limpeza fail-closed com dry-run:** `demo:limpar` apaga só os ids do manifesto, em ordem reversa, com assert de contagem.

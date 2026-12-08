@@ -27,4 +27,11 @@ export {
 } from "./domain/guarda";
 export { idDemo, NAMESPACE_DEMO, namespaceConferido, PK2_VAZIO, uuidV5 } from "./domain/ids";
 export { ESTADOS_DE_VOO, montarPlano, type AlvoDoSeed, type FaseDoAlvo, type PlanoDoSeed } from "./domain/plano";
-export { desvioDaPremissa, DIAS_DE_USUARIO_RECENTE, type PremissaLida } from "./domain/premissa";
+export {
+  conferirAceiteNumerico,
+  desvioDaPremissa,
+  DIAS_DE_USUARIO_RECENTE,
+  interpretarAceite,
+  type AceiteDePessoasIam,
+  type PremissaLida,
+} from "./domain/premissa";

@@ -1,16 +1,17 @@
-import { type AlvoDoComando, RecusaDaGuarda } from "@/modules/demo-seed";
+import { type AlvoDoComando, conferirAceiteNumerico, interpretarAceite, RecusaDaGuarda } from "@/modules/demo-seed";
 
 import { semearNoBanco, type ResultadoDoSeed } from "./aplicar-seed";
 import { lerPrecheck, RecusaDaPremissa } from "./precheck";
 import { conectar, exigirAtorDoPapel, type OpcoesDeConexao, registrarRecusa, semSegredo } from "./sessao";
 
-export type OpcoesDoSeed = OpcoesDeConexao & { atorUsuarioId: string };
+export type OpcoesDoSeed = OpcoesDeConexao & { atorUsuarioId: string; aceitarPessoasIam?: number; aprovacao?: string };
 
 export async function semearDemo(opcoes: OpcoesDoSeed): Promise<ResultadoDoSeed> {
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(opcoes.atorUsuarioId)) {
     registrarRecusa("ator-invalido");
     throw new Error("ator ausente ou inválido: passe --ator com o core.usuario do dono");
   }
+  const aceite = conferirAceiteNumerico(opcoes.aceitarPessoasIam, opcoes.aprovacao);
   let sessao;
   try {
     sessao = await conectar(opcoes);
@@ -20,8 +21,8 @@ export async function semearDemo(opcoes: OpcoesDoSeed): Promise<ResultadoDoSeed>
   }
   try {
     await exigirAtorDoPapel(sessao.cliente, opcoes.atorUsuarioId);
-    const precheck = await lerPrecheck(sessao.cliente);
-    return await semearNoBanco(sessao.cliente, opcoes.atorUsuarioId, precheck, sessao.contexto);
+    const precheck = await lerPrecheck(sessao.cliente, aceite);
+    return await semearNoBanco(sessao.cliente, opcoes.atorUsuarioId, precheck, sessao.contexto, aceite);
   } catch (erro) {
     if (erro instanceof RecusaDaPremissa) registrarRecusa("premissa");
     throw erro;
@@ -56,12 +57,15 @@ async function main(): Promise<number> {
     return 1;
   }
   try {
+    const aceite = interpretarAceite({ aceitar: argumento(argv, "--aceitar-pessoas-iam"), aprovacao: argumento(argv, "--aprovacao") });
     const resultado = await semearDemo({
       url,
       alvo,
       refDigitada: argumento(argv, "--ref"),
       refEsperada: process.env.SEED_REF_ESPERADA,
       atorUsuarioId: argumento(argv, "--ator") ?? "",
+      aceitarPessoasIam: aceite?.n,
+      aprovacao: aceite?.aprovacao,
     });
     console.log(`execucao=${resultado.execucao} inseridos=${resultado.inseridos} auditoria=${resultado.auditoria ? "sim" : "nao"}`);
     for (const [tabela, n] of Object.entries(resultado.contagens).sort(([a], [b]) => a.localeCompare(b))) console.log(`  ${tabela}=${n}`);

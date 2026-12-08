@@ -46,14 +46,14 @@ function hostNormalizado(host: string): string {
 export function endpointDeProducao(host: string, usuario: string, ref: string): EndpointDeProducao | "host-sem-ref" | "role-errado" {
   const nome = hostNormalizado(host);
   if (nome === `db.${ref}.supabase.co`) {
-    if (!usuario || usuario.includes(".")) return "role-errado";
+    if (!usuario || usuario.includes(".") || usuario !== PAPEL_DO_SEED) return "role-errado";
     return { forma: "direta", papel: usuario };
   }
   if (nome.endsWith(".pooler.supabase.com") && nome.startsWith("aws-")) {
     const sufixo = `.${ref}`;
     if (!usuario.endsWith(sufixo)) return "role-errado";
     const papel = usuario.slice(0, -sufixo.length);
-    if (!papel || papel.includes(".")) return "role-errado";
+    if (!papel || papel.includes(".") || papel !== PAPEL_DO_SEED) return "role-errado";
     return { forma: "pooler", papel };
   }
   return "host-sem-ref";

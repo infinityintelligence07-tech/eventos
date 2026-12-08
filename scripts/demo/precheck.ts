@@ -1,6 +1,6 @@
 import type { Client } from "pg";
 
-import { desvioDaPremissa, type PremissaLida } from "@/modules/demo-seed";
+import { type AceiteDePessoasIam, desvioDaPremissa, type PremissaLida } from "@/modules/demo-seed";
 
 export class RecusaDaPremissa extends Error {
   constructor(mensagem: string) {
@@ -55,7 +55,7 @@ function numero(valor: unknown): number {
 }
 
 /** Chama eventos.seed_precheck() da 0030 (SECURITY DEFINER, seis inteiros, só contagens). */
-export async function lerPrecheck(cliente: Client): Promise<Precheck> {
+export async function lerPrecheck(cliente: Client, aceite: AceiteDePessoasIam | null = null): Promise<Precheck> {
   await cliente.query("BEGIN READ ONLY");
   try {
     const contagens = await cliente.query<ContagensDaFuncao>("select * from eventos.seed_precheck()");
@@ -70,7 +70,7 @@ export async function lerPrecheck(cliente: Client): Promise<Precheck> {
       pessoasComIam: numero(linha.pessoas_com_iam),
       pessoasTotal: numero(linha.pessoas_total),
     };
-    const desvio = desvioDaPremissa(lida);
+    const desvio = desvioDaPremissa(lida, aceite);
     if (desvio) throw new RecusaDaPremissa(desvio);
     return { ...lida, distribuicao: distribuicao.rows };
   } catch (erro) {

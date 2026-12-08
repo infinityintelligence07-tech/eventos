@@ -7,7 +7,7 @@ import { APROVACAO_DO_USUARIO, deveRegistrarAuditoria } from "../auditoria";
 import { COMENTARIO_DE_PRODUCAO, comentarioConfere, conferirUrl, marcadorLocalConfere, sessaoDeProducaoConfere } from "../guarda";
 import { idDemo, namespaceConferido, uuidV5 } from "../ids";
 import { ESTADOS_DE_VOO, montarPlano } from "../plano";
-import { desvioDaPremissa } from "../premissa";
+import { desvioDaPremissa, interpretarAceite } from "../premissa";
 
 const AGORA = new Date("2026-12-08T15:00:00Z");
 
@@ -29,6 +29,8 @@ describe("guarda", () => {
     expect(conferirUrl({ alvo: "producao", refDigitada: REF, refEsperada: REF, host: "aws-0-sa-east-1.pooler.supabase.com", usuario: "app_eventos_seed" }).motivo).toBe("role-errado");
     expect(conferirUrl({ alvo: "producao", refDigitada: REF, refEsperada: REF, host: `${REF}.attacker.com`, usuario: `postgres.${REF}` }).motivo).toBe("host-sem-ref");
     expect(conferirUrl({ alvo: "producao", refDigitada: REF, refEsperada: REF, host: "127.0.0.1", usuario: `app_eventos_seed.${REF}` }).motivo).toBe("host-sem-ref");
+    expect(conferirUrl({ alvo: "producao", refDigitada: REF, refEsperada: REF, host: `db.${REF}.supabase.co`, usuario: "postgres" }).motivo).toBe("role-errado");
+    expect(conferirUrl({ alvo: "producao", refDigitada: REF, refEsperada: REF, host: "aws-0-sa-east-1.pooler.supabase.com", usuario: `postgres.${REF}` }).motivo).toBe("role-errado");
   });
 
   it("a sessão de produção tem de ser app_eventos_seed sem privilégio", () => {
@@ -61,6 +63,24 @@ describe("premissa e auditoria", () => {
     expect(desvioDaPremissa({ ...limpa, sensivel: 1 })).toMatch(/sensivel/);
     expect(desvioDaPremissa({ ...limpa, mensagensEnviadasForaDoSeed: 2 })).toMatch(/ENVIADAS/);
     expect(desvioDaPremissa({ ...limpa, registroAcaoUsuarioRecente: 1 })).toMatch(/USUARIO/);
+    const com136 = { ...limpa, pessoasComIam: 136 };
+    expect(desvioDaPremissa(com136)).toMatch(/iam_control_user_id/);
+    expect(desvioDaPremissa(com136, { n: 136, aprovacao: "texto da execução" })).toBeNull();
+    expect(desvioDaPremissa({ ...limpa, pessoasComIam: 137 }, { n: 136, aprovacao: "texto da execução" })).toMatch(/contado=137/);
+    expect(desvioDaPremissa({ ...limpa, pessoasComIam: 137 }, { n: 136, aprovacao: "texto da execução" })).toMatch(/aceitar_pessoas_iam=136/);
+    expect(desvioDaPremissa(limpa, { n: 7, aprovacao: "texto da execução" })).toBeNull();
+    expect(desvioDaPremissa(limpa, { n: 0, aprovacao: "texto da execução" })).toBeNull();
+  });
+
+  it("a flag exige N inteiro e --aprovacao; o texto não fica fixo no código", () => {
+    expect(interpretarAceite({})).toBeNull();
+    expect(interpretarAceite({ aceitar: "136", aprovacao: "decisão literal da execução" })).toEqual({ n: 136, aprovacao: "decisão literal da execução" });
+    expect(interpretarAceite({ aceitar: "0", aprovacao: "ok" })).toEqual({ n: 0, aprovacao: "ok" });
+    expect(() => interpretarAceite({ aceitar: "136" })).toThrow(/aprovacao/);
+    expect(() => interpretarAceite({ aceitar: "136", aprovacao: "   " })).toThrow(/aprovacao/);
+    expect(() => interpretarAceite({ aceitar: "-1", aprovacao: "x" })).toThrow(/aceitar-pessoas-iam/);
+    expect(() => interpretarAceite({ aceitar: "abc", aprovacao: "x" })).toThrow(/aceitar-pessoas-iam/);
+    expect(() => interpretarAceite({ aceitar: "1.5", aprovacao: "x" })).toThrow(/aceitar-pessoas-iam/);
   });
 
   it("não grava auditoria quando nada mudou", () => {
