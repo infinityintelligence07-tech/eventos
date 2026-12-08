@@ -37,16 +37,17 @@ describe.skipIf(MOTIVO !== "")(MOTIVO || "login de app_eventos_leitura", () => {
     // eslint-disable-next-line no-console
     console.log(`current_user=${currentUser} session_user=${sessionUser}`);
 
-    await pool.query("select id from core.polo");
+    const codigoPolo = await codigoDaFalha(pool, "select id from core.polo");
     const codigoTelefone = await codigoDaFalha(pool, "select telefone from core.usuario");
     const codigoInsert = await codigoDaFalha(pool, "insert into core.polo (codigo, nome) values ('prova', 'prova')");
     // eslint-disable-next-line no-console
-    console.log(`polo=ok telefone=${codigoTelefone} insert=${codigoInsert}`);
+    console.log(`polo=${codigoPolo ?? "ok"} telefone=${codigoTelefone} insert=${codigoInsert}`);
 
     expect(currentUser).toBe("app_eventos_leitura");
     expect(sessionUser).toBe("app_eventos_leitura");
+    expect(codigoPolo).toBeUndefined();
     expect(codigoTelefone).toBe("42501");
-    expect(codigoInsert === "25006" || codigoInsert === "42501").toBe(true);
+    expect(codigoInsert).toBe("25006");
   });
 });
 
@@ -70,18 +71,25 @@ async function darLogin(urlAdmin: string, senha: string): Promise<void> {
   const admin = new Client({ connectionString: urlAdmin });
   await admin.connect();
   try {
-    await admin.query(`ALTER ROLE app_eventos_leitura WITH LOGIN PASSWORD '${senha.replace(/'/g, "''")}'`).catch(() => {
-      throw new Error("não foi possível dar LOGIN ao app_eventos_leitura");
-    });
+    const gerado = await admin.query<{ sql: string }>(
+      "select format('ALTER ROLE %I WITH LOGIN PASSWORD %L', $1::text, $2::text) as sql",
+      ["app_eventos_leitura", senha],
+    );
+    const comando = gerado.rows[0]?.sql;
+    if (!comando) throw new Error("não foi possível dar LOGIN ao app_eventos_leitura");
+    await admin.query(comando);
+  } catch (erro: unknown) {
+    if (erro instanceof Error && erro.message === "não foi possível dar LOGIN ao app_eventos_leitura") throw erro;
+    throw new Error("não foi possível dar LOGIN ao app_eventos_leitura");
   } finally {
     await admin.end();
   }
 }
 
-async function codigoDaFalha(pool: Pool, sql: string): Promise<string> {
+async function codigoDaFalha(pool: Pool, sql: string): Promise<string | undefined> {
   try {
     await pool.query(sql);
-    return "";
+    return undefined;
   } catch (erro: unknown) {
     return codigo(erro);
   }
