@@ -86,7 +86,12 @@ describe.skipIf(!TEST_DATABASE_URL)("sincronização de turmas no Postgres (GH +
     await expect(comoWorker("update eventos.tipo_evento set regra_vagas = '{}'")).rejects.toThrow(negado);
     await expect(comoWorker("select * from eventos.registro_acao")).rejects.toThrow(negado);
     await expect(comoWorker("select * from eventos.solicitacao_custo")).rejects.toThrow(negado);
-    await expect(comoWorker("select * from eventos.pessoa_evento")).rejects.toThrow(negado);
+    await expect(comoWorker("select 1 as ok from eventos.pessoa_evento")).rejects.toThrow(negado);
+    await expect(comoWorker("select 1 as ok from eventos.pessoa_funcao")).rejects.toThrow(negado);
+    await expect(comoWorker("delete from eventos.pessoa_evento")).rejects.toThrow(negado);
+    await expect(comoWorker("delete from eventos.pessoa_funcao")).rejects.toThrow(negado);
+    await expect(comoWorker("insert into core.usuario (email) values ('x@exemplo.test')")).rejects.toThrow(negado);
+    await expect(comoWorker("update core.pessoa set nome_completo = 'x'")).rejects.toThrow(negado);
     await expect(comoWorker("select nome_completo from core.pessoa")).rejects.toThrow(negado);
     await expect(comoWorker("select * from sensivel.pessoa_dado_sensivel")).rejects.toThrow(negado);
   });
@@ -252,7 +257,8 @@ describe.skipIf(!TEST_DATABASE_URL)("sincronização de turmas no Postgres (GH +
     // A exceção falha: a turma entra em falhas e a data antiga continua gravada, para a próxima rodada tentar de novo.
     turmas = [turmaDeExemplo({ id: 888, data_inicio: "2026-12-26", data_final: "2026-12-28" })];
     const comFalha = await comExcecao("2026-10-27T15:30:00Z", true);
-    expect(comFalha.falhas).toEqual([{ iamControlTurmaId: 888, erro: "a marca dos pedidos falhou" }]);
+    expect(comFalha.falhas).toEqual([{ iamControlTurmaId: 888, codigo: "desconhecido", constraint: "desconhecida" }]);
+    expect(JSON.stringify(comFalha.falhas)).not.toContain("a marca dos pedidos falhou");
     expect(comFalha.excecoes.datasAlteradas).toBe(0);
     expect(await dia()).toEqual({ inicio: "2026-12-19", status: "PLANEJADO" });
 

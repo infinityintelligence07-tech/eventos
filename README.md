@@ -141,9 +141,13 @@ docker build --target web    -t eventos-web .     # (padrão sem --target) Next 
 docker build --target worker -t eventos-worker .  # pg-boss
 ```
 
-Variáveis: `DATABASE_URL`, `WORKER_DATABASE_URL` (opcional, conexão direta para o worker),
+Variáveis: `DATABASE_URL` (em produção, papel `app_eventos_leitura`, pooler 6543), `WORKER_DATABASE_URL` (opcional fora de produção;
+em produção, papel `app_eventos_worker`, porta 5432, por causa do LISTEN do pg-boss), `DATABASE_URL_ESCRITA` (opcional;
+obrigatória com `EVENTOS_ESCRITA=producao`: papel `app_eventos`, pooler 6543, conexão diferente da leitura),
+`EVENTOS_ESCRITA` (opcional; `producao` liga a escrita; ausente = sem escrita fora do modo local ou de teste),
 `IAM_CONTROL_URL`, `IAM_CONTROL_EVENTOS_TOKEN` (worker), `LOG_LEVEL`; no web, também `NEXT_PUBLIC_SUPABASE_URL`,
 `NEXT_PUBLIC_SUPABASE_ANON_KEY` e `EVENTOS_URL_PUBLICA` (ver "Login"). Nunca `EVENTOS_MODO=local` nem `SUPABASE_SERVICE_ROLE_KEY`; `EVENTOS_MODO=demo` só na demo sem login (docs/10).
+No boot, cada processo confere `session_user` uma vez. O padrão exige o papel e recusa qualquer outro. `PERMITIR_POSTGRES_ATE_2B=1` só em produção transforma o papel `postgres` na `DATABASE_URL` e na `WORKER_DATABASE_URL` em aviso, sem URL, senha nem host no log. Sem essa env, ou fora de produção, o boot recusa esse papel. `DATABASE_URL_LEITURA` (`app_eventos_leitura`) e `DATABASE_URL_ESCRITA` (`app_eventos`) continuam estritos. No modo local e no de teste a flag não muda nada: papel diferente só avisa. Provisório: quando o PR #70 entrar, `src/core/db/papel-da-sessao.ts` sai e `urls.ts` assume esta env. O DevOps remove a env na etapa 2b.
 Opcionais no web, para o anexo de comprovantes: as cinco `COMPROVANTES_S3_*` (abaixo).
 
 ### Comprovantes de custo
@@ -193,10 +197,14 @@ migration em silêncio. Detalhe: [docs/runbook-migrations.md](docs/runbook-migra
 - Localmente, aplique antes as migrations do GH-System (criam `core`, `sensivel` e as tabelas de evento adotadas).
 - O histórico de migrations deste repo fica em `drizzle.__drizzle_migrations_eventos`.
 - Toda migration manual tem `.down.sql`. Valores de dinheiro sempre em centavos.
-- Papéis (`0005_papeis-do-app`, doc 09 §6): `app_eventos` (escrita mínima; `registro_acao` só `SELECT`/`INSERT`;
-  `DELETE` só onde o código apaga), `app_eventos_leitura` (só `SELECT`, transação somente leitura) e `app_eventos_copia`
-  (só as tabelas copiadas pelo `banco:local`). Nascem sem `LOGIN` e sem senha (ação manual no `iam-pessoas`).
+- Papéis (`0005_papeis-do-app`, doc 09 §6): `app_eventos` (escrita mínima das ações do time, pool `DATABASE_URL_ESCRITA`),
+  `app_eventos_leitura` (só `SELECT`, pool `DATABASE_URL`), `app_eventos_copia` (só as tabelas copiadas pelo `banco:local`)
+  e `app_eventos_worker` (jobs; porta 5432). A sincronização de colaboradores não escreve em `core.*` nem em `pessoa_*`:
+  chama `eventos.sincronizar_colaborador` pelo `worker.db` (migration `0031`). Travas: pessoa e depois pessoa_evento.
+  O dono e os grants em `core` estão na
+  proposta `docs/gh-proposta-worker-core.sql` (lado GH, ainda sem aplicar no iam-pessoas). Nascem sem `LOGIN` e sem senha (ação manual no `iam-pessoas`).
   **Tabela nova em `eventos` precisa, na própria migration, do `GRANT` e das políticas** dos papéis (não há privilégio padrão).
 - O acesso ao `core` é do GH: proposta em `docs/gh-proposta-papeis-do-eventos.sql`, aplicada depois da 0005.
+  A sincronização de colaboradores pede outra proposta, `docs/gh-proposta-worker-core.sql` (dono da função e grants por coluna).
   Em `core.pessoa` o app só vê quem tem `pessoa_evento`, quem tem perfil do Eventos ou quem já agiu no `registro_acao`;
   `evento`, `tipo_evento` e `local` têm `UPDATE` só nas colunas que as telas mudam, e o app não cria evento nem função.

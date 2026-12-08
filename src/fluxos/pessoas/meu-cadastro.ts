@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 
+import { executarComUmaNovaTentativa } from "@/core/db/nova-tentativa";
 import { type Coordenadas, localizarCep, localizarEndereco } from "@/core/integrations/localizacao/localizacao";
 import { logger } from "@/core/logging";
 import { type AtorDaEscrita, bancoParaLeitura, RegraDeNegocioError, transacao } from "@/fluxos/_base";
@@ -125,8 +126,11 @@ async function jaTemLocalizacao(pessoaId: string): Promise<boolean> {
 export async function salvarMeuCadastro(dados: MeuCadastro, staff: StaffDaSessao, ator: AtorDaEscrita, agora: Date): Promise<{ localizacao: SituacaoDaLocalizacao }> {
   const { coordenadas, situacao } = await localizacaoDo(dados, await jaTemLocalizacao(staff.pessoaId));
   try {
-    await transacao(ator, (tx) =>
-      atualizarMeuCadastro(criarRepositorioMeuCadastro(tx), { ...dados, pessoaId: staff.pessoaId, coordenadas }, { usuarioId: staff.usuarioId, instante: agora }),
+    // 40P01 e 55P03 refazem a transação inteira, uma vez. A segunda falha sobe sem dado pessoal.
+    await executarComUmaNovaTentativa(() =>
+      transacao(ator, (tx) =>
+        atualizarMeuCadastro(criarRepositorioMeuCadastro(tx), { ...dados, pessoaId: staff.pessoaId, coordenadas }, { usuarioId: staff.usuarioId, instante: agora }),
+      ),
     );
   } catch (erro: unknown) {
     if (erro instanceof PoloInvalidoError) throw new RegraDeNegocioError("Esse polo não existe mais. Recarregue a página.");

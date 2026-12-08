@@ -154,15 +154,16 @@ function resolver(linha: LinhaDoCadastro | undefined, origem: OrigemDoAtor): Res
   return resolucao;
 }
 
-/** Login real: e-mail (já confirmado pelo provedor) comparado em minúsculas com core.usuario.email. */
+/** Login real: o mesmo critério da sincronização (lower(btrim(email))) e só usuário não apagado. */
 export async function resolverAtorPorEmail(email: string, executor: Executor): Promise<ResolucaoDoAtor> {
   const normalizado = email.trim().toLowerCase();
   if (!normalizado) return { situacao: "SEM_CADASTRO" };
-  // Mais de um usuário com o mesmo e-mail: prefere o ativo e não apagado.
+  // Mais de um usuário com o mesmo e-mail normalizado: prefere o ativo. Apagado não entra (a função também ignora).
   const usuarios = await executor.execute<LinhaDoCadastro>(sql`
     ${CADASTRO_DO_USUARIO}
-     where lower(u.email) = ${normalizado}
-     order by u.ativo desc, (u.deleted_at is null) desc
+     where lower(btrim(u.email)) = ${normalizado}
+       and u.deleted_at is null
+     order by u.ativo desc
      limit 1`);
   return resolver(usuarios.rows[0], "SESSAO");
 }

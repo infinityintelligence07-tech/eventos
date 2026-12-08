@@ -3,6 +3,7 @@ import type { IamControlClient } from "@/core/integrations/iam-control";
 import { gerarVagasDoEvento, type RepositorioVagas, type ResultadoGerarVagas } from "@/modules/escala";
 import { chaveDoLocal, eventoDaTurma, type ExcecaoDoEvento, type LocalDaTurma, type LocalSalvo, type MotivoTurmaIgnorada, type RepositorioSincronizacao } from "@/modules/eventos";
 
+import { falhaDoErro } from "./falha-do-erro";
 
 // Turmas do IAM Control -> locais e eventos -> vagas da escala (rascunho, sem pessoas).
 // Idempotente: rodar de novo só atualiza o que mudou.
@@ -43,16 +44,9 @@ export type ResumoSincronizacao = {
   eventosDeControle: { removidos: number; comTrabalho: number[] };
   /** Eventos que mudaram de data, foram cancelados ou voltaram a valer nesta rodada. */
   excecoes: { datasAlteradas: number; cancelados: number; reativados: number };
-  falhas: { iamControlTurmaId: number; erro: string }[];
+  /** Código, constraint e, quando vierem, table e column. Sem message, detail, hint, where nem stack. */
+  falhas: { iamControlTurmaId: number; codigo: string; constraint: string; table?: string; column?: string }[];
 };
-
-/** Mensagem do erro com a causa (o Drizzle embrulha o erro do Postgres em "Failed query: ..."). */
-export function mensagemDeErro(cause: unknown): string {
-  if (!(cause instanceof Error)) return String(cause);
-  const interna = cause.cause instanceof Error ? cause.cause.message : null;
-  const principal = cause.message.startsWith("Failed query") ? "falha no banco" : cause.message;
-  return interna ? `${principal}: ${interna}` : principal;
-}
 
 export function hojeEmSaoPaulo(agora: Date): string {
   return agora.toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
@@ -157,7 +151,7 @@ export async function sincronizarTurmas(
         resumo.avisosDeVagas.push({ eventoId: salvo.eventoId, aviso: vagas.erros.join("; ") });
       }
     } catch (cause: unknown) {
-      resumo.falhas.push({ iamControlTurmaId: turma.id, erro: mensagemDeErro(cause) });
+      resumo.falhas.push({ iamControlTurmaId: turma.id, ...falhaDoErro(cause) });
     }
   }
 
@@ -167,7 +161,7 @@ export async function sincronizarTurmas(
     const { removidos, comTrabalho } = await deps.eventos.removerEventosDeTurmasDeControle(deControle, deps.agora);
     resumo.eventosDeControle = { removidos: removidos.length, comTrabalho };
   } catch (cause: unknown) {
-    resumo.falhas.push({ iamControlTurmaId: 0, erro: `eventos de turmas de controle: ${mensagemDeErro(cause)}` });
+    resumo.falhas.push({ iamControlTurmaId: 0, ...falhaDoErro(cause) });
   }
 
   resumo.polosNaoEncontrados = [...polosFaltando].sort();

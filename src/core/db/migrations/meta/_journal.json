@@ -211,6 +211,20 @@
       "when": 1796664018405,
       "tag": "0029_funcoes-habilitadas",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1796745308378,
+      "tag": "0030_marcas-de-edicao-do-cadastro",
+      "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1796745309673,
+      "tag": "0031_sincronizar-colaborador-e-papel-do-worker",
+      "breakpoints": true
     }
   ]
 }

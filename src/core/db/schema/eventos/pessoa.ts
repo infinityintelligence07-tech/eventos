@@ -42,6 +42,12 @@ export const pessoaEvento = eventosSchema.table(
     lng: doublePrecision("lng"),
     geocodificadoEm: timestamp("geocodificado_em", { withTimezone: true }),
     cadastroRevisadoEm: timestamp("cadastro_revisado_em", { withTimezone: true }),
+    // Marcas de edição pelo próprio staff no Meu cadastro (ADR 0015 §2): preenchida = a sincronização com o IAM Control
+    // não sobrescreve mais aquele campo de core.pessoa. Quem e quando com autoria ficam em registro_acao.
+    nomeCompletoEditadoEm: timestamp("nome_completo_editado_em", { withTimezone: true }),
+    nomeSocialEditadoEm: timestamp("nome_social_editado_em", { withTimezone: true }),
+    emailEditadoEm: timestamp("email_editado_em", { withTimezone: true }),
+    telefoneEditadoEm: timestamp("telefone_editado_em", { withTimezone: true }),
     criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
     atualizadoEm: timestamp("atualizado_em", { withTimezone: true }).notNull().defaultNow(),
   },

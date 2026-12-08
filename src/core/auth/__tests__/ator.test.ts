@@ -1,9 +1,18 @@
 import { describe, expect, it } from "vitest";
 
-import { type CadastroDoUsuario, decidirAcesso, type PerfilDoEventos, rotuloDoPerfil } from "../ator";
+import { type CadastroDoUsuario, decidirAcesso, type PerfilDoEventos, resolverAtorPorEmail, rotuloDoPerfil } from "../ator";
 
 const USUARIO = "7e570000-0000-7000-8000-000000000001";
 const PESSOA = "7e570000-0000-7000-8000-0000000000a1";
+
+function textoSql(valor: unknown): string {
+  if (typeof valor === "string" || typeof valor === "number") return String(valor);
+  if (!valor || typeof valor !== "object") return "";
+  if ("queryChunks" in valor && Array.isArray(valor.queryChunks)) return valor.queryChunks.map((pedaco) => textoSql(pedaco)).join("");
+  if ("value" in valor && Array.isArray(valor.value)) return valor.value.map((parte) => textoSql(parte)).join("");
+  if ("value" in valor) return textoSql((valor as { value: unknown }).value);
+  return "";
+}
 
 function cadastro(mudancas: Partial<CadastroDoUsuario["usuario"]> = {}, atribuicoes: CadastroDoUsuario["atribuicoes"] = []): CadastroDoUsuario {
   return {
@@ -63,6 +72,20 @@ describe("decidirAcesso: quem entra no Eventos", () => {
     expect(resolucao).toMatchObject({ situacao: "OK", ator: { perfis: ["EVENTOS_TIME", "EVENTOS_LIDER"], nome: "time.a", pessoaId: null, origem: "LOCAL" } });
     const semNome = { ...cadastro({ nomeUsuario: null }, atribuicoes), pessoa: null };
     expect(decidirAcesso(semNome, "LOCAL").resolucao).toMatchObject({ ator: { nome: "time.a@exemplo.test" } });
+  });
+
+  it("a busca do login usa lower(btrim(email)) e ignora usuário apagado", async () => {
+    let consulta = "";
+    const executor = {
+      async execute(pedido: { queryChunks?: unknown[] }) {
+        consulta = textoSql(pedido);
+        return { rows: [] };
+      },
+    };
+    expect(await resolverAtorPorEmail("  Lider@Exemplo.TEST ", executor as never)).toEqual({ situacao: "SEM_CADASTRO" });
+    expect(consulta).toContain("lower(btrim(u.email))");
+    expect(consulta).toContain("and u.deleted_at is null");
+    expect(consulta).toContain("lider@exemplo.test");
   });
 
   it("rótulos dos perfis", () => {

@@ -202,7 +202,10 @@ describe.skipIf(!TEST_DATABASE_URL)("migrations 0028 e 0029 (vagas de treinador 
       expect(aplicados).toContain(when["0028_vagas-treinador"]);
       expect(aplicados).toContain(when["0029_funcoes-habilitadas"]);
       expect(aplicados.filter((valor) => valor === when["0028_vagas-treinador"])).toHaveLength(1);
-      expect(depois).toHaveLength(antes.length + 2);
+      // Depois da 0027 entraram quatro migrations: 0028, 0029, 0030 (marcas de edição) e 0031 (sincronizar_colaborador).
+      expect(depois).toHaveLength(antes.length + 4);
+      expect(aplicados).toContain(when["0030_marcas-de-edicao-do-cadastro"]);
+      expect(aplicados).toContain(when["0031_sincronizar-colaborador-e-papel-do-worker"]);
       const asm = (
         await pool.query(`select funcoes_habilitadas from eventos.tipo_evento where sigla = 'ASM'`)
       ).rows[0] as { funcoes_habilitadas: string[] };

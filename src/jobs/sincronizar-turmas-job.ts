@@ -6,6 +6,7 @@ import { logger, withCorrelationId } from "@/core/logging";
 import { criarRepositorioVagas } from "@/modules/escala";
 import { criarRepositorioSincronizacao } from "@/modules/eventos";
 
+import { executarHandlerDoJob } from "./falha-do-erro";
 import { tratarExcecaoDoEvento } from "./excecoes-do-evento";
 import { type ResumoSincronizacao, sincronizarTurmas } from "./sincronizar-turmas";
 import { garantirFila } from "./fila";
@@ -39,11 +40,11 @@ export async function executarSincronizacaoCom(filtros: { aPartirDe?: string; at
     },
     filtros,
   );
-  registrarResumo(resumo);
+  registrarResumoDeTurmas(resumo);
   return resumo;
 }
 
-function registrarResumo(resumo: ResumoSincronizacao): void {
+export function registrarResumoDeTurmas(resumo: ResumoSincronizacao): void {
   const { ignoradas, codigosEmConflito, avisosDeVagas, falhas, ...contagens } = resumo;
   logger.info(
     { componente: "sincronizar-turmas", ...contagens, ignoradas: ignoradas.length, conflitos: codigosEmConflito.length },
@@ -68,7 +69,7 @@ function registrarResumo(resumo: ResumoSincronizacao): void {
 
 async function handle(job: Job<object>): Promise<void> {
   await withCorrelationId(job.id, async () => {
-    await executarSincronizacaoCom();
+    await executarHandlerDoJob(() => executarSincronizacaoCom());
   });
 }
 

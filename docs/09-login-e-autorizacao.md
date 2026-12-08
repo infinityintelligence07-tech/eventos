@@ -442,13 +442,13 @@ transacao<T>(ator: AtorDaEscrita, trabalho: (tx: Executor) => Promise<T>): Promi
 | `app_eventos` | Next em produção, só pelo pool de escrita (`DATABASE_URL_ESCRITA`) | `USAGE` em `eventos` e `core`. Em `eventos`: `SELECT, INSERT, UPDATE` nas tabelas do app; `DELETE` **só** onde o código apaga (`convocacao`, `disponibilidade`, `deslocamento`, `custo_item`, `carona`, `quarto`, `quarto_ocupante`, `trecho_voo`, `pessoa_funcao`, `pessoa_veiculo`); `registro_acao`: só `SELECT, INSERT`; `USAGE` nas sequências; `EXECUTE` em `eventos.proximo_protocolo()` e `public.uuid_v7()`. Em `core`: `SELECT` **por coluna** só no que o app lê (`pessoa`: `id, usuario_id, nome_completo, nome_social, email, telefone, ativo, deleted_at`; `usuario`: `id, email, nome_usuario, ativo, deleted_at`; `polo`; `vinculo`: as colunas de polo/tipo/status; `perfil`; `usuario_perfil`). |
 | `app_eventos_leitura` | Next (todas as páginas, `DATABASE_URL`) | Só `SELECT`, com as mesmas colunas de `core`. `ALTER ROLE … SET default_transaction_read_only = on` e `statement_timeout = '15s'`. |
 | `app_eventos_copia` | `banco:local` (`ORIGEM_DATABASE_URL`) | Só `SELECT` nas 8 tabelas de `TABELAS_COPIADAS` (`core.polo` e 7 de `eventos`); `default_transaction_read_only = on`. |
-| `postgres` (existente) | migrations (`db:migrate`) e, por enquanto, o worker | Dono das tabelas. Fica fora do app web. |
+| `postgres` (existente) | migrations (`db:migrate`) | Dono das tabelas. Fica fora do app web e, em produção, fora do worker. |
+| `app_eventos_worker` | jobs (`WORKER_DATABASE_URL`, porta 5432) | Sincronização de turmas e a chamada `eventos.sincronizar_colaborador`. Sem INSERT/UPDATE direto em `core.*`. |
 
-Nenhum dos três papéis novos: `sensivel`, `gh`, `auditoria`, `auth`, `storage`, `pgboss`, DDL (`CREATE`), `TRUNCATE`,
+Nenhum dos papéis do app: `sensivel`, `gh`, `auditoria`, `auth`, `storage`, `pgboss`, DDL (`CREATE`), `TRUNCATE`,
 `REFERENCES`, `TRIGGER`. Todos `NOINHERIT`, `NOCREATEDB`, `NOCREATEROLE`.
 
-O worker (sincronização de turmas, pg-boss) continua no papel atual nesta rodada; um `app_eventos_worker` (escrita em
-`evento`, `local`, `escala`, dono do schema `pgboss`) fica registrado como próximo passo.
+O worker usa `app_eventos_worker` quando `WORKER_DATABASE_URL` existe (pg-boss no schema `pgboss_eventos`, porta 5432 por causa do LISTEN). A sincronização de colaboradores não escreve em `core.usuario` nem em `core.pessoa`: chama `eventos.sincronizar_colaborador` (migration `0031`) uma vez por colaborador. A função e o salvar do Meu cadastro travam `core.pessoa` e depois `eventos.pessoa_evento`. 40P01 e 55P03 refazem a transação daquele colaborador uma vez; a segunda falha fica na trilha (id do IAM e código) e o job termina com erro depois de seguir para o próximo. O pg-boss repete a rodada inteira até 2 vezes; a sincronização é idempotente. O dono e os grants em `core` estão em `docs/gh-proposta-worker-core.sql` e ainda não foram aplicados no iam-pessoas. No boot, o processo confere `session_user`. Em produção o padrão recusa papel diferente; `PERMITIR_POSTGRES_ATE_2B=1` só avisa `postgres` na `DATABASE_URL` e na `WORKER_DATABASE_URL` (provisório, até o `urls.ts` do PR #70). `health.ts` e `processo.ts` (leitura da versão) continuam no pool da `DATABASE_URL`.
 
 ### 6.2 Como convive com o Supabase
 

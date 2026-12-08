@@ -7,6 +7,12 @@ const environmentSchema = z.object({
     .string()
     .optional()
     .transform((value) => (value === "" ? undefined : value)),
+  // Provisório até o PR #70: urls.ts assume esta env. Só "1" em produção de verdade alivia o papel
+  // postgres na DATABASE_URL e na WORKER_DATABASE_URL. Outro valor, ou fora de produção, não relaxa.
+  PERMITIR_POSTGRES_ATE_2B: z
+    .string()
+    .optional()
+    .transform((value) => (value === "" ? undefined : value)),
   // IAM Control: leitura das turmas (GET /api/webhooks/eventos/turmas), token exclusivo do Eventos.
   IAM_CONTROL_URL: z
     .string()
@@ -20,6 +26,11 @@ const environmentSchema = z.object({
   LOG_LEVEL: z
     .enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"])
     .default("info"),
+  // Chave do HMAC que marca o id do IAM nos logs do worker. Vazia ou ausente: o campo não sai no log.
+  EVENTOS_LOG_HMAC_KEY: z
+    .string()
+    .optional()
+    .transform((value) => (value === "" ? undefined : value)),
   // "local": npm run dev:local, banco em .banco-local/ com staff fictício. Ausente = ambiente normal.
   // "demo": sem login, entra direto como o visitante da demo (docs/10); a porta é o Cloudflare Access e nada grava.
   // "teste": ambiente de teste publicado (docs/11): banco próprio com staff fictício, "Entrar como" e escrita só nele;
@@ -131,6 +142,14 @@ export function origensDasServerActions(urlPublica: string | undefined): string[
   } catch {
     return [];
   }
+}
+
+/** Chave do HMAC do log. Vazia ou só espaço conta como ausente: o id do IAM fica de fora. */
+export function chaveDoHmacDoLog(ambiente: NodeJS.ProcessEnv = process.env): string | undefined {
+  const valor = ambiente.EVENTOS_LOG_HMAC_KEY;
+  if (typeof valor !== "string") return undefined;
+  const limpa = valor.trim();
+  return limpa.length === 0 ? undefined : limpa;
 }
 
 let lida: Config | undefined;

@@ -5,6 +5,7 @@ import type { Autoria, RepositorioPerfil } from "./perfil";
 
 // "Meu cadastro" (docs/10): uma transação com tudo o que o staff preencheu. O registro_acao guarda só os nomes dos
 // campos que mudaram (nunca valores: sexo, camiseta, polo e local são dados pessoais).
+// Travas: pessoa → pessoa_evento, sempre. travarStaff segue essa ordem, igual a eventos.sincronizar_colaborador.
 
 export type LocalDoStaff = { poloId: string | null; cep: string | null; cidade: string | null; uf: string | null };
 
@@ -27,6 +28,7 @@ export class PoloInvalidoError extends Error {
 export type AtualizarMeuCadastro = MeuCadastro & { pessoaId: string; coordenadas: { lat: number; lng: number } | null };
 
 export async function atualizarMeuCadastro(repo: RepositorioMeuCadastro, dados: AtualizarMeuCadastro, { usuarioId, instante }: Autoria): Promise<{ nome: string }> {
+  // pessoa → pessoa_evento, sempre. travarStaff trava nessa ordem, igual a eventos.sincronizar_colaborador.
   const pessoa = await repo.travarStaff(dados.pessoaId);
   if (!pessoa) throw new PessoaNaoEncontradaError(dados.pessoaId);
   const { pessoaId } = dados;

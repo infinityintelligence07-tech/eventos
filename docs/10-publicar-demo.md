@@ -64,8 +64,14 @@ Peças:
 1. **IAM Control** (`IAM-Control-Backend`): `GET /api/webhooks/eventos/colaboradores`, com o mesmo token das turmas
    (`EVENTOS_WEBHOOK_TOKENS`). Sem CPF, CNPJ, RG, PIS, CTPS, PIX, nascimento, endereço completo, foto nem senha.
 2. **Sincronização** (`src/jobs/sincronizar-colaboradores.ts`): no worker a cada 30 minutos (`15,45 6-23 * * *`) ou à
-   mão com `npm run sync:colaboradores`. Grava `core.usuario` (por e-mail), `core.pessoa`,
-   `eventos.pessoa_evento` e as funções. Não dá perfil do Eventos; perfil e função dados à mão não são retirados.
+   mão com `npm run sync:colaboradores`. Cada colaborador é uma chamada a `eventos.sincronizar_colaborador` pelo
+   `worker.db` (papel `app_eventos_worker`). O job não grava `core.*` nem `pessoa_*`. Não dá perfil do Eventos; perfil
+   e função dados à mão não são retirados. Travas: pessoa e depois pessoa_evento, a mesma ordem do salvar do Meu cadastro.
+   40P01 (deadlock) e 55P03 (lock_timeout) refazem a transação daquele colaborador uma vez. Se a segunda também falhar, a rodada segue para o próximo e o job termina com erro. O log leva o código, sem o id do IAM. Com `EVENTOS_LOG_HMAC_KEY` no deploy, sai uma marca truncada no lugar do id; sem a chave, o campo nem entra. Qualquer outro código, inclusive 23505 e 54000, não ganha nova tentativa. O 54000 (limite de desativações) para a rodada e gera o evento `sincronizacao.limite_desativacao_atingido`. No log, a falha leva só o código, a constraint e, quando o Postgres mandar, a tabela e a coluna.
+   O pg-boss repete a rodada inteira, até 2 vezes (`retryLimit` da fila). Isso é seguro porque a sincronização é idempotente (upsert). O erro gravado no job é só nome, código, constraint, tabela e coluna.
+   Login ativo cujo e-mail saiu do IAM não é desativado. O relatório `eventos.logins_ativos_fora_do_iam` não está ligado ao job (N2).
+   `eventos.sincronizar_colaborador` está na migration `0031`; o dono e os grants em `core` estão em
+   `docs/gh-proposta-worker-core.sql` e ainda não foram aplicados no iam-pessoas.
 3. **Login com senha** (`src/app/login/acoes.ts`): o Eventos manda e-mail e senha para `POST /api/auth/login` do IAM
    Control (servidor a servidor), descarta o token dele e guarda só o e-mail num cookie httpOnly assinado
    (`EVENTOS_SESSAO_SEGREDO`, 8 h). Limite: 5 falhas por e-mail e 20 por IP a cada 15 minutos. A senha nunca vai para
@@ -89,10 +95,9 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY=<PUBLISHABLE_KEY>
 LOG_LEVEL=info
 ```
 
-Sem `EVENTOS_MODO`. Worker (serviço novo no Easypanel, mesmo repositório, Construção › Dockerfile › Arquivo `Dockerfile.worker`): `DATABASE_URL` (conexão
-direta ou session pooler, papel `postgres` até existir o `app_eventos_worker`), `IAM_CONTROL_URL`,
+Sem `EVENTOS_MODO`. O boot confere `session_user`. `PERMITIR_POSTGRES_ATE_2B=1` só avisa o papel `postgres` na `DATABASE_URL` e na `WORKER_DATABASE_URL`, e só em produção; o DevOps remove essa env na etapa 2b. `DATABASE_URL_LEITURA` e `DATABASE_URL_ESCRITA` não entram nesse aviso. Provisório: o PR #70 troca `papel-da-sessao.ts` por `urls.ts`. Worker (serviço no Easypanel, mesmo repositório, Construção › Dockerfile › Arquivo `Dockerfile.worker`): `WORKER_DATABASE_URL` (session pooler, porta 5432, papel `app_eventos_worker`; até a 2b pode continuar `postgres` com a env acima), `DATABASE_URL`, `IAM_CONTROL_URL`,
 `IAM_CONTROL_EVENTOS_TOKEN` e `LOG_LEVEL`. A imagem do worker define `EVENTOS_PROCESSO=worker`, que dispensa as variáveis do
-login (o worker não tem tela); antes disso (até 09/11) ele morria ao subir pedindo `NEXT_PUBLIC_SUPABASE_*`. Trocar o `EVENTOS_SESSAO_SEGREDO` desloga todo mundo que entrou com senha.
+login (o worker não tem tela). Trocar o `EVENTOS_SESSAO_SEGREDO` desloga todo mundo que entrou com senha.
 
 ## Meu cadastro do staff (10/11)
 
@@ -115,6 +120,8 @@ não é do time cai direto aqui depois do login (a tela "Sem acesso" leva para c
   número, quem já tem localização a mantém; quem não tem recebe o ponto do CEP.
 - **Carro:** lugares para passageiros e consumo.
 - O histórico (`registro_acao`, ação `CADASTRO_REVISADO`) guarda só os nomes dos campos que mudaram.
+- **Travas:** `core.pessoa` e depois `eventos.pessoa_evento`, a mesma ordem de `eventos.sincronizar_colaborador`.
+  40P01 e 55P03 refazem o salvar inteiro uma vez.
 
 A localização não precisa de configuração (nenhuma chave ou variável).
 
@@ -183,7 +190,7 @@ Só a Patricia recebe `EVENTOS_LIDER` (doc 09 §13.1). Na demo somente leitura o
   `COMPROVANTES_S3_CHAVE_SEGREDO`. Passo a passo no README ("Comprovantes de custo").
 - **Domínio:** `eventos.iamcontrol.com.br` → porta `3000`, HTTPS ligado.
 - **Worker:** não precisa para a demo. A sincronização de turmas pode continuar à mão (`npm run sync:turmas`).
-  O worker com papel próprio (`app_eventos_worker`, R7) fica para a próxima rodada.
+  O serviço worker, quando existir, usa `WORKER_DATABASE_URL` no papel `app_eventos_worker` (porta 5432). A demo não leva essa variável.
 
 ### 5. Cloudflare (zona `iamcontrol.com.br`)
 

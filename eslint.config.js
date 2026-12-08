@@ -151,4 +151,10 @@ export default tseslint.config(
       "no-restricted-properties": "off",
     },
   },
+
+  // O Next só exclui o import de banco do runtime de borda se o arquivo citar process.env.NEXT_RUNTIME.
+  {
+    files: ["src/instrumentation.ts"],
+    rules: { "no-restricted-properties": "off" },
+  },
 );

@@ -17,7 +17,7 @@ export const VAGAS = {
   leitura: 4,
   /** Escritas das ações do time (`eventos-web-escrita`): uma transação curta por ação. */
   escrita: 2,
-  /** O pool do ambiente (`eventos-web`): saúde, versão do worker e a sincronização de colaboradores. */
+  /** O pool do ambiente (`eventos-web`): saúde e a leitura da versão do worker. A sincronização de colaboradores chama `eventos.sincronizar_colaborador` pelo pool do worker (`WORKER_DATABASE_URL`, papel `app_eventos_worker`, porta 5432 por causa do LISTEN do pg-boss). */
   ambiente: 2,
   /** Jobs do worker com o papel dele (`eventos-worker`): uma transação por vez em cada job. */
   worker: 2,

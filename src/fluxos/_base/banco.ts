@@ -13,13 +13,24 @@ import {
 import type { QuemEscreve } from "@/core/autorizacao";
 import { type Aquecimento, manterAquecido } from "@/core/db/aquecimento";
 import { criarDb, type Db, type Executor } from "@/core/db/database";
-import { bancoDoAmbiente, bancoParaLeitura, esquecerLeituras } from "@/core/db/leitura";
+import { bancoDoAmbiente, bancoParaLeitura, esquecerLeituras, poolDaLeitura } from "@/core/db/leitura";
+import { conferirPapelNoBoot, PAPEL_DA_ESCRITA, PAPEL_DA_LEITURA } from "@/core/db/papel-da-sessao";
 import { contandoRegistros } from "@/core/db/registro-acao";
 import { AQUECIMENTO, VAGAS } from "@/core/db/vagas";
 
 import { AcaoSemRegistroError, EscritaDesligadaError } from "./erros";
 
-let escritaDeProducao: { db: Db; aquecimento: Aquecimento } | undefined;
+let escritaDeProducao: { db: Db; pool: ReturnType<typeof criarDb>["pool"]; aquecimento: Aquecimento } | undefined;
+
+function abrirEscritaDeProducao(url: string): { db: Db; pool: ReturnType<typeof criarDb>["pool"]; aquecimento: Aquecimento } {
+  if (!escritaDeProducao) {
+    const { db, pool } = criarDb(url, "eventos-web-escrita", { max: VAGAS.escrita });
+    // Só começa depois da primeira escrita de verdade e para sozinho sem uso (aquecimento.ts).
+    const aquecimento = manterAquecido(pool, { conexoes: AQUECIMENTO.escrita, intervaloMs: AQUECIMENTO.intervaloMs, janelaDeUsoMs: AQUECIMENTO.janelaDeUsoMs });
+    escritaDeProducao = { db, pool, aquecimento };
+  }
+  return escritaDeProducao;
+}
 
 async function bancoDeEscrita(modo: ModoDeEscrita): Promise<Db> {
   switch (modo) {
@@ -29,14 +40,9 @@ async function bancoDeEscrita(modo: ModoDeEscrita): Promise<Db> {
     case "PRODUCAO": {
       const url = urlDeEscritaDeProducao();
       if (!url) throw new EscritaDesligadaError("Sem DATABASE_URL_ESCRITA.");
-      if (!escritaDeProducao) {
-        const { db, pool } = criarDb(url, "eventos-web-escrita", { max: VAGAS.escrita });
-        // Só começa depois da primeira escrita de verdade e para sozinho sem uso (aquecimento.ts).
-        const aquecimento = manterAquecido(pool, { conexoes: AQUECIMENTO.escrita, intervaloMs: AQUECIMENTO.intervaloMs, janelaDeUsoMs: AQUECIMENTO.janelaDeUsoMs });
-        escritaDeProducao = { db, aquecimento };
-      }
-      escritaDeProducao.aquecimento.usado();
-      return escritaDeProducao.db;
+      const escrita = abrirEscritaDeProducao(url);
+      escrita.aquecimento.usado();
+      return escrita.db;
     }
     default: {
       const desconhecido: never = modo;
@@ -156,6 +162,18 @@ const guarda = criarGuardaDeEscrita({
 });
 
 export { bancoParaLeitura };
+
+/**
+ * Boot da web. O pool de leitura desta branch sai da DATABASE_URL (o postgres de produção cabe na flag).
+ * DATABASE_URL_ESCRITA, quando existe, é estrita. Fora de produção o mesmo pool também é conferido como escrita.
+ * Não roda em requisição. Provisório até o urls.ts do PR #70.
+ */
+export async function conferirPapeisNoBootDaWeb(): Promise<void> {
+  await conferirPapelNoBoot(await poolDaLeitura(), PAPEL_DA_LEITURA, "DATABASE_URL");
+  const url = urlDeEscritaDeProducao();
+  if (!url) return;
+  await conferirPapelNoBoot(abrirEscritaDeProducao(url).pool, PAPEL_DA_ESCRITA, "DATABASE_URL_ESCRITA");
+}
 
 /** Leitura numa transação explicitamente somente leitura (mais de uma consulta com o mesmo instantâneo). */
 export async function lerEmTransacao<T>(trabalho: (tx: Executor) => Promise<T>): Promise<T> {
