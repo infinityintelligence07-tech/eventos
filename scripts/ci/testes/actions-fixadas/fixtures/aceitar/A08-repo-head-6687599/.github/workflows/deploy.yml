@@ -1,0 +1,123 @@
+name: Deploy
+
+# Publica o site e o worker no Easypanel quando o CI da main passa, nesta ordem:
+#   1. aplica as migrations pendentes no banco (antes do código novo subir);
+#   2. chama os gatilhos de deploy do Easypanel;
+#   3. espera o site e o worker responderem com a impressão digital deste commit (GET /api/versao).
+# Segredos: EASYPANEL_DEPLOY_WEB_URL e EASYPANEL_DEPLOY_WORKER_URL (gatilhos; valem como senha) e
+# MIGRATION_DATABASE_URL (conexão do dono das tabelas, a mesma usada no `npm run db:migrate`).
+# Migration tem de ser compatível com o código anterior (só acrescentar): ele fica no ar até o passo 3 terminar.
+# O segredo de migration só entra no passo de db:migrate. O npm ci roda antes, sem segredo e com --ignore-scripts,
+# para um script de dependência não ler a conexão do dono das tabelas.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-main
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  EVENTOS_URL: https://eventos.iamcontrol.com.br
+
+jobs:
+  deploy:
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Impressão digital deste commit
+        id: codigo
+        run: echo "versao=$(sh scripts/impressao-do-codigo.sh)" >> "$GITHUB_OUTPUT"
+
+      - name: Este commit traz migration?
+        id: diff
+        run: |
+          if git diff --quiet HEAD^1 HEAD -- src/core/db/migrations; then
+            echo "tem=nao" >> "$GITHUB_OUTPUT"
+          else
+            echo "tem=sim" >> "$GITHUB_OUTPUT"
+          fi
+
+      # Sempre, e sem segredo: o passo de migrate é o único que recebe MIGRATION_DATABASE_URL,
+      # então a instalação não pode depender de ler esse segredo.
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Instalar dependências
+        run: npm ci --ignore-scripts
+
+      - name: Aplicar migrations pendentes
+        env:
+          MIGRATION_DATABASE_URL: ${{ secrets.MIGRATION_DATABASE_URL }}
+          EVENTOS_CONFIRMO_MIGRAR_REMOTO: sim
+          EVENTO: ${{ github.event_name }}
+          TEM_MIGRATION: ${{ steps.diff.outputs.tem }}
+        run: |
+          set -euo pipefail
+          if [ -n "$MIGRATION_DATABASE_URL" ]; then
+            # drizzle-kit lê DATABASE_URL. O valor só existe neste passo.
+            DATABASE_URL="$MIGRATION_DATABASE_URL" npm run db:migrate
+            exit 0
+          fi
+          if [ "$EVENTO" = "workflow_dispatch" ]; then
+            echo "::warning::Sem MIGRATION_DATABASE_URL: rodando à mão, você garante que as migrations já foram aplicadas."
+            exit 0
+          fi
+          if [ "$TEM_MIGRATION" != "sim" ]; then
+            echo "::notice::Sem MIGRATION_DATABASE_URL, mas este commit não traz migration: seguindo."
+            exit 0
+          fi
+          echo "::error::Este commit traz migration e falta o segredo MIGRATION_DATABASE_URL. Aplique a migration e rode o Deploy à mão."
+          exit 1
+
+      - name: Disparar o deploy no Easypanel
+        env:
+          WEB_URL: ${{ secrets.EASYPANEL_DEPLOY_WEB_URL }}
+          WORKER_URL: ${{ secrets.EASYPANEL_DEPLOY_WORKER_URL }}
+        run: |
+          falhou=0
+          for servico in web worker; do
+            if [ "$servico" = web ]; then url="$WEB_URL"; else url="$WORKER_URL"; fi
+            if [ -z "$url" ]; then echo "::error::Falta o segredo do gatilho do $servico"; falhou=1; continue; fi
+            # -o /dev/null e sem -v: a resposta e o endereço não vão para o log.
+            codigo=$(curl -sS -o /dev/null -w '%{http_code}' -X POST --max-time 60 "$url" || echo 000)
+            echo "$servico: HTTP $codigo"
+            case "$codigo" in 2*) ;; *) echo "::error::O gatilho do $servico respondeu $codigo"; falhou=1 ;; esac
+          done
+          exit $falhou
+
+      - name: Conferir que o site e o worker subiram com este commit
+        env:
+          ESPERADO: ${{ steps.codigo.outputs.versao }}
+        run: |
+          echo "esperado: $ESPERADO"
+          web=""; worker=""
+          for tentativa in $(seq 1 60); do
+            resposta=$(curl -sS --max-time 15 "$EVENTOS_URL/api/versao" || true)
+            web=$(printf '%s' "$resposta" | jq -r '.web // empty' 2>/dev/null || true)
+            worker=$(printf '%s' "$resposta" | jq -r '.worker.versao // empty' 2>/dev/null || true)
+            if [ "$web" = "$ESPERADO" ] && [ "$worker" = "$ESPERADO" ]; then
+              echo "site e worker no ar com $ESPERADO (tentativa $tentativa)"
+              exit 0
+            fi
+            sleep 20
+          done
+          echo "::error::Depois de 20 minutos: site='${web:-sem resposta}', worker='${worker:-sem registro}', esperado='$ESPERADO'. Veja o build no Easypanel."
+          exit 1

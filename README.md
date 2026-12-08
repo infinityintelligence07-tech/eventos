@@ -152,6 +152,12 @@ vermelho. Migration tem de ser compatível com o código anterior (só acrescent
 
 Demo somente leitura em `eventos.iamcontrol.com.br` (Easypanel + Cloudflare Access): [docs/10-publicar-demo.md](docs/10-publicar-demo.md).
 
+### Backlog de operação do CI
+
+1. **Bypasses residuais de `scripts/ci/verificar-docker-pr.sh`.** O script roda no job `verify`. Ele é um alarme contra regressão ou erro de configuração dos workflows. Não é barreira contra um PR hostil: quem tem escrita no repositório pode alterar o próprio check. Esse risco foi aceito. A barreira real (Environment `producao` e a proteção da `main`) continua no backlog, adiada pelo usuário em 08/12/2026.
+
+   O alarme ainda deixa passar estes casos, e o registro deles é este único item: `docker image push` (o texto procurado é `docker push`); `skopeo`; `podman`; `push` com valor `1`, `t` ou `TRUE` (em `outputs`, o texto procurado é `push=true`); um guard negado ou com `&& false` (o `if` é lido como texto e não é avaliado); um job novo disparado por `workflow_run` que o script não classifica como push ou deploy.
+
 Um `Dockerfile`, duas imagens:
 
 ```bash

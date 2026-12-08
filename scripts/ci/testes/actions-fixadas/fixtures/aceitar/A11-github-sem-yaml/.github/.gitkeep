@@ -1,0 +1,3 @@
+Este arquivo não é YAML. Ele só existe para o git versionar o diretório.
+A fixture aceita: o check de pinagem de hoje não recusa uma árvore sem workflow.
+Recusar árvore sem YAML é backlog da Segurança, não o resultado desta fixture.

@@ -1,0 +1,3 @@
+name: Teste
+# uses: actions/checkout@v4 comentado
+on: push

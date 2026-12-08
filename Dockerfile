@@ -6,7 +6,8 @@
 FROM node:22-alpine@sha256:4e5e4d771c83a7427bf92fa7706b43a3bb0e0374ff2583319a4af2e46e05e694 AS deps
 WORKDIR /app
 COPY package.json package-lock.json .npmrc ./
-RUN npm ci
+# --ignore-scripts: nenhum script de instalação de pacote roda no build (cadeia de suprimentos); nenhum pacote do lockfile precisa deles.
+RUN npm ci --ignore-scripts
 
 FROM node:22-alpine@sha256:4e5e4d771c83a7427bf92fa7706b43a3bb0e0374ff2583319a4af2e46e05e694 AS builder
 WORKDIR /app
@@ -25,7 +26,13 @@ RUN npm run build
 FROM node:22-alpine@sha256:4e5e4d771c83a7427bf92fa7706b43a3bb0e0374ff2583319a4af2e46e05e694 AS worker-deps
 WORKDIR /app
 COPY package.json package-lock.json .npmrc ./
-RUN npm ci --omit=dev
+# --ignore-scripts: nenhum script de instalação de pacote roda no build (cadeia de suprimentos). O tsx (esbuild) não precisa
+# do postinstall, que só troca o wrapper JS pelo binário nativo. O teste logo abaixo transforma um .ts de verdade e quebra
+# o build aqui, e não o worker em produção, se um dia isso mudar (a saída seria `npm rebuild esbuild`).
+RUN npm ci --omit=dev --ignore-scripts \
+ && printf 'const n: number = 1;\nconsole.log("tsx/esbuild ok", n);\n' > /tmp/tsx-fumaca.ts \
+ && node --import tsx /tmp/tsx-fumaca.ts \
+ && rm /tmp/tsx-fumaca.ts
 
 FROM node:22-alpine@sha256:4e5e4d771c83a7427bf92fa7706b43a3bb0e0374ff2583319a4af2e46e05e694 AS worker
 WORKDIR /app
