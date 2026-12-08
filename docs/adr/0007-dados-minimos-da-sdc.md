@@ -5,6 +5,7 @@
 - **Não trava o PR-16:** a pendência (d), colunas da exportação **PENDENTE** (decisão do usuário ainda não tomada) e quem exporta **PENDENTE** (decisão do usuário ainda não tomada). As duas travam só a ADR 0008.
 - **Substitui em parte:** [docs/09](../09-login-e-autorizacao.md) §15.4, no trecho que diz que telefone, documento e endereço não saem para a SDC. O resto da §15 continua valendo: e-mail, rua, PIX, função, escala, custos e ids internos não saem. A §15.7 previa um papel só da SDC; este ADR cria esse papel para a leitura, não para o portal inteiro.
 - **RIPD:** [docs/ripd-onda-0.md](../ripd-onda-0.md)
+- **Leitura do próprio dado:** [ADR 0014](0014-leitura-do-proprio-dado-pessoal.md).
 
 ## Contexto
 
