@@ -1,0 +1,5 @@
+name: Exemplo local
+runs:
+  using: composite
+  steps:
+    - uses: actions/checkout@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa # v4
