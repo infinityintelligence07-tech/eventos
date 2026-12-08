@@ -1266,6 +1266,8 @@ Server actions (Zod): `abrirEnquete` ← `{ titulo: 3..120, fechaEm: iso futuro,
 "Reabrir" = `alterarEnquete` com nova data); `registrarDisponibilidade` ← `{ enqueteId, pessoaId, respostas: [{ eventoId, disponivel: boolean }] ≥ 1 }`.
 
 - Quem aparece na enquete: toda pessoa com `pessoa_evento` e `core.pessoa.ativo` (não há lista de convidados).
+- Polo de cada pessoa: `eventos.pessoa_evento.polo_id` (o que ela escolheu no Meu cadastro). Vazio: o `core.vinculo.polo_id`
+  do vínculo `ATIVO` não apagado com a `data_inicio` mais recente. O mesmo critério da lista de staff.
 - A chave de `disponibilidade` é `(evento_id, pessoa_id)`: se o evento estiver em duas enquetes, a resposta é uma só
   (upsert troca o `enquete_id`). O time pode registrar depois de encerrada (aviso "fora do prazo").
 - Evento `CANCELADO` sai na leitura de `enquete(id)`, no `where` da consulta que já lista os eventos (sem ida a mais ao banco).
@@ -1720,7 +1722,7 @@ Onde a doc 08 diverge, vale o que está aqui.
 | Copy desatualizada × COMUNICADA | A escala vira COMUNICADA quando toda pessoa ativa recebeu a copy ao menos uma vez; copy desatualizada depois disso aparece como pendência (Comunicação e Início), sem voltar o status. |
 | Mudar o link de custos | Deixa as copys de escalação já enviadas como desatualizadas (o link é dado da copy). |
 | Modelos ativos do mesmo tipo | Ativar um modelo desativa os outros do mesmo tipo (um ativo por tipo). |
-| Polo da pessoa | Lido de `core.vinculo` (STAFF ativo), só leitura, até existir a visão do GH. |
+| Polo da pessoa | O que a pessoa escolheu no Meu cadastro (`pessoa_evento.polo_id`). Vazio: o vínculo ativo mais recente do GH (`core.vinculo`). Lista, ficha, dashboard e enquete usam esse critério. |
 | Alterar eventos de uma enquete criada | Fora desta rodada (remover evento apagaria as respostas). |
 | "Último evento" da pessoa | Conta só convocações ACEITAS em eventos já iniciados (quem de fato serviu). |
 | Deslocamento depois de aprovada | Editável sem reabrir (não muda quem está na escala); travado só enquanto a escala está com a líder. |

@@ -33,7 +33,7 @@ export const meuCadastroSchema = z
     poloCodigo: z.string().trim().min(1, "Escolha o seu polo.").max(10),
     sexo: z.enum(["F", "M"] satisfies Sexo[], { message: "Escolha uma opção." }),
     camisetaModelo: z.enum(["CAMISETA", "BABY_LOOK"] satisfies ModeloDeCamiseta[], { message: "Escolha o modelo." }),
-    camisetaTamanho: z.enum(["PP", "P", "M", "G", "GG", "XG"] satisfies TamanhoDeCamiseta[], { message: "Escolha o tamanho." }),
+    camisetaTamanho: z.enum(["PP", "P", "M", "G", "GG", "XG", "G1"] satisfies TamanhoDeCamiseta[], { message: "Escolha o tamanho." }),
     funcoes: z.array(z.uuid()).max(30),
     cep: z
       .string()

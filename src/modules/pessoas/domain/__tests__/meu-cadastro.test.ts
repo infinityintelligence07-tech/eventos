@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { TAMANHOS_DE_CAMISETA } from "../cadastro";
 import { funcoesDepoisDoStaff, meuCadastroSchema, pedidoDeLocalizacao } from "../meu-cadastro";
 
 const A = "0193a3f0-0000-7000-8000-00000000000a";
@@ -39,6 +40,33 @@ describe("meu cadastro: formulário", () => {
 
   it("funções só como uuid (nada de código forjado)", () => {
     expect(meuCadastroSchema.safeParse({ ...valido, funcoes: ["LIDER"] }).success).toBe(false);
+  });
+
+  it("aceita cada tamanho do cadastro, inclusive G1", () => {
+    for (const tamanho of TAMANHOS_DE_CAMISETA) {
+      expect(meuCadastroSchema.parse({ ...valido, camisetaTamanho: tamanho }).camisetaTamanho).toBe(tamanho);
+    }
+    expect(TAMANHOS_DE_CAMISETA).toContain("G1");
+  });
+
+  it("não grava nome, e-mail, telefone nem o que o time confirma", () => {
+    const lido = meuCadastroSchema.parse({
+      ...valido,
+      email: "ana@exemplo.test",
+      telefone: "11999999999",
+      nomeCompleto: "Ana Souza",
+      nomeSocial: "Ana",
+      possuiCamiseta: true,
+      fezConfronto: false,
+      temCnpj: true,
+    });
+    expect(lido).not.toHaveProperty("email");
+    expect(lido).not.toHaveProperty("telefone");
+    expect(lido).not.toHaveProperty("nomeCompleto");
+    expect(lido).not.toHaveProperty("nomeSocial");
+    expect(lido).not.toHaveProperty("possuiCamiseta");
+    expect(lido).not.toHaveProperty("fezConfronto");
+    expect(lido).not.toHaveProperty("temCnpj");
   });
 });
 

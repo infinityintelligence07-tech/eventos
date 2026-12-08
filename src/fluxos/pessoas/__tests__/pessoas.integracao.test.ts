@@ -88,6 +88,7 @@ describe.skipIf(!TEST_DATABASE_URL)("fluxos de Pessoas no banco", () => {
   it("ficha: dados do GH só leitura e histórico do mais recente para o mais antigo", async () => {
     const ficha = (await carregarPessoa(ana, agora))!;
     expect(ficha).toMatchObject({ nome: "Ana", nomeCompleto: "Ana Maria Teste", telefone: "(11) 90000-0001", poloNome: "Americana" });
+    expect(ficha.ultimoEvento).toMatchObject({ codigo: "ASM_AM_230" });
     expect(ficha.historico.map((item) => [item.eventoCodigo, item.funcao, item.situacao])).toEqual([
       ["ASM_AM_240", "DJ", "SUGERIDA"],
       ["ASM_AM_231", "Staff", "RECUSADA"],

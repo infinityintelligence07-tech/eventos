@@ -101,10 +101,12 @@ Control (e-mail e senha ou Google) e completa só os próprios dados, num formul
 não é do time cai direto aqui depois do login (a tela "Sem acesso" leva para cá).
 
 - **Polo:** a pessoa escolhe; grava em `eventos.pessoa_evento.polo_id` (migration 0006), sem mexer no vínculo do GH.
-  As telas do time usam esse polo primeiro e, sem ele, o do vínculo.
-- **Sexo e camiseta:** gravam no perfil do staff. Fez Confronto, CNPJ e "já tem camiseta" continuam com o time.
-- **Funções:** a pessoa sugere; o que ela marca entra como TRAINEE e o time muda para HABILITADO na ficha. As já
-  habilitadas aparecem travadas e nunca saem por ela.
+  As telas do time usam esse polo primeiro e, sem ele, o do vínculo. A enquete de disponibilidade usa o mesmo critério.
+- **Nome, e-mail e telefone:** vêm da consulta da ficha, só leitura. Vazio aparece como "não informado". Não dá para editar.
+- **Sexo e camiseta:** gravam no perfil do staff. O tamanho vai de PP a G1. Fez Confronto, CNPJ e "já tem camiseta"
+  continuam com o time: a tela mostra os três só para leitura, com "confirmado pelo time", e salvar não os altera.
+- **Funções:** o grupo se chama "Sua função". A pessoa sugere; o que ela marca entra como TRAINEE e o time muda para
+  HABILITADO na ficha. As já habilitadas aparecem travadas e nunca saem por ela.
 - **Endereço:** CEP (com preenchimento automático pelo ViaCEP), rua, número, bairro, cidade e UF. O servidor converte em
   coordenada **sem custo e sem chave**: primeiro o endereço no Nominatim (OpenStreetMap, até 1 pedido por segundo,
   identificado como `EventosIAM/1.0`); se não achar ou estiver fora do ar, o ponto do CEP na BrasilAPI (aviso de

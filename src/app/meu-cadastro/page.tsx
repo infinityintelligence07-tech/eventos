@@ -9,6 +9,7 @@ import { caminhoDoFormularioDeCusto } from "@/modules/custos";
 import type { PendenciaDoCadastro } from "@/modules/pessoas";
 
 import { MolduraDeEntrada } from "../login/_componentes/moldura";
+import { FichaSomenteLeitura } from "./_componentes/ficha-somente-leitura";
 import { FormularioDoMeuCadastro } from "./_componentes/formulario";
 
 export const dynamic = "force-dynamic";
@@ -17,7 +18,7 @@ export const dynamic = "force-dynamic";
 const O_QUE_FALTA: Record<PendenciaDoCadastro, string> = {
   SEXO: "sexo",
   CAMISETA: "camiseta",
-  FUNCAO: "o que você sabe fazer",
+  FUNCAO: "sua função",
   LOCALIZACAO: "endereço (rua e número)",
   CONSUMO_DO_CARRO: "consumo do carro",
 };
@@ -60,6 +61,17 @@ export default async function PaginaMeuCadastro() {
       ) : (
         local.revisadoEm && <p className="cadastro-ok">Cadastro completo. Revisado em {local.revisadoEm.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })}.</p>
       )}
+      <FichaSomenteLeitura
+        dados={{
+          nomeSocial: ficha.nomeSocial,
+          nomeCompleto: ficha.nomeCompleto,
+          email: ficha.email,
+          telefone: ficha.telefone,
+          possuiCamiseta: ficha.perfil.possuiCamiseta,
+          fezConfronto: ficha.perfil.fezConfronto,
+          temCnpj: ficha.perfil.temCnpj,
+        }}
+      />
       <FormularioDoMeuCadastro
         valores={{
           poloCodigo: ficha.poloCodigo,

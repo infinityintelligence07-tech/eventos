@@ -34,7 +34,7 @@ const MODELOS_DE_CAMISETA = [
   { valor: "CAMISETA", rotulo: "Camiseta" },
   { valor: "BABY_LOOK", rotulo: "Baby look" },
 ];
-const TAMANHOS_DE_CAMISETA = ["PP", "P", "M", "G", "GG", "XG"].map((tamanho) => ({ valor: tamanho, rotulo: tamanho }));
+const TAMANHOS_DE_CAMISETA = ["PP", "P", "M", "G", "GG", "XG", "G1"].map((tamanho) => ({ valor: tamanho, rotulo: tamanho }));
 
 function Erro({ erros, campo }: { erros?: Record<string, string>; campo: string }) {
   return erros?.[campo] ? (
@@ -143,7 +143,7 @@ export function FormularioDoMeuCadastro({ valores, opcoes }: { valores: ValoresD
       </fieldset>
 
       <fieldset>
-        <legend>O que você sabe fazer</legend>
+        <legend>Sua função</legend>
         <p className="cadastro-ajuda">O time confirma. As já confirmadas aparecem travadas.</p>
         <div className="cadastro-funcoes">
           {opcoes.funcoes.map((funcao) => (
