@@ -69,7 +69,6 @@ describe.skipIf(!TEST_DATABASE_URL)("ordem das travas pessoa → pessoa_evento",
     const conexao = new Client({ connectionString: url });
     await conexao.connect();
     if (papel) await conexao.query(`SET ROLE ${papel}`);
-    await conexao.query("SET deadlock_timeout = '200ms'");
     return conexao;
   }
 
@@ -134,7 +133,6 @@ describe.skipIf(!TEST_DATABASE_URL)("ordem das travas pessoa → pessoa_evento",
       const ladoA = db.transaction(async (tx) => {
         const linha = await tx.execute<{ pid: string }>(sql`select pg_backend_pid()::text as pid`);
         pidA = Number(linha.rows[0]?.pid);
-        await tx.execute(sql`select set_config('deadlock_timeout', '200ms', true)`);
         return criarRepositorioPerfil(tx).travarStaff(pessoaId);
       });
       await ateQue(async () => pidA > 0 && (await estaEsperando(segura, pidA)), "salvar esperando pessoa_evento");
