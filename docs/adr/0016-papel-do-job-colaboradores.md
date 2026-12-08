@@ -1,37 +1,46 @@
-# ADR 0016 — Papel de banco do job de colaboradores
+# ADR 0016 — Papel de banco do job de colaboradores (sincronização do IAM Control)
 
 - **Arquivo no repo:** `docs/adr/0016-papel-do-job-colaboradores.md`
-- **Status:** Aceito em 2026-12-08 pelo Gerente de Projetos (opção A). Aplicar os grants segue PENDENTE: depende do OK explícito do usuário (exceção à regra 3 do ADR 0001) e da revisão da Segurança sobre a credencial única.
-- **Relaciona:** ADR 0001 (regra 3: schema `core` é do GH-System), 0007, 0014 (C6), 0015 §2 (regra do sync), runbook `eventos-troca-papel-banco.md`.
+- **Status:** Aceito em 2026-12-08 pelo Gerente de Projetos (opção C-mínima, após veto da Segurança à opção A). Aplicar segue PENDENTE: depende do OK explícito do usuário (exceção à regra 3 do ADR 0001). Também exigidos pelo parecer da Segurança (CD, 08/12/2026, 12:25 UTC-3): (1) `WORKER_DATABASE_URL` configurada no serviço worker antes de qualquer aplicação (J2); (2) revisão **separada** da Segurança sobre o SQL do Dados (função, dono, grants, policies, `.down`) antes de pedir o OK ao usuário; (3) registro de aplicação (quem, quando, sha256), como S6/S7 do 0014.
+- **Relaciona:** ADR 0001 (regras 3 e 4), 0007, 0014 (C6, S6/S7), 0015 §2 (regra do sync), runbook `eventos-troca-papel-banco.md`, aceite de risco `aceite-risco-postgres-2026-12-08.md`, parecer `seguranca-job-colaboradores-opcaoC.txt`.
 
 ## Contexto
-- `src/jobs/sincronizar-colaboradores-job.ts:3,29` e `cli-sincronizar-colaboradores.ts:3` escrevem em `core.usuario`, `core.pessoa`, `eventos.pessoa_evento` e `eventos.pessoa_funcao` pelo pool `db` (`DATABASE_URL`).
-- Fatos confirmados pelo usuário (repassados pelo Gerente): em produção a `DATABASE_URL` é `postgres` na 5432; a `WORKER_DATABASE_URL` já é `app_eventos_worker` na 5432; a `DATABASE_URL_ESCRITA` é `app_eventos` na 6543.
-- O job de colaboradores é o que impede trocar a `DATABASE_URL` para `app_eventos_leitura` (somente leitura). A Segurança classificou o achado como ALTO.
+- `src/jobs/sincronizar-colaboradores-job.ts:3,29` e `cli-sincronizar-colaboradores.ts:3` escrevem em `core.usuario`, `core.pessoa`, `eventos.pessoa_evento` e `eventos.pessoa_funcao` pelo pool `db` (`DATABASE_URL`, `postgres`). É isso que impede trocar a `DATABASE_URL` da web para `app_eventos_leitura` (somente leitura).
+- **Premissa corrigida (J2).** Uma versão anterior deste ADR dizia que a `WORKER_DATABASE_URL` já era `app_eventos_worker` em produção. Isso vale para o serviço **web**. O aceite de risco (Entrada 2, 12:16 UTC-3) registra que o serviço **worker** do EasyPanel é separado e tem só `DATABASE_URL` (`postgres`, 5432) e `DATABASE_URL_ESCRITA` (`app_eventos`, 6543), sem `WORKER_DATABASE_URL`. No código, `worker` e o pg-boss caem na `DATABASE_URL` quando ela falta (`client.ts:16`, `boss.ts:8`). Logo, o worker inteiro (pg-boss e jobs) roda como `postgres`, e **nenhuma opção de papel para o job protege nada** enquanto a variável não existir no serviço worker. A configuração atual do EasyPanel não foi relida por mim (hipótese a confirmar pelo DevOps).
+- **Veto da Segurança à opção A (J1, ALTO).** Com INSERT em `core.usuario` e UPDATE em `core.pessoa.usuario_id`, quem tiver a credencial do worker (RCE, dependência comprometida, SQL injetado em qualquer job do processo) cria um usuário com o e-mail dele e religa a pessoa da vítima a ele. Ele passa a ser o staff da vítima no Meu cadastro (nascimento e foto, #70) e nas enquetes. Testado pela Segurança no Postgres descartável (55433). O vetor não é trocar o e-mail do login (a A não dá UPDATE em `core.usuario.email`), e sim criar o login e religar a pessoa. A A também permite reativar usuário desligado com perfil do Eventos (J3), duplicata de e-mail por caixa que tira o acesso da vítima (J4) e não deixa trilha (J5).
+- **J6 (BAIXO): um papel NOLOGIN com `SET ROLE` não isola.** O `app_eventos_worker` é NOINHERIT, mas qualquer código do processo executa `SET ROLE`, então um papel "do job" concedido ao login do worker não impede uso por outro job, RCE ou injeção. `session_user` não muda com `SET ROLE`, por isso a checagem de boot por `session_user` continua válida, mas não distingue jobs. Só uma fronteira no banco (função) reduz o risco do processo.
 - O ADR 0015 aceitou que o sync atualize todo campo nunca editado pelo staff, vazio ou preenchido, e nunca toque no campo com `*_editado_em`.
 - O job não usa advisory lock (só `policy: exclusive` do pg-boss e `FOR UPDATE`). O pg-boss 12 abre conexão fixa de LISTEN. Os advisory locks do repo e do pg-boss são `xact`.
-- O `avisos-do-dia-job.ts` também roda com `worker.db` e precisa entrar neste ADR (ver seção 7 da Decisão).
+- O `avisos-do-dia-job.ts` também roda com `worker.db` (seção 12).
 
 ## Decisão
-1. **Opção A.** O job e a CLI usam `worker.db`/`worker.pool` (`src/core/db/client.ts:16`), com o papel `app_eventos_worker`. Nenhuma escrita em `core.*` ou `pessoa_*` sai de `db` (teste de fronteira).
-2. **Grants do job de colaboradores** ao `app_eventos_worker`, por coluna, sem DELETE, com policies só para esse papel:
-   - `core.usuario`: SELECT(id,email,ativo,deleted_at); INSERT(email,telefone,ativo,criado_em,atualizado_em); UPDATE(telefone,ativo,atualizado_em).
-   - `core.pessoa`: SELECT(id,usuario_id,nome_completo,email,telefone,deleted_at); INSERT(usuario_id,nome_completo,email,telefone,ativo,criado_em,atualizado_em); UPDATE(nome_completo,email,telefone,usuario_id,ativo,atualizado_em).
-   - `eventos.pessoa_evento`: SELECT(pessoa_id,iam_control_user_id,nome_completo_editado_em,email_editado_em,telefone_editado_em); INSERT(pessoa_id,iam_control_user_id,criado_em,atualizado_em); UPDATE(iam_control_user_id,atualizado_em).
-   - `eventos.pessoa_funcao`: INSERT(pessoa_id,funcao_id).
-3. **Regra do sync.** A regra do 0015 §2 mora no `UPDATE` do repositório (CASE por marca nula, LEFT JOIN nas marcas na mesma instrução, sem ida extra). Não há função no banco.
-4. **Portas.** O worker continua na **5432** (pooler em modo sessão), por causa do LISTEN do pg-boss. A `DATABASE_URL` de leitura (`app_eventos_leitura`) vai para a **6543** (modo transação): o DevOps conferiu que o pool geral não usa prepared statements com nome, SET de sessão, LISTEN nem temp table, e a 6543 libera vagas de sessão. A `DATABASE_URL_ESCRITA` segue na 6543.
-5. **Ordem de rollout:**
-   1. Revisar com o Dados os grants e o `.down`; revisar com a Segurança a credencial única.
-   2. Pedir ao usuário, numa pergunta só, o OK para a exceção à regra 3 do ADR 0001 e para aplicar os grants no iam-pessoas.
-   3. Aplicar os grants (Dados) e trocar o dono do `pgboss_eventos` para `app_eventos_worker`, seguido do VERIFICAR (grants e dono do `pgboss_eventos`) e do registro com sha256.
-   4. Dev: job e CLI no `worker`, regra do sync e teste de fronteira; depois, deploy do worker.
-   5. DevOps: trocar a `DATABASE_URL` para `app_eventos_leitura` na 6543, com ensaio no `eventos_local` (55432) e rollback testado.
-   6. Rotação do `postgres` (runbook, Fase 6), por último.
+1. **Opção C-mínima.** A sincronização grava em `core.usuario`/`core.pessoa` **só** pela função `eventos.sincronizar_colaborador(...)`, `SECURITY DEFINER`, `search_path = pg_catalog, pg_temp`, chamada uma vez por colaborador dentro da transação que o repositório já abre. O job não é reescrito: muda a chamada do repositório. Menos idas que hoje (uma função no lugar de ~6 comandos).
+2. **Dono da função:** um papel dedicado `NOLOGIN`, `NOINHERIT`, **sem BYPASSRLS** (nome a definir pelo Dados), com grants por coluna e policies próprias só nas colunas e tabelas que a função usa (evita somar à dívida C6 do dono `postgres`). As policies do dono precisam existir em **todas** as tabelas lidas, inclusive `eventos.pessoa_evento`: no protótipo da Segurança, sem policy de SELECT para o dono, a checagem de vínculo não viu a linha (RLS) e a função devolveu OK.
+3. **O que o `app_eventos_worker` passa a precisar para este job:** `EXECUTE` na função (com `REVOKE` de `PUBLIC`) e nada mais. Os grants por coluna do worker em `core.usuario`/`core.pessoa` **saem da decisão**. O worker fica **sem** INSERT/UPDATE em `core` (a escrita direta dá 42501; o VERIFICAR confere). Mantém o que já tinha para turmas e avisos (0009, 0025) e `INSERT` em `registro_acao` (0009), sem UPDATE/DELETE na trilha.
+4. **Regras fixas dentro da função, por colaborador:**
+   - **R1** `core.usuario` é achado por `lower(btrim(email))`; se não existe, é criado só com o e-mail normalizado; **nunca** altera `core.usuario.email`; recusa criar variante de caixa de e-mail já existente (J4).
+   - **R2** A pessoa é achada pelo `iam_control_user_id`; se ela já tem `usuario_id` **diferente** do usuário do e-mail, **não religa**: devolve `CONFLITO_DE_VINCULO` e grava a trilha. Vínculos nulos podem ser preenchidos. A checagem de conflito vem **antes** de qualquer INSERT (ou desfaz por exceção).
+   - **R3** A regra do ADR 0015 §2 (CASE por `*_editado_em IS NULL`) **vai para dentro da função**: o IAM Control atualiza todo campo nunca editado pelo staff e nunca toca no editado.
+   - **R4** Reativar (`ativo` de false para true) em `core.usuario` só se o usuário **não** tiver perfil do Eventos; se tiver, mantém inativo e registra `REATIVACAO_BLOQUEADA` (J3).
+   - **R5** Trilha só de inclusão na mesma transação, `origem = 'SISTEMA'`, entidade `PESSOA`, `pessoa_id`, a ação (`SYNC_CRIADO`, `SYNC_ATUALIZADO`, `SYNC_DESATIVADO`, `SYNC_CONFLITO_DE_VINCULO`, `REATIVACAO_BLOQUEADA`), os **nomes** dos campos alterados e `session_user`, sem valores (J5). Correlation ID: `dados.job_id`, ou dívida (o `registro_acao` não tem coluna para isso).
+5. **Decisão de produto 1 (Gerente de Projetos).** Uma troca de e-mail no IAM Control vira **conflito para ação manual** (`CONFLITO_DE_VINCULO`); o sync **não religa** `usuario_id` sozinho, ao contrário do que `colaboradores-repository.ts:47-59` faz hoje. Religar o vínculo de login é ação do time ou do GH.
+6. **Decisão de produto 2 (Gerente de Projetos).** Ex-membro do time com perfil do Eventos que volta ao IAM Control **não é reativado automaticamente** (R4). Retirar o perfil ao desligar fica como alternativa de produto, não decidida aqui.
+7. **Local e exceção.** A função mora no schema `eventos` (regra 4 do ADR 0001). A **exceção à regra 3 do ADR 0001 continua**, agora para os grants por coluna **do dono da função** em `core` (e as policies dele). Esses grants ficam fora do journal do GH, no padrão do 0014 e do 0015. O Dados decide a forma (migration do Eventos para o que é do schema `eventos`; proposta SQL do GH para `core`); nada é aplicado sem o OK do usuário.
+8. **Índice no GH (J4).** Propor ao GH um índice único funcional `lower(btrim(email))` em `core.usuario` (mudança no GH, regra 3). PENDENTE.
+9. **Portas.** O worker fica na **5432** (modo sessão), por causa do LISTEN do pg-boss. A `DATABASE_URL` de leitura (`app_eventos_leitura`) vai para a **6543** (modo transação); o DevOps conferiu que o pool geral não usa prepared statements com nome, SET de sessão, LISTEN nem temp table.
+10. **Dono do `pgboss_eventos`** (opção (a) do DevOps, mantida; o parecer não a contradiz). O schema passa a ser do `app_eventos_worker`; o código não muda e o `migrate: true` do pg-boss continua funcionando. O `postgres` mantém acesso até a Fase 6 (rotação do `postgres`), para permitir rollback.
+11. **Ordem de rollout:**
+   1. **DevOps** configura `WORKER_DATABASE_URL = app_eventos_worker` (5432) **no serviço worker** (J2), depois que o Dados fechar o gate da Fase 0 do runbook (grants do worker, `pgboss_eventos`) e trocar o dono do `pgboss_eventos` com VERIFICAR; redeploy do worker, observação de 15 min e conferência no `pg_stat_activity` (o worker deixa de aparecer como `postgres`). O job de colaboradores continua pelo `db` até o passo 7.
+   2. **Dev**: checagem de `session_user` no boot do worker (`app_eventos_worker`), fail-closed em produção, logando só o nome do papel.
+   3. **Dados** escreve o SQL (função R1 a R5, dono dedicado e policies, REVOKE de escrita do worker em `core`, índice proposto, `.down`).
+   4. **Segurança**: revisão separada desse SQL.
+   5. **Gerente** pede ao usuário, numa pergunta só, o OK para a exceção à regra 3 do ADR 0001 e para aplicar no iam-pessoas.
+   6. **Dados** aplica (`apply_migration` do conector), roda o VERIFICAR (inclui: escrita direta do worker em `core` dá 42501; e-mail diferente para `iam_control_user_id` vinculado dá `CONFLITO_DE_VINCULO` sem mudar `usuario_id`; usuário inativo com perfil continua inativo) e registra quem, quando e sha256.
+   7. **Dev**: job e CLI passam a `worker.db`/`worker.pool` chamando a função; teste de fronteira "nenhuma escrita direta em `core.*` fora da função"; deploy do worker. A função precisa estar aplicada antes deste deploy.
+   8. **DevOps**: trocar a `DATABASE_URL` para `app_eventos_leitura` na 6543, com ensaio no `eventos_local` (55432) e rollback testado.
+   9. Rotação do `postgres` (runbook, Fase 6), por último.
 
-6. **Dono do `pgboss_eventos`** (pedido do Gerente de Projetos; opção (a) do DevOps): o schema `pgboss_eventos` passa a ser do `app_eventos_worker`. Assim o código não muda e o `migrate: true` do pg-boss continua funcionando. O `postgres` mantém acesso ao `pgboss_eventos` até a Fase 6 (rotação do `postgres`, o passo 6 do rollout), para permitir rollback.
-
-### 7. Grants do `avisos-do-dia-job` (levantados na main 22cbe1b, `git grep` só leitura)
+### 12. Grants do `avisos-do-dia-job` (levantados na main 22cbe1b, `git grep` só leitura)
 Caminho no código: `avisos-do-dia-job.ts:3,25` → `avisos-do-dia.ts:17-30` → `trilha-repository.ts` (`quadro` 370-451, `prazos` 574-577) e `avisos-repository.ts` (`desligados` 39-42, `eventosComAviso` 97-101, `criar` 28-36, `apagarAntigos` 91-94).
 
 | Tabela | Uso | Colunas lidas/gravadas pelo job | Grant que o `app_eventos_worker` já tem | Novo |
@@ -55,19 +64,23 @@ Caminho no código: `avisos-do-dia-job.ts:3,25` → `avisos-do-dia.ts:17-30` →
 - **Conclusão:** o código não pede grant novo para o `avisos-do-dia`. **PENDENTE do Dados:** confirmar no catálogo de produção que esses grants e policies (0025, 0009) estão de fato aplicados, que `uuid_v7()` executa, e que o `pgboss_eventos` tem o `app_eventos_worker` como dono e o `postgres` ainda com acesso (até a Fase 6).
 
 ## Alternativas
+- **A. Grants por coluna ao `app_eventos_worker` em `core` (recomendação anterior).** **Vetada pela Segurança (J1, ALTO).** Também deixa J3, J4 e J5 abertos e deixa a regra do 0015 só no código do job. Reduzi-la com mitigações (tirar `usuario_id` do UPDATE, trigger anti-troca, trilha, alerta) vira uma C disfarçada com mais peças; tirar `usuario_id` do UPDATE quebra o job atual, que sempre o grava.
+- **B. Papel próprio (`app_eventos_sync`).** Não resolve: custa uma vaga a mais no pooler (13 de 15; vagas esgotaram em 01/12), e a credencial fica no mesmo processo. **Um papel NOLOGIN com `SET ROLE` também não isola (J6).**
 - **(b) `migrate: false` no pg-boss, com as migrations do pg-boss no pipeline:** rejeitada porque muda o código e o pipeline. Fica no backlog, junto com o C6 (papel dono dedicado).
-- **B. Papel `app_eventos_sync`:** isola melhor, mas pede URL, senha, rotação e um pool a mais, sem reduzir o risco do processo, que guarda as duas credenciais.
-- **C. Função SECURITY DEFINER do sync:** regra no banco e 1 ida por colaborador; reescreve um job que funciona, soma drift e a dívida C6. Evolução futura.
 
 ## Consequências
-- (−) O worker (`app_eventos_worker`) vira dono de um schema (`pgboss_eventos`). O C6 (dono amplo, `postgres` com BYPASSRLS) continua como dívida.
-- (+) Sem papel nem pool novos; a web não escreve em `core`; destrava a troca da `DATABASE_URL` para `app_eventos_leitura` na 6543.
-- (−) A credencial do worker passa a escrever em `core` (e-mail é chave de login; mitigado por grants por coluna, sem `usuario_perfil`, sem DELETE e pgaudit). **Condição PENDENTE:** revisão da Segurança sobre a credencial única, já pedida pelo Gerente.
-- (−) O job não grava `registro_acao`: não repúdio fraco, dívida.
-- (−) Grants de `core` ficam fora do journal do GH (exceção à regra 3 do ADR 0001, como 0014 e 0015); a baseline do GH-System segue PENDENTE.
-- Rollback: `.down` dos grants e voltar o job ao `db` (só enquanto a `DATABASE_URL` ainda for de escrita).
+- (+) Fecha o J1: com a credencial do worker, a escrita direta em `core` dá 42501 e a função recusa religar vínculo. A regra vale para qualquer código que rode com a credencial, não depende da disciplina do repositório.
+- (+) Garante no banco a regra do 0015 (R3), a reativação (R4), o e-mail sem variante de caixa (R1) e a trilha (R5, probatória por ser gravada dentro da função).
+- (+) Sem papel nem pool novos (12 de 15 vagas); menos idas por colaborador; destrava a troca da `DATABASE_URL` da web para `app_eventos_leitura` na 6543.
+- (−) Mais drift: a função e os grants do dono ficam fora do journal do GH (exceção à regra 3 do ADR 0001, como 0014 e 0015); a baseline do GH-System segue PENDENTE.
+- (−) O dono dedicado evita somar à dívida C6 para esta função, mas o C6 (papel dono dedicado das demais tabelas) **continua como dívida**. O worker (`app_eventos_worker`) vira dono de um schema (`pgboss_eventos`).
+- (−) Limite conhecido da trilha: o dono da tabela de trilha pode desligar o trigger de só-inclusão (BAIXO, CDG-20). Alerta: contar `SYNC_CONFLITO_DE_VINCULO` e criações de `core.usuario` fora do padrão numa rodada.
+- (−) Conflito de vínculo e reativação bloqueada passam a exigir ação manual do time ou do GH.
+- Rollback: `.down` da função e do dono; o job volta ao `db` só enquanto a `DATABASE_URL` ainda for de escrita (antes do passo 8).
 
 ## Pendências
-- **PENDENTE:** OK explícito do usuário para a exceção à regra 3 do ADR 0001 e para aplicar os grants no iam-pessoas (uma pergunta só, levada pelo Gerente).
-- **PENDENTE:** revisão da Segurança sobre a credencial única do worker.
-- **PENDENTE (Dados):** catálogo de produção para os grants do `avisos-do-dia` e para o dono e o acesso ao `pgboss_eventos`, NOT NULL sem default em `core.usuario/pessoa` e timeouts do papel.
+- **PENDENTE:** OK explícito do usuário para a exceção à regra 3 do ADR 0001 e para aplicar no iam-pessoas (uma pergunta só, levada pelo Gerente).
+- **PENDENTE:** `WORKER_DATABASE_URL = app_eventos_worker` no serviço worker (DevOps), com conferência no `pg_stat_activity` (J2), e checagem de `session_user` no boot (Dev).
+- **PENDENTE (Dados):** SQL da função, dono, policies, REVOKE, índice proposto ao GH e `.down`; catálogo de produção para os grants do `avisos-do-dia`, o dono e o acesso ao `pgboss_eventos`, NOT NULL sem default em `core.usuario/pessoa` e timeouts do papel.
+- **PENDENTE (Segurança):** revisão separada do SQL do Dados.
+- **Perguntas para o gerente (do parecer, seguindo a suposição conservadora):** (3) GH ou IAM Control usam `core.pessoa.email` ou `core.usuario.email` para login ou recuperação de senha deles? No Eventos o login usa só `core.usuario.email`; o GH está fora do repo. (4) O serviço worker já recebeu `WORKER_DATABASE_URL` depois das 12:16? (5) Confirma que o SQL do Dados vem depois, para a revisão separada antes do OK do usuário?

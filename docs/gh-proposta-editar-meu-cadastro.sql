@@ -1,32 +1,53 @@
 -- =====================================================================================
 -- docs/gh-proposta-editar-meu-cadastro.sql
--- PROPOSTA do Arquiteto (ADR 0015), ainda SEM revisão do Dados (dono do SQL) e da Segurança.
+-- PROPOSTA do Arquiteto (ADR 0015), ainda SEM revisão do Dados (dono do SQL) e da Segurança de produção.
+-- Revisada após o parecer da Segurança de 08/12/2026 (M1 a M14, sem Crítico nem Alto).
 -- Função no iam-pessoas (banco do GH) para o Meu cadastro do Eventos: o staff edita o PRÓPRIO contato
 -- (nome_completo, nome_social, email de contato, telefone) em core.pessoa. Não mexe em core.usuario (login).
--- NÃO é migration do Eventos e não roda no deploy. Produção só com o OK explícito do usuário, via
--- apply_migration do conector Supabase (nome sugerido eventos_editar_meu_contato, arquivo -aplicar-conector
--- extraído pelo Dados), seguida da seção VERIFICAR e do registro de aplicação (quem, quando, sha256).
--- Testes: só no eventos_local (127.0.0.1:55432), seed sintético.
+-- NÃO é migration do Eventos e não roda no deploy.
+-- CONDIÇÕES PARA APLICAR NO iam-pessoas (todas PENDENTES), nesta ordem:
+--   1) V9 (seção VERIFICAR, ANTES de aplicar): web e worker do Eventos conectados como app_eventos*, nenhum como postgres;
+--   2) revisão do responsável pelo GH (regra 3 do ADR 0001), que confirma se core.pessoa.email é usado para login,
+--      recuperação de senha ou notificação (se for, o e-mail de contato deixa de ser editável);
+--   3) OK explícito do usuário. Via apply_migration do conector Supabase (nome sugerido eventos_editar_meu_contato,
+--      arquivo -aplicar-conector extraído pelo Dados), seguida da seção VERIFICAR e do registro de aplicação (quem, quando, sha256).
+-- Testes: SÓ em banco descartável local (porta configurável, ex.: 55499), seed sintético. NUNCA na 55432 do usuário
+--   nem em banco remoto. Roteiro: /workspace/briefings/editar-meu-cadastro-testes-local.sh.
 -- =====================================================================================
 
 -- ======================== APLICAR ========================
--- Consumo (referência para o Dev), na MESMA transação de escrita do caso de uso (transacao(), papel app_eventos):
---   1º comando (o que já existe, agora com a identidade junto, sem ida a mais):
---     SELECT set_config('statement_timeout', '15s', true), set_config('app.usuario_id', $1, true);
---   depois, num comando próprio (nunca no mesmo statement do set_config):
---     SELECT resultado, campos FROM core.editar_meu_contato($alterar, $novos..., $antes...);
+-- Consumo (referência para o Dev), dentro de transacao() (papel app_eventos), em comandos SEPARADOS:
+--   1º  (o que já existe) set local statement_timeout = '15s'            -- _base/banco.ts; NÃO leva o set_config
+--   2º  SÓ quando o grupo B mudou, no módulo único do C1 (ADR 0014; PR #70):
+--         SELECT pg_catalog.set_config('app.usuario_id', $1, true);       -- helper definirUsuarioDaSessao(tx, UsuarioIdDaSessao)
+--   3º  SELECT resultado, campos, alvo_pessoa_id, alvo_usuario_id FROM core.editar_meu_contato($alterar, ...novos, ...antes);
 --   $1 = core.usuario.id resolvido a partir da sessão (staffDaIdentidade), tipado UsuarioIdDaSessao. is_local=true.
+--   Nunca no mesmo statement do set_config (a ordem de avaliação não é garantida) e nunca dentro de transacao() em si.
+-- ORDEM DOS LOCKS (M7/M11 do parecer): core.usuario -> core.pessoa -> eventos.pessoa_evento, em todo caminho.
+--   O salvar chama ESTA função ANTES do travarStaff (pessoa_evento FOR UPDATE); a função já trava core.pessoa e depois
+--   a linha de pessoa_evento, nessa ordem. A sync (eventos.sincronizar_colaborador, ADR 0016) segue a mesma ordem.
+--   Quem travar pessoa_evento antes de core.pessoa pode dar 40P01 com a sync. O app trata 40P01 e 40001 como "tente de novo".
 -- Semântica:
 --   - p_alterar: só os campos que o staff mudou (PATCH). Os outros não são tocados.
---   - p_antes_*: o valor que a tela mostrou. Divergiu do banco => 'CONFLITO' e nada é gravado (o app devolve 409).
+--   - p_antes_*: o valor CRU que a tela leu do banco (sem trim, sem caixa, sem normalização). Divergiu => 'CONFLITO' e
+--     nada é gravado (o app devolve 409). A resposta CONFLITO nunca traz o valor atual.
 --   - Identidade ausente/inválida, pessoa/usuário inativo ou sem pessoa_evento => 'SEM_PESSOA' (falha fechada).
---   - Nome completo vazio é recusado; nome social, e-mail e telefone vazios viram NULL.
+--   - A função devolve alvo_pessoa_id e alvo_usuario_id: o app grava registro_acao.entidade_id com o que a função devolveu
+--     e falha se divergir da pessoa esperada (a trilha amarra o alvo real).
+--   - Nome completo vazio, só com espaços/invisíveis ou sem letra é recusado (22023); nome social vazio vira NULL;
+--     e-mail e telefone vazios viram NULL. O app grava nome_completo_editado_em (e as demais marcas) para os campos devolvidos.
 --   - Telefone chega normalizado pelo app em E.164: BR sem DDI recebe +55; estrangeiro só é aceito se já vier em
 --     E.164 válido com "+". Aqui só se confere o formato geral (sem exigir 55); estrangeiro válido não é recusado.
 --   - Mensagens de erro nunca trazem o valor recebido (LGPD; nada de dado pessoal em log).
--- DÍVIDA (C6 do ADR 0014, repetida): dono herdado de core.pessoa (em produção, postgres com BYPASSRLS).
+-- LIMITE ASSUMIDO (M6): A identidade vem de um GUC (app.usuario_id) que o chamador grava e que pode ser forjado: a função protege contra escrita acidental em outra pessoa, não contra código malicioso nem injeção de SQL com o papel app_eventos.
+-- DÍVIDA (C6 do ADR 0014, repetida): dono herdado de core.pessoa (em produção, postgres com BYPASSRLS). Um dono dedicado
+--   NOLOGIN, sem BYPASSRLS, com grants por coluna e policies próprias (SELECT em pessoa/usuario/pessoa_evento, UPDATE em
+--   core.pessoa) é endurecimento opcional (parecer M5); sem as policies a função cai em SEM_PESSOA em silêncio.
 --   Dono comum com FORCE RLS e sem policy => o SELECT ... FOR UPDATE não acha a linha => 'SEM_PESSOA' (falha fechada).
--- Desfazer: gh-proposta-editar-meu-cadastro.down.sql. Locks: catálogo (pg_proc); nenhum lock de tabela ao aplicar.
+-- ACOPLAMENTO (M10): esta é a primeira função do core que lê um objeto do Eventos (eventos.pessoa_evento). plpgsql liga
+--   tarde: renomear essa tabela quebra em tempo de execução (42P01). Teste de contrato no Eventos: a função existe e roda
+--   com um seed. A função entra na baseline do GH-System com esse acoplamento declarado.
+-- Desfazer: gh-proposta-editar-meu-cadastro.down.sql. Locks ao aplicar: catálogo (pg_proc); nenhum lock de tabela.
 BEGIN;
 SET LOCAL lock_timeout = '5s';
 SET LOCAL statement_timeout = '30s';
@@ -49,6 +70,10 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = 'app_eventos') THEN
     RAISE EXCEPTION 'Pré-checagem falhou: papel app_eventos não existe';
   END IF;
+  -- A validação de nome usa [[:alpha:]]: o locale do banco precisa classificar letras Unicode.
+  IF NOT (E'\u00e9' ~ '[[:alpha:]]' AND E'\u674e' ~ '[[:alpha:]]') THEN
+    RAISE EXCEPTION 'Pré-checagem falhou: o locale do banco não classifica letras Unicode em [[:alpha:]]';
+  END IF;
 END $$;
 
 -- 2) Função: altera só a pessoa ligada a app.usuario_id (setting de transação gravado pelo app).
@@ -62,7 +87,7 @@ CREATE OR REPLACE FUNCTION core.editar_meu_contato(
   p_antes_nome_social   text DEFAULT NULL,
   p_antes_email         text DEFAULT NULL,
   p_antes_telefone      text DEFAULT NULL)
-RETURNS TABLE (resultado text, campos text[])
+RETURNS TABLE (resultado text, campos text[], alvo_pessoa_id uuid, alvo_usuario_id uuid)
 LANGUAGE plpgsql
 VOLATILE
 SECURITY DEFINER
@@ -81,10 +106,11 @@ DECLARE
   n_em      text;
   n_tel     text;
   v_campos  text[] := ARRAY[]::text[];
+  v_trava   uuid;
 BEGIN
   IF v_bruto IS NULL
      OR v_bruto !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN
-    RETURN QUERY SELECT 'SEM_PESSOA'::text, ARRAY[]::text[];
+    RETURN QUERY SELECT 'SEM_PESSOA'::text, ARRAY[]::text[], NULL::uuid, NULL::uuid;
     RETURN;
   END IF;
   v_usuario := v_bruto::uuid;
@@ -101,10 +127,15 @@ BEGIN
    WHERE u.id = v_usuario
      AND p.ativo AND p.deleted_at IS NULL
      AND u.ativo AND u.deleted_at IS NULL
-     AND EXISTS (SELECT 1 FROM eventos.pessoa_evento pe WHERE pe.pessoa_id = p.id)
      FOR UPDATE OF p;
   IF NOT FOUND THEN
-    RETURN QUERY SELECT 'SEM_PESSOA'::text, ARRAY[]::text[];
+    RETURN QUERY SELECT 'SEM_PESSOA'::text, ARRAY[]::text[], NULL::uuid, NULL::uuid;
+    RETURN;
+  END IF;
+  -- Ordem de locks (M7/M11): core.pessoa (acima) ANTES de eventos.pessoa_evento, como a sync. Sem pessoa_evento = não é staff.
+  SELECT pe.pessoa_id INTO v_trava FROM eventos.pessoa_evento pe WHERE pe.pessoa_id = v_id FOR UPDATE;
+  IF NOT FOUND THEN
+    RETURN QUERY SELECT 'SEM_PESSOA'::text, ARRAY[]::text[], NULL::uuid, NULL::uuid;
     RETURN;
   END IF;
 
@@ -113,7 +144,7 @@ BEGIN
   OR ('nome_social'   = ANY (p_alterar) AND v_ns  IS DISTINCT FROM p_antes_nome_social)
   OR ('email'         = ANY (p_alterar) AND v_em  IS DISTINCT FROM p_antes_email)
   OR ('telefone'      = ANY (p_alterar) AND v_tel IS DISTINCT FROM p_antes_telefone) THEN
-    RETURN QUERY SELECT 'CONFLITO'::text, ARRAY[]::text[];
+    RETURN QUERY SELECT 'CONFLITO'::text, ARRAY[]::text[], NULL::uuid, NULL::uuid;
     RETURN;
   END IF;
 
@@ -123,14 +154,25 @@ BEGIN
   n_em  := NULLIF(pg_catalog.lower(pg_catalog.btrim(coalesce(p_email, ''))), '');
   n_tel := NULLIF(pg_catalog.btrim(coalesce(p_telefone, '')), '');
 
-  IF 'nome_completo' = ANY (p_alterar) AND (n_nc = '' OR pg_catalog.length(n_nc) > 200) THEN
-    RAISE EXCEPTION 'nome completo vazio ou longo demais' USING ERRCODE = '22023';
+  -- Nome (M2/M8): sem controle, sem invisível/bidi (U+200B-200F, U+2028-202E, U+2066-2069, U+FEFF), com ao menos uma letra
+  -- (NBSP e U+3000 não são letra, então "em branco" cai aqui), até 200 caracteres e 800 bytes.
+  IF 'nome_completo' = ANY (p_alterar)
+     AND (n_nc = '' OR pg_catalog.length(n_nc) > 200 OR pg_catalog.octet_length(n_nc) > 800
+          OR n_nc ~ '[[:cntrl:]]' OR n_nc ~ '[\u0080-\u009F\u200B-\u200F\u2028-\u202E\u2066-\u2069\uFEFF]'
+          OR n_nc !~ '[[:alpha:]]') THEN
+    RAISE EXCEPTION 'nome completo inválido' USING ERRCODE = '22023';
   END IF;
-  IF 'nome_social' = ANY (p_alterar) AND n_ns IS NOT NULL AND pg_catalog.length(n_ns) > 200 THEN
-    RAISE EXCEPTION 'nome social longo demais' USING ERRCODE = '22023';
+  IF 'nome_social' = ANY (p_alterar) AND n_ns IS NOT NULL
+     AND (pg_catalog.length(n_ns) > 200 OR pg_catalog.octet_length(n_ns) > 800
+          OR n_ns ~ '[[:cntrl:]]' OR n_ns ~ '[\u0080-\u009F\u200B-\u200F\u2028-\u202E\u2066-\u2069\uFEFF]'
+          OR n_ns !~ '[[:alpha:]]') THEN
+    RAISE EXCEPTION 'nome social inválido' USING ERRCODE = '22023';
   END IF;
+  -- E-mail de contato (M8): ASCII, sem ".." nem ponto no fim da parte local, sem começar por = + - @ (fórmula em planilha), TLD alfabético.
   IF 'email' = ANY (p_alterar) AND n_em IS NOT NULL
-     AND (pg_catalog.length(n_em) > 254 OR n_em !~ '^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$') THEN
+     AND (pg_catalog.length(n_em) > 254
+          OR n_em ~ '\.\.'
+          OR n_em !~ '^[a-z0-9]([a-z0-9._%+-]*[a-z0-9_%+-])?@([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$') THEN
     RAISE EXCEPTION 'e-mail fora do formato' USING ERRCODE = '22023';
   END IF;
   IF 'telefone' = ANY (p_alterar) AND n_tel IS NOT NULL AND n_tel !~ '^\+[1-9][0-9]{7,14}$' THEN
@@ -143,7 +185,7 @@ BEGIN
   IF 'telefone'      = ANY (p_alterar) AND n_tel IS DISTINCT FROM v_tel THEN v_campos := v_campos || 'telefone'::text;      END IF;
 
   IF pg_catalog.cardinality(v_campos) = 0 THEN
-    RETURN QUERY SELECT 'OK'::text, v_campos;
+    RETURN QUERY SELECT 'OK'::text, v_campos, v_id, v_usuario;
     RETURN;
   END IF;
 
@@ -155,12 +197,12 @@ BEGIN
          atualizado_em = pg_catalog.now()
    WHERE p.id = v_id;
 
-  RETURN QUERY SELECT 'OK'::text, v_campos;
+  RETURN QUERY SELECT 'OK'::text, v_campos, v_id, v_usuario;
 END
 $$;
 
 COMMENT ON FUNCTION core.editar_meu_contato(text[], text, text, text, text, text, text, text, text) IS
-  'Meu cadastro do Eventos: o staff altera o próprio contato (nome completo, nome social, e-mail de contato, telefone) na pessoa do usuário em app.usuario_id. Não toca core.usuario. Identidade gravada pelo app: protege contra escrita acidental em terceiro, não contra código malicioso no app. ADR 0015.';
+  'Meu cadastro do Eventos: o staff altera o próprio contato (nome completo, nome social, e-mail de contato, telefone) na pessoa do usuário em app.usuario_id. Não toca core.usuario. A identidade vem de um GUC (app.usuario_id) que o chamador grava e que pode ser forjado: a função protege contra escrita acidental em outra pessoa, não contra código malicioso nem injeção de SQL com o papel app_eventos. ADR 0015.';
 
 -- 3) Dono = dono de core.pessoa (o definer escreve com os direitos dele).
 DO $$
@@ -217,6 +259,13 @@ SELECT p.oid::regprocedure                           AS funcao,
   FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
  WHERE n.nspname = 'core' AND p.proname = 'editar_meu_contato';
 -- Esperado: exatamente 1 linha (sem sobrecarga).
+-- V1b) ASSERÇÃO (M9): a ACL de EXECUTE é exatamente {dono, app_eventos}; PUBLIC e qualquer outro papel ficam de fora.
+SELECT count(*) = 2
+       AND count(*) FILTER (WHERE a.grantee = p.proowner) = 1
+       AND count(*) FILTER (WHERE a.grantee = 'app_eventos'::regrole::oid) = 1 AS acl_exata   -- true
+  FROM pg_catalog.pg_proc p, pg_catalog.aclexplode(p.proacl) a
+ WHERE p.oid = 'core.editar_meu_contato(text[], text, text, text, text, text, text, text, text)'::regprocedure
+   AND a.privilege_type = 'EXECUTE';
 
 -- V2) EXECUTE só para app_eventos.
 SELECT r.rolname,
@@ -231,11 +280,12 @@ SELECT r.rolname,
 -- V3) Nenhum papel do Eventos ganhou UPDATE de coluna em core.pessoa (a escrita é só pela função).
 SELECT r.rolname, x.col,
        pg_catalog.has_column_privilege(r.rolname, 'core.pessoa', x.col, 'UPDATE') AS update_coluna
-  FROM pg_catalog.pg_roles r
+  FROM (SELECT rolname FROM pg_catalog.pg_roles UNION ALL SELECT 'public') r
  CROSS JOIN (VALUES ('nome_completo'),('nome_social'),('email'),('telefone'),('atualizado_em')) AS x(col)
- WHERE r.rolname IN ('app_eventos','app_eventos_leitura','app_eventos_worker','app_eventos_copia')
+ WHERE r.rolname IN ('app_eventos','app_eventos_leitura','app_eventos_worker','app_eventos_copia',
+                     'anon','authenticated','service_role','public')
  ORDER BY r.rolname, x.col;
--- Esperado: false nas 20 linhas.
+-- Esperado: false em todas as linhas (até 8 papéis x 5 colunas; os papéis que não existirem não aparecem; PUBLIC sempre aparece).
 
 -- V4) PUBLIC sem EXECUTE (ACL explícita).
 SELECT p.proacl AS acl,
@@ -276,3 +326,14 @@ SELECT r.rolname, r.rolinherit
          'core.editar_meu_contato(text[], text, text, text, text, text, text, text, text)'::regprocedure, 'EXECUTE')
  ORDER BY 1;
 -- Esperado: o dono, app_eventos e, se houver, membros deles (listar e justificar cada um no registro).
+
+-- V9) PRÉ-CONDIÇÃO (M5; rodar ANTES de aplicar, e de novo depois): web e worker do Eventos fora do postgres.
+-- Só catálogo (pg_stat_activity); não lê dado pessoal. Sem a troca de papel (CDG-20), o REVOKE/GRANT desta função não
+-- protege nada, porque o dono executa qualquer função e escreve em qualquer tabela.
+SELECT a.usename, a.application_name, count(*) AS conexoes
+  FROM pg_catalog.pg_stat_activity a
+ WHERE a.datname = pg_catalog.current_database() AND a.backend_type = 'client backend' AND a.pid <> pg_catalog.pg_backend_pid()
+ GROUP BY 1, 2 ORDER BY 1, 2;
+-- Esperado: nenhuma linha com usename = 'postgres' e application_name do Eventos (web e worker); as do Eventos aparecem
+-- como app_eventos, app_eventos_leitura ou app_eventos_worker. Conferir também, pelo caminho REAL do salvar, que
+-- `select session_user` devolve app_eventos. Qualquer conexão do Eventos como postgres = NÃO aplicar.
