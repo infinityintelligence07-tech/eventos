@@ -53,6 +53,8 @@ export {
 } from "./domain/lista";
 export {
   alteracaoDeBooleanoSchema,
+  comBordaDoPatch,
+  MENSAGEM_BOOLEANO_SEM_RESPOSTA,
   type DefinirFuncoes,
   definirFuncoesSchema,
   patchDosBooleanosSchema,
@@ -67,17 +69,23 @@ export {
   type AlteracaoDeBooleano,
   type AlteracaoEfetiva,
   alteracoesEfetivas,
+  atualizarAntesDoConflito,
+  atualizarAntesNoFormData,
   CAMPOS_BOOLEANOS,
   CampoDesconhecidoError,
   type CampoBooleano,
   codificarBooleano,
   ConflitoDeCadastroError,
   corpoVazio,
-  MENSAGEM_CONFLITO_DO_CADASTRO,
+  descritoDoGrupo,
+  mensagemConflitoDoTime,
+  MENSAGEM_CONFLITO_DO_TITULAR,
   NadaAlteradoError,
+  textoNoCadastroAgora,
+  type ValoresDosBooleanos,
 } from "./domain/patch-booleano";
 export { definirFuncoes, type RepositorioPerfil, salvarCoordenadas, salvarPerfilDoStaff, salvarVeiculo } from "./service/perfil";
-export { criarRepositorioMeuCadastro, criarRepositorioPerfil } from "./repository/perfil-repository";
+export { criarRepositorioMeuCadastro, criarRepositorioPerfil, lerBooleanosAtuais } from "./repository/perfil-repository";
 export {
   type AcaoDoColaborador,
   type ColaboradorSalvo,

@@ -1306,7 +1306,7 @@ Server actions (Zod): `incluirComoStaff` ← `{ pessoaId }`; `salvarPerfilDoStaf
 camisetaModelo?: 'CAMISETA'|'BABY_LOOK'|null, camisetaTamanho?: 'PP'…'G1'|null, possuiCamiseta?: { antes, depois },
 fezConfronto?: { antes, depois }, temCnpj?: { antes, depois } }` (ADR 0015, em revisão). Os três booleanos são PATCH:
 só o campo em que `antes` difere de `depois` entra no `UPDATE`, com `IS NOT DISTINCT FROM` no `antes`. 0 linhas = 409
-e a transação desfaz, inclusive o `registro_acao`. Campo desconhecido e corpo vazio do PATCH são recusados.
+e a transação desfaz, inclusive o `registro_acao`. A borda usa `patchDosBooleanosSchema`: corpo vazio e campo desconhecido são recusados (422). Omitir um booleano significa não mexer nele.
 `antes === depois` não grava e não registra. O `registro_acao` (`PERFIL_ALTERADO`) leva só os nomes dos campos, nunca
 os valores nem o `antes`. `atualizado_em` não é versão.
 `definirFuncoes` ← `{ pessoaId, funcoes: [{ funcaoId, nivel: 'TRAINEE'|'HABILITADO' }] }` (substitui o conjunto);

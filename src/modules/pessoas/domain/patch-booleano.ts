@@ -38,9 +38,65 @@ export function corpoVazio(patch: object): boolean {
   return Object.keys(patch).length === 0;
 }
 
-/** Texto do 409 nestes três campos (spec de UI, ADR 0015 em revisão). Sem valores. */
-export const MENSAGEM_CONFLITO_DO_CADASTRO =
-  "Outra pessoa alterou o seu cadastro enquanto você editava, então nada foi salvo. Atualizamos a tela com os dados mais recentes e mantivemos o que você digitou. Confira e salve de novo.";
+export type ValoresDosBooleanos = Record<CampoBooleano, boolean | null>;
+
+/** 409 de quem edita o próprio cadastro. Não promete que a tela já foi atualizada. */
+export const MENSAGEM_CONFLITO_DO_TITULAR =
+  "Outra pessoa alterou o seu cadastro enquanto você editava, então nada foi salvo. Confira os dados atuais e salve de novo. O que você escolheu continua na tela.";
+
+/** 409 de quem do time edita outra pessoa. Sem nome, o alvo é "o cadastro desta pessoa". */
+export function mensagemConflitoDoTime(nome: string | null | undefined): string {
+  const alvo = nome?.trim() ? `o cadastro de ${nome.trim()}` : "o cadastro desta pessoa";
+  return `Outra pessoa alterou ${alvo} enquanto você editava, então nada foi salvo. Confira os dados atuais e salve de novo. O que você escolheu continua na tela.`;
+}
+
+/** O que o leitor de tela e o campo mostram depois do 409, sem apagar o rascunho. */
+export function textoNoCadastroAgora(valor: boolean | null): string {
+  const rotulo = valor === true ? "Sim" : valor === false ? "Não" : "não informado";
+  return `No cadastro agora: ${rotulo}`;
+}
+
+/** `aria-describedby` do grupo: o estado ("não informado" ou o valor atual), a ajuda e, no 422, o erro. */
+export function descritoDoGrupo(nome: string, temErro: boolean): string {
+  const ids = [`${nome}-estado`, `${nome}-ajuda`];
+  if (temErro) ids.push(`${nome}-erro`);
+  return ids.join(" ");
+}
+
+/**
+ * Troca o `antes` pelo valor que está no cadastro agora. O `depois` (o rascunho) fica.
+ * Devolve os campos em que o `antes` mudou.
+ */
+export function atualizarAntesDoConflito(
+  atuais: ValoresDosBooleanos,
+  ler: (campo: CampoBooleano) => string | null,
+  gravar: (campo: CampoBooleano, codigo: "true" | "false" | "null") => void,
+): CampoBooleano[] {
+  const mudados: CampoBooleano[] = [];
+  for (const campo of CAMPOS_BOOLEANOS) {
+    const atual = ler(campo);
+    if (atual === null) continue;
+    const codigo = codificarBooleano(atuais[campo]);
+    if (atual === codigo) continue;
+    gravar(campo, codigo);
+    mudados.push(campo);
+  }
+  return mudados;
+}
+
+/** O mesmo `atualizarAntesDoConflito`, em cima do FormData que a action recebe. */
+export function atualizarAntesNoFormData(form: FormData, atuais: ValoresDosBooleanos): CampoBooleano[] {
+  return atualizarAntesDoConflito(
+    atuais,
+    (campo) => {
+      const valor = form.get(`${campo}[antes]`);
+      return typeof valor === "string" ? valor : null;
+    },
+    (campo, codigo) => {
+      form.set(`${campo}[antes]`, codigo);
+    },
+  );
+}
 
 /** Nomes dos campos em que `antes` e `depois` diferem. Campo fora dos três booleanos é recusado. */
 export function alteracoesEfetivas(patch: Partial<Record<CampoBooleano, AlteracaoDeBooleano>>): AlteracaoEfetiva[] {

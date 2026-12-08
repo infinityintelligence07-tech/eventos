@@ -2,7 +2,14 @@
 
 export type ResultadoAcao =
   | { ok: true; mensagem?: string }
-  | { ok: false; erro: string; codigo?: "CONFLITO"; campos?: Record<string, string[]> };
+  | {
+      ok: false;
+      erro: string;
+      codigo?: "CONFLITO";
+      /** Sim/não que está no cadastro agora. Só depois da autorização, e só estes três campos. */
+      atuais?: { possuiCamiseta: boolean | null; fezConfronto: boolean | null; temCnpj: boolean | null };
+      campos?: Record<string, string[]>;
+    };
 export type FalhaDaAcao = Extract<ResultadoAcao, { ok: false }>;
 
 /** Estado inicial para useActionState: nenhuma ação rodou ainda (sem mensagem, não mostra toast). */

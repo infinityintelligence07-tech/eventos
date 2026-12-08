@@ -3,9 +3,9 @@
 import { revalidatePath } from "next/cache";
 
 import { executarAcao, type ResultadoAcao } from "@/app/(time)/_servidor/acao";
-import { ConflitoDeVersaoError, RegraDeNegocioError } from "@/fluxos/_base";
-import { definirFuncoes, salvarCoordenadas, salvarPerfilDoStaff, salvarVeiculo } from "@/fluxos/pessoas";
-import { definirFuncoesSchema, MENSAGEM_CONFLITO_DO_CADASTRO, salvarCoordenadasSchema, salvarPerfilDoStaffSchema, salvarVeiculoSchema } from "@/modules/pessoas";
+import { ConflitoDeVersaoError } from "@/fluxos/_base";
+import { definirFuncoes, salvarCoordenadas, salvarPerfilDoStaff, salvarVeiculo, valoresAtuaisDosBooleanos } from "@/fluxos/pessoas";
+import { definirFuncoesSchema, mensagemConflitoDoTime, salvarCoordenadasSchema, salvarPerfilDoStaffSchema, salvarVeiculoSchema } from "@/modules/pessoas";
 
 function revalidar(pessoaId: string) {
   revalidatePath("/pessoas");
@@ -19,11 +19,11 @@ export async function salvarPerfilAcao(_estado: ResultadoAcao, form: FormData): 
       revalidar(dados.pessoaId);
       return `Camiseta e experiência de ${nome} atualizadas.`;
     } catch (erro: unknown) {
-      if (erro instanceof ConflitoDeVersaoError) throw new RegraDeNegocioError(MENSAGEM_CONFLITO_DO_CADASTRO);
-      throw erro;
+      if (!(erro instanceof ConflitoDeVersaoError)) throw erro;
+      const atuais = await valoresAtuaisDosBooleanos(dados.pessoaId);
+      return { ok: false, codigo: "CONFLITO", erro: mensagemConflitoDoTime(atuais?.nome), atuais: atuais?.valores };
     }
   });
-  if (!resultado.ok && resultado.erro === MENSAGEM_CONFLITO_DO_CADASTRO) return { ...resultado, codigo: "CONFLITO" };
   return resultado;
 }
 

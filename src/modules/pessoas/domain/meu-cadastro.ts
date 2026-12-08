@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import type { ModeloDeCamiseta, NivelNaFuncao, Sexo, TamanhoDeCamiseta } from "./cadastro";
-import { alteracaoDeBooleanoSchema } from "./schemas";
+import { alteracaoDeBooleanoSchema, comBordaDoPatch } from "./schemas";
 
 // "Meu cadastro" (docs/10): o próprio staff completa o que o Eventos precisa. Só os dados dele, decididos no servidor
 // pela sessão (nunca um id vindo do formulário). Rua e número viram coordenada e não ficam gravados (minimização).
@@ -29,7 +29,7 @@ const consumo = z
     return numero;
   });
 
-export const meuCadastroSchema = z
+const meuCadastroInterno = z
   .strictObject({
     poloCodigo: z.string().trim().min(1, "Escolha o seu polo.").max(10),
     sexo: z.enum(["F", "M"] satisfies Sexo[], { message: "Escolha uma opção." }),
@@ -68,6 +68,26 @@ export const meuCadastroSchema = z
     if (!dados.cidade) contexto.addIssue({ code: "custom", path: ["cidade"], message: "Informe a cidade." });
     if (!dados.uf) contexto.addIssue({ code: "custom", path: ["uf"], message: "Informe a UF." });
   });
+
+export const meuCadastroSchema = comBordaDoPatch(meuCadastroInterno, [
+  "poloCodigo",
+  "sexo",
+  "camisetaModelo",
+  "camisetaTamanho",
+  "funcoes",
+  "cep",
+  "logradouro",
+  "numero",
+  "bairro",
+  "cidade",
+  "uf",
+  "temCarro",
+  "lugares",
+  "consumoKmL",
+  "possuiCamiseta",
+  "fezConfronto",
+  "temCnpj",
+]);
 
 export type MeuCadastro = z.output<typeof meuCadastroSchema>;
 

@@ -107,9 +107,11 @@ não é do time cai direto aqui depois do login (a tela "Sem acesso" leva para c
 - **Já tem camiseta, Fez o Confronto e Tem CNPJ** (ADR 0015, em revisão): rádios Sim/Não no Meu cadastro e na ficha.
   Enquanto o valor é nulo, a tela mostra "não informado" e nenhum rádio marcado. Depois de responder, não volta a nulo
   (o servidor recusa `depois: null` quando `antes` é booleano, 422). O PATCH manda só o que mudou, com `antes` e `depois`.
-  O `UPDATE` usa `IS NOT DISTINCT FROM`. 0 linhas = 409, a transação desfaz (inclusive o `registro_acao`) e o aviso é
-  "Outra pessoa alterou o seu cadastro enquanto você editava, então nada foi salvo. Atualizamos a tela com os dados mais
-  recentes e mantivemos o que você digitou. Confira e salve de novo." Sem valores. O `pessoa_id` do Meu cadastro sai só da sessão.
+  O `UPDATE` usa `IS NOT DISTINCT FROM`. 0 linhas = 409 e a transação desfaz (inclusive o `registro_acao`). O aviso do
+  titular é "Outra pessoa alterou o seu cadastro enquanto você editava, então nada foi salvo. Confira os dados atuais e
+  salve de novo. O que você escolheu continua na tela." Na ficha, "o seu cadastro" vira "o cadastro de {nome}" (sem nome,
+  "o cadastro desta pessoa"). A resposta traz só o sim/não atual desses três, para o `antes` acompanhar o banco sem
+  apagar o que a pessoa escolheu. O `pessoa_id` do Meu cadastro sai só da sessão.
 - **Funções:** o grupo se chama "Sua função". A pessoa sugere; o que ela marca entra como TRAINEE e o time muda para
   HABILITADO na ficha. As já habilitadas aparecem travadas e nunca saem por ela.
 - **Endereço:** CEP (com preenchimento automático pelo ViaCEP), rua, número, bairro, cidade e UF. O servidor converte em

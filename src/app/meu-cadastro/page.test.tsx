@@ -2,9 +2,11 @@ import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { MENSAGEM_CONFLITO_DO_CADASTRO } from "@/modules/pessoas";
+import { ConflitoDeVersaoError } from "@/fluxos/_base";
+import { atualizarAntesNoFormData, MENSAGEM_BOOLEANO_SEM_RESPOSTA, MENSAGEM_CONFLITO_DO_TITULAR } from "@/modules/pessoas";
 
 import { salvarMeuCadastroAcao } from "./acoes";
+import { GrupoSimNao } from "./_componentes/formulario";
 import PaginaMeuCadastro from "./page";
 
 const cena = vi.hoisted(() => ({
@@ -12,8 +14,10 @@ const cena = vi.hoisted(() => ({
   staff: vi.fn(),
   cadastro: vi.fn(),
   salvar: vi.fn(),
+  atuais: vi.fn(),
 }));
 
+vi.mock("next/cache", () => ({ revalidatePath: () => undefined }));
 vi.mock("next/navigation", () => ({
   redirect: (caminho: string) => {
     throw new Error(`REDIRECT ${caminho}`);
@@ -40,6 +44,7 @@ vi.mock("@/fluxos/pessoas", () => ({
   staffDaIdentidade: cena.staff,
   carregarMeuCadastro: cena.cadastro,
   salvarMeuCadastro: cena.salvar,
+  valoresAtuaisDosBooleanos: cena.atuais,
 }));
 
 const FUNCAO = "0193a3f0-0000-7000-8000-00000000000a";
@@ -101,6 +106,12 @@ describe("Meu cadastro", () => {
     cena.identidade.mockResolvedValue({ identidade: { email: "ana@exemplo.test" }, origem: "SESSAO" });
     cena.staff.mockResolvedValue({ usuarioId: "u1", pessoaId: "p1", nome: "Ana Souza", email: "ana@exemplo.test" });
     cena.cadastro.mockResolvedValue(cadastro());
+    cena.salvar.mockReset();
+    cena.atuais.mockReset();
+    cena.atuais.mockResolvedValue({
+      nome: "Ana",
+      valores: { possuiCamiseta: false, fezConfronto: false, temCnpj: null },
+    });
   });
 
   it("o staff vê nome, e-mail e telefone sem campo editável, e o grupo Sua função", async () => {
@@ -152,6 +163,29 @@ describe("Meu cadastro", () => {
     expect(html).not.toMatch(/type="radio"[^>]*value="null"/);
     expect(html).not.toMatch(/name="possuiCamiseta\[depois\]"[^>]*checked/);
     expect(html).toContain('name="possuiCamiseta[antes]" value="null"');
+    expect(html).toContain('id="possuiCamiseta-estado"');
+    expect(html).toContain('aria-describedby="possuiCamiseta-estado possuiCamiseta-ajuda"');
+    expect(html).toContain('class="cadastro-opcao"');
+    expect(html).toContain("O time também pode corrigir esta informação.");
+    expect(html).toContain("Salvar meu cadastro");
+    expect(html).not.toContain("Salvando...");
+  });
+
+  it("o 422 fica no grupo, com aria-invalid e aria-describedby", () => {
+    const html = renderToStaticMarkup(
+      createElement(GrupoSimNao, {
+        nome: "possuiCamiseta",
+        rotulo: "Já tem a camiseta do staff?",
+        valor: true,
+        ajuda: "O time também pode corrigir esta informação.",
+        erro: MENSAGEM_BOOLEANO_SEM_RESPOSTA,
+        nota: true,
+      }),
+    );
+    expect(html).toContain('aria-invalid="true"');
+    expect(html).toContain('aria-describedby="possuiCamiseta-estado possuiCamiseta-ajuda possuiCamiseta-erro"');
+    expect(html).toContain(MENSAGEM_BOOLEANO_SEM_RESPOSTA);
+    expect(html).toContain("No cadastro agora: Sim");
   });
 
   it("valor já respondido marca Sim ou Não e não oferece voltar a não informado", async () => {
@@ -182,14 +216,17 @@ describe("Meu cadastro", () => {
     expect(cena.staff).not.toHaveBeenCalled();
   });
 
-  it("o formulário manda o antes e o conflito pede para recarregar, sem valores", async () => {
-    const html = await htmlDaPagina();
-    expect(html).toContain('name="possuiCamiseta[antes]" value="true"');
-    expect(html).toContain('name="fezConfronto[antes]" value="false"');
-    expect(html).toContain('name="temCnpj[antes]" value="null"');
+  it("corpo vazio e campo desconhecido são recusados e não gravam", async () => {
+    await expect(salvarMeuCadastroAcao(null, new FormData())).resolves.toMatchObject({ ok: false, mensagem: "Informe ao menos um campo." });
+    const extra = new FormData();
+    extra.set("poloCodigo", "CPS");
+    extra.set("cnpj", "123");
+    const recusa = await salvarMeuCadastroAcao(null, extra);
+    expect(recusa?.ok).toBe(false);
+    expect(cena.salvar).not.toHaveBeenCalled();
+  });
 
-    const { ConflitoDeVersaoError } = await import("@/fluxos/_base");
-    cena.salvar.mockRejectedValue(new ConflitoDeVersaoError("o cadastro mudou"));
+  function formularioValido() {
     const form = new FormData();
     for (const [chave, valor] of Object.entries({
       poloCodigo: "CPS",
@@ -201,15 +238,48 @@ describe("Meu cadastro", () => {
       uf: "SP",
       temCarro: "NAO",
       pessoaId: "0193a3f0-0000-7000-8000-000000000099",
-      "possuiCamiseta[antes]": "false",
-      "possuiCamiseta[depois]": "true",
     })) {
       form.set(chave, valor);
     }
     form.append("funcoes", FUNCAO);
+    return form;
+  }
+
+  it("voltar um sim para não informado é 422 e não grava", async () => {
+    const form = formularioValido();
+    form.set("possuiCamiseta[antes]", "true");
+    form.set("possuiCamiseta[depois]", "null");
+    const recusa = await salvarMeuCadastroAcao(null, form);
+    expect(recusa).toMatchObject({ ok: false, erros: { possuiCamiseta: MENSAGEM_BOOLEANO_SEM_RESPOSTA } });
+    expect(cena.salvar).not.toHaveBeenCalled();
+  });
+
+  it("o formulário manda o antes e o conflito do titular não fala em atualizar a tela", async () => {
+    const html = await htmlDaPagina();
+    expect(html).toContain('name="possuiCamiseta[antes]" value="true"');
+    expect(html).toContain('name="fezConfronto[antes]" value="false"');
+    expect(html).toContain('name="temCnpj[antes]" value="null"');
+
+    cena.salvar.mockImplementation(async (dados: { possuiCamiseta?: { antes: boolean | null; depois: boolean | null } }) => {
+      if (dados.possuiCamiseta?.antes !== false || dados.possuiCamiseta.depois !== true) throw new ConflitoDeVersaoError("o cadastro mudou");
+      return { localizacao: "MANTIDA" as const };
+    });
+    const form = formularioValido();
+    form.set("possuiCamiseta[antes]", "null");
+    form.set("possuiCamiseta[depois]", "true");
     const resultado = await salvarMeuCadastroAcao(null, form);
-    expect(resultado).toEqual({ ok: false, codigo: "CONFLITO", mensagem: MENSAGEM_CONFLITO_DO_CADASTRO });
-    expect(resultado && !resultado.ok ? resultado.mensagem : "").not.toMatch(/0193a3f0|antes|depois/);
+    expect(resultado).toEqual({
+      ok: false,
+      codigo: "CONFLITO",
+      mensagem: MENSAGEM_CONFLITO_DO_TITULAR,
+      atuais: { possuiCamiseta: false, fezConfronto: false, temCnpj: null },
+    });
+    expect(resultado && !resultado.ok ? resultado.mensagem : "").not.toMatch(/0193a3f0|antes|depois|Atualizamos a tela/);
+    if (!resultado || resultado.ok || !resultado.atuais) throw new Error("o 409 não devolveu os valores atuais");
+    expect(atualizarAntesNoFormData(form, resultado.atuais)).toContain("possuiCamiseta");
+    expect(form.get("possuiCamiseta[antes]")).toBe("false");
+    expect(form.get("possuiCamiseta[depois]")).toBe("true");
+    await expect(salvarMeuCadastroAcao(null, form)).resolves.toEqual({ ok: true, localizacao: "MANTIDA" });
     expect(cena.salvar).toHaveBeenCalledWith(
       expect.objectContaining({ possuiCamiseta: { antes: false, depois: true } }),
       expect.objectContaining({ pessoaId: "p1" }),

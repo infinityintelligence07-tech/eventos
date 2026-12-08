@@ -7,6 +7,7 @@ import {
   filtrarStaff,
   type FiltrosDaLista,
   type ItemDoHistorico,
+  lerBooleanosAtuais,
   type OpcoesDePessoas,
   type PendenciaDoCadastro,
   type StaffComPendencias,
@@ -63,6 +64,12 @@ export type PessoaCarregada = FichaDaPessoa & {
   historico: ItemDoHistorico[];
   funcoesDisponiveis: OpcoesDePessoas["funcoes"];
 };
+
+/** Os três sim/não como estão no banco, para o 409 atualizar o `antes`. Nulo = não é staff. */
+export async function valoresAtuaisDosBooleanos(pessoaId: string) {
+  if (!FORMATO_UUID.test(pessoaId)) return null;
+  return lerBooleanosAtuais(await bancoParaLeitura(), pessoaId);
+}
 
 /** Nulo = não existe ou não é staff (sem pessoa_evento). */
 export async function carregarPessoa(pessoaId: string, agora: Date): Promise<PessoaCarregada | null> {

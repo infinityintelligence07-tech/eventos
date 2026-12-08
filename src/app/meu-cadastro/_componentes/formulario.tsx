@@ -1,7 +1,9 @@
 "use client";
 
-import { type FormEvent, startTransition, useActionState, useState } from "react";
+import { type FormEvent, startTransition, useActionState, useEffect, useRef, useState } from "react";
 
+import { CaixaDeMarcar } from "@/app/(time)/_componentes/ui/campo";
+import { atualizarAntesNoFormulario, descritoDoGrupo, textoNoCadastroAgora } from "@/app/(time)/_componentes/ui/grupo-sim-nao";
 import { Seletor } from "@/app/(time)/_componentes/ui/seletor";
 
 import { type ResultadoDoMeuCadastro, salvarMeuCadastroAcao } from "../acoes";
@@ -47,12 +49,29 @@ const MODELOS_DE_CAMISETA = [
 ];
 const TAMANHOS_DE_CAMISETA = ["PP", "P", "M", "G", "GG", "XG", "G1"].map((tamanho) => ({ valor: tamanho, rotulo: tamanho }));
 
-function GrupoSimNao({ nome, rotulo, valor, ajuda }: { nome: string; rotulo: string; valor: boolean | null; ajuda: string }) {
+export function GrupoSimNao({
+  nome,
+  rotulo,
+  valor,
+  ajuda,
+  erro,
+  nota,
+}: {
+  nome: string;
+  rotulo: string;
+  valor: boolean | null;
+  ajuda: string;
+  erro?: string;
+  nota?: boolean | null;
+}) {
+  const estado = [valor === null ? "não informado" : null, nota !== undefined ? textoNoCadastroAgora(nota) : null].filter((texto) => texto !== null).join(" ");
   return (
-    <fieldset aria-describedby={`${nome}-ajuda`}>
+    <fieldset aria-describedby={descritoDoGrupo(nome, erro !== undefined)} aria-invalid={erro ? true : undefined}>
       <legend>{rotulo}</legend>
-      {valor === null && <p className="cadastro-ajuda">não informado</p>}
-      <input type="hidden" name={`${nome}[antes]`} value={codigoDoBooleano(valor)} />
+      <p id={`${nome}-estado`} className="cadastro-ajuda" hidden={estado === "" ? true : undefined}>
+        {estado}
+      </p>
+      <input type="hidden" name={`${nome}[antes]`} defaultValue={codigoDoBooleano(valor)} />
       <div className="cadastro-opcoes">
         {(
           [
@@ -60,15 +79,17 @@ function GrupoSimNao({ nome, rotulo, valor, ajuda }: { nome: string; rotulo: str
             ["false", "Não"],
           ] as const
         ).map(([opcao, texto]) => (
-          <label key={opcao} className="cadastro-opcao">
-            <input type="radio" name={`${nome}[depois]`} value={opcao} defaultChecked={valor === (opcao === "true")} />
-            {texto}
-          </label>
+          <CaixaDeMarcar key={opcao} type="radio" moldura="entrada" name={`${nome}[depois]`} value={opcao} rotulo={texto} defaultChecked={valor === (opcao === "true")} />
         ))}
       </div>
       <p id={`${nome}-ajuda`} className="cadastro-ajuda">
         {ajuda}
       </p>
+      {erro && (
+        <p id={`${nome}-erro`} className="cadastro-erro" role="alert">
+          {erro}
+        </p>
+      )}
     </fieldset>
   );
 }
@@ -83,10 +104,22 @@ function Erro({ erros, campo }: { erros?: Record<string, string>; campo: string 
 
 export function FormularioDoMeuCadastro({ valores, opcoes }: { valores: ValoresDoMeuCadastro; opcoes: OpcoesDoMeuCadastro }) {
   const [resultado, enviar, enviando] = useActionState<ResultadoDoMeuCadastro, FormData>(salvarMeuCadastroAcao, null);
+  const formRef = useRef<HTMLFormElement>(null);
+  const alertaRef = useRef<HTMLParagraphElement>(null);
+  const [notas, setNotas] = useState<Partial<Record<"possuiCamiseta" | "fezConfronto" | "temCnpj", boolean | null>>>({});
   const [temCarro, setTemCarro] = useState(valores.veiculo ? "SIM" : "NAO");
   const [endereco, setEndereco] = useState({ cep: valores.cep ?? "", logradouro: "", bairro: "", cidade: valores.cidade ?? "", uf: valores.uf ?? "" });
   const erros = resultado && !resultado.ok ? resultado.erros : undefined;
   const habilitadas = new Set(valores.funcoes.filter((funcao) => funcao.nivel === "HABILITADO").map((funcao) => funcao.funcaoId));
+
+  useEffect(() => {
+    if (!resultado || resultado.ok || resultado.codigo !== "CONFLITO" || !resultado.atuais || !formRef.current) return;
+    const mudados = atualizarAntesNoFormulario(formRef.current, resultado.atuais);
+    if (mudados.length > 0) {
+      setNotas(Object.fromEntries(mudados.map((campo) => [campo, resultado.atuais?.[campo] ?? null])));
+    }
+    alertaRef.current?.focus();
+  }, [resultado]);
   const marcadas = new Set(valores.funcoes.map((funcao) => funcao.funcaoId));
 
   function aoEnviar(evento: FormEvent<HTMLFormElement>) {
@@ -134,7 +167,7 @@ export function FormularioDoMeuCadastro({ valores, opcoes }: { valores: ValoresD
   }
 
   return (
-    <form onSubmit={aoEnviar} className="cadastro-form" noValidate>
+    <form ref={formRef} onSubmit={aoEnviar} className="cadastro-form" noValidate>
       <fieldset>
         <legend>Onde você atua</legend>
         <div className="login-campo">
@@ -205,13 +238,27 @@ export function FormularioDoMeuCadastro({ valores, opcoes }: { valores: ValoresD
             <Erro erros={erros} campo="camisetaTamanho" />
           </div>
         </div>
-        <GrupoSimNao nome="possuiCamiseta" rotulo="Já tem a camiseta do staff?" valor={valores.possuiCamiseta} ajuda="O time também pode corrigir esta informação." />
+        <GrupoSimNao
+          nome="possuiCamiseta"
+          rotulo="Já tem a camiseta do staff?"
+          valor={valores.possuiCamiseta}
+          ajuda="O time também pode corrigir esta informação."
+          erro={erros?.possuiCamiseta}
+          nota={"possuiCamiseta" in notas ? notas.possuiCamiseta : undefined}
+        />
       </fieldset>
 
       <fieldset>
         <legend>Confronto e CNPJ</legend>
-        <GrupoSimNao nome="fezConfronto" rotulo="Fez o Confronto?" valor={valores.fezConfronto} ajuda="O time também pode corrigir esta informação." />
-        <GrupoSimNao nome="temCnpj" rotulo="Tem CNPJ?" valor={valores.temCnpj} ajuda="Só diga se tem. Não digite o número aqui." />
+        <GrupoSimNao
+          nome="fezConfronto"
+          rotulo="Fez o Confronto?"
+          valor={valores.fezConfronto}
+          ajuda="O time também pode corrigir esta informação."
+          erro={erros?.fezConfronto}
+          nota={"fezConfronto" in notas ? notas.fezConfronto : undefined}
+        />
+        <GrupoSimNao nome="temCnpj" rotulo="Tem CNPJ?" valor={valores.temCnpj} ajuda="Só diga se tem. Não digite o número aqui." erro={erros?.temCnpj} nota={"temCnpj" in notas ? notas.temCnpj : undefined} />
       </fieldset>
 
       <fieldset>
@@ -309,12 +356,12 @@ export function FormularioDoMeuCadastro({ valores, opcoes }: { valores: ValoresD
       </fieldset>
 
       {resultado && (
-        <p className={resultado.ok ? "cadastro-ok" : "login-error"} role={resultado.ok ? "status" : "alert"}>
+        <p ref={alertaRef} tabIndex={-1} className={resultado.ok ? "cadastro-ok" : "login-error"} role={resultado.ok ? "status" : "alert"}>
           {resultado.ok ? `Cadastro salvo. ${AVISO_DA_LOCALIZACAO[resultado.localizacao] ?? ""}` : resultado.mensagem}
         </p>
       )}
-      <button type="submit" className="login-submit" disabled={enviando}>
-        {enviando ? "Salvando..." : "Salvar meu cadastro"}
+      <button type="submit" className="login-submit" disabled={enviando} aria-disabled={enviando || undefined} aria-busy={enviando || undefined}>
+        {enviando ? "Salvando…" : "Salvar meu cadastro"}
       </button>
     </form>
   );

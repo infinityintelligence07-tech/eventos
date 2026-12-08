@@ -27,6 +27,26 @@ function colunaDoBooleano(campo: CampoBooleano) {
   }
 }
 
+/** Leitura depois do 409: os três sim/não e o nome, sem trava. Quem chama já autorizou. */
+export async function lerBooleanosAtuais(executor: Executor, pessoaId: string) {
+  const [linha] = await executor
+    .select({
+      nome: nomeDaPessoa,
+      possuiCamiseta: pessoaEvento.possuiCamiseta,
+      fezConfronto: pessoaEvento.fezConfronto,
+      temCnpj: pessoaEvento.temCnpj,
+    })
+    .from(pessoaEvento)
+    .innerJoin(pessoa, eq(pessoa.id, pessoaEvento.pessoaId))
+    .where(eq(pessoaEvento.pessoaId, pessoaId));
+  if (!linha) return null;
+  const { nome, possuiCamiseta, fezConfronto, temCnpj } = linha;
+  return {
+    nome: nome.trim() ? nome : null,
+    valores: { possuiCamiseta, fezConfronto, temCnpj },
+  };
+}
+
 /** Recebe o executor da transação do fluxo. */
 export function criarRepositorioPerfil(executor: Executor): RepositorioPerfil {
   return {
