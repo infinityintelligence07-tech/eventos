@@ -4,7 +4,7 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import { Client } from "pg";
 
 import { criarDb, schema } from "@/core/db/database";
-import { aplicarEstrutura } from "@/test/banco";
+import { aplicarEstrutura, aplicarNascimentoEFotoDeTeste } from "@/test/banco";
 
 import { colunasLocais, gravarCopia, lerProducao } from "./copiar-producao";
 import { semear, USUARIOS_LOCAIS } from "./semear";
@@ -91,6 +91,7 @@ export async function montarBanco({ nome, urlDoServidor, marcador, senhaDoApp, u
   try {
     console.log("Carregando estrutura do GH (fixture) e migrations do Eventos ...");
     await aplicarEstrutura(urlDoBanco, db);
+    await aplicarNascimentoEFotoDeTeste(urlDoBanco);
     // O app local conecta como app_eventos (doc 09 §6.3): os grants e as políticas são exercitados de verdade.
     await admin(`ALTER ROLE app_eventos WITH LOGIN PASSWORD ${literal(senhaDoApp)}`);
 

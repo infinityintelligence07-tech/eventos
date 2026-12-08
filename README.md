@@ -188,6 +188,12 @@ Para ligar em produção:
 
 No `npm run dev:local` não precisa de nada disso: os arquivos vão para `.banco-local/comprovantes`.
 
+### Meu cadastro
+
+Em `/meu-cadastro`, o bloco "Seus dados" mostra nome, e-mail, telefone e, só para leitura, a data de nascimento completa e a foto da própria pessoa. A leitura usa a função `core.meu_nascimento_e_foto()` do GH (não há migration neste repositório). A identidade é a da sessão. Sem a função, a tela mostra "indisponível". Hoje não há host de foto e nenhuma pessoa tem foto no iam-pessoas: `HOSTS_DE_FOTO` fica vazio de propósito, a CSP fica `img-src 'self'` e a foto aparece como "não informado". Acrescentar um host exige decisão do time e entra na CSP pelo mesmo `HOSTS_DE_FOTO`, validado como hostname.
+
+A leitura das telas usa só `DATABASE_URL_LEITURA`, no papel `app_eventos_leitura` (o único com `EXECUTE` na função). No processo web essa variável é obrigatória: não há fallback para a `DATABASE_URL`. O worker não a exige. Hoje a `DATABASE_URL` de produção ainda é a do `postgres`; tirá-la de lá é a etapa 2b do DevOps, não um fato deste repositório. No `dev:local` a variável aponta para o `app_eventos` do loopback, que não executa a função, e nascimento e foto ficam "indisponível". O `app_eventos` não recebe `EXECUTE`. As quatro URLs (`DATABASE_URL`, `DATABASE_URL_LEITURA`, `DATABASE_URL_ESCRITA`, `WORKER_DATABASE_URL`) passam por `urlSemDesvio`. No modo local, host fora de loopback derruba o boot; no modo teste, host do Supabase ou a presença de `DATABASE_URL_ESCRITA` também. Em produção as URLs definidas são normalizadas e distintas, e nenhuma aponta para loopback. O boot confere `session_user`: leitura = `app_eventos_leitura`, escrita = `app_eventos`. `PERMITIR_POSTGRES_ATE_2B=1` só em produção transforma o papel `postgres` na `DATABASE_URL` e na `WORKER_DATABASE_URL` em aviso, sem URL, senha nem host no log. Sem essa env, ou fora de produção, o boot recusa. O DevOps remove a env na etapa 2b.
+
 ## Banco
 
 ```bash

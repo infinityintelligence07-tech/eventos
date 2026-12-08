@@ -418,7 +418,7 @@ type SituacaoDaEscrita = { liberada: true; modo: ModoDeEscrita } | { liberada: f
 // TravaDeEscrita ganha: "MODO_PRODUCAO" | "PAPEL_DE_ESCRITA" | "MARCADOR_NO_PAPEL"
 
 // src/fluxos/_base/banco.ts
-bancoParaLeitura(): Promise<Db>                          // pool de DATABASE_URL (produção: app_eventos_leitura)
+bancoParaLeitura(): Promise<Db>                          // só DATABASE_URL_LEITURA; sem fallback (produção ainda postgres na DATABASE_URL)
 transacao<T>(ator: AtorDaEscrita, trabalho: (tx: Executor) => Promise<T>): Promise<T>
 // AtorDaEscrita = Pick<Ator, "usuarioId" | "pessoaId" | "origem">; a permissão já foi conferida em executarAcao.
 // No modo PRODUCAO: recusa origem LOCAL. Em qualquer modo: abre a transação no pool de escrita, confere as travas
@@ -427,6 +427,22 @@ transacao<T>(ator: AtorDaEscrita, trabalho: (tx: Executor) => Promise<T>): Promi
 
 - No modo `LOCAL` o pool de escrita é o mesmo da `DATABASE_URL` (como hoje); no `PRODUCAO`, um pool separado
   (`max` pequeno) da `DATABASE_URL_ESCRITA`.
+- `src/core/db/urls.ts` (`urlsDoBanco`) é o único lugar que lê `DATABASE_URL`, `DATABASE_URL_LEITURA`,
+  `DATABASE_URL_ESCRITA` e `WORKER_DATABASE_URL` para abrir conexão. Cada uma passa por `lerSemDesvio`: `host`,
+  `hostaddr`, `options` e mais de um host recusam o boot, porque no `pg` o parâmetro da URL vence o objeto de
+  configuração. A mensagem não leva URL, senha nem host.
+- Modo local: as quatro, se definidas, em loopback (`127.0.0.1`, `::1`, `localhost`). Host remoto ou do Supabase derruba o boot.
+- Modo teste: nenhuma no Supabase (o Postgres próprio do ambiente, como `eventos-teste-db`, continua válido) e sem
+  `DATABASE_URL_ESCRITA`.
+- Produção: nenhuma em loopback; as que estão definidas são distintas entre si (usuário, host e porta normalizados).
+- `DATABASE_URL_LEITURA` é obrigatória no processo web e não existe fallback para a `DATABASE_URL`. O papel esperado é
+  `app_eventos_leitura`. O worker não a exige. A `DATABASE_URL` de produção ainda é a do `postgres`; a troca é a etapa 2b.
+- No boot de produção, `session_user` da leitura tem de ser `app_eventos_leitura` e o da escrita, `app_eventos`.
+  `postgres`, `supabase_admin` e `service_role` não servem para esses pools.
+- `PERMITIR_POSTGRES_ATE_2B=1` só em produção, e só para o papel `postgres` na `DATABASE_URL` e na
+  `WORKER_DATABASE_URL`: o boot avisa (nome da variável e `session_user`, nada de URL, senha ou host) e segue.
+  Sem a env, com outro valor, ou fora de produção, o boot recusa. O DevOps remove a env na etapa 2b.
+  O worker, quando a `WORKER_DATABASE_URL` existe, espera `app_eventos_worker`, com a mesma exceção de `postgres`.
 - `situacaoDaEscrita()` (cabeçalho "somente leitura") passa a informar o modo.
 - Testes sem banco: cada trava de cada modo fechando sozinha recusa; os dois marcadores juntos recusam; ator `LOCAL` no
   modo `PRODUCAO` recusa. Um teste de integração no banco local confere a trava 2 do modo `PRODUCAO` com o papel errado.
@@ -440,9 +456,9 @@ transacao<T>(ator: AtorDaEscrita, trabalho: (tx: Executor) => Promise<T>): Promi
 | Papel | Usado por | Pode |
 |---|---|---|
 | `app_eventos` | Next em produção, só pelo pool de escrita (`DATABASE_URL_ESCRITA`) | `USAGE` em `eventos` e `core`. Em `eventos`: `SELECT, INSERT, UPDATE` nas tabelas do app; `DELETE` **só** onde o código apaga (`convocacao`, `disponibilidade`, `deslocamento`, `custo_item`, `carona`, `quarto`, `quarto_ocupante`, `trecho_voo`, `pessoa_funcao`, `pessoa_veiculo`); `registro_acao`: só `SELECT, INSERT`; `USAGE` nas sequências; `EXECUTE` em `eventos.proximo_protocolo()` e `public.uuid_v7()`. Em `core`: `SELECT` **por coluna** só no que o app lê (`pessoa`: `id, usuario_id, nome_completo, nome_social, email, telefone, ativo, deleted_at`; `usuario`: `id, email, nome_usuario, ativo, deleted_at`; `polo`; `vinculo`: as colunas de polo/tipo/status; `perfil`; `usuario_perfil`). |
-| `app_eventos_leitura` | Next (todas as páginas, `DATABASE_URL`) | Só `SELECT`, com as mesmas colunas de `core`. `ALTER ROLE … SET default_transaction_read_only = on` e `statement_timeout = '15s'`. |
+| `app_eventos_leitura` | Next (todas as páginas, `DATABASE_URL_LEITURA`) | Só `SELECT`, com as mesmas colunas de `core`. `ALTER ROLE … SET default_transaction_read_only = on` e `statement_timeout = '15s'`. |
 | `app_eventos_copia` | `banco:local` (`ORIGEM_DATABASE_URL`) | Só `SELECT` nas 8 tabelas de `TABELAS_COPIADAS` (`core.polo` e 7 de `eventos`); `default_transaction_read_only = on`. |
-| `postgres` (existente) | migrations (`db:migrate`) e, por enquanto, o worker | Dono das tabelas. Fica fora do app web. |
+| `postgres` (existente) | migrations (`db:migrate`); até a etapa 2b, também a `DATABASE_URL` do web e do worker | Dono das tabelas. O boot só segue assim com `PERMITIR_POSTGRES_ATE_2B=1`. |
 
 Nenhum dos três papéis novos: `sensivel`, `gh`, `auditoria`, `auth`, `storage`, `pgboss`, DDL (`CREATE`), `TRUNCATE`,
 `REFERENCES`, `TRIGGER`. Todos `NOINHERIT`, `NOCREATEDB`, `NOCREATEROLE`.

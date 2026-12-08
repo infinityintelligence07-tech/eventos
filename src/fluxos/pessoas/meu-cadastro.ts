@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 
+import { HOSTS_DE_FOTO, hostsDeFotoAceitos } from "@/core/config/leitura";
 import { type Coordenadas, localizarCep, localizarEndereco } from "@/core/integrations/localizacao/localizacao";
 import { logger } from "@/core/logging";
 import { type AtorDaEscrita, bancoParaLeitura, ConflitoDeVersaoError, RegraDeNegocioError, transacao } from "@/fluxos/_base";
@@ -12,12 +13,16 @@ import {
   type FichaDaPessoa,
   ConflitoDeCadastroError,
   FuncaoInvalidaError,
+  lerMeuNascimentoEFoto,
   type MeuCadastro,
+  type NascimentoEFotoDaTela,
+  nascimentoEFotoDoStaff,
   type OpcoesDePessoas,
   pedidoDeLocalizacao,
   type PendenciaDoCadastro,
   PessoaNaoEncontradaError,
   PoloInvalidoError,
+  type UsuarioIdDaSessao,
 } from "@/modules/pessoas";
 
 // "Meu cadastro" (docs/10): o staff completa os próprios dados. Quem ele é sai da sessão (usuário -> pessoa com
@@ -25,7 +30,14 @@ import {
 
 export type IdentidadeDaSessao = { email: string } | { usuarioId: string };
 
-export type StaffDaSessao = { usuarioId: string; pessoaId: string; nome: string; email: string | null };
+export type StaffDaSessao = { usuarioId: UsuarioIdDaSessao; pessoaId: string; nome: string; email: string | null };
+
+/** A marca nasce só aqui. O teste de fronteira recusa `as UsuarioIdDaSessao` em qualquer outro arquivo. */
+function usuarioIdDaSessao(id: string): UsuarioIdDaSessao {
+  return id as UsuarioIdDaSessao;
+}
+
+const HOSTS_DE_FOTO_DA_TELA = new Set(hostsDeFotoAceitos(HOSTS_DE_FOTO));
 
 /** Nulo = sem usuário ativo ou o usuário não é staff (sem pessoa com pessoa_evento). */
 export async function staffDaIdentidade(identidade: IdentidadeDaSessao): Promise<StaffDaSessao | null> {
@@ -39,7 +51,7 @@ export async function staffDaIdentidade(identidade: IdentidadeDaSessao): Promise
      order by p.ativo desc
      limit 1`);
   const linha = linhas.rows[0];
-  return linha ? { usuarioId: linha.usuario_id, pessoaId: linha.pessoa_id, nome: linha.nome, email: linha.email } : null;
+  return linha ? { usuarioId: usuarioIdDaSessao(linha.usuario_id), pessoaId: linha.pessoa_id, nome: linha.nome, email: linha.email } : null;
 }
 
 export type MeuCadastroCarregado = {
@@ -47,18 +59,21 @@ export type MeuCadastroCarregado = {
   pendencias: PendenciaDoCadastro[];
   local: { cep: string | null; cidade: string | null; uf: string | null; revisadoEm: Date | null; temLocalizacao: boolean };
   opcoes: OpcoesDePessoas;
+  nascimentoEFoto: NascimentoEFotoDaTela;
 };
 
-export async function carregarMeuCadastro(pessoaId: string, agora: Date): Promise<MeuCadastroCarregado | null> {
+export async function carregarMeuCadastro(pessoaId: string, agora: Date, usuarioId: UsuarioIdDaSessao): Promise<MeuCadastroCarregado | null> {
   const banco = await bancoParaLeitura();
   const consulta = criarConsultaPessoas(banco);
-  const [ficha, opcoes, local] = await Promise.all([
+  const [ficha, opcoes, local, nascimentoEFoto] = await Promise.all([
     // A lista de pessoas é quem mostra o último evento. Aqui a consulta não roda: a tela segue com as mesmas levas.
     consulta.ficha(pessoaId, agora, { incluirUltimoEvento: false }),
     consulta.opcoes(),
     banco.execute<{ cep: string | null; cidade: string | null; uf: string | null; cadastro_revisado_em: Date | null }>(
       sql`select cep, cidade, uf, cadastro_revisado_em from eventos.pessoa_evento where pessoa_id = ${pessoaId}`,
     ),
+    // Mesma leva. A transação (setting + função) não espera a ficha, nem o contrário.
+    nascimentoEFotoDoStaff(() => lerMeuNascimentoEFoto(banco, usuarioId), HOSTS_DE_FOTO_DA_TELA),
   ]);
   if (!ficha) return null;
   const linha = local.rows[0];
@@ -73,6 +88,7 @@ export async function carregarMeuCadastro(pessoaId: string, agora: Date): Promis
       temLocalizacao: ficha.perfil.lat !== null && ficha.perfil.lng !== null,
     },
     opcoes: { ...opcoes, funcoes: ordenarFuncoes(opcoes.funcoes) },
+    nascimentoEFoto,
   };
 }
 

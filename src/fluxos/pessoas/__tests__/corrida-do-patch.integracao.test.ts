@@ -5,7 +5,7 @@ import { ConflitoDeVersaoError } from "@/fluxos/_base";
 import { meuCadastroSchema } from "@/modules/pessoas";
 import { type BancoDeTeste, criarBancoDeTeste, TEST_DATABASE_URL } from "@/test/banco";
 
-import { salvarMeuCadastro, type StaffDaSessao } from "../meu-cadastro";
+import { salvarMeuCadastro, type StaffDaSessao, staffDaIdentidade } from "../meu-cadastro";
 import { salvarPerfilDoStaff } from "..";
 
 const banco = vi.hoisted(() => ({ leitura: null as Db | null, escrita: null as Db | null }));
@@ -45,7 +45,7 @@ describe.skipIf(!TEST_DATABASE_URL)("corrida do PATCH como app_eventos", () => {
     const { id: pessoaId } = (await um(`insert into core.pessoa (usuario_id, nome_completo, email) values ($1, 'Ana Corrida', 'ana-corrida@exemplo.test') returning id`, [usuarioId])) as { id: string };
     await teste.sql(`insert into eventos.pessoa_evento (pessoa_id, possui_camiseta) values ($1, false)`, [pessoaId]);
     meuId = pessoaId;
-    staff = { usuarioId, pessoaId, nome: "Ana Corrida", email: "ana-corrida@exemplo.test" };
+    staff = (await staffDaIdentidade({ email: "ana-corrida@exemplo.test" }))!;
     const { id: outra } = (await um(`insert into core.pessoa (nome_completo) values ('Bruno Corrida') returning id`)) as { id: string };
     await teste.sql(`insert into eventos.pessoa_evento (pessoa_id, possui_camiseta) values ($1, false)`, [outra]);
     fichaId = outra;

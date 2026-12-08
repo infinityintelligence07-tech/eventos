@@ -16,6 +16,7 @@ const LOCAL: AmbienteDeEscrita = {
   NODE_ENV: "development",
   EVENTOS_MODO: "local",
   DATABASE_URL: "postgresql://postgres@localhost:55432/eventos_local",
+  DATABASE_URL_LEITURA: "postgresql://app_eventos_leitura:senha@127.0.0.1:55432/eventos_local",
 };
 
 describe("travas 1 e 2 do ambiente", () => {
@@ -38,6 +39,29 @@ describe("travas 1 e 2 do ambiente", () => {
 
   it("trava 1: recusa com NODE_ENV=production, mesmo em modo local", () => {
     expect(verificarAmbiente({ ...LOCAL, NODE_ENV: "production" })).toMatchObject({ liberada: false, trava: "MODO_LOCAL" });
+  });
+
+  it("DATABASE_URL_LEITURA no modo local só aceita loopback", () => {
+    for (const url of [
+      "postgresql://app_eventos_leitura:senha@127.0.0.1:55432/eventos_local",
+      "postgresql://app_eventos_leitura:senha@localhost:55432/eventos_local",
+      "postgresql://app_eventos_leitura:senha@[::1]:55432/eventos_local",
+    ]) {
+      expect(verificarAmbiente({ ...LOCAL, DATABASE_URL_LEITURA: url })).toEqual({ liberada: true, modo: "LOCAL" });
+    }
+    for (const url of [
+      "postgresql://app_eventos_leitura:senha@10.0.0.5:5432/eventos_local",
+      "postgresql://app_eventos_leitura:senha@db.supabase.co:5432/postgres",
+      "postgresql://app_eventos_leitura:senha@127.0.0.1:55432/eventos_local?options=-c%20default_transaction_read_only%3Doff",
+      "postgresql://app_eventos_leitura:senha@127.0.0.1:55432/eventos_local?host=db.supabase.co",
+      "postgresql://app_eventos_leitura:senha@127.0.0.1:55432/eventos_local?hostaddr=10.0.0.5",
+    ]) {
+      const resultado = verificarAmbiente({ ...LOCAL, DATABASE_URL_LEITURA: url });
+      expect(resultado).toMatchObject({ liberada: false, trava: "HOST_LOCAL" });
+      if (!resultado.liberada) {
+        expect(resultado.motivo).not.toMatch(/senha|supabase\.|10\.0\.0\.5|postgresql:\/\//);
+      }
+    }
   });
 
   it("trava 2: recusa banco fora de localhost", () => {
@@ -108,12 +132,20 @@ describe("modo PRODUCAO: travas 1 e 2 no ambiente", () => {
     NODE_ENV: "production",
     EVENTOS_MODO: undefined,
     EVENTOS_ESCRITA: "producao",
-    DATABASE_URL: "postgresql://app_eventos_leitura.ref:x@pooler.supabase.com:6543/postgres",
-    DATABASE_URL_ESCRITA: "postgresql://app_eventos.ref:y@pooler.supabase.com:6543/postgres",
+    EVENTOS_PROCESSO: "web",
+    DATABASE_URL: "postgresql://postgres.ref:x@pooler.supabase.com:6543/postgres",
+    DATABASE_URL_LEITURA: "postgresql://app_eventos_leitura.ref:y@pooler.supabase.com:6543/postgres",
+    DATABASE_URL_ESCRITA: "postgresql://app_eventos.ref:z@pooler.supabase.com:6543/postgres",
   };
 
-  it("libera com NODE_ENV=production, EVENTOS_ESCRITA=producao e conexão própria de escrita", () => {
+  it("libera com NODE_ENV=production, EVENTOS_ESCRITA=producao e as URLs distintas", () => {
     expect(verificarAmbiente(PRODUCAO)).toEqual({ liberada: true, modo: "PRODUCAO" });
+  });
+
+  it("a igualdade de leitura e escrita não revela a URL", () => {
+    const resultado = verificarAmbiente({ ...PRODUCAO, DATABASE_URL_LEITURA: PRODUCAO.DATABASE_URL_ESCRITA });
+    expect(resultado).toMatchObject({ liberada: false, trava: "PAPEL_DE_ESCRITA" });
+    if (!resultado.liberada) expect(resultado.motivo).not.toMatch(/app_eventos|pooler|6543|postgresql:\/\//);
   });
 
   it.each<[string, Partial<AmbienteDeEscrita>, string]>([
@@ -126,6 +158,13 @@ describe("modo PRODUCAO: travas 1 e 2 no ambiente", () => {
     ["escrita com hostaddr", { DATABASE_URL_ESCRITA: "postgresql://app_eventos.ref:y@pooler.supabase.com:6543/postgres?hostaddr=10.0.0.5" }, "PAPEL_DE_ESCRITA"],
     ["escrita com dois hosts", { DATABASE_URL_ESCRITA: "postgresql://app_eventos.ref:y@pooler.supabase.com,outro.com:6543/postgres" }, "PAPEL_DE_ESCRITA"],
     ["escrita com URL inválida", { DATABASE_URL_ESCRITA: "não é url" }, "PAPEL_DE_ESCRITA"],
+    ["leitura igual à escrita", { DATABASE_URL_LEITURA: PRODUCAO.DATABASE_URL_ESCRITA }, "PAPEL_DE_ESCRITA"],
+    ["leitura igual à escrita com outra grafia", { DATABASE_URL_ESCRITA: "postgresql://app_eventos.ref:y@pooler.supabase.com:5432/postgres", DATABASE_URL_LEITURA: "postgres://app_eventos.ref:y@Pooler.supabase.com/postgres" }, "PAPEL_DE_ESCRITA"],
+    ["leitura com options que desliga somente leitura", { DATABASE_URL_LEITURA: "postgresql://app_eventos_leitura.ref:x@pooler.supabase.com:6543/postgres?options=-c%20default_transaction_read_only%3Doff" }, "PAPEL_DE_ESCRITA"],
+    ["leitura com host na query", { DATABASE_URL_LEITURA: "postgresql://app_eventos_leitura.ref:x@pooler.supabase.com:6543/postgres?host=outro.com" }, "PAPEL_DE_ESCRITA"],
+    ["leitura com hostaddr", { DATABASE_URL_LEITURA: "postgresql://app_eventos_leitura.ref:x@pooler.supabase.com:6543/postgres?hostaddr=10.0.0.5" }, "PAPEL_DE_ESCRITA"],
+    ["leitura ausente no processo web", { DATABASE_URL_LEITURA: undefined }, "PAPEL_DE_ESCRITA"],
+    ["leitura em loopback", { DATABASE_URL_LEITURA: "postgresql://app_eventos_leitura:y@127.0.0.1:5432/postgres" }, "PAPEL_DE_ESCRITA"],
     ["EVENTOS_MODO=local junto", { EVENTOS_MODO: "local" }, "MODO_PRODUCAO"],
     ["EVENTOS_MODO=demo junto", { EVENTOS_MODO: "demo" }, "MODO_PRODUCAO"],
     ["sem EVENTOS_ESCRITA (npm run dev com o .env de hoje)", { EVENTOS_ESCRITA: undefined }, "MODO_LOCAL"],
@@ -188,7 +227,9 @@ describe("modo TESTE (ambiente de teste publicado, docs/11)", () => {
   const TESTE: AmbienteDeEscrita = {
     NODE_ENV: "production",
     EVENTOS_MODO: "teste",
+    EVENTOS_PROCESSO: "web",
     DATABASE_URL: "postgresql://app_eventos:senha@eventos-teste-db:5432/eventos_teste",
+    DATABASE_URL_LEITURA: "postgresql://app_eventos_leitura:senha@eventos-teste-db:5432/eventos_teste",
   };
   const servidorDeTeste: LeituraDoServidor = { marcador: "teste", marcadorDoPapel: null, papel: "app_eventos", endereco: "10.0.1.7", porta: 5432 };
 
@@ -204,6 +245,10 @@ describe("modo TESTE (ambiente de teste publicado, docs/11)", () => {
     ["banco no Supabase (onde está a produção), pelo pooler", { DATABASE_URL: "postgresql://app_eventos.ref:senha@exemplo.pooler.supabase.com:6543/postgres" }, "MODO_TESTE"],
     ["banco no Supabase, conexão direta", { DATABASE_URL: "postgresql://postgres:senha@db.ref.supabase.co:5432/postgres" }, "MODO_TESTE"],
     ["conexão de escrita da produção presente", { DATABASE_URL_ESCRITA: "postgresql://app_eventos.ref:senha@exemplo.pooler.supabase.com:6543/postgres" }, "MODO_TESTE"],
+    ["leitura no Supabase, pelo pooler", { DATABASE_URL_LEITURA: "postgresql://app_eventos_leitura.ref:senha@exemplo.pooler.supabase.com:6543/postgres" }, "MODO_TESTE"],
+    ["leitura no Supabase, conexão direta", { DATABASE_URL_LEITURA: "postgresql://postgres:senha@db.ref.supabase.co:5432/postgres" }, "MODO_TESTE"],
+    ["leitura com options", { DATABASE_URL_LEITURA: "postgresql://app_eventos_leitura:senha@eventos-teste-db:5432/eventos_teste?options=-c%20default_transaction_read_only%3Doff" }, "MODO_TESTE"],
+    ["leitura com host na query", { DATABASE_URL_LEITURA: "postgresql://app_eventos_leitura:senha@eventos-teste-db:5432/eventos_teste?host=db.ref.supabase.co" }, "MODO_TESTE"],
     ["URL que desvia o servidor", { DATABASE_URL: "postgresql://app_eventos:senha@eventos-teste-db:5432/eventos_teste?host=db.ref.supabase.co" }, "MODO_TESTE"],
     ["URL que troca o papel ou injeta o marcador", { DATABASE_URL: "postgresql://app_eventos:senha@eventos-teste-db:5432/eventos_teste?options=-c%20eventos.ambiente%3Dteste" }, "MODO_TESTE"],
     ["escrita de produção pedida junto", { EVENTOS_ESCRITA: "producao" }, "MODO_PRODUCAO"],

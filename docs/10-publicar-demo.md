@@ -103,6 +103,13 @@ não é do time cai direto aqui depois do login (a tela "Sem acesso" leva para c
 - **Polo:** a pessoa escolhe; grava em `eventos.pessoa_evento.polo_id` (migration 0006), sem mexer no vínculo do GH.
   As telas do time usam esse polo primeiro e, sem ele, o do vínculo. A enquete de disponibilidade usa o mesmo critério.
 - **Nome, e-mail e telefone:** vêm da consulta da ficha, só leitura. Vazio aparece como "não informado". Não dá para editar.
+- **Nascimento e foto:** no mesmo bloco "Seus dados", só leitura. A data sai completa (dia/mês/ano). Hoje não há host de foto e nenhuma pessoa tem foto no iam-pessoas: `HOSTS_DE_FOTO` fica vazio de propósito, a CSP fica `img-src 'self'` e a foto aparece como "não informado". Acrescentar um host exige decisão do time e entra na CSP pelo mesmo `HOSTS_DE_FOTO`, validado como hostname. Se a função do GH não estiver disponível, os dois mostram "indisponível" e o formulário segue. O CPF não entra aqui.
+  A leitura das telas, inclusive o "Entrar como", usa só `DATABASE_URL_LEITURA` (papel `app_eventos_leitura`), sem
+  fallback para a `DATABASE_URL`. No processo web ela é obrigatória; o worker não a exige. A `DATABASE_URL` de produção
+  ainda é a do `postgres` (etapa 2b). As quatro URLs passam pelas travas de `urls.ts`: sem `options`/`host`/`hostaddr`,
+  loopback no modo local, fora do Supabase no modo teste, distintas e fora de loopback em produção. O boot confere
+  `session_user`. `PERMITIR_POSTGRES_ATE_2B=1` só avisa o papel `postgres` na `DATABASE_URL` e na `WORKER_DATABASE_URL`,
+  e só em produção; o DevOps remove essa env na etapa 2b.
 - **Sexo e modelo/tamanho da camiseta:** gravam no perfil do staff. O tamanho vai de PP a G1.
 - **Já tem camiseta, Fez o Confronto e Tem CNPJ** (ADR 0015, em revisão): rádios Sim/Não no Meu cadastro e na ficha.
   Enquanto o valor é nulo, a tela mostra "não informado" e nenhum rádio marcado. Depois de responder, não volta a nulo

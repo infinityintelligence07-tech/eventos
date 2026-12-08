@@ -27,9 +27,9 @@ describe("vagas de conexão em produção", () => {
   });
 
   it("todo pool de produção é criado com o limite do orçamento, nunca com o padrão do pg (10)", () => {
-    expect(fonte("core/db/client.ts")).toMatch(/criarDb\(config\.DATABASE_URL, "eventos-web", \{ max: modoComEntrarComo\(\) \? VAGAS_NO_BANCO_LOCAL : VAGAS\.ambiente \}\)/);
-    expect(fonte("core/db/client.ts")).toMatch(/criarDb\(config\.WORKER_DATABASE_URL, "eventos-worker", \{ max: VAGAS\.worker \}\)/);
-    expect(fonte("core/db/leitura.ts")).toMatch(/"eventos-web-leitura", \{ somenteLeitura: true, max: VAGAS\.leitura \}/);
+    expect(fonte("core/db/client.ts")).toMatch(/criarDb\(urls\.geral\.url, "eventos-web", \{ max: modoComEntrarComo\(\) \? VAGAS_NO_BANCO_LOCAL : VAGAS\.ambiente \}\)/);
+    expect(fonte("core/db/client.ts")).toMatch(/criarDb\(urls\.worker\.url, "eventos-worker", \{ max: VAGAS\.worker \}\)/);
+    expect(fonte("core/db/leitura.ts")).toMatch(/criarDb\(leitura\.url, "eventos-web-leitura", \{ somenteLeitura: true, max: VAGAS\.leitura \}\)/);
     expect(fonte("fluxos/_base/banco.ts")).toMatch(/"eventos-web-escrita", \{ max: VAGAS\.escrita \}/);
     expect(fonte("core/jobs/boss.ts")).toMatch(/max: VAGAS\.fila,/);
   });

@@ -5,7 +5,7 @@ import type { Db } from "@/core/db/database";
 import { meuCadastroSchema } from "@/modules/pessoas";
 import { type BancoDeTeste, criarBancoDeTeste, TEST_DATABASE_URL } from "@/test/banco";
 
-import { salvarMeuCadastro, type StaffDaSessao } from "../meu-cadastro";
+import { salvarMeuCadastro, type StaffDaSessao, staffDaIdentidade } from "../meu-cadastro";
 
 const banco = vi.hoisted(() => ({ leitura: null as Db | null, escrita: null as Db | null }));
 
@@ -54,7 +54,7 @@ describe.skipIf(!TEST_DATABASE_URL)("trava do Meu cadastro nas funções", () =>
       `insert into eventos.pessoa_evento (pessoa_id, sexo, camiseta_modelo, camiseta_tamanho, polo_id, cidade, uf) values ($1, 'F', 'CAMISETA', 'M', $2, 'Campinas', 'SP')`,
       [pessoaId, poloId],
     );
-    staff = { usuarioId, pessoaId, nome: "Ana Trava", email: "ana-trava@exemplo.test" };
+    staff = (await staffDaIdentidade({ email: "ana-trava@exemplo.test" }))!;
     staffId = (await um(`select id from eventos.funcao where codigo = 'STAFF'`)).id as string;
   }, 60_000);
 

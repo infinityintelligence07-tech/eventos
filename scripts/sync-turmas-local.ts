@@ -24,7 +24,13 @@ const urlDoBanco = urlAdmin(credenciais, NOME_BANCO);
 console.log(`Sincronizando turmas no banco local: ${urlLocalParaExibir("postgres", NOME_BANCO)}`);
 const sincronizacao = spawn("node", ["--env-file-if-exists=.env", "--import", "tsx", "src/jobs/cli-sincronizar-turmas.ts", ...process.argv.slice(2)], {
   stdio: "inherit",
-  env: { ...process.env, DATABASE_URL: urlDoBanco, WORKER_DATABASE_URL: urlDoBanco, EVENTOS_MODO: "local" },
+  env: {
+    ...process.env,
+    DATABASE_URL: urlDoBanco,
+    DATABASE_URL_LEITURA: urlDoBanco,
+    WORKER_DATABASE_URL: urlDoBanco,
+    EVENTOS_MODO: "local",
+  },
 });
 sincronizacao.on("exit", (codigo, sinal) => {
   process.exit(codigo ?? (sinal ? 1 : 0));

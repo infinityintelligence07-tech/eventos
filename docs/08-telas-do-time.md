@@ -1356,6 +1356,14 @@ A camiseta (modelo e tamanho) não aparece na lista: fica só na ficha da pessoa
 
 **Acessibilidade:** cada cartão editável é um `form` com `aria-labelledby`; mapa com texto alternativo "Mapa com a localização aproximada em Manaus (AM)" e a cidade escrita ao lado (o mapa não é a única informação).
 
+### 9.3 Meu cadastro do próprio staff
+
+**Rota:** `/meu-cadastro`. Fora do `(time)`: pede login e que a pessoa seja staff.
+
+No bloco **Seus dados** (rótulo em `dt`, valor em `dd`, vazio = "não informado"), além de nome social, nome completo, e-mail e telefone, entram a **data de nascimento completa** (dia/mês/ano) e a **foto**, os dois só para leitura. Não há campo, e salvar não os altera. A seção **Dados que o time confirma** continua como está.
+
+Nascimento e foto vêm de `core.meu_nascimento_e_foto()`, com a identidade da sessão. Sem a função, ou sem linha, os dois mostram "indisponível" e o resto da página abre. Foto que não é `https` ou cujo host não está na allowlist não vai para `<img src>` e mostra "não informado". A allowlist e o `img-src` da CSP ainda não têm host de Storage de foto do GH.
+
 ---
 
 ## 10. Voos e Hospedagem

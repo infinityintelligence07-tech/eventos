@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
 
+import type { NascimentoEFotoDaTela } from "@/modules/pessoas";
+
 // Dados que a consulta da ficha já traz (nome, e-mail, telefone e o que o time confirma). Não entram no formulário.
 
 export type DadosSomenteLeitura = {
@@ -23,7 +25,33 @@ function Campo({ id, rotulo, children }: { id: string; rotulo: string; children:
   );
 }
 
-export function FichaSomenteLeitura({ dados }: { dados: DadosSomenteLeitura }) {
+function textoDoNascimento(leitura: NascimentoEFotoDaTela): ReactNode {
+  switch (leitura.situacao) {
+    case "INDISPONIVEL":
+      return "indisponível";
+    case "LIDO":
+      return leitura.dataNascimento && leitura.dataNascimentoIso ? <time dateTime={leitura.dataNascimentoIso}>{leitura.dataNascimento}</time> : "não informado";
+    default: {
+      const nunca: never = leitura;
+      return nunca;
+    }
+  }
+}
+
+function fotoDo(leitura: NascimentoEFotoDaTela): ReactNode {
+  switch (leitura.situacao) {
+    case "INDISPONIVEL":
+      return "indisponível";
+    case "LIDO":
+      return leitura.foto ? <img src={leitura.foto} alt="" referrerPolicy="no-referrer" /> : "não informado";
+    default: {
+      const nunca: never = leitura;
+      return nunca;
+    }
+  }
+}
+
+export function FichaSomenteLeitura({ dados, nascimentoEFoto }: { dados: DadosSomenteLeitura; nascimentoEFoto: NascimentoEFotoDaTela }) {
   return (
     <section className="cadastro-leitura" aria-label="Dados da sua ficha">
       <h2>Seus dados</h2>
@@ -39,6 +67,12 @@ export function FichaSomenteLeitura({ dados }: { dados: DadosSomenteLeitura }) {
         </Campo>
         <Campo id="cadastro-telefone" rotulo="Telefone">
           {informado(dados.telefone)}
+        </Campo>
+        <Campo id="cadastro-nascimento" rotulo="Data de nascimento">
+          {textoDoNascimento(nascimentoEFoto)}
+        </Campo>
+        <Campo id="cadastro-foto" rotulo="Foto">
+          {fotoDo(nascimentoEFoto)}
         </Campo>
       </dl>
     </section>
