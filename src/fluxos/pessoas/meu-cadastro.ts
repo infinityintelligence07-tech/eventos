@@ -2,7 +2,7 @@ import { sql } from "drizzle-orm";
 
 import { type Coordenadas, localizarCep, localizarEndereco } from "@/core/integrations/localizacao/localizacao";
 import { logger } from "@/core/logging";
-import { type AtorDaEscrita, bancoParaLeitura, RegraDeNegocioError, transacao } from "@/fluxos/_base";
+import { type AtorDaEscrita, bancoParaLeitura, ConflitoDeVersaoError, RegraDeNegocioError, transacao } from "@/fluxos/_base";
 import { ordenarFuncoes } from "@/modules/escala";
 import {
   atualizarMeuCadastro,
@@ -10,6 +10,7 @@ import {
   criarConsultaPessoas,
   criarRepositorioMeuCadastro,
   type FichaDaPessoa,
+  ConflitoDeCadastroError,
   FuncaoInvalidaError,
   type MeuCadastro,
   type OpcoesDePessoas,
@@ -132,6 +133,7 @@ export async function salvarMeuCadastro(dados: MeuCadastro, staff: StaffDaSessao
     if (erro instanceof PoloInvalidoError) throw new RegraDeNegocioError("Esse polo não existe mais. Recarregue a página.");
     if (erro instanceof FuncaoInvalidaError) throw new RegraDeNegocioError("Alguma função escolhida não existe mais. Recarregue a página.");
     if (erro instanceof PessoaNaoEncontradaError) throw new RegraDeNegocioError("Seu cadastro de staff não foi encontrado.");
+    if (erro instanceof ConflitoDeCadastroError) throw new ConflitoDeVersaoError("o cadastro mudou");
     throw erro;
   }
   return { localizacao: situacao };

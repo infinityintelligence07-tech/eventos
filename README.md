@@ -132,6 +132,17 @@ e aplicam as migrations do Eventos e a proposta de acesso do GH por cima. Regere
 as tabelas de evento. `TEST_DATABASE_URL=local` usa o Postgres do `banco:local`; `BancoDeTeste.comoPapel` roda SQL como
 `app_eventos`/`app_eventos_leitura`/`app_eventos_copia` (grants e RLS de verdade).
 
+## Camiseta, Confronto e CNPJ (ADR 0015, em revisão)
+
+O staff, no Meu cadastro, e o time, na ficha com `pessoas.editar`, gravam `possui_camiseta`, `fez_confronto` e `tem_cnpj`
+por PATCH: só o campo alterado, `{ antes, depois }`. O `UPDATE` compara com `IS NOT DISTINCT FROM`. Zero linhas vira 409
+e a transação desfaz (inclusive o `registro_acao`). O aviso do titular fala "o seu cadastro"; o do time fala "o cadastro
+de {nome}" (sem nome, "o cadastro desta pessoa"). O 409 devolve só o sim/não atual desses três campos, para atualizar o
+`antes` sem apagar o rascunho, e só a quem já pode ver a ficha (o titular, ou quem tem `pessoas.editar`). `antes` igual a
+`depois` não grava e não registra. O registro leva só o nome do campo. `atualizado_em` não serve de versão. No Meu
+cadastro o `pessoa_id` sai da sessão (`staffDaIdentidade`), nunca do corpo. Não há rota HTTP: o contrato é o das server
+actions. A borda chama `patchDosBooleanosSchema`: corpo vazio e campo desconhecido são recusados (422). Omitir um booleano não é corpo vazio: significa não mexer nele.
+
 ## Deploy (EasyPanel)
 
 Merge na `main` publica sozinho: quando o CI passa, o fluxo `Deploy` (`.github/workflows/deploy.yml`) aplica as

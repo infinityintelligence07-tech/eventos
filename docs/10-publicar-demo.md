@@ -103,9 +103,15 @@ não é do time cai direto aqui depois do login (a tela "Sem acesso" leva para c
 - **Polo:** a pessoa escolhe; grava em `eventos.pessoa_evento.polo_id` (migration 0006), sem mexer no vínculo do GH.
   As telas do time usam esse polo primeiro e, sem ele, o do vínculo. A enquete de disponibilidade usa o mesmo critério.
 - **Nome, e-mail e telefone:** vêm da consulta da ficha, só leitura. Vazio aparece como "não informado". Não dá para editar.
-- **Sexo e camiseta:** gravam no perfil do staff. O tamanho vai de PP a G1. Fez Confronto, CNPJ e "já tem camiseta"
-  continuam com o time, na seção "Dados que o time confirma", só para leitura, e salvar não os altera. Campo vazio
-  mostra "Aguardando confirmação do time", sem sufixo. Campo preenchido mostra "Sim" ou "Não" seguido de " confirmado pelo time".
+- **Sexo e modelo/tamanho da camiseta:** gravam no perfil do staff. O tamanho vai de PP a G1.
+- **Já tem camiseta, Fez o Confronto e Tem CNPJ** (ADR 0015, em revisão): rádios Sim/Não no Meu cadastro e na ficha.
+  Enquanto o valor é nulo, a tela mostra "não informado" e nenhum rádio marcado. Depois de responder, não volta a nulo
+  (o servidor recusa `depois: null` quando `antes` é booleano, 422). O PATCH manda só o que mudou, com `antes` e `depois`.
+  O `UPDATE` usa `IS NOT DISTINCT FROM`. 0 linhas = 409 e a transação desfaz (inclusive o `registro_acao`). O aviso do
+  titular é "Outra pessoa alterou o seu cadastro enquanto você editava, então nada foi salvo. Confira os dados atuais e
+  salve de novo. O que você escolheu continua na tela." Na ficha, "o seu cadastro" vira "o cadastro de {nome}" (sem nome,
+  "o cadastro desta pessoa"). A resposta traz só o sim/não atual desses três, para o `antes` acompanhar o banco sem
+  apagar o que a pessoa escolheu. O `pessoa_id` do Meu cadastro sai só da sessão.
 - **Funções:** o grupo se chama "Sua função". A pessoa sugere; o que ela marca entra como TRAINEE e o time muda para
   HABILITADO na ficha. As já habilitadas aparecem travadas e nunca saem por ela.
 - **Endereço:** CEP (com preenchimento automático pelo ViaCEP), rua, número, bairro, cidade e UF. O servidor converte em
@@ -114,7 +120,8 @@ não é do time cai direto aqui depois do login (a tela "Sem acesso" leva para c
   "aproximada"). Guarda só CEP, cidade, UF e a coordenada; rua e número não ficam gravados nem vão para o log. Sem rua e
   número, quem já tem localização a mantém; quem não tem recebe o ponto do CEP.
 - **Carro:** lugares para passageiros e consumo.
-- O histórico (`registro_acao`, ação `CADASTRO_REVISADO`) guarda só os nomes dos campos que mudaram.
+- O histórico (`registro_acao`, ação `CADASTRO_REVISADO`, com `pelaPropriaPessoa: true`) guarda só os nomes dos campos
+  que mudaram (`possuiCamiseta`, `fezConfronto`, `temCnpj` entre eles), nunca o `antes` nem o `depois`.
 
 A localização não precisa de configuração (nenhuma chave ou variável).
 

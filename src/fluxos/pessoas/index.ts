@@ -1,5 +1,5 @@
 export { type AcessoDoTime, definirAcessoDoTime, listarAcessoDoTime } from "./acesso";
-export { carregarPessoa, type ListaDePessoas, listarPessoas, type PessoaCarregada } from "./consultas";
+export { carregarPessoa, type ListaDePessoas, listarPessoas, type PessoaCarregada, valoresAtuaisDosBooleanos } from "./consultas";
 export { definirFuncoes, salvarCoordenadas, salvarPerfilDoStaff, salvarVeiculo } from "./escrita";
 export {
   carregarMeuCadastro,

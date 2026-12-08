@@ -67,9 +67,6 @@ export default async function PaginaMeuCadastro() {
           nomeCompleto: ficha.nomeCompleto,
           email: ficha.email,
           telefone: ficha.telefone,
-          possuiCamiseta: ficha.perfil.possuiCamiseta,
-          fezConfronto: ficha.perfil.fezConfronto,
-          temCnpj: ficha.perfil.temCnpj,
         }}
       />
       <FormularioDoMeuCadastro
@@ -84,6 +81,9 @@ export default async function PaginaMeuCadastro() {
           uf: local.uf,
           temLocalizacao: local.temLocalizacao,
           veiculo: ficha.veiculo,
+          possuiCamiseta: ficha.perfil.possuiCamiseta,
+          fezConfronto: ficha.perfil.fezConfronto,
+          temCnpj: ficha.perfil.temCnpj,
         }}
         opcoes={{ polos: opcoes.polos, funcoes: opcoes.funcoes.map((funcao) => ({ id: funcao.id, nome: funcao.nome })) }}
       />

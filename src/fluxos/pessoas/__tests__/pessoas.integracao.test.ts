@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import type * as Base from "@/fluxos/_base";
-import { RegraDeNegocioError } from "@/fluxos/_base";
+import { ConflitoDeVersaoError, RegraDeNegocioError } from "@/fluxos/_base";
 import { lerFiltrosDaLista } from "@/modules/pessoas";
 import { type BancoDeTeste, criarBancoDeTeste, desfazerFuncoesDa0021, TEST_DATABASE_URL } from "@/test/banco";
 
@@ -100,7 +100,14 @@ describe.skipIf(!TEST_DATABASE_URL)("fluxos de Pessoas no banco", () => {
 
   it("completar o perfil: sexo, camiseta, funções, veículo e coordenadas", async () => {
     await salvarPerfilDoStaff(
-      { pessoaId: bruno, sexo: "M", camisetaModelo: "CAMISETA", camisetaTamanho: "G", possuiCamiseta: true, fezConfronto: false, temCnpj: null },
+      {
+        pessoaId: bruno,
+        sexo: "M",
+        camisetaModelo: "CAMISETA",
+        camisetaTamanho: "G",
+        possuiCamiseta: { antes: null, depois: true },
+        fezConfronto: { antes: null, depois: false },
+      },
       ator(),
       agora,
     );
@@ -201,5 +208,30 @@ describe.skipIf(!TEST_DATABASE_URL)("fluxos de Pessoas no banco", () => {
     const traineeDeLider = opcoes.funcoes.find((funcao) => funcao.codigo === "TRAINEE_LIDER")!;
     await definirFuncoes({ pessoaId: bruno, funcoes: [...antes.map(({ funcaoId, nivel }) => ({ funcaoId, nivel })), { funcaoId: traineeDeLider.id, nivel: "HABILITADO" }] }, ator(), agora);
     expect((await carregarPessoa(bruno, agora))!.funcoes.map((funcao) => funcao.codigo)).toContain("TRAINEE_LIDER");
+  });
+
+  it("salva só a camiseta e preserva o CNPJ que o outro caminho já trocou; antes velho dá 409 sem gravar nem registrar", async () => {
+    await teste.banco!.sql(`update eventos.pessoa_evento set possui_camiseta = false, tem_cnpj = true where pessoa_id = $1`, [bruno]);
+    const pedido = { pessoaId: bruno, sexo: "M" as const, camisetaModelo: "CAMISETA" as const, camisetaTamanho: "G" as const };
+    await salvarPerfilDoStaff({ ...pedido, possuiCamiseta: { antes: false, depois: true } }, ator(), agora);
+    expect(await um(`select possui_camiseta, fez_confronto, tem_cnpj from eventos.pessoa_evento where pessoa_id = $1`, [bruno])).toEqual({
+      possui_camiseta: true,
+      fez_confronto: false,
+      tem_cnpj: true,
+    });
+    const registro = await um(
+      `select dados from eventos.registro_acao where entidade = 'PESSOA' and entidade_id = $1 and acao = 'PERFIL_ALTERADO' order by criado_em desc limit 1`,
+      [bruno],
+    );
+    expect(registro.dados).toEqual({ campos: ["possuiCamiseta"] });
+    expect(JSON.stringify(registro.dados)).not.toMatch(/antes|depois/);
+
+    const registros = await um(`select count(*)::int as n from eventos.registro_acao where entidade = 'PESSOA' and entidade_id = $1`, [bruno]);
+    await expect(salvarPerfilDoStaff({ ...pedido, possuiCamiseta: { antes: false, depois: true } }, ator(), agora)).rejects.toBeInstanceOf(ConflitoDeVersaoError);
+    expect(await um(`select possui_camiseta, tem_cnpj from eventos.pessoa_evento where pessoa_id = $1`, [bruno])).toEqual({ possui_camiseta: true, tem_cnpj: true });
+    expect(await um(`select count(*)::int as n from eventos.registro_acao where entidade = 'PESSOA' and entidade_id = $1`, [bruno])).toEqual(registros);
+
+    await expect(salvarPerfilDoStaff({ ...pedido, possuiCamiseta: { antes: true, depois: true } }, ator(), agora)).resolves.toEqual({ nome: "Bruno Teste" });
+    expect(await um(`select count(*)::int as n from eventos.registro_acao where entidade = 'PESSOA' and entidade_id = $1`, [bruno])).toEqual(registros);
   });
 });
