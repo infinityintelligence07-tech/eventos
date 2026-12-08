@@ -17,11 +17,6 @@ function informado(valor: string | null): string {
   return limpo ? limpo : "não informado";
 }
 
-function simOuNao(valor: boolean | null): string {
-  if (valor === null) return "não informado";
-  return valor ? "Sim" : "Não";
-}
-
 function Campo({ id, rotulo, children }: { id: string; rotulo: string; children: ReactNode }) {
   return (
     <div>
@@ -31,10 +26,11 @@ function Campo({ id, rotulo, children }: { id: string; rotulo: string; children:
   );
 }
 
-function Confirmado({ valor }: { valor: boolean | null }) {
+function Confirmado({ valor }: { valor: boolean | null | undefined }) {
+  if (valor === null || valor === undefined) return "Aguardando confirmação do time";
   return (
     <>
-      {simOuNao(valor)}
+      {valor ? "Sim" : "Não"}
       <span className="cadastro-ajuda"> confirmado pelo time</span>
     </>
   );
@@ -58,7 +54,7 @@ export function FichaSomenteLeitura({ dados }: { dados: DadosSomenteLeitura }) {
           {informado(dados.telefone)}
         </Campo>
       </dl>
-      <h2>Confirmado pelo time</h2>
+      <h2>Dados que o time confirma</h2>
       <dl>
         <Campo id="cadastro-possui-camiseta" rotulo="Já tem a camiseta do staff">
           <Confirmado valor={dados.possuiCamiseta} />

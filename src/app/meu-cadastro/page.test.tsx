@@ -131,10 +131,40 @@ describe("Meu cadastro", () => {
 
   it("os campos confirmados pelo time têm rótulo e o texto de quem confirma", async () => {
     const html = await htmlDaPagina();
+    expect(html).toContain("<h2>Dados que o time confirma</h2>");
+    expect(html).not.toContain("<h2>Confirmado pelo time</h2>");
     expect(valorDo(html, "cadastro-possui-camiseta")).toBe("Sim confirmado pelo time");
     expect(valorDo(html, "cadastro-fez-confronto")).toBe("Não confirmado pelo time");
-    expect(valorDo(html, "cadastro-tem-cnpj")).toBe("não informado confirmado pelo time");
+    expect(valorDo(html, "cadastro-tem-cnpj")).toBe("Aguardando confirmação do time");
+    expect(valorDo(html, "cadastro-tem-cnpj")).not.toContain("confirmado pelo time");
     expect(html).toContain('aria-labelledby="cadastro-possui-camiseta"');
+  });
+
+  it("campo do time vazio aguarda confirmação, sem o sufixo", async () => {
+    cena.cadastro.mockResolvedValue(
+      cadastro({
+        perfil: { ...ficha().perfil, possuiCamiseta: null, fezConfronto: undefined, temCnpj: null },
+      }),
+    );
+    const html = await htmlDaPagina();
+    for (const id of ["cadastro-possui-camiseta", "cadastro-fez-confronto", "cadastro-tem-cnpj"]) {
+      expect(valorDo(html, id)).toBe("Aguardando confirmação do time");
+      expect(valorDo(html, id)).not.toContain("confirmado pelo time");
+    }
+    expect(valorDo(html, "cadastro-nome-social")).toBe("Ana");
+    expect(valorDo(html, "cadastro-telefone")).toBe("(19) 99999-0000");
+  });
+
+  it("campo do time preenchido mostra sim ou não confirmado pelo time", async () => {
+    cena.cadastro.mockResolvedValue(
+      cadastro({
+        perfil: { ...ficha().perfil, possuiCamiseta: true, fezConfronto: false, temCnpj: true },
+      }),
+    );
+    const html = await htmlDaPagina();
+    expect(valorDo(html, "cadastro-possui-camiseta")).toBe("Sim confirmado pelo time");
+    expect(valorDo(html, "cadastro-fez-confronto")).toBe("Não confirmado pelo time");
+    expect(valorDo(html, "cadastro-tem-cnpj")).toBe("Sim confirmado pelo time");
   });
 
   it("G1 gravado reaparece selecionado", async () => {
