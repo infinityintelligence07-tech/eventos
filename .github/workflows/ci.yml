@@ -34,6 +34,10 @@ jobs:
       - name: Actions fixadas por SHA
         run: bash scripts/ci/verificar-actions-fixadas.sh
 
+      # O próprio check não pode regredir: casos que ele precisa recusar (tag, YAML de fluxo, alias, SHA com sufixo...) e aceitar.
+      - name: Teste do check de pinagem
+        run: bash scripts/ci/testes/actions-fixadas/rodar.sh
+
       # Testes de integração: estrutura do GH (src/test/fixtures) + migrations do Eventos.
       # Postgres do próprio runner, e não um service container: a guarda de escrita exige que o
       # servidor responda no loopback, e um contêiner aparece com o IP da rede do Docker.
@@ -49,7 +53,10 @@ jobs:
           node-version: 22
           cache: npm
 
-      - run: npm ci
+      # Sem scripts de instalação (preinstall/install/postinstall) de nenhum pacote: o deploy.yml já faz o mesmo. Nenhum pacote
+      # do lockfile precisa deles para lint, typecheck, teste e build (ver docs do PR); o esbuild só os usa para trocar o
+      # wrapper JS pelo binário nativo, como otimização.
+      - run: npm ci --ignore-scripts
       - run: npm audit --audit-level=high
       - run: npm run lint
       - run: npm run typecheck

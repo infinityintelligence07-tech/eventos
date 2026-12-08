@@ -1,0 +1,5 @@
+name: Teste
+on: push
+jobs:
+  chama:
+    uses: octo/repo/.github/workflows/reutilizavel.yml@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa # v1

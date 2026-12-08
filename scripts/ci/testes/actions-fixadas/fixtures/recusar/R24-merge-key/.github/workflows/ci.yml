@@ -1,0 +1,10 @@
+name: Teste
+on: push
+x-base: &b
+  uses: actions/checkout@v4
+jobs:
+  x:
+    runs-on: ubuntu-latest
+    steps:
+      - <<: *b
+        name: mesclado
