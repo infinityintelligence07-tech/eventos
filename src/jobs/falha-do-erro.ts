@@ -21,6 +21,14 @@ function campoDoPg(cause: unknown, campo: "constraint" | "table" | "column"): st
   return undefined;
 }
 
+/** Nome do erro lançado mais o que `falhaDoErro` já guarda. Sem message, detail, hint, where, stack nem cause.message. */
+export function registroDaFalha(cause: unknown): { nome: string } & FalhaDoErro {
+  return {
+    nome: cause instanceof Error ? cause.name : "desconhecido",
+    ...falhaDoErro(cause),
+  };
+}
+
 /** Código do pg (ou "desconhecido"), constraint e, quando vierem, table e column. */
 export function falhaDoErro(cause: unknown): FalhaDoErro {
   const falha: FalhaDoErro = {
