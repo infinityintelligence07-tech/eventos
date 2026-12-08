@@ -162,11 +162,19 @@ export function CaixaDeMarcar({
   rotulo,
   ajuda,
   className = "",
+  moldura = "sistema",
   ...entrada
-}: Omit<InputHTMLAttributes<HTMLInputElement>, "className" | "children"> & { rotulo: ReactNode; ajuda?: ReactNode; className?: string }) {
+}: Omit<InputHTMLAttributes<HTMLInputElement>, "className" | "children"> & {
+  rotulo: ReactNode;
+  ajuda?: ReactNode;
+  className?: string;
+  /** "entrada" reusa a caixa do Meu cadastro (alvo de 44 px). "sistema" é a ficha do time. */
+  moldura?: "sistema" | "entrada";
+}) {
+  const naEntrada = moldura === "entrada";
   return (
-    <label className={`flex min-h-6 cursor-pointer items-start gap-2 py-1 text-[14px] text-[var(--ds-label)] ${className}`}>
-      <input type="checkbox" {...entrada} className="mt-0.5 h-[18px] w-[18px] shrink-0 accent-[var(--ds-brand)]" />
+    <label className={`${naEntrada ? "cadastro-opcao" : "flex min-h-6 cursor-pointer items-start gap-2 py-1 text-[14px] text-[var(--ds-label)]"}${className ? ` ${className}` : ""}`}>
+      <input type="checkbox" {...entrada} className={naEntrada ? undefined : "mt-0.5 h-[18px] w-[18px] shrink-0 accent-[var(--ds-brand)]"} />
       <span>
         {rotulo}
         {ajuda && <span className="mt-0.5 block text-[12px] text-[var(--ds-label-2)]">{ajuda}</span>}

@@ -32,10 +32,18 @@ const outroHost = process.argv.slice(2).some((_, i, args) => esconderHost(args, 
 if (outroHost) console.warn("Ignorando -H/--hostname: o modo local só escuta em 127.0.0.1.");
 
 console.log(`Modo local: DATABASE_URL=${urlLocalParaExibir("app_eventos", NOME_BANCO)} (http://127.0.0.1)`);
+// A leitura das telas usa DATABASE_URL_LEITURA, sem cair na DATABASE_URL. No banco local o papel com senha é o app_eventos.
+console.log(`Modo local: DATABASE_URL_LEITURA=${urlLocalParaExibir("app_eventos", NOME_BANCO)}`);
 // Sem login: o servidor só atende nesta máquina (127.0.0.1), nunca na rede local.
 const next = spawn("next", ["dev", "-H", "127.0.0.1", ...process.argv.slice(2).filter((_, i, args) => !esconderHost(args, i))], {
   stdio: "inherit",
-  env: { ...process.env, DATABASE_URL: urlDoBanco, WORKER_DATABASE_URL: urlDoBanco, EVENTOS_MODO: "local" },
+  env: {
+    ...process.env,
+    DATABASE_URL: urlDoBanco,
+    DATABASE_URL_LEITURA: urlDoBanco,
+    WORKER_DATABASE_URL: urlDoBanco,
+    EVENTOS_MODO: "local",
+  },
 });
 
 for (const sinal of ["SIGINT", "SIGTERM"] as const) {

@@ -3,6 +3,13 @@ import { z } from "zod";
 const environmentSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   DATABASE_URL: z.string().min(1),
+  // No processo web, urls.ts exige esta variável: a leitura das telas não cai na DATABASE_URL.
+  // O papel esperado é app_eventos_leitura. A DATABASE_URL de produção ainda é a do postgres;
+  // a troca desse papel é a etapa 2b. O worker não usa esta variável.
+  DATABASE_URL_LEITURA: z
+    .string()
+    .optional()
+    .transform((value) => (value === "" ? undefined : value)),
   WORKER_DATABASE_URL: z
     .string()
     .optional()
@@ -58,6 +65,12 @@ const environmentSchema = z.object({
     .optional()
     .transform((value) => (value === "" ? undefined : value))
     .pipe(z.string().url().optional()),
+  // Só o valor "1" relaxa, e só em produção: o papel postgres na DATABASE_URL e na WORKER_DATABASE_URL
+  // vira aviso em vez de derrubar o boot. Qualquer outro valor exige o papel. O DevOps remove na etapa 2b.
+  PERMITIR_POSTGRES_ATE_2B: z
+    .string()
+    .optional()
+    .transform((value) => (value === "" ? undefined : value)),
 })
   .refine(
     (env) => env.EVENTOS_MODO !== "local" || apontaParaLocalhost(env.DATABASE_URL),
@@ -107,10 +120,33 @@ export function parseEnvironment(environment: NodeJS.ProcessEnv): Config {
 
 export type CabecalhoHttp = { key: string; value: string };
 
-/** Em toda resposta. A CSP fica só em frame-ancestors por ora, para não quebrar o app (estilos e scripts do Next). */
-export function cabecalhosDeSeguranca(producao: boolean): CabecalhoHttp[] {
+/**
+ * Hosts https da foto da pessoa no Meu cadastro. Procurado em leitura.ts, na CSP, em .env.example
+ * e nos docs: não há host de Storage de foto do GH. COMPROVANTES_S3_* é o bucket privado dos
+ * comprovantes de custo, não a foto. Lista vazia: nenhuma foto entra em `<img src>` e a CSP fica `img-src 'self'`.
+ */
+export const HOSTS_DE_FOTO: readonly string[] = [];
+
+/** Hostname puro: sem esquema, porta, curinga ou pontuação de CSP. */
+const HOSTNAME_DE_FOTO = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?:\.(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?))*$/i;
+
+export function hostDeFotoValido(host: string): boolean {
+  return HOSTNAME_DE_FOTO.test(host);
+}
+
+/** Descarta entrada que não é hostname. A lista de produção continua vazia. */
+export function hostsDeFotoAceitos(hosts: readonly string[]): string[] {
+  return hosts.filter(hostDeFotoValido);
+}
+
+function diretivaImgSrc(hosts: readonly string[]): string {
+  return ["'self'", ...hostsDeFotoAceitos(hosts).map((host) => `https://${host}`)].join(" ");
+}
+
+/** Em toda resposta. frame-ancestors segue 'none'. img-src é 'self' mais os hosts de foto, se houver. */
+export function cabecalhosDeSeguranca(producao: boolean, hostsDeFoto: readonly string[] = HOSTS_DE_FOTO): CabecalhoHttp[] {
   const cabecalhos: CabecalhoHttp[] = [
-    { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
+    { key: "Content-Security-Policy", value: `frame-ancestors 'none'; img-src ${diretivaImgSrc(hostsDeFoto)}` },
     { key: "X-Frame-Options", value: "DENY" },
     { key: "Referrer-Policy", value: "same-origin" },
   ];
@@ -131,6 +167,23 @@ export function origensDasServerActions(urlPublica: string | undefined): string[
   } catch {
     return [];
   }
+}
+
+/**
+ * Verdadeiro só no `next build`, enquanto o processo ainda não é um servidor.
+ *
+ * O `next build` define `NEXT_PHASE=phase-production-build` no processo que avalia os
+ * módulos (a coleta de páginas). Nesse processo `NEXT_RUNTIME` não existe: não há
+ * servidor. `next start` e `next dev` definem `NEXT_RUNTIME` como `nodejs` ou `edge`.
+ *
+ * `NEXT_PHASE` sozinha não serve de sinal. O operador controla essa env e, gravada no
+ * serviço, ela desligaria a exigência de `DATABASE_URL_LEITURA` e o boot. Com runtime
+ * de servidor, a fase de build é recusada.
+ */
+export function faseDeBuildDoNext(): boolean {
+  const runtime = process.env.NEXT_RUNTIME;
+  if (runtime === "nodejs" || runtime === "edge") return false;
+  return process.env.NEXT_PHASE === "phase-production-build";
 }
 
 let lida: Config | undefined;

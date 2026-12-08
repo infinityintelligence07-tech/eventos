@@ -1,7 +1,9 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { type FormEvent, startTransition, useActionState, useEffect, useRef, useState } from "react";
 
+import { CaixaDeMarcar } from "@/app/(time)/_componentes/ui/campo";
+import { descritoDoGrupo, textoNoCadastroAgora } from "@/app/(time)/_componentes/ui/grupo-sim-nao";
 import { Seletor } from "@/app/(time)/_componentes/ui/seletor";
 
 import { type ResultadoDoMeuCadastro, salvarMeuCadastroAcao } from "../acoes";
@@ -17,6 +19,9 @@ export type ValoresDoMeuCadastro = {
   uf: string | null;
   temLocalizacao: boolean;
   veiculo: { lugares: number; consumoKmL: number | null } | null;
+  possuiCamiseta: boolean | null;
+  fezConfronto: boolean | null;
+  temCnpj: boolean | null;
 };
 
 export type OpcoesDoMeuCadastro = { polos: { codigo: string; nome: string }[]; funcoes: { id: string; nome: string }[] };
@@ -30,11 +35,74 @@ const AVISO_DA_LOCALIZACAO: Record<string, string> = {
   INDISPONIVEL: "O mapa não respondeu agora. O resto foi salvo; tente salvar de novo mais tarde para calcular a localização.",
 };
 
+const BOOLEANOS = ["possuiCamiseta", "fezConfronto", "temCnpj"] as const;
+
+function codigoDoBooleano(valor: boolean | null): "true" | "false" | "null" {
+  if (valor === true) return "true";
+  if (valor === false) return "false";
+  return "null";
+}
+
+function aceitoNoFormulario(form: HTMLFormElement, campo: (typeof BOOLEANOS)[number], atual: boolean | null): boolean | null {
+  const depois = form.elements.namedItem(`${campo}[depois]`);
+  const marcado = depois instanceof RadioNodeList ? depois.value : "";
+  if (marcado === "true") return true;
+  if (marcado === "false") return false;
+  return atual;
+}
+
 const MODELOS_DE_CAMISETA = [
   { valor: "CAMISETA", rotulo: "Camiseta" },
   { valor: "BABY_LOOK", rotulo: "Baby look" },
 ];
 const TAMANHOS_DE_CAMISETA = ["PP", "P", "M", "G", "GG", "XG", "G1"].map((tamanho) => ({ valor: tamanho, rotulo: tamanho }));
+
+export function GrupoSimNao({
+  nome,
+  rotulo,
+  valor,
+  ajuda,
+  erro,
+  nota,
+  antes = valor,
+}: {
+  nome: string;
+  rotulo: string;
+  valor: boolean | null;
+  ajuda: string;
+  erro?: string;
+  nota?: boolean | null;
+  antes?: boolean | null;
+}) {
+  const estado = nota !== undefined ? textoNoCadastroAgora(nota) : valor === null ? "não informado" : "";
+  return (
+    <fieldset aria-describedby={descritoDoGrupo(nome, erro !== undefined)} aria-invalid={erro ? true : undefined}>
+      <legend>{rotulo}</legend>
+      <p id={`${nome}-estado`} className="cadastro-ajuda" hidden={estado === "" ? true : undefined}>
+        {estado}
+      </p>
+      <input type="hidden" name={`${nome}[antes]`} value={codigoDoBooleano(antes)} />
+      <div className="cadastro-opcoes">
+        {(
+          [
+            ["true", "Sim"],
+            ["false", "Não"],
+          ] as const
+        ).map(([opcao, texto]) => (
+          <CaixaDeMarcar key={opcao} type="radio" moldura="entrada" name={`${nome}[depois]`} value={opcao} rotulo={texto} defaultChecked={valor === (opcao === "true")} />
+        ))}
+      </div>
+      <p id={`${nome}-ajuda`} className="cadastro-ajuda">
+        {ajuda}
+      </p>
+      {erro && (
+        <p id={`${nome}-erro`} className="cadastro-erro" role="alert">
+          {erro}
+        </p>
+      )}
+    </fieldset>
+  );
+}
 
 function Erro({ erros, campo }: { erros?: Record<string, string>; campo: string }) {
   return erros?.[campo] ? (
@@ -46,11 +114,81 @@ function Erro({ erros, campo }: { erros?: Record<string, string>; campo: string 
 
 export function FormularioDoMeuCadastro({ valores, opcoes }: { valores: ValoresDoMeuCadastro; opcoes: OpcoesDoMeuCadastro }) {
   const [resultado, enviar, enviando] = useActionState<ResultadoDoMeuCadastro, FormData>(salvarMeuCadastroAcao, null);
+  const formRef = useRef<HTMLFormElement>(null);
+  const alertaRef = useRef<HTMLParagraphElement>(null);
+  const [notas, setNotas] = useState<Partial<Record<"possuiCamiseta" | "fezConfronto" | "temCnpj", boolean | null>>>({});
+  const [antes, setAntes] = useState({
+    possuiCamiseta: valores.possuiCamiseta,
+    fezConfronto: valores.fezConfronto,
+    temCnpj: valores.temCnpj,
+  });
+  const [mostrado, setMostrado] = useState(antes);
   const [temCarro, setTemCarro] = useState(valores.veiculo ? "SIM" : "NAO");
   const [endereco, setEndereco] = useState({ cep: valores.cep ?? "", logradouro: "", bairro: "", cidade: valores.cidade ?? "", uf: valores.uf ?? "" });
   const erros = resultado && !resultado.ok ? resultado.erros : undefined;
   const habilitadas = new Set(valores.funcoes.filter((funcao) => funcao.nivel === "HABILITADO").map((funcao) => funcao.funcaoId));
+
+  const antesVisto = useRef(antes);
+  antesVisto.current = antes;
+
+  useEffect(() => {
+    if (!resultado) return;
+    if (resultado.ok) {
+      const form = formRef.current;
+      if (form) {
+        const aceitos = {
+          possuiCamiseta: aceitoNoFormulario(form, "possuiCamiseta", antesVisto.current.possuiCamiseta),
+          fezConfronto: aceitoNoFormulario(form, "fezConfronto", antesVisto.current.fezConfronto),
+          temCnpj: aceitoNoFormulario(form, "temCnpj", antesVisto.current.temCnpj),
+        };
+        setAntes(aceitos);
+        setMostrado(aceitos);
+      }
+      setNotas({});
+      return;
+    }
+    if (resultado.codigo !== "CONFLITO" || !resultado.atuais) return;
+    const atuais = resultado.atuais;
+    const anterior = antesVisto.current;
+    const notasNovas: Partial<Record<(typeof BOOLEANOS)[number], boolean | null>> = {};
+    let mudou = false;
+    for (const campo of BOOLEANOS) {
+      if (atuais[campo] !== anterior[campo]) {
+        mudou = true;
+        notasNovas[campo] = atuais[campo];
+      }
+    }
+    if (mudou) {
+      setAntes({ ...anterior, ...atuais });
+      setNotas((notasAtuais) => ({ ...notasAtuais, ...notasNovas }));
+    }
+    alertaRef.current?.focus();
+  }, [resultado]);
   const marcadas = new Set(valores.funcoes.map((funcao) => funcao.funcaoId));
+
+  function aoEnviar(evento: FormEvent<HTMLFormElement>) {
+    evento.preventDefault();
+    const form = evento.currentTarget;
+    const religar: HTMLInputElement[] = [];
+    for (const campo of BOOLEANOS) {
+      const antes = form.elements.namedItem(`${campo}[antes]`);
+      const depois = form.elements.namedItem(`${campo}[depois]`);
+      const marcado = depois instanceof RadioNodeList ? depois.value : "";
+      const semResposta = marcado === "";
+      const igual = antes instanceof HTMLInputElement && (semResposta ? antes.value === "null" : antes.value === marcado);
+      if (igual && antes instanceof HTMLInputElement) {
+        antes.disabled = true;
+        religar.push(antes);
+        for (const radio of form.querySelectorAll<HTMLInputElement>(`input[name="${campo}[depois]"]`)) {
+          radio.disabled = true;
+          religar.push(radio);
+        }
+      }
+    }
+    const dados = new FormData(form);
+    for (const campo of religar) campo.disabled = false;
+    startTransition(() => enviar(dados));
+  }
 
   // ViaCEP no navegador: só completa os campos; quem vale é o que a pessoa enviar.
   async function buscarCep(valor: string) {
@@ -73,7 +211,7 @@ export function FormularioDoMeuCadastro({ valores, opcoes }: { valores: ValoresD
   }
 
   return (
-    <form action={enviar} className="cadastro-form" noValidate>
+    <form ref={formRef} onSubmit={aoEnviar} className="cadastro-form" noValidate>
       <fieldset>
         <legend>Onde você atua</legend>
         <div className="login-campo">
@@ -110,6 +248,10 @@ export function FormularioDoMeuCadastro({ valores, opcoes }: { valores: ValoresD
           </div>
           <Erro erros={erros} campo="sexo" />
         </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Camiseta</legend>
         <div className="cadastro-duas-colunas">
           <div className="login-campo">
             <label htmlFor="cadastro-camiseta-modelo">Modelo da camiseta</label>
@@ -140,6 +282,40 @@ export function FormularioDoMeuCadastro({ valores, opcoes }: { valores: ValoresD
             <Erro erros={erros} campo="camisetaTamanho" />
           </div>
         </div>
+        <GrupoSimNao
+          key={`possuiCamiseta-${codigoDoBooleano(mostrado.possuiCamiseta)}`}
+          nome="possuiCamiseta"
+          rotulo="Já tem a camiseta do staff?"
+          valor={mostrado.possuiCamiseta}
+          antes={antes.possuiCamiseta}
+          ajuda="O time também pode corrigir esta informação."
+          erro={erros?.possuiCamiseta}
+          nota={"possuiCamiseta" in notas ? notas.possuiCamiseta : undefined}
+        />
+      </fieldset>
+
+      <fieldset>
+        <legend>Confronto e CNPJ</legend>
+        <GrupoSimNao
+          key={`fezConfronto-${codigoDoBooleano(mostrado.fezConfronto)}`}
+          nome="fezConfronto"
+          rotulo="Fez o Confronto?"
+          valor={mostrado.fezConfronto}
+          antes={antes.fezConfronto}
+          ajuda="O time também pode corrigir esta informação."
+          erro={erros?.fezConfronto}
+          nota={"fezConfronto" in notas ? notas.fezConfronto : undefined}
+        />
+        <GrupoSimNao
+          key={`temCnpj-${codigoDoBooleano(mostrado.temCnpj)}`}
+          nome="temCnpj"
+          rotulo="Tem CNPJ?"
+          valor={mostrado.temCnpj}
+          antes={antes.temCnpj}
+          ajuda="Só diga se tem. Não digite o número aqui."
+          erro={erros?.temCnpj}
+          nota={"temCnpj" in notas ? notas.temCnpj : undefined}
+        />
       </fieldset>
 
       <fieldset>
@@ -237,12 +413,12 @@ export function FormularioDoMeuCadastro({ valores, opcoes }: { valores: ValoresD
       </fieldset>
 
       {resultado && (
-        <p className={resultado.ok ? "cadastro-ok" : "login-error"} role={resultado.ok ? "status" : "alert"}>
+        <p ref={alertaRef} tabIndex={-1} className={resultado.ok ? "cadastro-ok" : "login-error"} role={resultado.ok ? "status" : "alert"}>
           {resultado.ok ? `Cadastro salvo. ${AVISO_DA_LOCALIZACAO[resultado.localizacao] ?? ""}` : resultado.mensagem}
         </p>
       )}
-      <button type="submit" className="login-submit" disabled={enviando}>
-        {enviando ? "Salvando..." : "Salvar meu cadastro"}
+      <button type="submit" className="login-submit" disabled={enviando} aria-disabled={enviando || undefined} aria-busy={enviando || undefined}>
+        {enviando ? "Salvando…" : "Salvar meu cadastro"}
       </button>
     </form>
   );

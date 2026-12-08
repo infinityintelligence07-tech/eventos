@@ -132,6 +132,17 @@ e aplicam as migrations do Eventos e a proposta de acesso do GH por cima. Regere
 as tabelas de evento. `TEST_DATABASE_URL=local` usa o Postgres do `banco:local`; `BancoDeTeste.comoPapel` roda SQL como
 `app_eventos`/`app_eventos_leitura`/`app_eventos_copia` (grants e RLS de verdade).
 
+## Camiseta, Confronto e CNPJ (ADR 0015, em revisão)
+
+O staff, no Meu cadastro, e o time, na ficha com `pessoas.editar`, gravam `possui_camiseta`, `fez_confronto` e `tem_cnpj`
+por PATCH: só o campo alterado, `{ antes, depois }`. O `UPDATE` compara com `IS NOT DISTINCT FROM`. Zero linhas vira 409
+e a transação desfaz (inclusive o `registro_acao`). O aviso do titular fala "o seu cadastro"; o do time fala "o cadastro
+de {nome}" (sem nome, "o cadastro desta pessoa"). O 409 devolve só o sim/não atual desses três campos, para atualizar o
+`antes` sem apagar o rascunho, e só a quem já pode ver a ficha (o titular, ou quem tem `pessoas.editar`). `antes` igual a
+`depois` não grava e não registra. O registro leva só o nome do campo. `atualizado_em` não serve de versão. No Meu
+cadastro o `pessoa_id` sai da sessão (`staffDaIdentidade`), nunca do corpo. Não há rota HTTP: o contrato é o das server
+actions. A borda chama `patchDosBooleanosSchema`: corpo vazio e campo desconhecido são recusados (422). Omitir um booleano não é corpo vazio: significa não mexer nele.
+
 ## Deploy (EasyPanel)
 
 Merge na `main` publica sozinho: quando o CI passa, o fluxo `Deploy` (`.github/workflows/deploy.yml`) aplica as
@@ -176,6 +187,12 @@ Para ligar em produção:
 6. Reinicie o serviço web. O campo "Comprovantes" aparece no formulário do staff.
 
 No `npm run dev:local` não precisa de nada disso: os arquivos vão para `.banco-local/comprovantes`.
+
+### Meu cadastro
+
+Em `/meu-cadastro`, o bloco "Seus dados" mostra nome, e-mail, telefone e, só para leitura, a data de nascimento completa e a foto da própria pessoa. A leitura usa a função `core.meu_nascimento_e_foto()` do GH (não há migration neste repositório). A identidade é a da sessão. Sem a função, a tela mostra "indisponível". Hoje não há host de foto e nenhuma pessoa tem foto no iam-pessoas: `HOSTS_DE_FOTO` fica vazio de propósito, a CSP fica `img-src 'self'` e a foto aparece como "não informado". Acrescentar um host exige decisão do time e entra na CSP pelo mesmo `HOSTS_DE_FOTO`, validado como hostname.
+
+A leitura das telas usa só `DATABASE_URL_LEITURA`, no papel `app_eventos_leitura` (o único com `EXECUTE` na função). No processo web essa variável é obrigatória: não há fallback para a `DATABASE_URL`. O worker não a exige. Hoje a `DATABASE_URL` de produção ainda é a do `postgres`; tirá-la de lá é a etapa 2b do DevOps, não um fato deste repositório. No `dev:local` a variável aponta para o `app_eventos` do loopback, que não executa a função, e nascimento e foto ficam "indisponível". O `app_eventos` não recebe `EXECUTE`. As quatro URLs (`DATABASE_URL`, `DATABASE_URL_LEITURA`, `DATABASE_URL_ESCRITA`, `WORKER_DATABASE_URL`) passam por `urlSemDesvio`. No modo local, host fora de loopback derruba o boot. No modo teste, cada URL só aceita loopback ou nome interno que começa por letra, sem ponto e sem `:` (como `eventos-teste-db`); FQDN, IP (também numérico) e host do Supabase — inclusive com um ponto final — recusam, e `DATABASE_URL_ESCRITA` também. Em produção as URLs definidas são normalizadas e distintas, e nenhuma aponta para loopback. O boot confere `session_user`: leitura = `app_eventos_leitura`, escrita = `app_eventos`. A demo publicada (`EVENTOS_MODO=demo` com `NODE_ENV=production`) faz a mesma conferência, sem a exceção do `postgres`. `PERMITIR_POSTGRES_ATE_2B=1` só em produção de verdade transforma o papel `postgres` na `DATABASE_URL` e na `WORKER_DATABASE_URL` em aviso, sem URL, senha nem host no log. Sem essa env, na demo, ou fora de produção, o boot recusa. `NEXT_PHASE=phase-production-build` só dispensa a leitura durante o `next build`, quando não há `NEXT_RUNTIME` de servidor; gravada no serviço, ela não desliga o boot. O DevOps remove a env na etapa 2b.
 
 ## Banco
 

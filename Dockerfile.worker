@@ -3,12 +3,12 @@
 # último estágio do arquivo: no serviço do worker, Construção › Dockerfile › Arquivo = Dockerfile.worker.
 # Igual ao target `worker` do Dockerfile principal.
 
-FROM node:22-alpine AS worker-deps
+FROM node:22-alpine@sha256:4e5e4d771c83a7427bf92fa7706b43a3bb0e0374ff2583319a4af2e46e05e694 AS worker-deps
 WORKDIR /app
 COPY package.json package-lock.json .npmrc ./
 RUN npm ci --omit=dev
 
-FROM node:22-alpine AS worker
+FROM node:22-alpine@sha256:4e5e4d771c83a7427bf92fa7706b43a3bb0e0374ff2583319a4af2e46e05e694 AS worker
 WORKDIR /app
 ENV NODE_ENV=production
 # O worker não tem login: sem isto a configuração exigiria as variáveis do login da web e o processo morreria ao subir.

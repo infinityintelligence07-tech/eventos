@@ -14,7 +14,11 @@ const SENSITIVE_FIELDS = new Set([
   // Leva o telefone da pessoa dentro do endereço (wa.me/<número>).
   "linkDoWhatsApp",
   "lng",
+  "dataNascimento",
+  "data_nascimento",
+  "foto",
   "motivo",
+  "nascimento",
   "nomeCompleto",
   "nomeSocial",
   "observacao",
@@ -29,6 +33,7 @@ const SENSITIVE_FIELDS = new Set([
 ]);
 
 function isSensitiveField(field: string): boolean {
+  if (/foto|nascimento/i.test(field)) return true;
   const normalizedField = field.replace(/[-_]/g, "").toLowerCase();
 
   return [...SENSITIVE_FIELDS].some(
