@@ -1,6 +1,6 @@
 # ADR 0014 — Leitura do próprio dado pessoal via função definer do GH
 
-- **Status:** Aceito pelo gerente; aplicação no iam-pessoas depende do OK final do usuário.
+- **Status:** Aceito e aplicado no iam-pessoas (produção) em 08/12/2026, 11:05 (UTC-3).
 - **Relaciona:** [ADR 0007](0007-dados-minimos-da-sdc.md) (o CPF segue no PR-16, por função separada) e o [RIPD](../ripd-onda-0.md).
 
 ## Contexto
@@ -93,9 +93,24 @@ A Segurança aprovou com condições, sem veto, com 2 achados MÉDIOS no consumo
 
 **S7.** O caminho de produção é o `apply_migration` do conector Supabase, e a seção VERIFICAR roda logo em seguida.
 
+## Registro de aplicação
+
+Registro: decisão do usuário (responsável pelo produto), 08/12/2026, 11:04 (UTC-3), no chat do agente Mourinho, repassada pelo Gerente de Projetos. Opção escolhida pelo usuário no cartão de pergunta (texto da opção): "Sim, pode aplicar no iam-pessoas".
+
+A função foi aplicada às 11:05 (UTC-3) pelo agente Dados, com o `apply_migration` do conector Supabase. O nome é `eventos_meu_nascimento_e_foto`, e a versão em `supabase_migrations` é `20261208140501` (UTC).
+
+O arquivo aplicado foi a seção APLICAR, extraída para o conector. O sha256 dele é `1cf4fb3db05a53ade1fcbeaf3b0ba73d324baab23d52c1c49e16a143beb48538`. O rollback é `docs/gh-proposta-meu-nascimento-e-foto.down.sql`.
+
+As checagens V1 a V8 deram ok. A verificação só leu o catálogo: a função não foi chamada e nenhum dado pessoal foi lido.
+
+V6: o dono `postgres` tem `BYPASSRLS`, então ligar `FORCE RLS` em `core.pessoa` não afeta a função. A dívida C6 continua.
+
+A função existe só em produção. A baseline do GH-System precisa incorporá-la.
+
 ## Consequências
 
 - Rollback: seção DESFAZER de `docs/gh-proposta-meu-nascimento-e-foto.sql`, comentada de propósito, e `docs/gh-proposta-meu-nascimento-e-foto.down.sql` (`DROP FUNCTION`, sem perda de dado).
 - Não há registro em `acesso_dado_pessoal`, porque o acesso é do próprio titular.
 - Dívida: C6 e a baseline do GH.
+- Baseline do GH-System deve incorporar `core.meu_nascimento_e_foto()` (hoje só em produção).
 - S1, S2, S3 e S5 são testes ou código do Dev no PR de consumo. S6 e S7 são do Dados na aplicação.
