@@ -44,7 +44,12 @@ export function registrarResumoDeColaboradores(resumo: ResumoColaboradores): voi
   }
   if (ignorados.length) {
     logger.warn(
-      { componente: COMPONENTE, motivos: ignorados.map((item) => item.motivo), ...marcasDe(ignorados.map((item) => item.iamControlUserId)) },
+      {
+        componente: COMPONENTE,
+        contagem: ignorados.length,
+        motivos: ignorados.map((item) => item.motivo),
+        ...marcasDe(ignorados.map((item) => item.iamControlUserId)),
+      },
       "colaboradores ignorados",
     );
   }
@@ -63,7 +68,8 @@ export function registrarResumoDeColaboradores(resumo: ResumoColaboradores): voi
     logger.error(
       {
         componente: COMPONENTE,
-        falhas: falhas.map(({ codigo, constraint, table, column }) => ({ codigo, constraint, table, column })),
+        contagem: falhas.length,
+        codigos: falhas.map((item) => item.codigo),
         ...marcasDe(falhas.map((item) => item.iamControlUserId)),
       },
       "colaboradores com falha",

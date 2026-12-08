@@ -268,6 +268,44 @@ describe("sincronizarColaboradores", () => {
     error.mockRestore();
   });
 
+  it("22P02 no log leva só o código e a contagem, sem o valor nem o e-mail", async () => {
+    const info = vi.spyOn(logger, "info").mockImplementation(() => undefined);
+    const warn = vi.spyOn(logger, "warn").mockImplementation(() => undefined);
+    const error = vi.spyOn(logger, "error").mockImplementation(() => undefined);
+    const repo = repositorio({});
+    repo.salvarColaborador = async () => {
+      const causa = Object.assign(new Error('invalid input syntax for type uuid: "nao-e-uuid" fulano.teste@exemplo.invalid'), {
+        code: "22P02",
+        detail: "Failing row contains (nao-e-uuid, fulano.teste@exemplo.invalid).",
+        params: ["nao-e-uuid", "fulano.teste@exemplo.invalid"],
+      });
+      const externo = new Error("Failed query: nao-e-uuid fulano.teste@exemplo.invalid");
+      externo.cause = causa;
+      throw externo;
+    };
+    const resumo = await rodar(
+      [colaborador({ id: 9, email: "ana@exemplo.test" }), colaborador({ id: 10, email: "fulano.teste@exemplo.invalid", nome: "   " })],
+      repo,
+    );
+    expect(resumo.falhas).toEqual([{ iamControlUserId: 9, codigo: "22P02", constraint: "desconhecida" }]);
+    expect(resumo.ignorados).toEqual([{ iamControlUserId: 10, motivo: "NOME_VAZIO" }]);
+    concluirRodadaDeColaboradores(resumo);
+    const texto = JSON.stringify([...error.mock.calls, ...warn.mock.calls]);
+    expect(texto).toContain("22P02");
+    expect(texto).toContain("NOME_VAZIO");
+    expect(texto).not.toContain("nao-e-uuid");
+    expect(texto).not.toContain("fulano.teste@exemplo.invalid");
+    expect(texto).not.toContain("invalid input syntax");
+    expect(texto).not.toContain("Failing row");
+    const falhas = error.mock.calls.map((chamada) => chamada[0]).find((item) => JSON.stringify(item).includes("22P02")) as { codigos?: string[]; contagem?: number; erro?: unknown };
+    expect(falhas.codigos).toEqual(["22P02"]);
+    expect(falhas.contagem).toBe(1);
+    expect(falhas).not.toHaveProperty("erro");
+    info.mockRestore();
+    warn.mockRestore();
+    error.mockRestore();
+  });
+
   it("23505 sem constraint grava desconhecida", async () => {
     const repo = repositorio({});
     repo.salvarColaborador = async () => {
