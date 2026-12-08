@@ -82,6 +82,7 @@ describe.skipIf(!TEST_DATABASE_URL)("Meu cadastro × salvarColaborador na mesma 
   let teste: BancoDeTeste;
   let url = "";
   let staff: StaffDaSessao;
+  let semLogin: StaffDaSessao;
   let djId = "";
   let pausaSave: Pausa | null = null;
   let pausaJob: Pausa | null = null;
@@ -106,8 +107,14 @@ describe.skipIf(!TEST_DATABASE_URL)("Meu cadastro × salvarColaborador na mesma 
       [usuarioId],
     )) as { id: string };
     await teste.sql(`insert into eventos.pessoa_evento (pessoa_id, iam_control_user_id) values ($1, 77)`, [pessoaId]);
+    const { id: usuarioSemLogin } = (await um(`insert into core.usuario (email, ativo) values ('bia.sem-login@exemplo.test', true) returning id`)) as { id: string };
+    const { id: pessoaSemLogin } = (await um(
+      `insert into core.pessoa (nome_completo, email, ativo) values ('Bia Antiga', 'bia.sem-login@exemplo.test', true) returning id`,
+    )) as { id: string };
+    await teste.sql(`insert into eventos.pessoa_evento (pessoa_id, iam_control_user_id) values ($1, 88)`, [pessoaSemLogin]);
     djId = (await um(`select id from eventos.funcao where codigo = 'DJ'`)).id as string;
     staff = { usuarioId, pessoaId, nome: "Ana Trava", email: "ana.trava@exemplo.test" };
+    semLogin = { usuarioId: usuarioSemLogin, pessoaId: pessoaSemLogin, nome: "Bia Antiga", email: "bia.sem-login@exemplo.test" };
     bancos.leitura = teste.db;
   }, 60_000);
 
@@ -227,7 +234,7 @@ describe.skipIf(!TEST_DATABASE_URL)("Meu cadastro × salvarColaborador na mesma 
     return linhas.length > 0;
   }
 
-  it("as duas transações commitam, sem 40P01, com o cadastro e a sincronização no mesmo estado", async () => {
+  async function disputar(alvo: StaffDaSessao, colaborador: { id: number; nome: string; email: string; telefone: string }) {
     pausaSave = criarPausa((texto) => /pessoa_evento/i.test(texto) && /for\s+update/i.test(texto));
     pausaJob = criarPausa((texto) => /from core\.pessoa/i.test(texto) && /for\s+(no\s+key\s+)?update/i.test(texto));
     falhaSave = undefined;
@@ -258,7 +265,7 @@ describe.skipIf(!TEST_DATABASE_URL)("Meu cadastro × salvarColaborador na mesma 
       funcoes: [djId],
     });
     const gravacao = vigiar(
-      salvarMeuCadastro(pedido, staff, { usuarioId: staff.usuarioId, pessoaId: staff.pessoaId, origem: "SESSAO" }, AGORA_SAVE),
+      salvarMeuCadastro(pedido, alvo, { usuarioId: alvo.usuarioId, pessoaId: alvo.pessoaId, origem: "SESSAO" }, AGORA_SAVE),
       (erro) => {
         falhaSave = erro;
       },
@@ -266,10 +273,10 @@ describe.skipIf(!TEST_DATABASE_URL)("Meu cadastro × salvarColaborador na mesma 
     await ateQue(saveSegurouPessoaEvento, "save segurou pessoa_evento");
 
     const convertido = planoDoColaborador({
-      id: 77,
-      nome: "Nome Da Sync",
-      email: "ANA.TRAVA@exemplo.test",
-      telefone: "11900007777",
+      id: colaborador.id,
+      nome: colaborador.nome,
+      email: colaborador.email,
+      telefone: colaborador.telefone,
       setores: ["EVENTOS"],
       funcoes: ["STAFF"],
       ativo: true,
@@ -280,7 +287,7 @@ describe.skipIf(!TEST_DATABASE_URL)("Meu cadastro × salvarColaborador na mesma 
     });
     await ateQue(jobSegurouPessoa, "job segurou core.pessoa");
 
-    // O job já tem usuario e pessoa e espera pessoa_evento. O save ainda não fez o INSERT do filho.
+    // O job já tem usuario e pessoa. Solta o job: ele espera pessoa_evento. O save ainda não fez o INSERT do filho.
     pausaJob.liberar();
     await ateQue(jobEsperaOSave, "job esperando pessoa_evento");
     pausaSave.liberar();
@@ -290,7 +297,9 @@ describe.skipIf(!TEST_DATABASE_URL)("Meu cadastro × salvarColaborador na mesma 
     expect(desfecho(resultadoJob)).toBe("ok");
     expect(resultadoSave.status === "fulfilled" ? resultadoSave.value : null).toEqual({ localizacao: "SEM_ENDERECO" });
     expect(resultadoJob.status === "fulfilled" ? resultadoJob.value : null).toEqual({ acao: "ATUALIZADO", escalavel: true });
+  }
 
+  async function estadoFinal(alvo: StaffDaSessao, esperado: { nome: string; telefone: string; iam: number }) {
     const gravado = await um(
       `select p.nome_completo, p.telefone, p.usuario_id, p.ativo,
               pe.sexo, pe.camiseta_modelo, pe.camiseta_tamanho, pe.cidade, pe.uf,
@@ -301,12 +310,12 @@ describe.skipIf(!TEST_DATABASE_URL)("Meu cadastro × salvarColaborador na mesma 
          left join core.polo po on po.id = pe.polo_id
          left join eventos.pessoa_veiculo v on v.pessoa_id = p.id
         where p.id = $1`,
-      [staff.pessoaId],
+      [alvo.pessoaId],
     );
     expect(gravado).toMatchObject({
-      nome_completo: "Nome Da Sync",
-      telefone: "11900007777",
-      usuario_id: staff.usuarioId,
+      nome_completo: esperado.nome,
+      telefone: esperado.telefone,
+      usuario_id: alvo.usuarioId,
       ativo: true,
       sexo: "F",
       camiseta_modelo: "CAMISETA",
@@ -317,19 +326,30 @@ describe.skipIf(!TEST_DATABASE_URL)("Meu cadastro × salvarColaborador na mesma 
       lugares: 3,
       consumo: "11.5",
     });
-    expect(Number(gravado.iam_control_user_id)).toBe(77);
+    expect(Number(gravado.iam_control_user_id)).toBe(esperado.iam);
     expect(new Date(gravado.cadastro_revisado_em as string).toISOString()).toBe(AGORA_SAVE.toISOString());
     expect(new Date(gravado.atualizado_em as string).toISOString()).toBe(AGORA_JOB.toISOString());
     expect(
       await teste.sql(
         `select f.codigo, pf.nivel from eventos.pessoa_funcao pf join eventos.funcao f on f.id = pf.funcao_id
           where pf.pessoa_id = $1 order by f.codigo`,
-        [staff.pessoaId],
+        [alvo.pessoaId],
       ),
     ).toEqual([
       { codigo: "DJ", nivel: "TRAINEE" },
       { codigo: "STAFF", nivel: "HABILITADO" },
     ]);
-    expect(await teste.sql(`select acao from eventos.registro_acao where entidade_id = $1`, [staff.pessoaId])).toEqual([{ acao: "CADASTRO_REVISADO" }]);
+    expect(await teste.sql(`select acao from eventos.registro_acao where entidade_id = $1`, [alvo.pessoaId])).toEqual([{ acao: "CADASTRO_REVISADO" }]);
+  }
+
+  it("D1: pessoa sem usuario_id, achada pelo IAM, as duas transações commitam", async () => {
+    expect(await um(`select usuario_id from core.pessoa where id = $1`, [semLogin.pessoaId])).toEqual({ usuario_id: null });
+    await disputar(semLogin, { id: 88, nome: "Bia Sem Login", email: "bia.sem-login@exemplo.test", telefone: "11900008888" });
+    await estadoFinal(semLogin, { nome: "Bia Sem Login", telefone: "11900008888", iam: 88 });
+  }, 25_000);
+
+  it("D2: pessoa já vinculada, as duas transações commitam", async () => {
+    await disputar(staff, { id: 77, nome: "Nome Da Sync", email: "ANA.TRAVA@exemplo.test", telefone: "11900007777" });
+    await estadoFinal(staff, { nome: "Nome Da Sync", telefone: "11900007777", iam: 77 });
   }, 25_000);
 });

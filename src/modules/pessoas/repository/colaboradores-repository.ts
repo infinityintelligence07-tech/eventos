@@ -20,9 +20,9 @@ async function uma<T extends Record<string, unknown>>(executor: Executor, consul
   return (await executor.execute<T>(consulta)).rows[0] as T | undefined;
 }
 
-// Ordem das travas: usuario → pessoa → pessoa_evento. FOR NO KEY UPDATE basta: o UPDATE do job não altera
-// coluna de chave (o e-mail único de usuario fica; só telefone, ativo e atualizado_em; pessoa regrava o mesmo
-// usuario_id). pessoa_funcao e registro_acao.usuario_id pedem KEY SHARE, compatível com esta trava.
+// Ordem: usuario → pessoa → pessoa_evento, e só então o UPDATE de usuario_id. A chave não muda, exceto o
+// preenchimento de usuario_id, que sobe a trava; por isso pessoa_evento é travada antes. Em usuario o e-mail
+// único fica (só telefone, ativo e atualizado_em). pessoa_funcao e registro_acao.usuario_id pedem KEY SHARE.
 async function salvarUsuario(tx: Executor, plano: PlanoDoColaborador, agora: Date) {
   const existente = await uma<{ id: string; ativo: boolean }>(
     tx,
@@ -56,6 +56,7 @@ async function salvarPessoa(tx: Executor, plano: PlanoDoColaborador, usuarioId: 
          for no key update`,
   );
   if (existente) {
+    await uma(tx, sql`select pessoa_id from eventos.pessoa_evento where pessoa_id = ${existente.id} for no key update`);
     await tx.execute(sql`
       update core.pessoa set nome_completo = ${plano.nome}, email = ${plano.email}, telefone = coalesce(${plano.telefone}, telefone),
              usuario_id = ${usuarioId}, ativo = ${plano.ativo}, atualizado_em = ${agora}
