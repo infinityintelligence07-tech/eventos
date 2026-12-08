@@ -23,6 +23,9 @@ export const tipoEvento = eventosSchema.table(
     nome: text("nome").notNull(),
     dias: integer("dias"),
     regraVagas: jsonb("regra_vagas").notNull().default(sql`'{}'::jsonb`),
+    // Códigos de eventos.funcao que este tipo usa na geração automática (ADR 0013). Conjunto, sem FK.
+    // Vazio até o seed: todo tipo ativo recebe as funções ativas; TREINADOR só no ASM.
+    funcoesHabilitadas: text("funcoes_habilitadas").array().notNull().default(sql`'{}'::text[]`),
     ativo: boolean("ativo").notNull().default(true),
     criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
     atualizadoEm: timestamp("atualizado_em", { withTimezone: true }).notNull().defaultNow(),
@@ -30,6 +33,11 @@ export const tipoEvento = eventosSchema.table(
   (table) => [
     check("tipo_evento_sigla_check", sql`${table.sigla} ~ '^[A-Z0-9_]{2,20}$'`),
     check("tipo_evento_dias_check", sql`${table.dias} IS NULL OR ${table.dias} > 0`),
+    // Códigos de eventos.funcao, no máximo 80, sem nulo, sem vazio, sem duplicata e sem array 2D (ADR 0013).
+    check(
+      "tipo_evento_funcoes_habilitadas_check",
+      sql`cardinality(${table.funcoesHabilitadas}) <= 80 AND (array_ndims(${table.funcoesHabilitadas}) IS NULL OR array_ndims(${table.funcoesHabilitadas}) = 1) AND array_position(${table.funcoesHabilitadas}, NULL) IS NULL AND array_position(${table.funcoesHabilitadas}, '') IS NULL AND array_to_string(${table.funcoesHabilitadas}, ',') ~ '^([A-Z0-9_]{2,30}(,[A-Z0-9_]{2,30})*)?$' AND array_to_string(${table.funcoesHabilitadas}, ',') !~ '(^|,)([A-Z0-9_]+),(.*,)?\\2(,|$)' AND strpos(array_to_string(${table.funcoesHabilitadas}, ''), ',') = 0`,
+    ),
   ],
 );
 
