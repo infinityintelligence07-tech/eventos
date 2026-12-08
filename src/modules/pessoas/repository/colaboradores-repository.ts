@@ -20,9 +20,13 @@ async function uma<T extends Record<string, unknown>>(executor: Executor, consul
   return (await executor.execute<T>(consulta)).rows[0] as T | undefined;
 }
 
-// Ordem: usuario → pessoa → pessoa_evento, e só então o UPDATE de usuario_id. A chave não muda, exceto o
-// preenchimento de usuario_id, que sobe a trava; por isso pessoa_evento é travada antes. Em usuario o e-mail
-// único fica (só telefone, ativo e atualizado_em). pessoa_funcao e registro_acao.usuario_id pedem KEY SHARE.
+// Ordem: usuario → pessoa → pessoa_evento, e só então o UPDATE de usuario_id. Esse UPDATE sempre grava
+// pessoa.usuario_id (pessoa_usuario_id_unique): a chave muda quando o valor sai de NULL para um valor e quando
+// sai de um valor para outro; nos dois casos a trava de pessoa sobe para FOR UPDATE. O upsert de pessoa_evento
+// pode reescrever iam_control_user_id, que é UNIQUE, e isso também é mudança de chave. A trava de pessoa_evento
+// tem de vir antes: ela fecha o ciclo do D1 (o save já segura a linha; o KEY SHARE de pessoa_funcao passa
+// enquanto pessoa ainda está em NO KEY UPDATE). Em usuario o UPDATE não grava o e-mail único (só telefone, ativo
+// e atualizado_em). registro_acao.usuario_id pede KEY SHARE, compatível com a trava de usuario.
 async function salvarUsuario(tx: Executor, plano: PlanoDoColaborador, agora: Date) {
   const existente = await uma<{ id: string; ativo: boolean }>(
     tx,

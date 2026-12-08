@@ -5,7 +5,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 
 import { type Db, schema } from "@/core/db/database";
 import { transacaoNoBanco } from "@/fluxos/_base/banco";
-import { salvarMeuCadastro, type StaffDaSessao } from "@/fluxos/pessoas";
+import { salvarMeuCadastro, type StaffDaSessao, staffDaIdentidade } from "@/fluxos/pessoas";
 import { criarRepositorioColaboradores, meuCadastroSchema, planoDoColaborador } from "@/modules/pessoas";
 import { type BancoDeTeste, criarBancoDeTeste, TEST_DATABASE_URL } from "@/test/banco";
 
@@ -83,6 +83,8 @@ describe.skipIf(!TEST_DATABASE_URL)("Meu cadastro × salvarColaborador na mesma 
   let url = "";
   let staff: StaffDaSessao;
   let semLogin: StaffDaSessao;
+  let troca: StaffDaSessao;
+  let usuarioDepoisId = "";
   let djId = "";
   let pausaSave: Pausa | null = null;
   let pausaJob: Pausa | null = null;
@@ -101,6 +103,7 @@ describe.skipIf(!TEST_DATABASE_URL)("Meu cadastro × salvarColaborador na mesma 
     base.pathname = `/${nome}`;
     url = base.toString();
     await teste.sql(`insert into core.polo (codigo, nome) values ('CPS', 'Campinas')`);
+    bancos.leitura = teste.db;
     const { id: usuarioId } = (await um(`insert into core.usuario (email, ativo) values ('ana.trava@exemplo.test', true) returning id`)) as { id: string };
     const { id: pessoaId } = (await um(
       `insert into core.pessoa (usuario_id, nome_completo, email, ativo) values ($1, 'Ana Trava', 'ana.trava@exemplo.test', true) returning id`,
@@ -109,13 +112,23 @@ describe.skipIf(!TEST_DATABASE_URL)("Meu cadastro × salvarColaborador na mesma 
     await teste.sql(`insert into eventos.pessoa_evento (pessoa_id, iam_control_user_id) values ($1, 77)`, [pessoaId]);
     const { id: usuarioSemLogin } = (await um(`insert into core.usuario (email, ativo) values ('bia.sem-login@exemplo.test', true) returning id`)) as { id: string };
     const { id: pessoaSemLogin } = (await um(
-      `insert into core.pessoa (nome_completo, email, ativo) values ('Bia Antiga', 'bia.sem-login@exemplo.test', true) returning id`,
+      `insert into core.pessoa (usuario_id, nome_completo, email, ativo) values ($1, 'Bia Antiga', 'bia.sem-login@exemplo.test', true) returning id`,
+      [usuarioSemLogin],
     )) as { id: string };
     await teste.sql(`insert into eventos.pessoa_evento (pessoa_id, iam_control_user_id) values ($1, 88)`, [pessoaSemLogin]);
+    const { id: usuarioAntes } = (await um(`insert into core.usuario (email, ativo) values ('caio.antes@exemplo.test', true) returning id`)) as { id: string };
+    const criadoDepois = (await um(`insert into core.usuario (email, ativo) values ('caio.depois@exemplo.test', true) returning id`)) as { id: string };
+    usuarioDepoisId = criadoDepois.id;
+    const { id: pessoaTroca } = (await um(
+      `insert into core.pessoa (usuario_id, nome_completo, email, ativo) values ($1, 'Caio Antes', 'caio.antes@exemplo.test', true) returning id`,
+      [usuarioAntes],
+    )) as { id: string };
+    await teste.sql(`insert into eventos.pessoa_evento (pessoa_id, iam_control_user_id) values ($1, 99)`, [pessoaTroca]);
     djId = (await um(`select id from eventos.funcao where codigo = 'DJ'`)).id as string;
-    staff = { usuarioId, pessoaId, nome: "Ana Trava", email: "ana.trava@exemplo.test" };
-    semLogin = { usuarioId: usuarioSemLogin, pessoaId: pessoaSemLogin, nome: "Bia Antiga", email: "bia.sem-login@exemplo.test" };
-    bancos.leitura = teste.db;
+    staff = (await staffDaIdentidade({ email: "ana.trava@exemplo.test" }))!;
+    semLogin = (await staffDaIdentidade({ email: "bia.sem-login@exemplo.test" }))!;
+    troca = (await staffDaIdentidade({ email: "caio.antes@exemplo.test" }))!;
+    await teste.sql(`update core.pessoa set usuario_id = null where id = $1`, [semLogin.pessoaId]);
   }, 60_000);
 
   afterEach(async () => {
@@ -139,8 +152,8 @@ describe.skipIf(!TEST_DATABASE_URL)("Meu cadastro × salvarColaborador na mesma 
       ...(papel ? { options: `-c role=${papel}` } : {}),
     });
     await cliente.connect();
-    await cliente.query("select set_config('lock_timeout', '8s', false)");
-    await cliente.query("select set_config('statement_timeout', '12s', false)");
+    await cliente.query("SET lock_timeout = '8s'");
+    await cliente.query("SET statement_timeout = '12s'");
     return { cliente, db: drizzle({ client: cliente, schema }) };
   }
 
@@ -299,7 +312,7 @@ describe.skipIf(!TEST_DATABASE_URL)("Meu cadastro × salvarColaborador na mesma 
     expect(resultadoJob.status === "fulfilled" ? resultadoJob.value : null).toEqual({ acao: "ATUALIZADO", escalavel: true });
   }
 
-  async function estadoFinal(alvo: StaffDaSessao, esperado: { nome: string; telefone: string; iam: number }) {
+  async function estadoFinal(alvo: StaffDaSessao, esperado: { nome: string; telefone: string; iam: number; usuarioId?: string }) {
     const gravado = await um(
       `select p.nome_completo, p.telefone, p.usuario_id, p.ativo,
               pe.sexo, pe.camiseta_modelo, pe.camiseta_tamanho, pe.cidade, pe.uf,
@@ -315,7 +328,7 @@ describe.skipIf(!TEST_DATABASE_URL)("Meu cadastro × salvarColaborador na mesma 
     expect(gravado).toMatchObject({
       nome_completo: esperado.nome,
       telefone: esperado.telefone,
-      usuario_id: alvo.usuarioId,
+      usuario_id: esperado.usuarioId ?? alvo.usuarioId,
       ativo: true,
       sexo: "F",
       camiseta_modelo: "CAMISETA",
@@ -351,5 +364,13 @@ describe.skipIf(!TEST_DATABASE_URL)("Meu cadastro × salvarColaborador na mesma 
   it("D2: pessoa já vinculada, as duas transações commitam", async () => {
     await disputar(staff, { id: 77, nome: "Nome Da Sync", email: "ANA.TRAVA@exemplo.test", telefone: "11900007777" });
     await estadoFinal(staff, { nome: "Nome Da Sync", telefone: "11900007777", iam: 77 });
+  }, 25_000);
+
+  it("D3: usuario_id troca de um valor para outro, as duas transações commitam", async () => {
+    const antes = await um(`select usuario_id from core.pessoa where id = $1`, [troca.pessoaId]);
+    expect(antes.usuario_id).toBe(troca.usuarioId);
+    expect(antes.usuario_id).not.toBe(usuarioDepoisId);
+    await disputar(troca, { id: 99, nome: "Caio Depois", email: "caio.depois@exemplo.test", telefone: "11900009999" });
+    await estadoFinal(troca, { nome: "Caio Depois", telefone: "11900009999", iam: 99, usuarioId: usuarioDepoisId });
   }, 25_000);
 });
