@@ -76,7 +76,7 @@ EVENTOS_URL_PUBLICA=https://eventos-teste.iamcontrol.com.br
 LOG_LEVEL=info
 ```
 
-O processo web não sobe sem `DATABASE_URL_LEITURA`. O `banco:teste` dá `LOGIN` e a mesma senha (`TESTE_SENHA_DO_APP`) ao `app_eventos` e ao `app_eventos_leitura`. O host das duas é loopback ou um nome interno que começa por letra, sem ponto e sem `:`. FQDN, IP e IPv6 recusam o boot.
+O processo web não sobe sem `DATABASE_URL_LEITURA`. O `banco:teste` dá `LOGIN` e a mesma senha (`TESTE_SENHA_DO_APP`) ao `app_eventos` e ao `app_eventos_leitura`. O host das duas é loopback ou um nome interno que começa por letra, sem ponto e sem `:`. FQDN, IP e IPv6 recusam o boot. O teste de integração abre um pool próprio com o usuário `app_eventos_leitura` e essa senha, no mesmo host da `TEST_DATABASE_URL`. Sem a variável, o teste é pulado.
 
 **Não** coloque `EVENTOS_ESCRITA`, `DATABASE_URL_ESCRITA`, `EVENTOS_SESSAO_SEGREDO`, `EVENTOS_DONO_EMAIL` nem as
 variáveis do Supabase: com `DATABASE_URL_ESCRITA` ou `EVENTOS_ESCRITA=producao` o modo teste se recusa a abrir.

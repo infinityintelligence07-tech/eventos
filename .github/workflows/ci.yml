@@ -18,6 +18,8 @@ jobs:
     runs-on: ubuntu-latest
     env:
       TEST_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
+      # A mesma senha já escrita em TEST_DATABASE_URL. O teste de login do app_eventos_leitura precisa do nome da variável; não é segredo novo.
+      TESTE_SENHA_DO_APP: postgres
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
