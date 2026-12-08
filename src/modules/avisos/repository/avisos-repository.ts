@@ -1,6 +1,7 @@
 import { inArray, like, sql } from "drizzle-orm";
 
 import type { Executor } from "@/core/db/database";
+import { predicadoEventoForaDoSeed } from "@/core/db/demo-seed-filtro";
 import { aviso, configuracao } from "@/core/db/schema/eventos";
 
 import { type Audiencia, type Aviso, audienciasDoLeitor, type LeitorDeAvisos, type NovoAviso, type TipoDeAviso, tiposDesligados } from "../domain/aviso";
@@ -27,12 +28,21 @@ export function criarRepositorioAvisos(executor: Executor) {
     /** Grava os avisos que ainda não existem (pela chave). Devolve quantos entraram. */
     async criar(avisos: readonly NovoAviso[]): Promise<number> {
       if (avisos.length === 0) return 0;
-      const gravados = await executor
-        .insert(aviso)
-        .values(avisos.map((novo) => ({ ...novo, autorUsuarioId: novo.autorUsuarioId ?? null })))
-        .onConflictDoNothing({ target: aviso.chave })
-        .returning({ id: aviso.id });
-      return gravados.length;
+      const valores = sql.join(
+        avisos.map(
+          (novo) =>
+            sql`(${novo.tipo}, ${novo.audiencia}, ${novo.eventoId ?? null}::uuid, ${novo.titulo}, ${novo.detalhe}, ${novo.href}, ${novo.chave}, ${novo.autorUsuarioId ?? null}::uuid)`,
+        ),
+        sql`, `,
+      );
+      const gravados = await executor.execute<{ id: string }>(sql`
+        insert into eventos.aviso (tipo, audiencia, evento_id, titulo, detalhe, href, chave, autor_usuario_id)
+        select v.tipo, v.audiencia, v.evento_id, v.titulo, v.detalhe, v.href, v.chave, v.autor
+          from (values ${valores}) as v(tipo, audiencia, evento_id, titulo, detalhe, href, chave, autor)
+         where v.evento_id is null or ${predicadoEventoForaDoSeed(sql`v.evento_id`)}
+        on conflict (chave) do nothing
+        returning id`);
+      return gravados.rows.length;
     },
 
     /** Os tipos que a líder desligou em Configurações › Avisos. */

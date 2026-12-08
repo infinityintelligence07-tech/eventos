@@ -2,6 +2,7 @@ import { and, eq, inArray, isNull, type SQL, sql } from "drizzle-orm";
 
 import { polo } from "@/core/db/schema/core";
 import type { Executor } from "@/core/db/database";
+import { predicadoEventoForaDoSeed } from "@/core/db/demo-seed-filtro";
 import { configuracao, convocacao, escala, evento, local, tipoEvento, trilhaEscala } from "@/core/db/schema/eventos";
 
 import type { StatusConvocacao } from "../domain/convite";
@@ -138,6 +139,8 @@ export type FiltroDoQuadro = {
    * core.usuario nem o histórico.
    */
   semNomes?: boolean;
+  /** Ignora eventos com linha viva no manifesto do seed, na mesma consulta. */
+  semSemeados?: boolean;
 };
 
 /** `de` e `ate` (exclusivo) são dias em São Paulo: o dia em que a etapa foi feita. */
@@ -367,7 +370,7 @@ export function criarRepositorioTrilhas(executor: Executor) {
      * concluídos), com as duas trilhas, as pessoas de cada uma e o que a logística já tem. Uma consulta só, para o
      * Painel de controle e o Dashboard lerem os mesmos números.
      */
-    async quadro({ de, poloCodigo, tipoSigla, semNomes = false }: FiltroDoQuadro): Promise<EventoDoQuadro[]> {
+    async quadro({ de, poloCodigo, tipoSigla, semNomes = false, semSemeados = false }: FiltroDoQuadro): Promise<EventoDoQuadro[]> {
       const dia = (coluna: SQL) => sql`to_char(${coluna} at time zone 'America/Sao_Paulo', 'YYYY-MM-DD')`;
       const quem = (id: SQL) => (semNomes ? sql`null::text` : nomeDoUsuario(id));
       const devolucao = (trilha: SQL) =>
@@ -448,6 +451,7 @@ export function criarRepositorioTrilhas(executor: Executor) {
            and (ev.fim at time zone 'America/Sao_Paulo')::date >= ${de}::date
            and (${poloCodigo ?? null}::text is null or po.codigo = ${poloCodigo ?? null})
            and (${tipoSigla ?? null}::text is null or te.sigla = ${tipoSigla ?? null})
+           and (${semSemeados ? predicadoEventoForaDoSeed(sql`ev.id`) : sql`true`})
          order by ev.inicio, ev.codigo, ev.id`);
       return resultado.rows.map((linha) => ({
         id: linha.id,

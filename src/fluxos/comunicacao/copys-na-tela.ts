@@ -58,7 +58,7 @@ export function copyNaTela({ pessoa, copy, situacao, ultimaEnviada }: CopyDaPess
     statusConvocacao: pessoa.status,
     situacao,
     texto: copy.texto,
-    linkDoWhatsApp: situacao === "FALTA_DADO" ? null : linkDoWhatsApp(pessoa.telefone, copy.texto),
+    linkDoWhatsApp: situacao === "FALTA_DADO" || pessoa.semeada ? null : linkDoWhatsApp(pessoa.telefone, copy.texto),
     partes: copy.partes,
     faltando: faltasDaCopy(copy.faltando),
     dadosHash: copy.dadosHash,

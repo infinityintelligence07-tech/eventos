@@ -230,3 +230,22 @@ Sem o cookie do Access, a resposta deve ser um redirecionamento para `*.cloudfla
 - botões de gravar aparecem desabilitados (somente leitura);
 - no SQL Editor, `SELECT usename, application_name FROM pg_stat_activity WHERE usename = 'app_eventos_leitura';`
   mostra as conexões da web com o papel de leitura.
+
+## Seed de demonstração (ADR 0019)
+
+Enriquece eventos e pessoas que já existem. Não cria pessoa, usuário, evento nem escala. A migration `0030_seed-demo` é a do Dados (fail closed: sem `app_eventos` ou `app_eventos_worker`, up e down lançam `42704` antes de qualquer DDL). Aplicar no iam-pessoas continua **pendente** de OK explícito do usuário: este runbook não autoriza o merge.
+
+A 0030 só entra pelo migrator do Drizzle (`npm run db:migrate`), que executa as migrations pendentes dentro de uma transação (`session.transaction` em `drizzle-orm`, `pg-core/dialect.js`), ou por `psql -v ON_ERROR_STOP=1 --single-transaction -f src/core/db/migrations/0030_seed-demo.sql`. Com a 0030 sozinha pendente, essa transação é a migration inteira: ou entra, ou não deixa resto. Nenhum script da demo aplica esse arquivo de outro jeito.
+
+`SEED_DATABASE_URL` é a conexão de quem executa, como `app_eventos_seed` (ou um papel que possa `SET ROLE app_eventos_seed` e ler a pré-checagem). O valor não fica no repositório. O ator da auditoria é `--ator`, o `core.usuario` do dono, passado na hora: não está fixo no código.
+
+Durante a janela o serviço **worker fica parado no Easypanel**. Não há flag de pausa: os três agendamentos sobem no boot. Não rode `sync:turmas` nem `sync:colaboradores` à mão. Confirme a pausa pelo serviço parado e por nenhum job `active`.
+
+1. Parar o worker.
+2. Snapshot cifrado, pelo DevOps, antes de semear (comando à parte, fora deste repositório; retenção de 30 dias).
+3. `npm run demo:semear -- --alvo=producao --ref=<ref digitada> --ator=<uuid do dono>`. Sem `--alvo=producao` o comando só aceita loopback. Host e usuário da URL têm de conter a ref, e o comentário de `app_eventos` tem de ser `eventos.ambiente=producao`. A pré-checagem é só leitura; desvio aborta. Tudo numa transação, com `lock_timeout` 5s e `statement_timeout` 60s.
+4. Verificar: segunda execução insere 0; manifesto em `eventos.seed_item`; uma linha `SEED_DEMO_EXECUTADO`.
+5. Religar o worker. Confirmar pelo log de boot e pela próxima rodada concluída.
+6. Para limpar, parar o worker de novo. `npm run demo:limpar` é dry-run (contagem e bloqueios). `npm run demo:limpar -- --aplicar --ator=<uuid>` apaga só o manifesto. Bloqueio aborta com `55000` e não apaga nada. Verificar 0 itens vivos e as linhas que já existiam intactas. Religar o worker.
+7. Rolar as datas é limpar e semear de novo.
+8. Go-live (R6), antes de pessoa real: limpeza verificada, PR que tira os filtros de aviso e de wa.me, e só então o down da 0030, que recusa se ainda houver item vivo.

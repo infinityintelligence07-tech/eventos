@@ -1,0 +1,93 @@
+# ADR 0019 — Dados de demonstração por enriquecimento em produção (iam-pessoas)
+
+- **Status:** Aceito em 2026-12-08, segundo o gerente (opção 1). Aplicação em iam-pessoas **PENDENTE** do OK explícito do usuário. M1 e M2 escritas pelo Dados.
+- **Data:** 2026-12-08
+- **Numeração:** 0019. Na `main`, `docs/adr/` vai até `0018-dominio-puro-cliente.md`. O ADR 0019 de dados de demo no ambiente de teste, cogitado antes, **não foi emitido**: a decisão do usuário de semear em produção o superou.
+
+## Contexto
+
+- O usuário quer que as demos pareçam ter 6 meses de uso: eventos passados, atuais e futuros, staff com voos em todos os status, cronogramas concluídos, em andamento e não iniciados, check-ins (hospedagem).
+- Segundo o gerente, o usuário diz: "nao existe dado real, o que tem hoje é tudo inventado tambem" e "Nem a SDC nem o GH usam essa base de verdade hoje".
+- Contagens de 08/12 (só leitura, autorizadas pelo usuário): evento 858, escala 346, core.pessoa 158, core.usuario 241, convocacao 31, presenca 0, voo_previsto 0, trecho_voo 8, pedido_sdc 6, trilha_escala 8, hospedagem 2, quarto 4, quarto_ocupante 7, mensagem 19.
+- A Segurança exige R1–R7: contatos não roteáveis; guarda do seed e papel dedicado; auditoria sem FK; manifesto; snapshot cifrado; remoção antes do go-live; sem colisão com a sincronização.
+- Não há chave de tenant. A RLS é por papel, com `USING (true)` (0005_papeis-do-app.sql:112-117).
+- `eventos.registro_acao` é só de inclusão (trigger, 0004_abas-do-time.sql:198-213), e as FKs dela para evento e pessoa são RESTRICT.
+- Não há envio automático de e-mail nem de WhatsApp: o código só monta o link wa.me (modules/pessoas/domain/whatsapp.ts:1-2,67-72), e `telefoneParaWhatsApp` falha fechado (whatsapp.ts:55).
+- Jobs pg-boss (worker.ts:36-38): avisos-do-dia, que grava no sino (avisos-do-dia.ts:19,29); sincronizar-turmas, que marca pedidos para revisar e grava histórico SISTEMA (excecoes-do-evento.ts:32-50); sincronizar-colaboradores.
+- Base técnica: plano do Dados em `/workspace/briefings/seed-demo-prod/` (migration 0030 e PoC em PG17 local).
+
+## Decisão
+
+1. **Alvo:** produção, o Supabase `iam-pessoas` (ref `rpnyvqinqdvqwripqlxj`), que serve `eventos.iamcontrol.com.br`.
+2. **Enriquecimento:** só INSERT nas camadas operacionais de eventos existentes.
+   - Alvos: eventos com escala, com início entre −180 e +28 dias, não cancelados, cujo `status_escala` já combina com a data (passado: APROVADA/COMUNICADA; atual/futuro: ≠ SEM_ESCALA).
+   - **Nenhum UPDATE** em evento.
+3. **Nada em `core.*`**, pessoa_evento, evento ou escala. As pessoas existentes são reusadas (segundo o gerente). O objetivo do R7, de o sync não tocar linhas demo, é provado pelo teste do sync, e a Segurança revisa.
+   - 9 tabelas, ~542 linhas (PoC): convocacao, pedido_sdc, trecho_voo, voo_previsto, hospedagem, quarto, quarto_ocupante, trilha_escala, mensagem.
+   - **Sem presenca** (segundo o gerente).
+   - Ids UUIDv5 com namespace fixo `urn:eventos:demo-seed:v1`; referência `SDC-9nnnnn`. `ON CONFLICT DO NOTHING`, então a 2ª execução insere 0.
+4. **Manifesto `eventos.seed_item`:** gravado na mesma transação de cada INSERT.
+   - Colunas: execucao, tabela, pk, pk2, criado_em, removido_em. PK (execucao, tabela, pk, pk2). CHECK de tabela nas 9.
+   - Nunca é apagado; a limpeza marca `removido_em`.
+5. **Papel `app_eventos_seed`:** NOLOGIN, NOINHERIT, NOBYPASSRLS, sem privilégio em core.*.
+   - SELECT/INSERT nas 9; DELETE só de linha do manifesto, pela política; INSERT em registro_acao.
+   - LOGIN só na janela, dado pelo DevOps.
+6. **Guardas:** `demo:semear --alvo=producao` + ref digitada; host ou usuário da URL contém a ref; comentário do papel `eventos.ambiente=producao` (docs/10:34-37).
+   - Pré-checagem só leitura da premissa "sem dado real".
+   - Uma transação, `lock_timeout` 5 s. Qualquer falha aborta.
+7. **Snapshot cifrado antes de rodar:** `pg_dump --data-only` das tabelas afetadas, direto para o `age` (gratuito), com sha256 à parte.
+   - A chave privada fica com o dono, fora do repo e do box.
+   - Guarda de 30 dias, depois expurgo registrado.
+8. **Auditoria:** 1 linha `CONFIGURACAO` / `SEED_DEMO_EXECUTADO` por execução, e `SEED_DEMO_LIMPO` por limpeza.
+   - Ator = core.usuario do dono; o operador fica em `dados`, junto com o id da execução, as contagens e o hash do manifesto.
+   - Sem FK para as linhas semeadas; a linha fica após a limpeza.
+9. **Contatos e avisos:**
+   - Nenhum contato novo. `linkDoWhatsApp` fica nulo para convocação do manifesto.
+   - avisos-do-dia e excecoes-do-evento ignoram os eventos que têm linha no manifesto. O filtro entra na consulta que já existe, sem consulta sequencial extra.
+10. **Jobs pausados na janela:** o DevOps para o serviço worker no Easypanel e não roda os syncs à mão.
+    - Confirma a pausa pelo serviço parado e por nenhum job `active`.
+    - Confirma a retomada pelo log de boot e pela próxima rodada concluída.
+11. **Limpeza fail-closed com dry-run:** `demo:limpar` apaga só os ids do manifesto, em ordem reversa, com assert de contagem.
+    - Aborta se houver registro_acao (inclusive SISTEMA) apontando para item demo, ou dependente fora do manifesto.
+    - Esse abort é o fail-closed correto, sem tolerância (segundo o gerente). O dry-run reporta os bloqueios.
+12. **Migrations:**
+    - M1 = 0030 (expand): seed_item + papel + grants + políticas, com o acréscimo do SELECT em seed_item para `app_eventos_worker` e `app_eventos` (filtros).
+    - M2 = down da 0030 (contract): remove políticas, tabela e papel; recusa se houver item vivo.
+    - **M2 é obrigatória antes do go-live**, depois de `demo:limpar` verificado e do PR que remove os filtros.
+13. **Rolagem das datas** = limpar + semear de novo, com datas relativas ao novo agora.
+
+## Alternativas
+
+| Opção | Prós | Contras |
+|---|---|---|
+| Ambiente de teste separado (docs/11) | Isolamento total. | **Superada por decisão do usuário, segundo o gerente:** a demo deve aparecer no site oficial. |
+| Tenant ou filtro demo nas telas e relatórios | Isola a demo dos usuários reais. | **Descartada:** segundo o gerente, não há dado real. |
+| Seed como `postgres`, manifesto em arquivo | Sem DDL. | Viola R2/R4. |
+| Criar pessoas e eventos sintéticos | Não mexe em linhas existentes. | Contraria o gerente; INSERT em core.* (do GH). |
+| Semear presenca | Mostra presença. | Sem tela; exigiria grant em tabela do GH. Tirada (segundo o gerente). |
+
+## Consequências
+
+- (+) Reversão exata pelo manifesto; o banco recusa DELETE fora dele.
+- (+) Nenhum contato roteável novo e nada no sino por causa da demo.
+- (−) DDL nova, papel novo e filtros no código, que viram dívida de remoção no go-live (R6).
+- (−) Histórico SISTEMA do sync sobre item demo trava a limpeza. Mitigação: worker parado na janela; teste R7; dry-run.
+- Risco: a premissa "sem dado real" vem só do gerente. A pré-checagem aborta se houver sinal contrário.
+- Risco: o sync de turmas deixa de remover evento de controle que ganhou convocação demo, até a limpeza (sincronizacao-repository.ts:355-378).
+- LGPD: o snapshot contém dado pessoal; guarda e expurgo como na Decisão 7. O CPF não é semeado.
+- O deploy aplica migration no iam-pessoas: M1 e M2 só entram com OK explícito do usuário (**PENDENTE**).
+
+## Plano por especialista
+
+1. **Dados:** M1 (0030, com o SELECT em seed_item para worker/app) e M2; ordem das FKs; testes R4.
+2. **Dev:** scripts `demo:semear`/`demo:limpar`, guardas, pré-checagem, filtros; testes: 2ª execução = 0; limpeza só do manifesto; existentes intactas; R7 (sync muda 0 itens demo e grava 0 registro_acao sobre eles); 0 avisos; 0 links wa.me.
+3. **Segurança:** revisa.
+4. **DevOps (OK do usuário PENDENTE):** M1, LOGIN, snapshot, pausa e retomada do worker, execução.
+
+## Histórico
+
+- 2026-12-08: o desenho inicial colocava os dados de demo no ambiente de teste. O ADR 0019 correspondente **não foi emitido**.
+- 2026-12-08, segundo o gerente: o usuário decidiu que os dados de demo aparecem em produção (iam-pessoas).
+- 2026-12-08 16:55, segundo o gerente: não há dado real; enriquecer pessoas e eventos existentes.
+- 2026-12-08 17:06, segundo o gerente: o plano do Dados passa a ser a base: nenhum UPDATE em evento, sem presenca, 9 tabelas, ator da auditoria = core.usuario do dono com o operador em `dados`.
+- 2026-12-08, segundo o gerente: aceito (opção 1), com reuso das pessoas existentes, presenca fora e abort por histórico SISTEMA como fail-closed correto. Aplicação **PENDENTE** do OK explícito do usuário.

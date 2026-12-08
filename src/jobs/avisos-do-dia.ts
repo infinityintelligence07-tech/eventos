@@ -16,7 +16,7 @@ export async function gerarAvisosDoDia(db: Executor, agora: Date): Promise<Resum
   const hoje = dataEmSaoPaulo(agora);
   const trilhas = criarRepositorioTrilhas(db);
   const avisos = criarRepositorioAvisos(db);
-  const [eventos, prazos, desligados] = await Promise.all([trilhas.quadro({ de: hoje, semNomes: true }), trilhas.prazos(), avisos.desligados()]);
+  const [eventos, prazos, desligados] = await Promise.all([trilhas.quadro({ de: hoje, semNomes: true, semSemeados: true }), trilhas.prazos(), avisos.desligados()]);
   const quadro = montarQuadro(eventos, { hoje, prazos, deCasa: eventoDeCasa });
 
   const concluidos = eventos.filter(eventoConcluido);
