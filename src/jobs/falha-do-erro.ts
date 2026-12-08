@@ -29,6 +29,35 @@ export function registroDaFalha(cause: unknown): { nome: string } & FalhaDoErro 
   };
 }
 
+/**
+ * Erro que o handler entrega ao pg-boss. Os dados são os de `registroDaFalha`.
+ * A message é só o código. Sem cause, e o stack é o deste erro, não o do original.
+ */
+export class FalhaDoJobError extends Error {
+  readonly codigo: string;
+  readonly constraint: string;
+  readonly table?: string;
+  readonly column?: string;
+
+  constructor(registro: { nome: string } & FalhaDoErro) {
+    super(registro.codigo);
+    this.name = registro.nome;
+    this.codigo = registro.codigo;
+    this.constraint = registro.constraint;
+    if (registro.table) this.table = registro.table;
+    if (registro.column) this.column = registro.column;
+  }
+}
+
+/** O handler lança este erro. O pg-boss marca o job como falho, sem o erro original na cadeia. */
+export async function executarHandlerDoJob<T>(trabalho: () => Promise<T>): Promise<T> {
+  try {
+    return await trabalho();
+  } catch (cause: unknown) {
+    throw new FalhaDoJobError(registroDaFalha(cause));
+  }
+}
+
 /** Código do pg (ou "desconhecido"), constraint e, quando vierem, table e column. */
 export function falhaDoErro(cause: unknown): FalhaDoErro {
   const falha: FalhaDoErro = {

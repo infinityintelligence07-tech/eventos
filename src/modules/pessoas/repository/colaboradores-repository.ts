@@ -38,8 +38,6 @@ export type SincronizarColaborador = (plano: PlanoDoColaborador) => Promise<Linh
 
 export type RepositorioColaboradores = {
   salvarColaborador: SincronizarColaborador;
-  /** Achado 9: só ids. A função recusa lista nula, vazia, em branco ou acima de 5000 (22023). */
-  listarLoginsAtivosForaDoIam(emails: string[]): Promise<string[]>;
 };
 
 const NOME_DE_CAMPO = /^[a-z_][a-z0-9_.]*$/i;
@@ -93,14 +91,6 @@ export function criarRepositorioColaboradores(db: Db): RepositorioColaboradores 
           campos: camposDaFuncao(linha?.campos),
         };
       });
-    },
-    async listarLoginsAtivosForaDoIam(emails) {
-      const lista = sql`array[${sql.join(
-        emails.map((email) => sql`${email}`),
-        sql`, `,
-      )}]::text[]`;
-      const linhas = await db.execute<{ usuario_id: string }>(sql`select usuario_id from eventos.logins_ativos_fora_do_iam(${lista})`);
-      return linhas.rows.map((linha) => linha.usuario_id);
     },
   };
 }

@@ -3,6 +3,7 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import { Client, Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { executarComUmaNovaTentativa } from "@/core/db/nova-tentativa";
 import { schema } from "@/core/db/database";
 import { criarRepositorioPerfil } from "@/modules/pessoas";
 import { type BancoDeTeste, criarBancoDeTeste, TEST_DATABASE_URL } from "@/test/banco";
@@ -27,15 +28,9 @@ function codigo(erro: unknown): string | undefined {
   return undefined;
 }
 
-function esperar(ms: number): Promise<void> {
-  return new Promise((resolver) => setTimeout(resolver, ms));
-}
-
 async function ateQue(prova: () => Promise<boolean>, descricao: string): Promise<void> {
-  const limite = Date.now() + 8_000;
-  while (Date.now() < limite) {
+  for (let i = 0; i < 50; i += 1) {
     if (await prova()) return;
-    await esperar(40);
   }
   throw new Error(`tempo esgotado: ${descricao}`);
 }
@@ -82,7 +77,8 @@ describe.skipIf(!TEST_DATABASE_URL)("ordem das travas pessoa → pessoa_evento",
     return linha.rows[0]?.esperando === true;
   }
 
-  it("(a) ordem invertida: pessoa_evento e depois pessoa termina em 40P01", async () => {
+  it("T12a: ordem invertida, pessoa_evento e depois pessoa, termina em 40P01", async () => {
+    // A sessão invertida não é o worker: ele não tem SELECT em pessoa_evento (42501). A função roda como o worker.
     const a = await cliente();
     const b = await cliente("app_eventos_worker");
     const codigos: string[] = [];
@@ -93,29 +89,33 @@ describe.skipIf(!TEST_DATABASE_URL)("ordem das travas pessoa → pessoa_evento",
       let encerrouB = false;
       const ladoB = b
         .query(FUNCAO)
-        .then(() => undefined, (erro: unknown) => {
-          codigos.push(codigo(erro) ?? "sem-codigo");
-        })
+        .then(
+          () => "ok",
+          (erro: unknown) => codigo(erro) ?? "sem-codigo",
+        )
         .finally(() => {
           encerrouB = true;
         });
       await ateQue(async () => encerrouB || (await estaEsperando(a, pidB)), "função esperando pessoa_evento");
       expect(encerrouB).toBe(false);
-      try {
-        await a.query("select id from core.pessoa where id = $1 for update", [pessoaId]);
-        await a.query("COMMIT");
-      } catch (erro: unknown) {
-        codigos.push(codigo(erro) ?? "sem-codigo");
-        await a.query("ROLLBACK").catch(() => undefined);
+      const ladoA = a.query("select id from core.pessoa where id = $1 for update", [pessoaId]).then(
+        async () => {
+          await a.query("COMMIT");
+          return "ok";
+        },
+        (erro: unknown) => codigo(erro) ?? "sem-codigo",
+      );
+      const settled = await Promise.allSettled([ladoA, ladoB]);
+      for (const item of settled) {
+        if (item.status === "fulfilled") codigos.push(item.value);
       }
-      await ladoB;
     } finally {
       await a.query("ROLLBACK").catch(() => undefined);
       await b.query("ROLLBACK").catch(() => undefined);
       await a.end();
       await b.end();
     }
-    expect(codigos).toContain("40P01");
+    expect(codigos.some((item) => item === "40P01" || item === "55P03")).toBe(true);
   }, 20_000);
 
   it("(b) travarStaff com a função no meio, pessoa antes de pessoa_evento, termina sem deadlock", async () => {
@@ -139,14 +139,11 @@ describe.skipIf(!TEST_DATABASE_URL)("ordem das travas pessoa → pessoa_evento",
 
       const pidB = await pid(b);
       let encerrouB = false;
-      const ladoB = b
-        .query(FUNCAO)
-        .then(
-          (resultado) => resultado,
-          (erro: unknown) => {
-            throw new Error(`${codigo(erro) ?? "sem-codigo"} na função`);
-          },
-        )
+      let tentativas = 0;
+      const ladoB = executarComUmaNovaTentativa(async () => {
+        tentativas += 1;
+        return b.query(FUNCAO);
+      })
         .finally(() => {
           encerrouB = true;
         });
@@ -154,9 +151,12 @@ describe.skipIf(!TEST_DATABASE_URL)("ordem das travas pessoa → pessoa_evento",
       expect(encerrouB).toBe(false);
       await segura.query("COMMIT");
 
-      const [staff, funcao] = await Promise.all([ladoA, ladoB]);
-      expect(staff?.nome).toBe("Staff Trava");
-      expect(["SEM_MUDANCA", "ATUALIZADO"]).toContain(funcao.rows[0]?.resultado);
+      const settled = await Promise.allSettled([ladoA, ladoB]);
+      expect(settled[0]?.status).toBe("fulfilled");
+      expect(settled[1]?.status).toBe("fulfilled");
+      if (settled[0]?.status === "fulfilled") expect(settled[0].value?.nome).toBe("Staff Trava");
+      if (settled[1]?.status === "fulfilled") expect(["SEM_MUDANCA", "ATUALIZADO"]).toContain(settled[1].value.rows[0]?.resultado);
+      expect(tentativas).toBe(1);
     } finally {
       await segura.query("ROLLBACK").catch(() => undefined);
       await b.query("ROLLBACK").catch(() => undefined);

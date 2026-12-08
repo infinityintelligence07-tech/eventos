@@ -67,10 +67,9 @@ Peças:
    mão com `npm run sync:colaboradores`. Cada colaborador é uma chamada a `eventos.sincronizar_colaborador` pelo
    `worker.db` (papel `app_eventos_worker`). O job não grava `core.*` nem `pessoa_*`. Não dá perfil do Eventos; perfil
    e função dados à mão não são retirados. Travas: pessoa e depois pessoa_evento, a mesma ordem do salvar do Meu cadastro.
-   40P01 (deadlock) e 55P03 (lock_timeout) refazem a transação daquele colaborador uma vez. Se a segunda também falhar, a trilha guarda o id do IAM e o código, a rodada segue para o próximo e o job termina com erro. Qualquer outro código, inclusive 23505, não ganha nova tentativa e não derruba a rodada. No log, a falha leva só o código, a constraint e, quando o Postgres mandar, a tabela e a coluna.
-   O pg-boss repete a rodada inteira, até 2 vezes (`retryLimit` da fila). Isso é seguro porque a sincronização é idempotente (upsert).
-   Login ativo cujo e-mail saiu do IAM não é desativado. O job chama `eventos.logins_ativos_fora_do_iam(text[])`,
-   que só lista ids. O log leva a contagem e esses ids.
+   40P01 (deadlock) e 55P03 (lock_timeout) refazem a transação daquele colaborador uma vez. Se a segunda também falhar, a rodada segue para o próximo e o job termina com erro. O log leva o código, sem o id do IAM. Com `EVENTOS_LOG_HMAC_KEY` no deploy, sai uma marca truncada no lugar do id; sem a chave, o campo nem entra. Qualquer outro código, inclusive 23505 e 54000, não ganha nova tentativa. O 54000 (limite de desativações) para a rodada e gera o evento `sincronizacao.limite_desativacao_atingido`. No log, a falha leva só o código, a constraint e, quando o Postgres mandar, a tabela e a coluna.
+   O pg-boss repete a rodada inteira, até 2 vezes (`retryLimit` da fila). Isso é seguro porque a sincronização é idempotente (upsert). O erro gravado no job é só nome, código, constraint, tabela e coluna.
+   Login ativo cujo e-mail saiu do IAM não é desativado. O relatório `eventos.logins_ativos_fora_do_iam` não está ligado ao job (N2).
    `eventos.sincronizar_colaborador` está na migration `0031`; o dono e os grants em `core` estão em
    `docs/gh-proposta-worker-core.sql` e ainda não foram aplicados no iam-pessoas.
 3. **Login com senha** (`src/app/login/acoes.ts`): o Eventos manda e-mail e senha para `POST /api/auth/login` do IAM

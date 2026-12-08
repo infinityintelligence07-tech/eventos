@@ -5,6 +5,8 @@ import { iamControlDoAmbiente } from "@/core/integrations/iam-control";
 import { logger, withCorrelationId } from "@/core/logging";
 import { criarRepositorioColaboradores } from "@/modules/pessoas";
 
+import { executarHandlerDoJob } from "./falha-do-erro";
+import { marcaDoIam } from "./marca-do-iam";
 import { type ResumoColaboradores, sincronizarColaboradores } from "./sincronizar-colaboradores";
 import { garantirFila } from "./fila";
 
@@ -26,7 +28,7 @@ const COMPONENTE = "sincronizar-colaboradores";
 
 /** Contagens e nomes de campos. Conflito e bloqueio: só tipo e contagem, sem e-mail, nome, telefone ou id do IAM. */
 export function registrarResumoDeColaboradores(resumo: ResumoColaboradores): void {
-  const { ignorados, falhas, falhasDeTrava, loginsForaDoIam, ...contagens } = resumo;
+  const { ignorados, falhas, falhasDeTrava, ...contagens } = resumo;
   logger.info(
     { componente: COMPONENTE, ...contagens, ignorados: ignorados.length, falhas: falhas.length, falhasDeTrava: falhasDeTrava.length },
     "colaboradores sincronizados",
@@ -40,12 +42,40 @@ export function registrarResumoDeColaboradores(resumo: ResumoColaboradores): voi
   if (resumo.parametrosInvalidos > 0) {
     logger.error({ componente: COMPONENTE, sqlstate: "22023", contagem: resumo.parametrosInvalidos }, "parâmetro inválido na sincronização de colaboradores");
   }
-  if (ignorados.length) logger.warn({ componente: COMPONENTE, ignorados }, "colaboradores ignorados");
-  if (falhasDeTrava.length) {
-    logger.error({ componente: COMPONENTE, contagem: falhasDeTrava.length, falhasDeTrava }, "falha de trava na sincronização de colaboradores");
+  if (ignorados.length) {
+    logger.warn(
+      { componente: COMPONENTE, motivos: ignorados.map((item) => item.motivo), ...marcasDe(ignorados.map((item) => item.iamControlUserId)) },
+      "colaboradores ignorados",
+    );
   }
-  if (falhas.length) logger.error({ componente: COMPONENTE, falhas }, "colaboradores com falha");
-  logger.info({ componente: COMPONENTE, contagem: loginsForaDoIam.length, ids: loginsForaDoIam }, "logins ativos fora da lista do IAM");
+  if (falhasDeTrava.length) {
+    logger.error(
+      {
+        componente: COMPONENTE,
+        contagem: falhasDeTrava.length,
+        codigos: falhasDeTrava.map((item) => item.codigo),
+        ...marcasDe(falhasDeTrava.map((item) => item.iamControlUserId)),
+      },
+      "falha de trava na sincronização de colaboradores",
+    );
+  }
+  if (falhas.length) {
+    logger.error(
+      {
+        componente: COMPONENTE,
+        falhas: falhas.map(({ codigo, constraint, table, column }) => ({ codigo, constraint, table, column })),
+        ...marcasDe(falhas.map((item) => item.iamControlUserId)),
+      },
+      "colaboradores com falha",
+    );
+  }
+}
+
+/** Com chave, a marca truncada. Sem chave, o campo nem entra no objeto. */
+function marcasDe(ids: number[]): { marcas?: string[] } {
+  const marcas = ids.map((id) => marcaDoIam(id));
+  if (marcas.some((marca) => marca === undefined)) return {};
+  return { marcas: marcas.filter((marca): marca is string => marca !== undefined) };
 }
 
 /**
@@ -71,7 +101,7 @@ export async function executarSincronizacaoDeColaboradores(): Promise<ResumoCola
 
 async function handle(job: Job<object>): Promise<void> {
   await withCorrelationId(job.id, async () => {
-    await executarSincronizacaoDeColaboradores();
+    await executarHandlerDoJob(() => executarSincronizacaoDeColaboradores());
   });
 }
 

@@ -4,6 +4,8 @@ import type { ColaboradorRecebido } from "@/core/integrations/iam-control";
 import { logger } from "@/core/logging";
 import type { AcaoDoColaborador, LinhaDaSincronizacao, PlanoDoColaborador, RepositorioColaboradores } from "@/modules/pessoas";
 
+import { executarHandlerDoJob, FalhaDoJobError } from "../falha-do-erro";
+import { marcaDoIam } from "../marca-do-iam";
 import { concluirRodadaDeColaboradores, registrarResumoDeColaboradores } from "../sincronizar-colaboradores-job";
 import { type ResumoColaboradores, sincronizarColaboradores, sqlstate } from "../sincronizar-colaboradores";
 
@@ -34,9 +36,6 @@ function repositorio(porEmail: Record<string, LinhaDaSincronizacao | Error>): Re
       if (!resposta) throw new Error("sem mock");
       if (resposta instanceof Error) throw resposta;
       return resposta;
-    },
-    async listarLoginsAtivosForaDoIam() {
-      return [];
     },
   };
 }
@@ -158,11 +157,14 @@ describe("sincronizarColaboradores", () => {
     expect(resumo.semMudanca).toBe(1);
     expect(uma.planos).toHaveLength(2);
 
+    let vezes55 = 0;
     const duas = repositorio({});
     duas.salvarColaborador = async () => {
+      vezes55 += 1;
       throw erroComCodigo("55P03", "canceling statement due to lock timeout: ana@exemplo.test");
     };
     const resumo55 = await rodar([colaborador({ id: 1, email: "ana@exemplo.test" })], duas);
+    expect(vezes55).toBe(2);
     expect(resumo55.falhasDeTrava).toEqual([{ iamControlUserId: 1, codigo: "55P03" }]);
     expect(JSON.stringify(resumo55.falhasDeTrava)).not.toContain("ana@exemplo.test");
     expect(() => concluirRodadaDeColaboradores(resumo55)).toThrow(/1 falha/);
@@ -178,13 +180,13 @@ describe("sincronizarColaboradores", () => {
     };
     const lista = [
       colaborador({ id: 1, email: "um@exemplo.test" }),
-      colaborador({ id: 2, email: "meio@exemplo.test", nome: "Nome Do Meio", telefone: "11911112222" }),
+      colaborador({ id: 424242, email: "meio@exemplo.test", nome: "Nome Do Meio", telefone: "11911112222" }),
       colaborador({ id: 3, email: "tres@exemplo.test" }),
     ];
     const resumo = await rodar(lista, repo);
     expect(chamadas).toEqual(["um@exemplo.test", "meio@exemplo.test", "meio@exemplo.test", "tres@exemplo.test"]);
     expect(resumo.criados).toBe(2);
-    expect(resumo.falhasDeTrava).toEqual([{ iamControlUserId: 2, codigo: "40P01" }]);
+    expect(resumo.falhasDeTrava).toEqual([{ iamControlUserId: 424242, codigo: "40P01" }]);
     const info = vi.spyOn(logger, "info").mockImplementation(() => undefined);
     const warn = vi.spyOn(logger, "warn").mockImplementation(() => undefined);
     const error = vi.spyOn(logger, "error").mockImplementation(() => undefined);
@@ -194,7 +196,7 @@ describe("sincronizarColaboradores", () => {
     expect(texto).not.toContain("Nome Do Meio");
     expect(texto).not.toContain("11911112222");
     expect(texto).toContain("40P01");
-    expect(texto).toContain("2");
+    expect(texto).not.toContain("424242");
     info.mockRestore();
     warn.mockRestore();
     error.mockRestore();
@@ -276,12 +278,38 @@ describe("sincronizarColaboradores", () => {
     expect(JSON.stringify(resumo.falhas)).not.toContain("fulano.teste@exemplo.invalid");
   });
 
+  it("54000 gera o alerta, não repete e o handler entrega um erro sem o e-mail", async () => {
+    const error = vi.spyOn(logger, "error").mockImplementation(() => undefined);
+    let vezes = 0;
+    const repo = repositorio({});
+    repo.salvarColaborador = async () => {
+      vezes += 1;
+      throw erroComCodigo("54000", "limite de 50 desativações fulano.teste@exemplo.invalid");
+    };
+    const lancado = await executarHandlerDoJob(() =>
+      rodar([colaborador({ id: 515151, email: "ana@exemplo.test", nome: "Nome Limite" })], repo),
+    ).then(
+      () => undefined,
+      (erro: unknown) => erro,
+    );
+    expect(lancado).toBeInstanceOf(FalhaDoJobError);
+    expect(vezes).toBe(1);
+    expect(textoDoErro(lancado)).not.toContain("fulano.teste@exemplo.invalid");
+    expect(textoDoErro(lancado)).not.toContain("515151");
+    const texto = JSON.stringify(error.mock.calls);
+    expect(texto).toContain("sincronizacao.limite_desativacao_atingido");
+    expect(texto).toContain("54000");
+    expect(texto).not.toContain("fulano.teste@exemplo.invalid");
+    expect(texto).not.toContain("515151");
+    expect(texto).not.toContain("Nome Limite");
+    error.mockRestore();
+  });
+
   it("resultado desconhecido derrubado pelo repositório vira falha, não sucesso", async () => {
     const repo: RepositorioColaboradores = {
       salvarColaborador: async () => {
         throw new Error("Resultado de eventos.sincronizar_colaborador fora da lista.");
       },
-      listarLoginsAtivosForaDoIam: async () => [],
     };
     const resumo = await rodar([colaborador({ id: 1, email: "ana@exemplo.test" })], repo);
     expect(resumo.criados).toBe(0);
@@ -290,6 +318,24 @@ describe("sincronizarColaboradores", () => {
     expect(resumo.parametrosInvalidos).toBe(0);
   });
 });
+
+function textoDoErro(erro: unknown): string {
+  const partes: unknown[] = [];
+  const vistos = new Set<unknown>();
+  let atual: unknown = erro;
+  while (atual && typeof atual === "object" && !vistos.has(atual)) {
+    vistos.add(atual);
+    if (atual instanceof Error) {
+      const { message, name, stack, cause } = atual;
+      partes.push({ ...atual, message, name, stack });
+      atual = cause;
+    } else {
+      partes.push(atual);
+      break;
+    }
+  }
+  return JSON.stringify(partes);
+}
 
 describe("registrarResumoDeColaboradores", () => {
   beforeEach(() => {
@@ -310,7 +356,6 @@ describe("registrarResumoDeColaboradores", () => {
       conflitosDeVinculo: 3,
       reativacoesBloqueadas: 1,
       emailsEmUsoApagado: 0,
-      loginsForaDoIam: [],
       escalaveis: 0,
       campos: ["ativo"],
       ignorados: [],
@@ -333,5 +378,70 @@ describe("registrarResumoDeColaboradores", () => {
     expect(texto).not.toContain("iamControl");
     expect(texto).toContain("ativo");
     expect(info).not.toHaveBeenCalledWith(expect.anything(), expect.stringContaining("ana@"));
+  });
+
+  it("o id do IAM não aparece no logger", () => {
+    const anterior = process.env.EVENTOS_LOG_HMAC_KEY;
+    delete process.env.EVENTOS_LOG_HMAC_KEY;
+    const info = vi.spyOn(logger, "info").mockImplementation(() => undefined);
+    const warn = vi.spyOn(logger, "warn").mockImplementation(() => undefined);
+    const error = vi.spyOn(logger, "error").mockImplementation(() => undefined);
+    const resumo: ResumoColaboradores = {
+      lidos: 1,
+      criados: 0,
+      atualizados: 0,
+      desativados: 0,
+      semMudanca: 0,
+      inativosIgnorados: 0,
+      conflitosDeVinculo: 0,
+      reativacoesBloqueadas: 0,
+      emailsEmUsoApagado: 0,
+      escalaveis: 0,
+      campos: [],
+      ignorados: [{ iamControlUserId: 424242, motivo: "EMAIL_INVALIDO" }],
+      falhas: [{ iamControlUserId: 424242, codigo: "23505", constraint: "usuario_email_unique" }],
+      falhasDeTrava: [{ iamControlUserId: 424242, codigo: "40P01" }],
+      parametrosInvalidos: 0,
+    };
+    registrarResumoDeColaboradores(resumo);
+    const texto = JSON.stringify([...info.mock.calls, ...warn.mock.calls, ...error.mock.calls]);
+    expect(texto).not.toContain("424242");
+    expect(texto).not.toContain("marcas");
+    expect(texto).toContain("23505");
+    expect(texto).toContain("EMAIL_INVALIDO");
+    expect(texto).toContain("40P01");
+    if (anterior === undefined) delete process.env.EVENTOS_LOG_HMAC_KEY;
+    else process.env.EVENTOS_LOG_HMAC_KEY = anterior;
+  });
+
+  it("com a chave, o log leva a marca truncada e não o id", () => {
+    const anterior = process.env.EVENTOS_LOG_HMAC_KEY;
+    process.env.EVENTOS_LOG_HMAC_KEY = "chave-de-teste";
+    const info = vi.spyOn(logger, "info").mockImplementation(() => undefined);
+    const warn = vi.spyOn(logger, "warn").mockImplementation(() => undefined);
+    const error = vi.spyOn(logger, "error").mockImplementation(() => undefined);
+    const resumo: ResumoColaboradores = {
+      lidos: 1,
+      criados: 0,
+      atualizados: 0,
+      desativados: 0,
+      semMudanca: 0,
+      inativosIgnorados: 0,
+      conflitosDeVinculo: 0,
+      reativacoesBloqueadas: 0,
+      emailsEmUsoApagado: 0,
+      escalaveis: 0,
+      campos: [],
+      ignorados: [],
+      falhas: [{ iamControlUserId: 424242, codigo: "23505", constraint: "usuario_email_unique" }],
+      falhasDeTrava: [],
+      parametrosInvalidos: 0,
+    };
+    registrarResumoDeColaboradores(resumo);
+    const texto = JSON.stringify([...info.mock.calls, ...warn.mock.calls, ...error.mock.calls]);
+    expect(texto).toContain(marcaDoIam(424242, "chave-de-teste"));
+    expect(texto).not.toContain("424242");
+    if (anterior === undefined) delete process.env.EVENTOS_LOG_HMAC_KEY;
+    else process.env.EVENTOS_LOG_HMAC_KEY = anterior;
   });
 });
