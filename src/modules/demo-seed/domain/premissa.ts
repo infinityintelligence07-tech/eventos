@@ -32,18 +32,22 @@ export function conferirAceiteNumerico(n: number | undefined, aprovacao: string 
   return { n, aprovacao: texto };
 }
 
+/** No alvo local a flag não entra. Em produção vale a igualdade exata com N. */
+export function aceiteDaExecucao(alvo: "local" | "producao", n: number | undefined, aprovacao: string | undefined): AceiteDePessoasIam | null {
+  if (alvo !== "producao") return null;
+  return conferirAceiteNumerico(n, aprovacao);
+}
+
 /**
  * Nulo = a premissa se sustenta. Texto = o desvio que aborta o seed.
- * Sem a flag, pessoas_com_iam > 0 aborta. Com a flag, contagem 0 sempre segue;
- * contagem > 0 só segue se for exatamente N.
+ * Sem a flag, pessoas_com_iam > 0 aborta e contagem 0 segue.
+ * Com a flag (só no alvo de produção), qualquer contagem diferente de N aborta, maior ou menor.
  */
 export function desvioDaPremissa(lida: PremissaLida, aceite: AceiteDePessoasIam | null = null): string | null {
-  if (lida.pessoasComIam > 0) {
-    const aceito = aceite !== null && lida.pessoasComIam === aceite.n;
-    if (!aceito) {
-      if (!aceite) return `pessoa_evento com iam_control_user_id: ${lida.pessoasComIam} (possível dado real)`;
-      return `pessoas_com_iam contado=${lida.pessoasComIam} aceitar_pessoas_iam=${aceite.n}`;
-    }
+  if (aceite) {
+    if (lida.pessoasComIam !== aceite.n) return `pessoas_com_iam contado=${lida.pessoasComIam} aceitar_pessoas_iam=${aceite.n}`;
+  } else if (lida.pessoasComIam > 0) {
+    return `pessoa_evento com iam_control_user_id: ${lida.pessoasComIam} (possível dado real)`;
   }
   if (lida.sensivel > 0) return `sensivel tem ${lida.sensivel} linha(s)`;
   if (lida.mensagensEnviadasForaDoSeed > 0) return `mensagens ENVIADAS fora do manifesto: ${lida.mensagensEnviadasForaDoSeed}`;

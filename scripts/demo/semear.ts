@@ -1,4 +1,4 @@
-import { type AlvoDoComando, conferirAceiteNumerico, interpretarAceite, RecusaDaGuarda } from "@/modules/demo-seed";
+import { aceiteDaExecucao, type AlvoDoComando, interpretarAceite, RecusaDaGuarda } from "@/modules/demo-seed";
 
 import { semearNoBanco, type ResultadoDoSeed } from "./aplicar-seed";
 import { lerPrecheck, RecusaDaPremissa } from "./precheck";
@@ -11,7 +11,7 @@ export async function semearDemo(opcoes: OpcoesDoSeed): Promise<ResultadoDoSeed>
     registrarRecusa("ator-invalido");
     throw new Error("ator ausente ou inválido: passe --ator com o core.usuario do dono");
   }
-  const aceite = conferirAceiteNumerico(opcoes.aceitarPessoasIam, opcoes.aprovacao);
+  const aceite = aceiteDaExecucao(opcoes.alvo, opcoes.aceitarPessoasIam, opcoes.aprovacao);
   let sessao;
   try {
     sessao = await conectar(opcoes);
@@ -57,7 +57,7 @@ async function main(): Promise<number> {
     return 1;
   }
   try {
-    const aceite = interpretarAceite({ aceitar: argumento(argv, "--aceitar-pessoas-iam"), aprovacao: argumento(argv, "--aprovacao") });
+    const aceite = alvo === "producao" ? interpretarAceite({ aceitar: argumento(argv, "--aceitar-pessoas-iam"), aprovacao: argumento(argv, "--aprovacao") }) : null;
     const resultado = await semearDemo({
       url,
       alvo,

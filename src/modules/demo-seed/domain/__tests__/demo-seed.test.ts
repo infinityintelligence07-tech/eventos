@@ -7,7 +7,7 @@ import { APROVACAO_DO_USUARIO, deveRegistrarAuditoria } from "../auditoria";
 import { COMENTARIO_DE_PRODUCAO, comentarioConfere, conferirUrl, marcadorLocalConfere, sessaoDeProducaoConfere } from "../guarda";
 import { idDemo, namespaceConferido, uuidV5 } from "../ids";
 import { ESTADOS_DE_VOO, montarPlano } from "../plano";
-import { desvioDaPremissa, interpretarAceite } from "../premissa";
+import { aceiteDaExecucao, desvioDaPremissa, interpretarAceite } from "../premissa";
 
 const AGORA = new Date("2026-12-08T15:00:00Z");
 
@@ -68,8 +68,12 @@ describe("premissa e auditoria", () => {
     expect(desvioDaPremissa(com136, { n: 136, aprovacao: "texto da execução" })).toBeNull();
     expect(desvioDaPremissa({ ...limpa, pessoasComIam: 137 }, { n: 136, aprovacao: "texto da execução" })).toMatch(/contado=137/);
     expect(desvioDaPremissa({ ...limpa, pessoasComIam: 137 }, { n: 136, aprovacao: "texto da execução" })).toMatch(/aceitar_pessoas_iam=136/);
-    expect(desvioDaPremissa(limpa, { n: 7, aprovacao: "texto da execução" })).toBeNull();
+    expect(desvioDaPremissa({ ...limpa, pessoasComIam: 100 }, { n: 136, aprovacao: "texto da execução" })).toMatch(/contado=100/);
+    expect(desvioDaPremissa(limpa, { n: 7, aprovacao: "texto da execução" })).toMatch(/contado=0/);
     expect(desvioDaPremissa(limpa, { n: 0, aprovacao: "texto da execução" })).toBeNull();
+    expect(aceiteDaExecucao("local", 136, "texto")).toBeNull();
+    expect(aceiteDaExecucao("producao", 136, "texto")).toEqual({ n: 136, aprovacao: "texto" });
+    expect(() => aceiteDaExecucao("producao", 136, undefined)).toThrow(/aprovacao/);
   });
 
   it("a flag exige N inteiro e --aprovacao; o texto não fica fixo no código", () => {

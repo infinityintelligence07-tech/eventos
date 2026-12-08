@@ -3,8 +3,10 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { APROVACAO_DO_USUARIO } from "@/modules/demo-seed";
 import { type BancoDeTeste, criarBancoDeTeste, TEST_DATABASE_URL } from "@/test/banco";
 
-import { RecusaDaPremissa } from "../../../../scripts/demo/precheck";
+import { semearNoBanco } from "../../../../scripts/demo/aplicar-seed";
+import { lerPrecheck, RecusaDaPremissa } from "../../../../scripts/demo/precheck";
 import { semearDemo } from "../../../../scripts/demo/semear";
+import { conectar } from "../../../../scripts/demo/sessao";
 
 import { ATOR_DO_TESTE, marcarBanco, prepararSessaoDoSeed, urlDaSessaoDoSeed } from "./preparo";
 
@@ -32,7 +34,7 @@ describe.skipIf(!TEST_DATABASE_URL)("opção A: override de pessoas com IAM", ()
       [n],
     );
   };
-  const opcoes = (extra: { aceitarPessoasIam?: number; aprovacao?: string } = {}) => ({
+  const local = (extra: { aceitarPessoasIam?: number; aprovacao?: string } = {}) => ({
     url,
     alvo: "local" as const,
     atorUsuarioId: ATOR_DO_TESTE,
@@ -72,24 +74,20 @@ describe.skipIf(!TEST_DATABASE_URL)("opção A: override de pessoas com IAM", ()
     await teste?.encerrar();
   });
 
-  it("sem flag, contagem 136 aborta e não grava", async () => {
-    await definirIam(136);
-    await expect(semearDemo(opcoes())).rejects.toBeInstanceOf(RecusaDaPremissa);
-    expect(await linhasDoSeed()).toBe(0);
-  });
-
-  it("flag 136 com contagem 137 aborta e não grava", async () => {
-    await definirIam(137);
-    await expect(semearDemo(opcoes({ aceitarPessoasIam: 136, aprovacao: TEXTO }))).rejects.toBeInstanceOf(RecusaDaPremissa);
-    expect(await linhasDoSeed()).toBe(0);
-  });
-
-  it("flag 136 com contagem 136 grava, audita N e não muda o md5 das pessoas", async () => {
+  it("136/136 passa, grava N e a contagem, e não muda o md5 das pessoas", async () => {
     await definirIam(136);
     const antes = await md5DasPessoas();
-    const resultado = await semearDemo(opcoes({ aceitarPessoasIam: 136, aprovacao: TEXTO }));
-    expect(resultado.inseridos).toBeGreaterThan(0);
-    expect(resultado.auditoria).toBe(true);
+    const sessao = await conectar({ url, alvo: "local" });
+    try {
+      const aceite = { n: 136, aprovacao: TEXTO };
+      const precheck = await lerPrecheck(sessao.cliente, aceite);
+      expect(precheck.pessoasComIam).toBe(136);
+      const resultado = await semearNoBanco(sessao.cliente, ATOR_DO_TESTE, precheck, sessao.contexto, aceite);
+      expect(resultado.inseridos).toBeGreaterThan(0);
+      expect(resultado.auditoria).toBe(true);
+    } finally {
+      await sessao.cliente.end();
+    }
     const auditoria = (await teste.sql(
       `select dados->>'aceitar_pessoas_iam' as n, dados->>'pessoas_com_iam' as contado, dados->>'aprovacao' as aprovacao
          from eventos.registro_acao where acao = 'SEED_DEMO_EXECUTADO'`,
@@ -100,18 +98,54 @@ describe.skipIf(!TEST_DATABASE_URL)("opção A: override de pessoas com IAM", ()
     expect(await md5DasPessoas()).toEqual(antes);
   });
 
-  it("contagem 0 segue com qualquer N", async () => {
-    await definirIam(0);
-    const resultado = await semearDemo(opcoes({ aceitarPessoasIam: 7, aprovacao: TEXTO }));
-    expect(resultado.execucao).toMatch(/^[0-9a-f-]{36}$/);
+  it("136/137 aborta e não grava mais nada", async () => {
+    await definirIam(137);
+    const antes = await linhasDoSeed();
+    const sessao = await conectar({ url, alvo: "local" });
+    try {
+      await expect(lerPrecheck(sessao.cliente, { n: 136, aprovacao: TEXTO })).rejects.toBeInstanceOf(RecusaDaPremissa);
+    } finally {
+      await sessao.cliente.end();
+    }
+    expect(await linhasDoSeed()).toBe(antes);
   });
 
-  it("flag sem --aprovacao ou com N inválido aborta", async () => {
+  it("contagem menor que N aborta", async () => {
+    await definirIam(100);
+    const sessao = await conectar({ url, alvo: "local" });
+    try {
+      await expect(lerPrecheck(sessao.cliente, { n: 136, aprovacao: TEXTO })).rejects.toThrow(/contado=100/);
+    } finally {
+      await sessao.cliente.end();
+    }
+  });
+
+  it("sem flag e com contagem > 0 aborta", async () => {
     await definirIam(136);
     const antes = await linhasDoSeed();
-    await expect(semearDemo(opcoes({ aceitarPessoasIam: 136 }))).rejects.toThrow(/aprovacao/);
-    await expect(semearDemo(opcoes({ aceitarPessoasIam: -1, aprovacao: TEXTO }))).rejects.toThrow(/aceitar-pessoas-iam/);
-    await expect(semearDemo(opcoes({ aceitarPessoasIam: 1.5, aprovacao: TEXTO }))).rejects.toThrow(/aceitar-pessoas-iam/);
+    await expect(semearDemo(local())).rejects.toBeInstanceOf(RecusaDaPremissa);
     expect(await linhasDoSeed()).toBe(antes);
+  });
+
+  it("contagem 0 passa", async () => {
+    await definirIam(0);
+    const sessao = await conectar({ url, alvo: "local" });
+    try {
+      const precheck = await lerPrecheck(sessao.cliente, null);
+      expect(precheck.pessoasComIam).toBe(0);
+    } finally {
+      await sessao.cliente.end();
+    }
+    await expect(semearDemo(local())).resolves.toEqual(expect.objectContaining({ inseridos: 0 }));
+  });
+
+  it("no alvo local a flag é ignorada", async () => {
+    await definirIam(136);
+    const antes = await linhasDoSeed();
+    await expect(semearDemo(local({ aceitarPessoasIam: 136, aprovacao: TEXTO }))).rejects.toBeInstanceOf(RecusaDaPremissa);
+    await expect(semearDemo(local({ aceitarPessoasIam: -1 }))).rejects.toBeInstanceOf(RecusaDaPremissa);
+    expect(await linhasDoSeed()).toBe(antes);
+    await definirIam(0);
+    await expect(semearDemo(local({ aceitarPessoasIam: 7 }))).resolves.toEqual(expect.objectContaining({ inseridos: 0 }));
   });
 });

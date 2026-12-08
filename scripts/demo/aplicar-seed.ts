@@ -279,10 +279,12 @@ export async function semearNoBanco(
               case when e.fim < now() then 'PASSADO' when e.inicio <= now() then 'CORRENTE' else 'FUTURO' end as fase
          from eventos.evento e
         where e.deleted_at is null and e.status <> 'CANCELADO'
-          and e.inicio between now() - interval '180 days' and now() + interval '28 days'`,
+          and e.inicio between now() - interval '180 days' and now() + interval '28 days'
+        order by e.id`,
     );
     const ocupados = await cliente.query<{ escala_id: string; pessoa_id: string }>(
-      "select escala_id, pessoa_id from eventos.convocacao",
+      `select c.escala_id, c.pessoa_id from eventos.convocacao c
+          where not exists (select 1 from eventos.seed_item s where s.tabela = 'convocacao' and s.pk = c.id and s.removido_em is null)`,
     );
     const pessoas = await cliente.query<{ pessoa_id: string }>("select pessoa_id from eventos.pessoa_evento order by pessoa_id");
     const hoteis = await cliente.query<{ id: string }>("select id from eventos.local where tipo = 'HOTEL' and deleted_at is null order by id");

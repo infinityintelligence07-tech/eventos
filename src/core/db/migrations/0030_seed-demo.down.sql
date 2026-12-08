@@ -18,6 +18,9 @@ BEGIN
     RAISE EXCEPTION 'seed_item ainda tem linhas semeadas não removidas; rode a limpeza antes' USING ERRCODE = '55000';
   END IF;
 END $$;
+-- Migrador CREATEROLE sem superusuário: DROP FUNCTION e DROP OWNED exigem os privilégios do dono (INHERIT). Associação temporária, na mesma transação; o DROP ROLE ao final a leva embora e um ROLLBACK a desfaz.
+GRANT app_eventos_seed TO CURRENT_USER WITH INHERIT TRUE, SET TRUE;
+GRANT app_eventos_seed_precheck TO CURRENT_USER WITH INHERIT TRUE, SET TRUE;
 DO $$
 DECLARE politica record;
 BEGIN

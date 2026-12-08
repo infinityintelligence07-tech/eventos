@@ -182,10 +182,16 @@ $fn$;
 --> statement-breakpoint
 GRANT CREATE ON SCHEMA eventos TO app_eventos_seed_precheck;
 --> statement-breakpoint
-ALTER FUNCTION eventos.seed_precheck() OWNER TO app_eventos_seed_precheck;
---> statement-breakpoint
-REVOKE CREATE ON SCHEMA eventos FROM app_eventos_seed_precheck;
---> statement-breakpoint
+-- Privilégios da função ficam ANTES da troca de dono: depois dela o migrador deixa de ser dono e o GRANT/REVOKE viraria no-op (WARNING) se ele não for superusuário.
 REVOKE ALL ON FUNCTION eventos.seed_precheck() FROM PUBLIC;
 --> statement-breakpoint
 GRANT EXECUTE ON FUNCTION eventos.seed_precheck() TO app_eventos_seed;
+--> statement-breakpoint
+-- Migrador CREATEROLE sem superusuário (postgres do Supabase): ALTER OWNER exige poder fazer SET ROLE no novo dono. A associação é temporária: vive só nesta transação (um ROLLBACK desfaz o GRANT) e é revogada logo depois.
+GRANT app_eventos_seed_precheck TO CURRENT_USER WITH SET TRUE, INHERIT FALSE;
+--> statement-breakpoint
+ALTER FUNCTION eventos.seed_precheck() OWNER TO app_eventos_seed_precheck;
+--> statement-breakpoint
+REVOKE app_eventos_seed_precheck FROM CURRENT_USER;
+--> statement-breakpoint
+REVOKE CREATE ON SCHEMA eventos FROM app_eventos_seed_precheck;

@@ -12,17 +12,32 @@ export const SENHA_DA_SESSAO_DE_TESTE = "seed-teste-local";
  * Sessão sem superusuário, BYPASSRLS nem CREATEROLE, membro de app_eventos_seed.
  * O papel do seed continua NOLOGIN: a 0030 aborta se ele nascer com LOGIN, e o papel é do cluster.
  */
+async function tentarDeNovo(trabalho: () => Promise<void>): Promise<void> {
+  for (let tentativa = 0; tentativa < 6; tentativa += 1) {
+    try {
+      await trabalho();
+      return;
+    } catch (erro) {
+      const mensagem = erro instanceof Error ? erro.message : String(erro);
+      if (!mensagem.includes("tuple concurrently updated") || tentativa === 5) throw erro;
+      await new Promise((resolver) => setTimeout(resolver, 25 * (tentativa + 1)));
+    }
+  }
+}
+
 export async function prepararSessaoDoSeed(sql: Sql, ator = ATOR_DO_TESTE): Promise<void> {
-  await sql(`do $$ begin
-    if not exists (select 1 from pg_catalog.pg_roles where rolname = 'eventos_seed_sessao') then
-      create role eventos_seed_sessao login password '${SENHA_DA_SESSAO_DE_TESTE}' nosuperuser nobypassrls nocreaterole nocreatedb;
-    end if;
-  end $$`);
-  await sql(
-    `alter role eventos_seed_sessao with login password '${SENHA_DA_SESSAO_DE_TESTE}' nosuperuser nobypassrls nocreaterole nocreatedb`,
-  );
-  await sql("grant app_eventos_seed to eventos_seed_sessao");
-  await sql(`comment on role app_eventos_seed is 'ator=${ator}'`);
+  await tentarDeNovo(async () => {
+    await sql(`do $$ begin
+      if not exists (select 1 from pg_catalog.pg_roles where rolname = 'eventos_seed_sessao') then
+        create role eventos_seed_sessao login password '${SENHA_DA_SESSAO_DE_TESTE}' nosuperuser nobypassrls nocreaterole nocreatedb;
+      end if;
+    end $$`);
+    await sql(
+      `alter role eventos_seed_sessao with login password '${SENHA_DA_SESSAO_DE_TESTE}' nosuperuser nobypassrls nocreaterole nocreatedb`,
+    );
+    await sql("grant app_eventos_seed to eventos_seed_sessao");
+    await sql(`comment on role app_eventos_seed is 'ator=${ator}'`);
+  });
 }
 
 export function urlDaSessaoDoSeed(adminUrl: string, banco: string): string {
