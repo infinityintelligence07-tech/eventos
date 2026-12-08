@@ -147,7 +147,7 @@ obrigatória com `EVENTOS_ESCRITA=producao`: papel `app_eventos`, pooler 6543, c
 `EVENTOS_ESCRITA` (opcional; `producao` liga a escrita; ausente = sem escrita fora do modo local ou de teste),
 `IAM_CONTROL_URL`, `IAM_CONTROL_EVENTOS_TOKEN` (worker), `LOG_LEVEL`; no web, também `NEXT_PUBLIC_SUPABASE_URL`,
 `NEXT_PUBLIC_SUPABASE_ANON_KEY` e `EVENTOS_URL_PUBLICA` (ver "Login"). Nunca `EVENTOS_MODO=local` nem `SUPABASE_SERVICE_ROLE_KEY`; `EVENTOS_MODO=demo` só na demo sem login (docs/10).
-No boot, cada processo confere `session_user` uma vez: leitura `app_eventos_leitura`, escrita `app_eventos`, worker `app_eventos_worker`. Em produção um papel diferente impede a subida; no modo local e no de teste, só avisa. O log não leva URL, senha nem host.
+No boot, cada processo confere `session_user` uma vez. O padrão exige o papel e recusa qualquer outro. `PERMITIR_POSTGRES_ATE_2B=1` só em produção transforma o papel `postgres` na `DATABASE_URL` e na `WORKER_DATABASE_URL` em aviso, sem URL, senha nem host no log. Sem essa env, ou fora de produção, o boot recusa esse papel. `DATABASE_URL_LEITURA` (`app_eventos_leitura`) e `DATABASE_URL_ESCRITA` (`app_eventos`) continuam estritos. No modo local e no de teste a flag não muda nada: papel diferente só avisa. Provisório: quando o PR #70 entrar, `src/core/db/papel-da-sessao.ts` sai e `urls.ts` assume esta env. O DevOps remove a env na etapa 2b.
 Opcionais no web, para o anexo de comprovantes: as cinco `COMPROVANTES_S3_*` (abaixo).
 
 ### Comprovantes de custo

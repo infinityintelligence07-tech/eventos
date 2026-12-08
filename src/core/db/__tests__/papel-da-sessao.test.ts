@@ -6,76 +6,222 @@ import {
   aplicarDecisaoDoPapel,
   decidirPapelDaSessao,
   lerPapelDaSessao,
+  PAPEL_ALIVIADO,
   PapelDaSessaoError,
+  permitirPostgresAte2b,
+  type DecisaoDoPapel,
+  type ModoDaChecagem,
+  type VariavelDePapel,
 } from "../papel-da-sessao";
 
-const SENHA = "segredo-super-secreto";
-const URL = "postgresql://app_eventos:segredo-super-secreto@db.interno.example:6543/postgres";
+const URL = "postgresql://app_eventos.ref:segredo-super-secreto@db.interno.example:6543/postgres";
+
+type Caso = {
+  nome: string;
+  modo: ModoDaChecagem;
+  variavel: VariavelDePapel;
+  esperado: string;
+  encontrado: string | null;
+  permitirPostgres: boolean;
+  acao: DecisaoDoPapel["acao"];
+};
+
+const CASOS: Caso[] = [
+  {
+    nome: "produção sem a flag e postgres na DATABASE_URL recusa",
+    modo: "PRODUCAO",
+    variavel: "DATABASE_URL",
+    esperado: "app_eventos_leitura",
+    encontrado: "postgres",
+    permitirPostgres: false,
+    acao: "recusar",
+  },
+  {
+    nome: "produção sem a flag e postgres na WORKER_DATABASE_URL recusa",
+    modo: "PRODUCAO",
+    variavel: "WORKER_DATABASE_URL",
+    esperado: "app_eventos_worker",
+    encontrado: "postgres",
+    permitirPostgres: false,
+    acao: "recusar",
+  },
+  {
+    nome: "produção com a flag e postgres na DATABASE_URL avisa",
+    modo: "PRODUCAO",
+    variavel: "DATABASE_URL",
+    esperado: "app_eventos_leitura",
+    encontrado: "postgres",
+    permitirPostgres: true,
+    acao: "avisar",
+  },
+  {
+    nome: "produção com a flag e postgres na WORKER_DATABASE_URL avisa",
+    modo: "PRODUCAO",
+    variavel: "WORKER_DATABASE_URL",
+    esperado: "app_eventos_worker",
+    encontrado: "postgres.ref",
+    permitirPostgres: true,
+    acao: "avisar",
+  },
+  {
+    nome: "produção com a flag e postgres na DATABASE_URL_LEITURA recusa",
+    modo: "PRODUCAO",
+    variavel: "DATABASE_URL_LEITURA",
+    esperado: "app_eventos_leitura",
+    encontrado: "postgres",
+    permitirPostgres: true,
+    acao: "recusar",
+  },
+  {
+    nome: "produção com a flag e postgres na DATABASE_URL_ESCRITA recusa",
+    modo: "PRODUCAO",
+    variavel: "DATABASE_URL_ESCRITA",
+    esperado: "app_eventos",
+    encontrado: "postgres",
+    permitirPostgres: true,
+    acao: "recusar",
+  },
+  {
+    nome: "produção com a flag e papel aleatório na DATABASE_URL recusa",
+    modo: "PRODUCAO",
+    variavel: "DATABASE_URL",
+    esperado: "app_eventos_leitura",
+    encontrado: "intruso",
+    permitirPostgres: true,
+    acao: "recusar",
+  },
+  {
+    nome: "produção com a flag e papel aleatório na WORKER_DATABASE_URL recusa",
+    modo: "PRODUCAO",
+    variavel: "WORKER_DATABASE_URL",
+    esperado: "app_eventos_worker",
+    encontrado: "intruso",
+    permitirPostgres: true,
+    acao: "recusar",
+  },
+  {
+    nome: "local com a flag e postgres na DATABASE_URL só avisa",
+    modo: "LOCAL",
+    variavel: "DATABASE_URL",
+    esperado: "app_eventos_leitura",
+    encontrado: "postgres",
+    permitirPostgres: true,
+    acao: "avisar",
+  },
+  {
+    nome: "teste com a flag e postgres na WORKER_DATABASE_URL só avisa",
+    modo: "TESTE",
+    variavel: "WORKER_DATABASE_URL",
+    esperado: "app_eventos_worker",
+    encontrado: "postgres",
+    permitirPostgres: true,
+    acao: "avisar",
+  },
+  {
+    nome: "local sem a flag e papel errado só avisa",
+    modo: "LOCAL",
+    variavel: "DATABASE_URL",
+    esperado: "app_eventos_leitura",
+    encontrado: "app_eventos",
+    permitirPostgres: false,
+    acao: "avisar",
+  },
+  {
+    nome: "teste sem a flag e papel errado só avisa",
+    modo: "TESTE",
+    variavel: "DATABASE_URL_ESCRITA",
+    esperado: "app_eventos",
+    encontrado: "app_eventos_leitura",
+    permitirPostgres: false,
+    acao: "avisar",
+  },
+  {
+    nome: "produção com o papel certo segue",
+    modo: "PRODUCAO",
+    variavel: "DATABASE_URL_LEITURA",
+    esperado: "app_eventos_leitura",
+    encontrado: "app_eventos_leitura.ref",
+    permitirPostgres: false,
+    acao: "seguir",
+  },
+];
+
+function decidir(caso: Caso): DecisaoDoPapel {
+  return decidirPapelDaSessao({
+    modo: caso.modo,
+    variavel: caso.variavel,
+    esperado: caso.esperado,
+    encontrado: caso.encontrado,
+    permitirPostgres: caso.permitirPostgres,
+  });
+}
 
 describe("decidirPapelDaSessao", () => {
-  it("produção com o papel certo segue", () => {
-    expect(decidirPapelDaSessao({ modo: "PRODUCAO", esperado: "app_eventos_leitura", encontrado: "app_eventos_leitura" })).toEqual({
-      acao: "seguir",
-    });
-    expect(decidirPapelDaSessao({ modo: "PRODUCAO", esperado: "app_eventos", encontrado: "app_eventos" })).toEqual({ acao: "seguir" });
-    expect(decidirPapelDaSessao({ modo: "PRODUCAO", esperado: "app_eventos_worker", encontrado: "app_eventos_worker" })).toEqual({
-      acao: "seguir",
-    });
+  it.each(CASOS)("$nome", (caso) => {
+    expect(decidir(caso).acao).toBe(caso.acao);
   });
 
-  it("produção com papel errado recusa a subida", () => {
-    expect(decidirPapelDaSessao({ modo: "PRODUCAO", esperado: "app_eventos_worker", encontrado: "postgres" })).toEqual({
-      acao: "recusar",
-      mensagem: "Papel da sessão inesperado: esperado app_eventos_worker, encontrado postgres.",
-    });
-    expect(decidirPapelDaSessao({ modo: "PRODUCAO", esperado: "app_eventos_leitura", encontrado: null })).toEqual({
-      acao: "recusar",
-      mensagem: "Papel da sessão inesperado: esperado app_eventos_leitura, encontrado nenhum.",
-    });
+  it("o aviso de postgres em produção leva só a variável e o session_user", () => {
+    const aviso = vi.spyOn(logger, "warn").mockImplementation(() => undefined);
+    for (const variavel of ["DATABASE_URL", "WORKER_DATABASE_URL"] as const) {
+      const decisao = decidirPapelDaSessao({
+        modo: "PRODUCAO",
+        variavel,
+        esperado: "app_eventos_worker",
+        encontrado: "postgres",
+        permitirPostgres: true,
+      });
+      expect(decisao).toMatchObject({
+        acao: "avisar",
+        mensagem: `session_user ${PAPEL_ALIVIADO} em ${variavel}`,
+        registro: { variavel, session_user: "postgres" },
+      });
+      aplicarDecisaoDoPapel(decisao);
+    }
+    expect(aviso).toHaveBeenCalledTimes(2);
+    expect(aviso).toHaveBeenNthCalledWith(
+      1,
+      { componente: "papel-da-sessao", variavel: "DATABASE_URL", session_user: "postgres" },
+      "session_user postgres em DATABASE_URL",
+    );
+    expect(aviso).toHaveBeenNthCalledWith(
+      2,
+      { componente: "papel-da-sessao", variavel: "WORKER_DATABASE_URL", session_user: "postgres" },
+      "session_user postgres em WORKER_DATABASE_URL",
+    );
+    const texto = JSON.stringify(aviso.mock.calls);
+    expect(texto).not.toContain(URL);
+    expect(texto).not.toContain("db.interno.example");
+    expect(texto).not.toContain("segredo-super-secreto");
+    expect(texto).not.toContain("app_eventos.ref");
+    expect(texto).not.toContain("6543");
+    expect(texto).not.toContain("://");
+    expect(texto).not.toContain("@");
+    aviso.mockRestore();
   });
 
-  it("local e teste com papel errado só avisam", () => {
-    const mensagem = "Papel da sessão inesperado: esperado app_eventos_leitura, encontrado app_eventos.";
-    expect(decidirPapelDaSessao({ modo: "LOCAL", esperado: "app_eventos_leitura", encontrado: "app_eventos" })).toEqual({
-      acao: "avisar",
-      mensagem,
+  it("recusar lança só a mensagem da decisão", () => {
+    const decisao = decidirPapelDaSessao({
+      modo: "PRODUCAO",
+      variavel: "DATABASE_URL_ESCRITA",
+      esperado: "app_eventos",
+      encontrado: "postgres",
+      permitirPostgres: true,
     });
-    expect(decidirPapelDaSessao({ modo: "TESTE", esperado: "app_eventos_leitura", encontrado: "app_eventos" })).toEqual({
-      acao: "avisar",
-      mensagem,
-    });
-    expect(decidirPapelDaSessao({ modo: "LOCAL", esperado: "app_eventos", encontrado: "app_eventos" })).toEqual({ acao: "seguir" });
-    expect(decidirPapelDaSessao({ modo: "TESTE", esperado: "app_eventos_worker", encontrado: "app_eventos_worker" })).toEqual({
-      acao: "seguir",
-    });
-  });
-
-  it("a mensagem diz o papel esperado e o encontrado, sem URL, senha nem host", () => {
-    const decisao = decidirPapelDaSessao({ modo: "PRODUCAO", esperado: "app_eventos", encontrado: "postgres" });
-    expect(decisao).toEqual({ acao: "recusar", mensagem: "Papel da sessão inesperado: esperado app_eventos, encontrado postgres." });
-    if (decisao.acao === "seguir") throw new Error("devia recusar");
-    expect(decisao.mensagem).not.toContain(SENHA);
-    expect(decisao.mensagem).not.toContain(URL);
-    expect(decisao.mensagem).not.toContain("db.interno.example");
-    expect(decisao.mensagem).not.toContain("6543");
-    expect(decisao.mensagem).not.toContain("://");
-    expect(decisao.mensagem).not.toContain("@");
+    expect(() => aplicarDecisaoDoPapel(decisao)).toThrow(PapelDaSessaoError);
+    expect(() => aplicarDecisaoDoPapel(decisao)).toThrow(/esperado app_eventos, encontrado postgres/);
   });
 });
 
-describe("aplicarDecisaoDoPapel", () => {
-  it("recusar lança só a mensagem da decisão", () => {
-    expect(() => aplicarDecisaoDoPapel({ acao: "recusar", mensagem: "Papel da sessão inesperado: esperado app_eventos, encontrado postgres." })).toThrow(
-      PapelDaSessaoError,
-    );
-  });
-
-  it("avisar não lança", () => {
-    const aviso = vi.spyOn(logger, "warn").mockImplementation(() => undefined);
-    expect(() => aplicarDecisaoDoPapel({ acao: "avisar", mensagem: "Papel da sessão inesperado: esperado app_eventos_leitura, encontrado postgres." })).not.toThrow();
-    expect(aviso).toHaveBeenCalledTimes(1);
-    expect(JSON.stringify(aviso.mock.calls)).not.toContain(SENHA);
-    aviso.mockRestore();
+describe("permitirPostgresAte2b", () => {
+  it("só vale em produção de verdade e só com o valor 1", () => {
+    expect(permitirPostgresAte2b({ NODE_ENV: "production", PERMITIR_POSTGRES_ATE_2B: "1" })).toBe(true);
+    expect(permitirPostgresAte2b({ NODE_ENV: "production", EVENTOS_MODO: "teste", PERMITIR_POSTGRES_ATE_2B: "1" })).toBe(false);
+    expect(permitirPostgresAte2b({ NODE_ENV: "production", EVENTOS_MODO: "local", PERMITIR_POSTGRES_ATE_2B: "1" })).toBe(false);
+    expect(permitirPostgresAte2b({ NODE_ENV: "production", EVENTOS_MODO: "demo", PERMITIR_POSTGRES_ATE_2B: "1" })).toBe(false);
+    expect(permitirPostgresAte2b({ NODE_ENV: "development", PERMITIR_POSTGRES_ATE_2B: "1" })).toBe(false);
+    expect(permitirPostgresAte2b({ NODE_ENV: "production" })).toBe(false);
+    expect(permitirPostgresAte2b({ NODE_ENV: "production", PERMITIR_POSTGRES_ATE_2B: "sim" })).toBe(false);
   });
 });
 

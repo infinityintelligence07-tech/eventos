@@ -7,6 +7,12 @@ const environmentSchema = z.object({
     .string()
     .optional()
     .transform((value) => (value === "" ? undefined : value)),
+  // Provisório até o PR #70: urls.ts assume esta env. Só "1" em produção de verdade alivia o papel
+  // postgres na DATABASE_URL e na WORKER_DATABASE_URL. Outro valor, ou fora de produção, não relaxa.
+  PERMITIR_POSTGRES_ATE_2B: z
+    .string()
+    .optional()
+    .transform((value) => (value === "" ? undefined : value)),
   // IAM Control: leitura das turmas (GET /api/webhooks/eventos/turmas), token exclusivo do Eventos.
   IAM_CONTROL_URL: z
     .string()

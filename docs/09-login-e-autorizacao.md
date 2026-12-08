@@ -448,7 +448,7 @@ transacao<T>(ator: AtorDaEscrita, trabalho: (tx: Executor) => Promise<T>): Promi
 Nenhum dos papéis do app: `sensivel`, `gh`, `auditoria`, `auth`, `storage`, `pgboss`, DDL (`CREATE`), `TRUNCATE`,
 `REFERENCES`, `TRIGGER`. Todos `NOINHERIT`, `NOCREATEDB`, `NOCREATEROLE`.
 
-O worker usa `app_eventos_worker` quando `WORKER_DATABASE_URL` existe (pg-boss no schema `pgboss_eventos`, porta 5432 por causa do LISTEN). A sincronização de colaboradores não escreve em `core.usuario` nem em `core.pessoa`: chama `eventos.sincronizar_colaborador` uma vez por colaborador. O corpo, o dono e os grants dessa função são do Dados (migration do Eventos e proposta do GH) e não estão neste repositório. No boot, o processo confere `session_user` e, em produção, não sobe com outro papel. `health.ts` e `processo.ts` (leitura da versão) continuam no pool da `DATABASE_URL`.
+O worker usa `app_eventos_worker` quando `WORKER_DATABASE_URL` existe (pg-boss no schema `pgboss_eventos`, porta 5432 por causa do LISTEN). A sincronização de colaboradores não escreve em `core.usuario` nem em `core.pessoa`: chama `eventos.sincronizar_colaborador` uma vez por colaborador. O corpo, o dono e os grants dessa função são do Dados (migration do Eventos e proposta do GH) e não estão neste repositório. No boot, o processo confere `session_user`. Em produção o padrão recusa papel diferente; `PERMITIR_POSTGRES_ATE_2B=1` só avisa `postgres` na `DATABASE_URL` e na `WORKER_DATABASE_URL` (provisório, até o `urls.ts` do PR #70). `health.ts` e `processo.ts` (leitura da versão) continuam no pool da `DATABASE_URL`.
 
 ### 6.2 Como convive com o Supabase
 

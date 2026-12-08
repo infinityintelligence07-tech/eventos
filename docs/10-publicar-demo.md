@@ -90,7 +90,7 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY=sb_publishable_6xd4FjpJcUNtKcpUYoRsKg_sctjPGE4
 LOG_LEVEL=info
 ```
 
-Sem `EVENTOS_MODO`. Worker (serviço no Easypanel, mesmo repositório, Construção › Dockerfile › Arquivo `Dockerfile.worker`): `WORKER_DATABASE_URL` (session pooler, porta 5432, papel `app_eventos_worker`), `DATABASE_URL` (o boot da web não é o deste processo; sem a URL do worker o código cai na `DATABASE_URL` e, em produção, a checagem de `session_user` recusa subir se o papel não for `app_eventos_worker`), `IAM_CONTROL_URL`,
+Sem `EVENTOS_MODO`. O boot confere `session_user`. `PERMITIR_POSTGRES_ATE_2B=1` só avisa o papel `postgres` na `DATABASE_URL` e na `WORKER_DATABASE_URL`, e só em produção; o DevOps remove essa env na etapa 2b. `DATABASE_URL_LEITURA` e `DATABASE_URL_ESCRITA` não entram nesse aviso. Provisório: o PR #70 troca `papel-da-sessao.ts` por `urls.ts`. Worker (serviço no Easypanel, mesmo repositório, Construção › Dockerfile › Arquivo `Dockerfile.worker`): `WORKER_DATABASE_URL` (session pooler, porta 5432, papel `app_eventos_worker`; até a 2b pode continuar `postgres` com a env acima), `DATABASE_URL`, `IAM_CONTROL_URL`,
 `IAM_CONTROL_EVENTOS_TOKEN` e `LOG_LEVEL`. A imagem do worker define `EVENTOS_PROCESSO=worker`, que dispensa as variáveis do
 login (o worker não tem tela). Trocar o `EVENTOS_SESSAO_SEGREDO` desloga todo mundo que entrou com senha.
 

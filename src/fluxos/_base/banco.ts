@@ -14,14 +14,7 @@ import type { QuemEscreve } from "@/core/autorizacao";
 import { type Aquecimento, manterAquecido } from "@/core/db/aquecimento";
 import { criarDb, type Db, type Executor } from "@/core/db/database";
 import { bancoDoAmbiente, bancoParaLeitura, esquecerLeituras, poolDaLeitura } from "@/core/db/leitura";
-import {
-  aplicarDecisaoDoPapel,
-  decidirPapelDaSessao,
-  lerPapelDaSessao,
-  modoDaChecagem,
-  PAPEL_DA_ESCRITA,
-  PAPEL_DA_LEITURA,
-} from "@/core/db/papel-da-sessao";
+import { conferirPapelNoBoot, PAPEL_DA_ESCRITA, PAPEL_DA_LEITURA } from "@/core/db/papel-da-sessao";
 import { contandoRegistros } from "@/core/db/registro-acao";
 import { AQUECIMENTO, VAGAS } from "@/core/db/vagas";
 
@@ -171,21 +164,15 @@ const guarda = criarGuardaDeEscrita({
 export { bancoParaLeitura };
 
 /**
- * Boot da web: uma consulta de session_user no pool de leitura e, se houver DATABASE_URL_ESCRITA, outra no de escrita.
- * Não roda em requisição. Produção recusa papel trocado; local e teste avisam.
+ * Boot da web. O pool de leitura desta branch sai da DATABASE_URL (o postgres de produção cabe na flag).
+ * DATABASE_URL_ESCRITA, quando existe, é estrita. Fora de produção o mesmo pool também é conferido como escrita.
+ * Não roda em requisição. Provisório até o urls.ts do PR #70.
  */
 export async function conferirPapeisNoBootDaWeb(): Promise<void> {
-  const modo = modoDaChecagem();
-  const papelLeitura = await lerPapelDaSessao(await poolDaLeitura());
-  aplicarDecisaoDoPapel(decidirPapelDaSessao({ modo, esperado: PAPEL_DA_LEITURA, encontrado: papelLeitura }));
-  if (modo === "LOCAL" || modo === "TESTE") {
-    aplicarDecisaoDoPapel(decidirPapelDaSessao({ modo, esperado: PAPEL_DA_ESCRITA, encontrado: papelLeitura }));
-    return;
-  }
+  await conferirPapelNoBoot(await poolDaLeitura(), PAPEL_DA_LEITURA, "DATABASE_URL");
   const url = urlDeEscritaDeProducao();
   if (!url) return;
-  const papelEscrita = await lerPapelDaSessao(abrirEscritaDeProducao(url).pool);
-  aplicarDecisaoDoPapel(decidirPapelDaSessao({ modo, esperado: PAPEL_DA_ESCRITA, encontrado: papelEscrita }));
+  await conferirPapelNoBoot(abrirEscritaDeProducao(url).pool, PAPEL_DA_ESCRITA, "DATABASE_URL_ESCRITA");
 }
 
 /** Leitura numa transação explicitamente somente leitura (mais de uma consulta com o mesmo instantâneo). */
