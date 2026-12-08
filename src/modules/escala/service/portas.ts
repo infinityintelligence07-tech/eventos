@@ -13,6 +13,10 @@ export type EventoTravado = {
   /** Masterclass não passa pela aprovação da líder. */
   masterclass: boolean;
   regraVagas: unknown;
+  /** Códigos habilitados no tipo. Ausente enquanto a consulta não lê a coluna. */
+  funcoesHabilitadas?: readonly string[];
+  /** Quantidade gravada no evento. Não muda quando Treinador sai do tipo. */
+  vagasTreinador?: number | null;
   expectativaPublico: number | null;
   pessoasNaFila: number | null;
   /** AAAA-MM-DD no fuso de São Paulo. */

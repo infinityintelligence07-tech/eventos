@@ -191,7 +191,9 @@ describe.skipIf(!TEST_DATABASE_URL)("fluxos da escala no banco", () => {
 
   it("Adicionar função segue a ordem de produto, com TREINADOR na frente quando a migration 0027 o inseriu", async () => {
     const codigos = (await escalas.carregarMontagem(eventoId))!.funcoes.map((funcao) => funcao.codigo);
-    expect(codigos[0]).toBe("TREINADOR");
+    // Confronto não tem TREINADOR na lista do tipo (0029). A ordem das demais continua a do ADR 0003.
+    expect(codigos).not.toContain("TREINADOR");
+    expect(codigos[0]).toBe("PALESTRANTE");
     const indice = (codigo: string) => {
       const posicao = codigos.indexOf(codigo);
       expect(posicao, codigo).toBeGreaterThanOrEqual(0);
@@ -207,6 +209,20 @@ describe.skipIf(!TEST_DATABASE_URL)("fluxos da escala no banco", () => {
     expect(indice("STAFF_LIDER")).toBeLessThan(indice("STAFF"));
     expect(indice("STAFF")).toBeLessThan(indice("CAMARIM"));
     expect(indice("CAMARIM")).toBeLessThan(indice("TUTOR"));
+  });
+
+  it("recusa Treinador no Confronto e grava a auditoria da lista sem mudar o conjunto", async () => {
+    const idDoTreinador = (await um(`select id from eventos.funcao where codigo = 'TREINADOR'`)).id as string;
+    await expect(escalas.adicionarVagaManual({ eventoId, funcaoId: idDoTreinador, quantidade: 2 }, quem())).rejects.toThrow(/não está habilitada/);
+
+    const atuais = (await um(`select funcoes_habilitadas from eventos.tipo_evento where id = $1`, [tipoConfronto])).funcoes_habilitadas as string[];
+    await escalas.salvarFuncoesHabilitadas({ tipoEventoId: tipoConfronto, codigos: atuais }, quem());
+    const registro = await um(
+      `select acao, dados from eventos.registro_acao where entidade = 'TIPO_EVENTO' and entidade_id = $1 and acao = 'FUNCOES_DO_TIPO_ALTERADAS' order by criado_em desc limit 1`,
+      [tipoConfronto],
+    );
+    expect(registro.acao).toBe("FUNCOES_DO_TIPO_ALTERADAS");
+    expect(registro.dados).toMatchObject({ antes: atuais, depois: atuais });
   });
 
   it("Trainee de líder é função do cadastro: entra em Adicionar função e é sugerida como qualquer outra", async () => {

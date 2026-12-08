@@ -50,6 +50,7 @@ export {
   type RegrasDeVagas,
   recalcularVagasDoTipo,
   type ResultadoDoRecalculo,
+  salvarFuncoesHabilitadas,
   salvarRegraDeVagas,
 } from "./regras-de-vagas";
 export {

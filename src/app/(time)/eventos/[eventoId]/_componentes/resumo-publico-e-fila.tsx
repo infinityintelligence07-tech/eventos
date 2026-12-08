@@ -22,6 +22,8 @@ export function PublicoEFila({
   pessoasNaFila,
   publicoOrigem,
   usaFila,
+  mostraTreinador,
+  vagasTreinador,
   editavel,
 }: {
   acao: Acao;
@@ -31,6 +33,9 @@ export function PublicoEFila({
   pessoasNaFila: number | null;
   publicoOrigem: string | null;
   usaFila: boolean;
+  /** O tipo contém TREINADOR. Desligado, o campo não entra no formulário e o valor gravado fica. */
+  mostraTreinador: boolean;
+  vagasTreinador: number | null;
   editavel: boolean;
 }) {
   const [estado, despachar, pendente] = useActionState(acao, { ok: true } as ResultadoAcao);
@@ -40,7 +45,8 @@ export function PublicoEFila({
   const [salvamento, setSalvamento] = useState<EstadoDoSalvamento>({ situacao: "ocioso" });
   const [publico, setPublico] = useState(texto(expectativaPublico));
   const [naFila, setNaFila] = useState(texto(pessoasNaFila));
-  const salvos = useRef({ publico: texto(expectativaPublico), naFila: texto(pessoasNaFila) });
+  const [treinador, setTreinador] = useState(texto(vagasTreinador));
+  const salvos = useRef({ publico: texto(expectativaPublico), naFila: texto(pessoasNaFila), treinador: texto(vagasTreinador) });
   const anterior = useRef(estado);
 
   useEffect(() => {
@@ -51,8 +57,8 @@ export function PublicoEFila({
     if (estado === anterior.current) return;
     anterior.current = estado;
     setSalvamento(estado.ok ? { situacao: "salvo", em: new Date() } : { situacao: "erro" });
-    if (estado.ok) salvos.current = { publico, naFila };
-  }, [estado, publico, naFila]);
+    if (estado.ok) salvos.current = { publico, naFila, treinador };
+  }, [estado, publico, naFila, treinador]);
 
   useEffect(() => {
     if (window.location.hash === "#fila") document.getElementById("campo-pessoasNaFila")?.focus();
@@ -65,7 +71,7 @@ export function PublicoEFila({
   }
 
   function salvarSeMudou() {
-    if (publico.trim() === salvos.current.publico && naFila.trim() === salvos.current.naFila) return;
+    if (publico.trim() === salvos.current.publico && naFila.trim() === salvos.current.naFila && treinador.trim() === salvos.current.treinador) return;
     formulario.current?.requestSubmit();
   }
 
@@ -81,6 +87,12 @@ export function PublicoEFila({
           <div>
             <dt className="text-[12px] text-[var(--ds-label-2)]">Pessoas na fila</dt>
             <dd className="tabular-nums">{pessoasNaFila ?? "Não informada"}</dd>
+          </div>
+        )}
+        {mostraTreinador && (
+          <div>
+            <dt className="text-[12px] text-[var(--ds-label-2)]">Vagas de treinador</dt>
+            <dd className="tabular-nums">{vagasTreinador ?? "Não informadas"}</dd>
           </div>
         )}
       </dl>
@@ -116,6 +128,22 @@ export function PublicoEFila({
             ajuda="Usada para calcular as vagas de pai e mãe (1 a cada 15 pessoas)."
           />
         </div>
+      )}
+      {mostraTreinador && (
+        <>
+          <input type="hidden" name="vagasTreinadorInformado" value="1" />
+          <CampoDeTexto
+            nome="vagasTreinador"
+            rotulo="Vagas de treinador"
+            numerico
+            value={treinador}
+            onChange={(evento) => setTreinador(evento.target.value)}
+            onBlur={salvarSeMudou}
+            onKeyDown={salvarComEnter}
+            erros={erros.vagasTreinador}
+            ajuda="De 1 a 500. Vazio não gera vaga de treinador."
+          />
+        </>
       )}
       <IndicadorDeSalvamento estado={salvamento} aoTentarDeNovo={() => formulario.current?.requestSubmit()} />
     </form>

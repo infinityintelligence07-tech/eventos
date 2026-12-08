@@ -30,6 +30,10 @@ export type EventoDoResumo = {
   /** META, INSCRITOS, MANUAL ou nulo (ainda não classificado). */
   publicoOrigem: string | null;
   pessoasNaFila: number | null;
+  /** Códigos habilitados no tipo. Vazio quando o evento não tem tipo. */
+  funcoesHabilitadas: string[];
+  /** Nulo: Treinador não gera vaga. A tela só mostra o campo se o tipo contém TREINADOR. */
+  vagasTreinador: number | null;
   aprovadoEm: Date | null;
   sincronizadoEm: Date | null;
   /** Versão para o compare-and-set, com microssegundos (o Date do JS perderia a precisão). */
@@ -115,6 +119,8 @@ export function criarRepositorioEvento(executor: Executor) {
           expectativaPublico: evento.expectativaPublico,
           publicoOrigem: evento.publicoOrigem,
           pessoasNaFila: evento.pessoasNaFila,
+          funcoesHabilitadas: tipoEvento.funcoesHabilitadas,
+          vagasTreinador: evento.vagasTreinador,
           aprovadoEm: evento.aprovadoEm,
           sincronizadoEm: evento.sincronizadoEm,
           atualizadoEm: versao,
@@ -131,6 +137,7 @@ export function criarRepositorioEvento(executor: Executor) {
         // status e status_escala têm CHECK no banco com esses valores.
         status: resto.status as StatusEvento,
         statusEscala: resto.statusEscala as StatusEscala,
+        funcoesHabilitadas: resto.funcoesHabilitadas ?? [],
         local: localNome !== null && localCidade !== null && localUf !== null ? { nome: localNome, cidade: localCidade, uf: localUf } : null,
       };
     },
@@ -138,7 +145,7 @@ export function criarRepositorioEvento(executor: Executor) {
     /** Compare-and-set em atualizado_em. false = o evento mudou (ou sumiu) desde a leitura. */
     async atualizarDadosDoEvento(
       eventoId: string,
-      dados: { expectativaPublico: number | null; pessoasNaFila: number | null },
+      dados: { expectativaPublico: number | null; pessoasNaFila: number | null; vagasTreinador: number | null },
       { versaoEsperada, instante, expectativaJaGravada }: { versaoEsperada: string; instante: Date; expectativaJaGravada: number | null },
     ): Promise<boolean> {
       // A tela não escolhe a origem. MANUAL só entra se o público mudou em relação à leitura deste save.
@@ -148,6 +155,7 @@ export function criarRepositorioEvento(executor: Executor) {
         .set({
           expectativaPublico: dados.expectativaPublico,
           pessoasNaFila: dados.pessoasNaFila,
+          vagasTreinador: dados.vagasTreinador,
           ...(origem === ORIGEM_DA_EDICAO_HUMANA ? { publicoOrigem: ORIGEM_DA_EDICAO_HUMANA } : {}),
           atualizadoEm: instante,
         })

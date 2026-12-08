@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 
 import type { Executor } from "@/core/db/database";
 import { type AutoriaDoRegistro, registrarAcao } from "@/core/db/registro-acao";
@@ -6,6 +6,7 @@ import { convocacao, escala, evento, funcao, tipoEvento } from "@/core/db/schema
 
 import { convocacoesContaveisSchema } from "../domain/vagas";
 import type { RepositorioVagas, TransacaoVagas } from "../service/gerar-vagas";
+import { travarEventoNaOrdem } from "./trava-do-tipo";
 
 /** Horário das vagas geradas pela regra até o time ajustar a escala. */
 export const HORARIO_PADRAO = { inicio: "08:00", fim: "18:00" } as const;
@@ -18,13 +19,10 @@ export function criarRepositorioVagas(db: Executor, autoria: AutoriaDoRegistro):
   return {
     comEventoTravado(eventoId, trabalho) {
       return db.transaction(async (tx) => {
-        // Trava o evento antes de ler (o Postgres não aceita FOR UPDATE OF com schema no nome).
-        const [travado] = await tx
-          .select({ id: evento.id })
-          .from(evento)
-          .where(and(eq(evento.id, eventoId), isNull(evento.deletedAt)))
-          .for("update");
+        // Lê o tipo sem travar, toma o advisory e só então trava a linha do evento.
+        const travado = await travarEventoNaOrdem(tx, eventoId);
         if (!travado) return trabalho(null);
+        const { funcoesHabilitadas } = travado;
 
         const [linhaEvento] = await tx
           .select({
@@ -33,6 +31,7 @@ export function criarRepositorioVagas(db: Executor, autoria: AutoriaDoRegistro):
             statusEscala: evento.statusEscala,
             expectativaPublico: evento.expectativaPublico,
             pessoasNaFila: evento.pessoasNaFila,
+            vagasTreinador: evento.vagasTreinador,
             // Primeiro dia do evento no horário de Brasília.
             dataInicio: sql<string>`to_char(${evento.inicio} AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM-DD')`,
             regraVagas: tipoEvento.regraVagas,
@@ -89,6 +88,7 @@ export function criarRepositorioVagas(db: Executor, autoria: AutoriaDoRegistro):
           evento: {
             ...linhaEvento,
             regraVagas: linhaEvento.regraVagas ?? {},
+            funcoesHabilitadas,
             convocacoes: convocacoesContaveisSchema.parse(lidas.rows[0]?.apoio ?? []),
           },
           linhasDaRegra: linhas,

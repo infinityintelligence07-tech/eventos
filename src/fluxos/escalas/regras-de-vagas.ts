@@ -1,6 +1,7 @@
 import { type AtorDaEscrita, bancoParaLeitura, RegraDeNegocioError } from "@/fluxos/_base";
 import {
   calcularVagas,
+  contextoDasVagas,
   criarConsultaDaEscala,
   criarRepositorioRegras,
   criarRepositorioVagas,
@@ -9,6 +10,8 @@ import {
   gerarVagasDoEvento,
   type LinhaGuiada,
   lerRegraGuiada,
+  MENSAGEM_LISTA_RECUSADA,
+  prepararFuncoesDoTipo,
   RegraVagasInvalidaError,
   regraDasLinhas,
   staffDescontaApoio,
@@ -27,6 +30,8 @@ export type RegraDoTipo = {
   sigla: string;
   nome: string;
   linhas: (LinhaGuiada & { nomeDaFuncao: string; descricao: string })[];
+  /** Códigos habilitados neste tipo. */
+  funcoesHabilitadas: string[];
   /** Regra gravada que o formulário guiado não consegue ler. */
   erros: string[] | null;
   /** Prévia da fórmula com ninguém escalado. No evento, Staff ainda desconta o apoio. */
@@ -52,17 +57,19 @@ export async function listarRegrasDeVagas(): Promise<RegrasDeVagas> {
           sigla: tipo.sigla,
           nome: tipo.nome,
           linhas: linhas.map((linha) => ({ ...linha, nomeDaFuncao: nomeDaFuncao(linha.funcao), descricao: descreverLinha(linha, nomeDaFuncao) })),
+          funcoesHabilitadas: tipo.funcoesHabilitadas,
           erros: null,
           descontaApoio: staffDescontaApoio(tipo.regraVagas),
           previa: calcularVagas(
             tipo.regraVagas,
             { expectativa_publico: PUBLICO_DE_EXEMPLO, pessoas_na_fila: FILA_DE_EXEMPLO },
             escaladosDe([]),
+            contextoDasVagas(tipo),
           ).vagas,
         };
       } catch (cause: unknown) {
         if (!(cause instanceof RegraVagasInvalidaError)) throw cause;
-        return { id: tipo.id, sigla: tipo.sigla, nome: tipo.nome, linhas: [], erros: cause.erros, descontaApoio: false, previa: [] };
+        return { id: tipo.id, sigla: tipo.sigla, nome: tipo.nome, linhas: [], funcoesHabilitadas: tipo.funcoesHabilitadas, erros: cause.erros, descontaApoio: false, previa: [] };
       }
     }),
   };
@@ -96,6 +103,37 @@ export async function salvarRegraDeVagas(
     await repositorio.gravarRegra(tipoEventoId, { antes: tipo.regraVagas, depois: regraDasLinhas(funcoes), usuarioId: ator.usuarioId, instante: agora });
     return { nome: tipo.nome };
   });
+}
+
+/**
+ * Grava o conjunto de funções do tipo. Lista vazia escolhida pela líder permanece válida.
+ * Código inválido, inativo, acima de 80 ou lista só de lixo recusa, registra a contagem e não grava.
+ * Escala aberta não recusa um desligamento válido. O aviso de que a geração para é da tela, antes deste save.
+ */
+export async function salvarFuncoesHabilitadas(
+  { tipoEventoId, codigos }: { tipoEventoId: string; codigos: string[] },
+  { ator, agora }: { ator: AtorDaEscrita; agora: Date },
+): Promise<{ nome: string; desligadas: string[] }> {
+  const resultado = await escrever(ator, async (tx) => {
+    const repositorio = criarRepositorioRegras(tx);
+    const tipo = await repositorio.travarTipo(tipoEventoId);
+    if (!tipo) throw new RegraDeNegocioError("Tipo de evento não encontrado.");
+    const ativas = (await criarConsultaDaEscala(tx).funcoesAtivas()).map((funcao) => funcao.codigo);
+    const preparado = prepararFuncoesDoTipo(tipo.funcoesHabilitadas, codigos, ativas);
+    if (!preparado.ok) {
+      await repositorio.registrarRecusa(tipoEventoId, preparado.contagem, ator.usuarioId);
+      return { recusada: true as const, nome: tipo.nome };
+    }
+    await repositorio.gravarFuncoes(tipoEventoId, {
+      antes: tipo.funcoesHabilitadas,
+      depois: preparado.depois,
+      usuarioId: ator.usuarioId,
+      instante: agora,
+    });
+    return { recusada: false as const, nome: tipo.nome, desligadas: preparado.desligadas };
+  });
+  if (resultado.recusada) throw new RegraDeNegocioError(MENSAGEM_LISTA_RECUSADA);
+  return { nome: resultado.nome, desligadas: resultado.desligadas };
 }
 
 export type ResultadoDoRecalculo = { eventos: number; alterados: number; avisos: string[] };
