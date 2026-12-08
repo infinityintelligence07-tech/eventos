@@ -104,7 +104,8 @@ não é do time cai direto aqui depois do login (a tela "Sem acesso" leva para c
   As telas do time usam esse polo primeiro e, sem ele, o do vínculo. A enquete de disponibilidade usa o mesmo critério.
 - **Nome, e-mail e telefone:** vêm da consulta da ficha, só leitura. Vazio aparece como "não informado". Não dá para editar.
 - **Sexo e camiseta:** gravam no perfil do staff. O tamanho vai de PP a G1. Fez Confronto, CNPJ e "já tem camiseta"
-  continuam com o time: a tela mostra os três só para leitura, com "confirmado pelo time", e salvar não os altera.
+  continuam com o time, na seção "Dados que o time confirma", só para leitura, e salvar não os altera. Campo vazio
+  mostra "Aguardando confirmação do time", sem sufixo. Campo preenchido mostra "Sim" ou "Não" seguido de " confirmado pelo time".
 - **Funções:** o grupo se chama "Sua função". A pessoa sugere; o que ela marca entra como TRAINEE e o time muda para
   HABILITADO na ficha. As já habilitadas aparecem travadas e nunca saem por ela.
 - **Endereço:** CEP (com preenchimento automático pelo ViaCEP), rua, número, bairro, cidade e UF. O servidor converte em
