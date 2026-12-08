@@ -13,13 +13,31 @@ import {
 import type { QuemEscreve } from "@/core/autorizacao";
 import { type Aquecimento, manterAquecido } from "@/core/db/aquecimento";
 import { criarDb, type Db, type Executor } from "@/core/db/database";
-import { bancoDoAmbiente, bancoParaLeitura, esquecerLeituras } from "@/core/db/leitura";
+import { bancoDoAmbiente, bancoParaLeitura, esquecerLeituras, poolDaLeitura } from "@/core/db/leitura";
+import {
+  aplicarDecisaoDoPapel,
+  decidirPapelDaSessao,
+  lerPapelDaSessao,
+  modoDaChecagem,
+  PAPEL_DA_ESCRITA,
+  PAPEL_DA_LEITURA,
+} from "@/core/db/papel-da-sessao";
 import { contandoRegistros } from "@/core/db/registro-acao";
 import { AQUECIMENTO, VAGAS } from "@/core/db/vagas";
 
 import { AcaoSemRegistroError, EscritaDesligadaError } from "./erros";
 
-let escritaDeProducao: { db: Db; aquecimento: Aquecimento } | undefined;
+let escritaDeProducao: { db: Db; pool: ReturnType<typeof criarDb>["pool"]; aquecimento: Aquecimento } | undefined;
+
+function abrirEscritaDeProducao(url: string): { db: Db; pool: ReturnType<typeof criarDb>["pool"]; aquecimento: Aquecimento } {
+  if (!escritaDeProducao) {
+    const { db, pool } = criarDb(url, "eventos-web-escrita", { max: VAGAS.escrita });
+    // Só começa depois da primeira escrita de verdade e para sozinho sem uso (aquecimento.ts).
+    const aquecimento = manterAquecido(pool, { conexoes: AQUECIMENTO.escrita, intervaloMs: AQUECIMENTO.intervaloMs, janelaDeUsoMs: AQUECIMENTO.janelaDeUsoMs });
+    escritaDeProducao = { db, pool, aquecimento };
+  }
+  return escritaDeProducao;
+}
 
 async function bancoDeEscrita(modo: ModoDeEscrita): Promise<Db> {
   switch (modo) {
@@ -29,14 +47,9 @@ async function bancoDeEscrita(modo: ModoDeEscrita): Promise<Db> {
     case "PRODUCAO": {
       const url = urlDeEscritaDeProducao();
       if (!url) throw new EscritaDesligadaError("Sem DATABASE_URL_ESCRITA.");
-      if (!escritaDeProducao) {
-        const { db, pool } = criarDb(url, "eventos-web-escrita", { max: VAGAS.escrita });
-        // Só começa depois da primeira escrita de verdade e para sozinho sem uso (aquecimento.ts).
-        const aquecimento = manterAquecido(pool, { conexoes: AQUECIMENTO.escrita, intervaloMs: AQUECIMENTO.intervaloMs, janelaDeUsoMs: AQUECIMENTO.janelaDeUsoMs });
-        escritaDeProducao = { db, aquecimento };
-      }
-      escritaDeProducao.aquecimento.usado();
-      return escritaDeProducao.db;
+      const escrita = abrirEscritaDeProducao(url);
+      escrita.aquecimento.usado();
+      return escrita.db;
     }
     default: {
       const desconhecido: never = modo;
@@ -156,6 +169,24 @@ const guarda = criarGuardaDeEscrita({
 });
 
 export { bancoParaLeitura };
+
+/**
+ * Boot da web: uma consulta de session_user no pool de leitura e, se houver DATABASE_URL_ESCRITA, outra no de escrita.
+ * Não roda em requisição. Produção recusa papel trocado; local e teste avisam.
+ */
+export async function conferirPapeisNoBootDaWeb(): Promise<void> {
+  const modo = modoDaChecagem();
+  const papelLeitura = await lerPapelDaSessao(await poolDaLeitura());
+  aplicarDecisaoDoPapel(decidirPapelDaSessao({ modo, esperado: PAPEL_DA_LEITURA, encontrado: papelLeitura }));
+  if (modo === "LOCAL" || modo === "TESTE") {
+    aplicarDecisaoDoPapel(decidirPapelDaSessao({ modo, esperado: PAPEL_DA_ESCRITA, encontrado: papelLeitura }));
+    return;
+  }
+  const url = urlDeEscritaDeProducao();
+  if (!url) return;
+  const papelEscrita = await lerPapelDaSessao(abrirEscritaDeProducao(url).pool);
+  aplicarDecisaoDoPapel(decidirPapelDaSessao({ modo, esperado: PAPEL_DA_ESCRITA, encontrado: papelEscrita }));
+}
 
 /** Leitura numa transação explicitamente somente leitura (mais de uma consulta com o mesmo instantâneo). */
 export async function lerEmTransacao<T>(trabalho: (tx: Executor) => Promise<T>): Promise<T> {

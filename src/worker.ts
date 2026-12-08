@@ -4,7 +4,7 @@ import { logger, withCorrelationId } from "@/core/logging";
 import { registrarAvisosDoDia } from "./jobs/avisos-do-dia-job";
 import { registrarSincronizacaoDeColaboradores } from "./jobs/sincronizar-colaboradores-job";
 import { registrarSincronizacaoDeTurmas } from "./jobs/sincronizar-turmas-job";
-import { anotarVersaoDoWorker } from "./jobs/versao-do-worker";
+import { anotarVersaoDoWorker, conferirPapelNoBootDoWorker } from "./jobs/versao-do-worker";
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => {
@@ -13,6 +13,7 @@ function sleep(ms: number): Promise<void> {
 }
 
 async function runWorkerOnce(): Promise<void> {
+  await conferirPapelNoBootDoWorker();
   const boss = createJobQueue();
   let stopping = false;
 
@@ -76,6 +77,7 @@ async function runWorker(): Promise<void> {
       await runWorkerOnce();
       return;
     } catch (cause: unknown) {
+      if (cause instanceof Error && cause.name === "PapelDaSessaoError") throw cause;
       attempt += 1;
       const message = errorMessage(cause);
       logger.error({ componente: "worker", erro: message, attempt }, "worker falhou ao iniciar");

@@ -141,9 +141,13 @@ docker build --target web    -t eventos-web .     # (padrão sem --target) Next 
 docker build --target worker -t eventos-worker .  # pg-boss
 ```
 
-Variáveis: `DATABASE_URL`, `WORKER_DATABASE_URL` (opcional, conexão direta para o worker),
+Variáveis: `DATABASE_URL` (em produção, papel `app_eventos_leitura`, pooler 6543), `WORKER_DATABASE_URL` (opcional fora de produção;
+em produção, papel `app_eventos_worker`, porta 5432, por causa do LISTEN do pg-boss), `DATABASE_URL_ESCRITA` (opcional;
+obrigatória com `EVENTOS_ESCRITA=producao`: papel `app_eventos`, pooler 6543, conexão diferente da leitura),
+`EVENTOS_ESCRITA` (opcional; `producao` liga a escrita; ausente = sem escrita fora do modo local ou de teste),
 `IAM_CONTROL_URL`, `IAM_CONTROL_EVENTOS_TOKEN` (worker), `LOG_LEVEL`; no web, também `NEXT_PUBLIC_SUPABASE_URL`,
 `NEXT_PUBLIC_SUPABASE_ANON_KEY` e `EVENTOS_URL_PUBLICA` (ver "Login"). Nunca `EVENTOS_MODO=local` nem `SUPABASE_SERVICE_ROLE_KEY`; `EVENTOS_MODO=demo` só na demo sem login (docs/10).
+No boot, cada processo confere `session_user` uma vez: leitura `app_eventos_leitura`, escrita `app_eventos`, worker `app_eventos_worker`. Em produção um papel diferente impede a subida; no modo local e no de teste, só avisa. O log não leva URL, senha nem host.
 Opcionais no web, para o anexo de comprovantes: as cinco `COMPROVANTES_S3_*` (abaixo).
 
 ### Comprovantes de custo
@@ -193,9 +197,11 @@ migration em silêncio. Detalhe: [docs/runbook-migrations.md](docs/runbook-migra
 - Localmente, aplique antes as migrations do GH-System (criam `core`, `sensivel` e as tabelas de evento adotadas).
 - O histórico de migrations deste repo fica em `drizzle.__drizzle_migrations_eventos`.
 - Toda migration manual tem `.down.sql`. Valores de dinheiro sempre em centavos.
-- Papéis (`0005_papeis-do-app`, doc 09 §6): `app_eventos` (escrita mínima; `registro_acao` só `SELECT`/`INSERT`;
-  `DELETE` só onde o código apaga), `app_eventos_leitura` (só `SELECT`, transação somente leitura) e `app_eventos_copia`
-  (só as tabelas copiadas pelo `banco:local`). Nascem sem `LOGIN` e sem senha (ação manual no `iam-pessoas`).
+- Papéis (`0005_papeis-do-app`, doc 09 §6): `app_eventos` (escrita mínima das ações do time, pool `DATABASE_URL_ESCRITA`),
+  `app_eventos_leitura` (só `SELECT`, pool `DATABASE_URL`), `app_eventos_copia` (só as tabelas copiadas pelo `banco:local`)
+  e `app_eventos_worker` (jobs; porta 5432). A sincronização de colaboradores não escreve em `core.*` nem em `pessoa_*`:
+  chama `eventos.sincronizar_colaborador` pelo `worker.db`. Corpo, dono e grants dessa função são do Dados e ainda não
+  estão neste repositório. Nascem sem `LOGIN` e sem senha (ação manual no `iam-pessoas`).
   **Tabela nova em `eventos` precisa, na própria migration, do `GRANT` e das políticas** dos papéis (não há privilégio padrão).
 - O acesso ao `core` é do GH: proposta em `docs/gh-proposta-papeis-do-eventos.sql`, aplicada depois da 0005.
   Em `core.pessoa` o app só vê quem tem `pessoa_evento`, quem tem perfil do Eventos ou quem já agiu no `registro_acao`;

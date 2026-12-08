@@ -55,7 +55,20 @@ export function esquecerLeituras(): void {
 }
 
 let doAmbiente: Db | undefined;
-let somenteLeitura: { db: Db; aquecimento: Aquecimento } | undefined;
+let somenteLeitura: { db: Db; pool: Pool; aquecimento: Aquecimento } | undefined;
+
+/** Pool de leitura, criado uma vez. O boot consulta o session_user aqui; a requisição não. */
+export async function poolDaLeitura(): Promise<Pool> {
+  if (modoComEntrarComo()) {
+    return (await import("./client")).pool;
+  }
+  if (!somenteLeitura) {
+    const { pool } = criarDb(lerConfig().DATABASE_URL, "eventos-web-leitura", { somenteLeitura: true, max: VAGAS.leitura });
+    const aquecimento = manterAquecido(pool, { conexoes: AQUECIMENTO.leitura, intervaloMs: AQUECIMENTO.intervaloMs, janelaDeUsoMs: AQUECIMENTO.janelaDeUsoMs });
+    somenteLeitura = { db: leituraSobre(pool), pool, aquecimento };
+  }
+  return somenteLeitura.pool;
+}
 
 /**
  * Leitura não tem trava (o Calendário lê a produção). Fora do modo local, o pool é próprio e toda transação nasce
@@ -65,14 +78,10 @@ let somenteLeitura: { db: Db; aquecimento: Aquecimento } | undefined;
 export async function bancoParaLeitura(): Promise<Db> {
   if (modoComEntrarComo()) {
     // Modo local e ambiente de teste: o mesmo pool do ambiente (leitura e escrita juntas), com a mesma fachada da produção na frente.
-    doAmbiente ??= leituraSobre((await import("./client")).pool);
+    doAmbiente ??= leituraSobre(await poolDaLeitura());
     return doAmbiente;
   }
-  if (!somenteLeitura) {
-    const { pool } = criarDb(lerConfig().DATABASE_URL, "eventos-web-leitura", { somenteLeitura: true, max: VAGAS.leitura });
-    const aquecimento = manterAquecido(pool, { conexoes: AQUECIMENTO.leitura, intervaloMs: AQUECIMENTO.intervaloMs, janelaDeUsoMs: AQUECIMENTO.janelaDeUsoMs });
-    somenteLeitura = { db: leituraSobre(pool), aquecimento };
-  }
-  somenteLeitura.aquecimento.usado();
-  return somenteLeitura.db;
+  await poolDaLeitura();
+  somenteLeitura!.aquecimento.usado();
+  return somenteLeitura!.db;
 }

@@ -87,6 +87,11 @@ describe.skipIf(!TEST_DATABASE_URL)("sincronização de turmas no Postgres (GH +
     await expect(comoWorker("select * from eventos.registro_acao")).rejects.toThrow(negado);
     await expect(comoWorker("select * from eventos.solicitacao_custo")).rejects.toThrow(negado);
     await expect(comoWorker("select * from eventos.pessoa_evento")).rejects.toThrow(negado);
+    await expect(comoWorker("select * from eventos.pessoa_funcao")).rejects.toThrow(negado);
+    await expect(comoWorker("delete from eventos.pessoa_evento")).rejects.toThrow(negado);
+    await expect(comoWorker("delete from eventos.pessoa_funcao")).rejects.toThrow(negado);
+    await expect(comoWorker("insert into core.usuario (email) values ('x@exemplo.test')")).rejects.toThrow(negado);
+    await expect(comoWorker("update core.pessoa set nome_completo = 'x'")).rejects.toThrow(negado);
     await expect(comoWorker("select nome_completo from core.pessoa")).rejects.toThrow(negado);
     await expect(comoWorker("select * from sensivel.pessoa_dado_sensivel")).rejects.toThrow(negado);
   });

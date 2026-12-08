@@ -1,6 +1,6 @@
 import type { Job, PgBoss, Queue } from "pg-boss";
 
-import { db } from "@/core/db/client";
+import { worker } from "@/core/db/client";
 import { iamControlDoAmbiente } from "@/core/integrations/iam-control";
 import { logger, withCorrelationId } from "@/core/logging";
 import { criarRepositorioColaboradores } from "@/modules/pessoas";
@@ -22,17 +22,32 @@ const OPCOES = {
   deleteAfterSeconds: 7 * 24 * 3600,
 } satisfies Omit<Queue, "name">;
 
+const COMPONENTE = "sincronizar-colaboradores";
+
+/** Contagens e nomes de campos. Conflito e bloqueio: só tipo e contagem, sem e-mail, nome, telefone ou id do IAM. */
+export function registrarResumoDeColaboradores(resumo: ResumoColaboradores): void {
+  const { ignorados, falhas, ...contagens } = resumo;
+  logger.info({ componente: COMPONENTE, ...contagens, ignorados: ignorados.length, falhas: falhas.length }, "colaboradores sincronizados");
+  if (resumo.conflitosDeVinculo > 0) {
+    logger.warn({ componente: COMPONENTE, tipo: "CONFLITO_DE_VINCULO", contagem: resumo.conflitosDeVinculo }, "conflito de vínculo na sincronização de colaboradores");
+  }
+  if (resumo.reativacoesBloqueadas > 0) {
+    logger.warn({ componente: COMPONENTE, tipo: "REATIVACAO_BLOQUEADA", contagem: resumo.reativacoesBloqueadas }, "reativação bloqueada na sincronização de colaboradores");
+  }
+  if (resumo.parametrosInvalidos > 0) {
+    logger.error({ componente: COMPONENTE, sqlstate: "22023", contagem: resumo.parametrosInvalidos }, "parâmetro inválido na sincronização de colaboradores");
+  }
+  if (ignorados.length) logger.warn({ componente: COMPONENTE, ignorados }, "colaboradores ignorados");
+  if (falhas.length) logger.error({ componente: COMPONENTE, falhas }, "colaboradores com falha");
+}
+
 /** Sincroniza com as dependências reais e registra o resumo no log (sem e-mails nem nomes). */
 export async function executarSincronizacaoDeColaboradores(): Promise<ResumoColaboradores> {
   const resumo = await sincronizarColaboradores({
     iamControl: iamControlDoAmbiente(),
-    colaboradores: criarRepositorioColaboradores(db),
-    agora: new Date(),
+    colaboradores: criarRepositorioColaboradores(worker.db),
   });
-  const { ignorados, falhas, ...contagens } = resumo;
-  logger.info({ componente: "sincronizar-colaboradores", ...contagens, ignorados: ignorados.length, falhas: falhas.length }, "colaboradores sincronizados");
-  if (ignorados.length) logger.warn({ componente: "sincronizar-colaboradores", ignorados }, "colaboradores ignorados");
-  if (falhas.length) logger.error({ componente: "sincronizar-colaboradores", falhas }, "colaboradores com falha");
+  registrarResumoDeColaboradores(resumo);
   return resumo;
 }
 

@@ -11,8 +11,9 @@ const fonte = (arquivo: string) => readFileSync(path.join(raiz, arquivo), "utf8"
 
 describe("vagas de conexão em produção", () => {
   it("o pior caso do site e do worker juntos cabe no pooler, com vaga para o passo de migrations do deploy", () => {
-    // O site abre leitura, escrita e o pool do ambiente; o worker abre o dele, a fila e o pool do ambiente
-    // (a sincronização de colaboradores usa o pool do ambiente dentro do worker).
+    // O site abre leitura, escrita e o pool do ambiente. O worker abre o dele e a fila.
+    // A sincronização de colaboradores não usa mais o pool do ambiente: a chamada da função vai em VAGAS.worker.
+    // O processo do worker ainda carrega o pool do ambiente (client.ts); a folga continua no orçamento.
     const site = VAGAS.leitura + VAGAS.escrita + VAGAS.ambiente;
     const worker = VAGAS.worker + VAGAS.fila + VAGAS.ambiente;
     expect(site + worker).toBeLessThanOrEqual(VAGAS_DO_POOLER - 1);

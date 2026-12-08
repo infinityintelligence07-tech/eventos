@@ -65,9 +65,12 @@ export { definirFuncoes, type RepositorioPerfil, salvarCoordenadas, salvarPerfil
 export { criarRepositorioMeuCadastro, criarRepositorioPerfil } from "./repository/perfil-repository";
 export {
   type AcaoDoColaborador,
-  type ColaboradorSalvo,
+  camposDaFuncao,
   criarRepositorioColaboradores,
+  type LinhaDaSincronizacao,
   type RepositorioColaboradores,
+  RESULTADOS_DA_SINCRONIZACAO,
+  type SincronizarColaborador,
 } from "./repository/colaboradores-repository";
 export { type ConsultaPessoas, criarConsultaPessoas, type FichaDaPessoa, type OpcoesDePessoas } from "./repository/consulta-repository";
 export {

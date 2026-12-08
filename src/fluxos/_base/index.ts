@@ -11,6 +11,7 @@ export { AcessoNegadoError, type AtorDaEscrita, type AtorSdcDaEscrita, type Quem
 export {
   bancoParaEscrita,
   bancoParaLeitura,
+  conferirPapeisNoBootDaWeb,
   criarGuardaDeEscrita,
   type DependenciasDaGuarda,
   type GuardaDeEscrita,

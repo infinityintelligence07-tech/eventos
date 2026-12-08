@@ -10,7 +10,8 @@ export type { Db } from "./database";
 export const { db, pool } = criarDb(config.DATABASE_URL, "eventos-web", { max: modoComEntrarComo() ? VAGAS_NO_BANCO_LOCAL : VAGAS.ambiente });
 
 /**
- * Conexão da sincronização de turmas: o papel app_eventos_worker (0009), quando WORKER_DATABASE_URL existe.
- * Sem ela, usa a mesma conexão do app (banco local e testes). O pool só conecta quando é usado.
+ * Conexão dos jobs: papel app_eventos_worker (0009), quando WORKER_DATABASE_URL existe (porta 5432, LISTEN do pg-boss).
+ * A sincronização de colaboradores chama eventos.sincronizar_colaborador por aqui e não escreve em core.*.
+ * Sem a URL, usa a mesma conexão do app (banco local e testes). O pool só conecta quando é usado.
  */
 export const worker = config.WORKER_DATABASE_URL ? criarDb(config.WORKER_DATABASE_URL, "eventos-worker", { max: VAGAS.worker }) : { db, pool };
