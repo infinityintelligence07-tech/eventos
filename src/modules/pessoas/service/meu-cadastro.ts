@@ -1,7 +1,7 @@
 import { camposAlterados } from "../domain/auditoria";
 import { FuncaoInvalidaError, PessoaNaoEncontradaError } from "../domain/cadastro";
 import { type FuncaoDoStaff, funcoesDepoisDoStaff, type MeuCadastro } from "../domain/meu-cadastro";
-import { alteracoesEfetivas, ConflitoDeCadastroError } from "../domain/patch-booleano";
+import { alteracoesEfetivas } from "../domain/patch-booleano";
 import type { Autoria, RepositorioPerfil } from "./perfil";
 
 // "Meu cadastro" (docs/10): uma transação com tudo o que o staff preencheu. O registro_acao guarda só os nomes dos
@@ -57,7 +57,7 @@ export async function atualizarMeuCadastro(repo: RepositorioMeuCadastro, dados: 
       ...(campos.includes("camisetaTamanho") ? { camisetaTamanho: dados.camisetaTamanho } : {}),
       booleanos: efetivas,
     });
-    if (linhas === 0) throw efetivas.length > 0 ? new ConflitoDeCadastroError() : new PessoaNaoEncontradaError(pessoaId);
+    if (linhas === 0 && efetivas.length === 0) throw new PessoaNaoEncontradaError(pessoaId);
   }
 
   const funcoesAntes = await repo.funcoesComId(pessoaId);

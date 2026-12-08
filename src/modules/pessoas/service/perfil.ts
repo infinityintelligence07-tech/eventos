@@ -1,6 +1,6 @@
 import { camposAlterados } from "../domain/auditoria";
 import { type ModeloDeCamiseta, FuncaoInvalidaError, PessoaNaoEncontradaError, type Sexo, type TamanhoDeCamiseta } from "../domain/cadastro";
-import { type AlteracaoEfetiva, alteracoesEfetivas, ConflitoDeCadastroError, NadaAlteradoError } from "../domain/patch-booleano";
+import { type AlteracaoEfetiva, alteracoesEfetivas, NadaAlteradoError } from "../domain/patch-booleano";
 import type { DefinirFuncoes, SalvarCoordenadas, SalvarPerfilDoStaff, SalvarVeiculo } from "../domain/schemas";
 
 /** Tudo roda no executor recebido (a transação do fluxo). `travarStaff` trava a linha de pessoa_evento. */
@@ -68,7 +68,7 @@ export async function salvarPerfilDoStaff(repo: RepositorioPerfil, dados: Salvar
     ...(campos.includes("camisetaTamanho") ? { camisetaTamanho: dados.camisetaTamanho } : {}),
     booleanos: efetivas,
   });
-  if (linhas === 0) throw efetivas.length > 0 ? new ConflitoDeCadastroError() : new PessoaNaoEncontradaError(pessoaId);
+  if (linhas === 0 && efetivas.length === 0) throw new PessoaNaoEncontradaError(pessoaId);
   await repo.registrar({ pessoaId, acao: "PERFIL_ALTERADO", usuarioId, dados: { campos } });
   return pessoa;
 }
