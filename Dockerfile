@@ -3,13 +3,13 @@
 #   docker build --target web    -t eventos-web .
 #   docker build --target worker -t eventos-worker .
 
-FROM node:22-alpine@sha256:4e5e4d771c83a7427bf92fa7706b43a3bb0e0374ff2583319a4af2e46e05e694 AS deps
+FROM node:26-alpine@sha256:454d0b047f8c94058fee4e5c4c05c6ff84eb61989321c334cbb6f343f295a9eb AS deps
 WORKDIR /app
 COPY package.json package-lock.json .npmrc ./
 # --ignore-scripts: nenhum script de instalação de pacote roda no build (cadeia de suprimentos); nenhum pacote do lockfile precisa deles.
 RUN npm ci --ignore-scripts
 
-FROM node:22-alpine@sha256:4e5e4d771c83a7427bf92fa7706b43a3bb0e0374ff2583319a4af2e46e05e694 AS builder
+FROM node:26-alpine@sha256:454d0b047f8c94058fee4e5c4c05c6ff84eb61989321c334cbb6f343f295a9eb AS builder
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
@@ -23,7 +23,7 @@ ENV EVENTOS_URL_PUBLICA=${EVENTOS_URL_PUBLICA}
 RUN npm run build
 
 # Worker (pg-boss): roda o TypeScript com tsx (dependência de produção), sem build.
-FROM node:22-alpine@sha256:4e5e4d771c83a7427bf92fa7706b43a3bb0e0374ff2583319a4af2e46e05e694 AS worker-deps
+FROM node:26-alpine@sha256:454d0b047f8c94058fee4e5c4c05c6ff84eb61989321c334cbb6f343f295a9eb AS worker-deps
 WORKDIR /app
 COPY package.json package-lock.json .npmrc ./
 # --ignore-scripts: nenhum script de instalação de pacote roda no build (cadeia de suprimentos). O tsx (esbuild) não precisa
@@ -34,7 +34,7 @@ RUN npm ci --omit=dev --ignore-scripts \
  && node --import tsx /tmp/tsx-fumaca.ts \
  && rm /tmp/tsx-fumaca.ts
 
-FROM node:22-alpine@sha256:4e5e4d771c83a7427bf92fa7706b43a3bb0e0374ff2583319a4af2e46e05e694 AS worker
+FROM node:26-alpine@sha256:454d0b047f8c94058fee4e5c4c05c6ff84eb61989321c334cbb6f343f295a9eb AS worker
 WORKDIR /app
 ENV NODE_ENV=production
 ENV EVENTOS_PROCESSO=worker
@@ -49,7 +49,7 @@ USER worker
 CMD ["node", "--import", "tsx", "src/worker.ts"]
 
 # Web (último estágio: é o que sobe quando o build não passa --target, como no EasyPanel).
-FROM node:22-alpine@sha256:4e5e4d771c83a7427bf92fa7706b43a3bb0e0374ff2583319a4af2e46e05e694 AS web
+FROM node:26-alpine@sha256:454d0b047f8c94058fee4e5c4c05c6ff84eb61989321c334cbb6f343f295a9eb AS web
 WORKDIR /app
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1

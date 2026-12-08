@@ -3,7 +3,7 @@
 # último estágio do arquivo: no serviço do worker, Construção › Dockerfile › Arquivo = Dockerfile.worker.
 # Igual ao target `worker` do Dockerfile principal.
 
-FROM node:22-alpine@sha256:4e5e4d771c83a7427bf92fa7706b43a3bb0e0374ff2583319a4af2e46e05e694 AS worker-deps
+FROM node:26-alpine@sha256:454d0b047f8c94058fee4e5c4c05c6ff84eb61989321c334cbb6f343f295a9eb AS worker-deps
 WORKDIR /app
 COPY package.json package-lock.json .npmrc ./
 # --ignore-scripts: nenhum script de instalação de pacote roda no build (cadeia de suprimentos). O tsx (esbuild) não precisa
@@ -14,7 +14,7 @@ RUN npm ci --omit=dev --ignore-scripts \
  && node --import tsx /tmp/tsx-fumaca.ts \
  && rm /tmp/tsx-fumaca.ts
 
-FROM node:22-alpine@sha256:4e5e4d771c83a7427bf92fa7706b43a3bb0e0374ff2583319a4af2e46e05e694 AS worker
+FROM node:26-alpine@sha256:454d0b047f8c94058fee4e5c4c05c6ff84eb61989321c334cbb6f343f295a9eb AS worker
 WORKDIR /app
 ENV NODE_ENV=production
 # O worker não tem login: sem isto a configuração exigiria as variáveis do login da web e o processo morreria ao subir.
