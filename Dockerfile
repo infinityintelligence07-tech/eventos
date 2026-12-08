@@ -3,12 +3,12 @@
 #   docker build --target web    -t eventos-web .
 #   docker build --target worker -t eventos-worker .
 
-FROM node:22-alpine AS deps
+FROM node:22-alpine@sha256:4e5e4d771c83a7427bf92fa7706b43a3bb0e0374ff2583319a4af2e46e05e694 AS deps
 WORKDIR /app
 COPY package.json package-lock.json .npmrc ./
 RUN npm ci
 
-FROM node:22-alpine AS builder
+FROM node:22-alpine@sha256:4e5e4d771c83a7427bf92fa7706b43a3bb0e0374ff2583319a4af2e46e05e694 AS builder
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
@@ -22,12 +22,12 @@ ENV EVENTOS_URL_PUBLICA=${EVENTOS_URL_PUBLICA}
 RUN npm run build
 
 # Worker (pg-boss): roda o TypeScript com tsx (dependência de produção), sem build.
-FROM node:22-alpine AS worker-deps
+FROM node:22-alpine@sha256:4e5e4d771c83a7427bf92fa7706b43a3bb0e0374ff2583319a4af2e46e05e694 AS worker-deps
 WORKDIR /app
 COPY package.json package-lock.json .npmrc ./
 RUN npm ci --omit=dev
 
-FROM node:22-alpine AS worker
+FROM node:22-alpine@sha256:4e5e4d771c83a7427bf92fa7706b43a3bb0e0374ff2583319a4af2e46e05e694 AS worker
 WORKDIR /app
 ENV NODE_ENV=production
 ENV EVENTOS_PROCESSO=worker
@@ -42,7 +42,7 @@ USER worker
 CMD ["node", "--import", "tsx", "src/worker.ts"]
 
 # Web (último estágio: é o que sobe quando o build não passa --target, como no EasyPanel).
-FROM node:22-alpine AS web
+FROM node:22-alpine@sha256:4e5e4d771c83a7427bf92fa7706b43a3bb0e0374ff2583319a4af2e46e05e694 AS web
 WORKDIR /app
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
