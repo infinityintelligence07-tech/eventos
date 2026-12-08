@@ -107,10 +107,21 @@ export function parseEnvironment(environment: NodeJS.ProcessEnv): Config {
 
 export type CabecalhoHttp = { key: string; value: string };
 
-/** Em toda resposta. A CSP fica só em frame-ancestors por ora, para não quebrar o app (estilos e scripts do Next). */
-export function cabecalhosDeSeguranca(producao: boolean): CabecalhoHttp[] {
+/**
+ * Hosts https da foto da pessoa no Meu cadastro. Procurado em leitura.ts, na CSP, em .env.example
+ * e nos docs: não há host de Storage de foto do GH. COMPROVANTES_S3_* é o bucket privado dos
+ * comprovantes de custo, não a foto. Lista vazia: nenhuma foto entra em `<img src>` e a CSP fica `img-src 'self'`.
+ */
+export const HOSTS_DE_FOTO: readonly string[] = [];
+
+function diretivaImgSrc(hosts: readonly string[]): string {
+  return ["'self'", ...hosts.map((host) => `https://${host}`)].join(" ");
+}
+
+/** Em toda resposta. frame-ancestors segue 'none'. img-src é 'self' mais os hosts de foto, se houver. */
+export function cabecalhosDeSeguranca(producao: boolean, hostsDeFoto: readonly string[] = HOSTS_DE_FOTO): CabecalhoHttp[] {
   const cabecalhos: CabecalhoHttp[] = [
-    { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
+    { key: "Content-Security-Policy", value: `frame-ancestors 'none'; img-src ${diretivaImgSrc(hostsDeFoto)}` },
     { key: "X-Frame-Options", value: "DENY" },
     { key: "Referrer-Policy", value: "same-origin" },
   ];

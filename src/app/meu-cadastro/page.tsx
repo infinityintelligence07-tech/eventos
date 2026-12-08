@@ -30,7 +30,7 @@ export default async function PaginaMeuCadastro() {
   if (!sessao) redirect("/login?proximo=%2Fmeu-cadastro");
 
   const staff = await staffDaIdentidade(sessao.identidade);
-  const carregado = staff ? await carregarMeuCadastro(staff.pessoaId, new Date()) : null;
+  const carregado = staff ? await carregarMeuCadastro(staff.pessoaId, new Date(), staff.usuarioId) : null;
   if (!staff || !carregado) {
     return (
       <MolduraDeEntrada>
@@ -48,7 +48,7 @@ export default async function PaginaMeuCadastro() {
     );
   }
 
-  const { ficha, pendencias, local, opcoes } = carregado;
+  const { ficha, pendencias, local, opcoes, nascimentoEFoto } = carregado;
   return (
     <MolduraDeEntrada>
       <h1>Meu cadastro</h1>
@@ -71,6 +71,7 @@ export default async function PaginaMeuCadastro() {
           fezConfronto: ficha.perfil.fezConfronto,
           temCnpj: ficha.perfil.temCnpj,
         }}
+        nascimentoEFoto={nascimentoEFoto}
       />
       <FormularioDoMeuCadastro
         valores={{

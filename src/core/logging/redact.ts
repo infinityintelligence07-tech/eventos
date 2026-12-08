@@ -14,7 +14,11 @@ const SENSITIVE_FIELDS = new Set([
   // Leva o telefone da pessoa dentro do endereço (wa.me/<número>).
   "linkDoWhatsApp",
   "lng",
+  "dataNascimento",
+  "data_nascimento",
+  "foto",
   "motivo",
+  "nascimento",
   "nomeCompleto",
   "nomeSocial",
   "observacao",

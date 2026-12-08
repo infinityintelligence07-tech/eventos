@@ -1,6 +1,10 @@
+import { readFileSync } from "node:fs";
+
 import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { fotoPermitida } from "@/modules/pessoas";
 
 import PaginaMeuCadastro from "./page";
 
@@ -69,12 +73,14 @@ function ficha(mudanca: Record<string, unknown> = {}) {
 }
 
 function cadastro(mudanca: Record<string, unknown> = {}) {
-  const dados = ficha(mudanca);
+  const { nascimentoEFoto, ...resto } = mudanca;
+  const dados = ficha(resto);
   return {
     ficha: dados,
     pendencias: ["FUNCAO"] as const,
     local: { cep: "13015001", cidade: "Campinas", uf: "SP", revisadoEm: null, temLocalizacao: true },
     opcoes: { polos: [{ codigo: "CPS", nome: "Campinas" }], funcoes: [{ id: FUNCAO, codigo: "STAFF", nome: "Staff" }] },
+    nascimentoEFoto: nascimentoEFoto ?? { situacao: "LIDO", dataNascimento: "15/03/1990", foto: null },
   };
 }
 
@@ -108,7 +114,10 @@ describe("Meu cadastro", () => {
     expect(html).toContain("Falta: sua função.");
     expect(html).not.toContain("O que você sabe fazer");
     expect(html).not.toContain("o que você sabe fazer");
-    expect(html).not.toMatch(/name="(email|telefone|nomeSocial|nomeCompleto|pessoaId|possuiCamiseta|fezConfronto|temCnpj)"/);
+    expect(html).not.toMatch(/name="(email|telefone|nomeSocial|nomeCompleto|pessoaId|possuiCamiseta|fezConfronto|temCnpj|nascimento|dataNascimento|foto)"/);
+    expect(valorDo(html, "cadastro-nascimento")).toBe("15/03/1990");
+    expect(valorDo(html, "cadastro-foto")).toBe("não informado");
+    expect(html).not.toContain('alt="Sua foto"');
   });
 
   it("sem telefone ou nome social mostra não informado, sem erro", async () => {
@@ -180,6 +189,48 @@ describe("Meu cadastro", () => {
     expect(html).not.toContain("<legend>Sua função</legend>");
     expect(html).not.toContain("Salvar meu cadastro");
     expect(cena.cadastro).not.toHaveBeenCalled();
+  });
+
+  it("com nascimento e foto https permitida, os dois aparecem só para leitura em Seus dados", async () => {
+    const foto = fotoPermitida("https://fotos.exemplo.test/ana.jpg", new Set(["fotos.exemplo.test"]));
+    cena.cadastro.mockResolvedValue(cadastro({ nascimentoEFoto: { situacao: "LIDO", dataNascimento: "15/03/1990", foto } }));
+    const html = await htmlDaPagina();
+    expect(html).toContain("<h2>Seus dados</h2>");
+    expect(valorDo(html, "cadastro-nascimento")).toBe("15/03/1990");
+    expect(html).toContain('<img src="https://fotos.exemplo.test/ana.jpg" alt="Sua foto"');
+    expect(html).not.toMatch(/<(input|textarea|select)[^>]*(nascimento|foto)/);
+    expect(html).not.toMatch(/name="(nascimento|dataNascimento|data_nascimento|foto)"/);
+  });
+
+  it("foto que não é https ou está fora da allowlist não vai para img e mostra não informado", async () => {
+    cena.cadastro.mockResolvedValue(cadastro({ nascimentoEFoto: { situacao: "LIDO", dataNascimento: null, foto: null } }));
+    const html = await htmlDaPagina();
+    expect(valorDo(html, "cadastro-nascimento")).toBe("não informado");
+    expect(valorDo(html, "cadastro-foto")).toBe("não informado");
+    expect(html).not.toContain('alt="Sua foto"');
+    expect(html).toContain("Salvar meu cadastro");
+  });
+
+  it("função ausente ou sem linha mostra indisponível e a página continua", async () => {
+    cena.cadastro.mockResolvedValue(cadastro({ nascimentoEFoto: { situacao: "INDISPONIVEL" } }));
+    const html = await htmlDaPagina();
+    expect(valorDo(html, "cadastro-nascimento")).toBe("indisponível");
+    expect(valorDo(html, "cadastro-foto")).toBe("indisponível");
+    expect(html).not.toContain('alt="Sua foto"');
+    expect(html).toContain("<h2>Seus dados</h2>");
+    expect(html).toContain("Salvar meu cadastro");
+    expect(html).not.toContain('class="cadastro-erro"');
+  });
+
+  it("a identidade vem da sessão: query, body, header e cookie não escolhem o staff", async () => {
+    expect(PaginaMeuCadastro.length).toBe(0);
+    const fonte = readFileSync(new URL("./page.tsx", import.meta.url), "utf8");
+    expect(fonte).not.toMatch(/\b(searchParams|headers|cookies)\b/);
+    await htmlDaPagina();
+    expect(cena.cadastro).toHaveBeenCalledWith("p1", expect.any(Date), "u1");
+    cena.staff.mockResolvedValue({ usuarioId: "u-b", pessoaId: "p-b", nome: "Bruno Lima", email: "bruno@exemplo.test" });
+    await htmlDaPagina();
+    expect(cena.cadastro).toHaveBeenLastCalledWith("p-b", expect.any(Date), "u-b");
   });
 
   it("sem sessão manda para o login", async () => {

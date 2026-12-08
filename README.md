@@ -170,6 +170,10 @@ Para ligar em produção:
 
 No `npm run dev:local` não precisa de nada disso: os arquivos vão para `.banco-local/comprovantes`.
 
+### Meu cadastro
+
+Em `/meu-cadastro`, o bloco "Seus dados" mostra nome, e-mail, telefone e, só para leitura, a data de nascimento completa e a foto da própria pessoa. A leitura usa a função `core.meu_nascimento_e_foto()` do GH (não há migration neste repositório). A identidade é a da sessão. Sem a função, a tela mostra "indisponível". A foto só entra na página se o host estiver na allowlist de `src/core/config/leitura.ts`; essa lista está vazia até existir um host de Storage de foto, e a CSP fica `img-src 'self'`.
+
 ## Banco
 
 ```bash

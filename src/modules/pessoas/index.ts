@@ -36,6 +36,17 @@ export {
   type PedidoDeLocalizacao,
   pedidoDeLocalizacao,
 } from "./domain/meu-cadastro";
+export {
+  apresentarNascimentoEFoto,
+  dataCompleta,
+  type FotoPermitida,
+  fotoPermitida,
+  type LinhaDeNascimentoEFoto,
+  type NascimentoEFotoDaTela,
+} from "./domain/nascimento-e-foto";
+export { type UsuarioIdDaSessao } from "./domain/usuario-da-sessao";
+export { lerMeuNascimentoEFoto } from "./repository/nascimento-e-foto-repository";
+export { nascimentoEFotoDoStaff } from "./service/nascimento-e-foto";
 export { type AtualizarMeuCadastro, atualizarMeuCadastro, type LocalDoStaff, PoloInvalidoError, type RepositorioMeuCadastro } from "./service/meu-cadastro";
 export { type ItemDoHistorico, rotuloDaSituacaoNaEscala, type SituacaoNaEscala } from "./domain/historico";
 export {

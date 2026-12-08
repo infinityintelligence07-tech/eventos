@@ -103,6 +103,7 @@ não é do time cai direto aqui depois do login (a tela "Sem acesso" leva para c
 - **Polo:** a pessoa escolhe; grava em `eventos.pessoa_evento.polo_id` (migration 0006), sem mexer no vínculo do GH.
   As telas do time usam esse polo primeiro e, sem ele, o do vínculo. A enquete de disponibilidade usa o mesmo critério.
 - **Nome, e-mail e telefone:** vêm da consulta da ficha, só leitura. Vazio aparece como "não informado". Não dá para editar.
+- **Nascimento e foto:** no mesmo bloco "Seus dados", só leitura. A data sai completa (dia/mês/ano). A foto só aparece se a URL for `https` e o host estiver na allowlist; sem host configurado, mostra "não informado". Se a função do GH não estiver disponível, os dois mostram "indisponível" e o formulário segue. O CPF não entra aqui.
 - **Sexo e camiseta:** gravam no perfil do staff. O tamanho vai de PP a G1. Fez Confronto, CNPJ e "já tem camiseta"
   continuam com o time, na seção "Dados que o time confirma", só para leitura, e salvar não os altera. Campo vazio
   mostra "Aguardando confirmação do time", sem sufixo. Campo preenchido mostra "Sim" ou "Não" seguido de " confirmado pelo time".
