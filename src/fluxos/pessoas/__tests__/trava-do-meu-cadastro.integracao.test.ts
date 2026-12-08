@@ -1,4 +1,5 @@
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { Client } from "pg";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import type { Db } from "@/core/db/database";
 import { meuCadastroSchema } from "@/modules/pessoas";
@@ -21,12 +22,14 @@ vi.mock("@/core/integrations/localizacao/localizacao", () => ({
   localizarCep: async () => null,
 }));
 
+const PRAZO_MS = 5_000;
+
 describe.skipIf(!TEST_DATABASE_URL)("trava do Meu cadastro nas funções", () => {
   let teste: BancoDeTeste;
   let app: ReturnType<BancoDeTeste["dbComoPapel"]>;
   let staff: StaffDaSessao;
   let staffId: string;
-  let djId: string;
+  let conexaoDaTrava: Client | null = null;
   const agora = new Date("2026-12-08T18:00:00Z");
 
   const um = async (texto: string, params: unknown[] = []) => ((await teste.sql(texto, params)) as Record<string, unknown>[])[0]!;
@@ -53,33 +56,92 @@ describe.skipIf(!TEST_DATABASE_URL)("trava do Meu cadastro nas funções", () =>
     );
     staff = { usuarioId, pessoaId, nome: "Ana Trava", email: "ana-trava@exemplo.test" };
     staffId = (await um(`select id from eventos.funcao where codigo = 'STAFF'`)).id as string;
-    djId = (await um(`select id from eventos.funcao where codigo = 'DJ'`)).id as string;
   }, 60_000);
+
+  afterEach(async () => {
+    const conexao = conexaoDaTrava;
+    conexaoDaTrava = null;
+    if (!conexao) return;
+    await conexao.query("ROLLBACK").catch(() => undefined);
+    await conexao.end().catch(() => undefined);
+  });
 
   afterAll(async () => {
     await app?.encerrar();
     await teste?.encerrar();
   });
 
-  it("duas gravações de funções da mesma pessoa não se perdem nem entram em deadlock", async () => {
-    const base = {
-      poloCodigo: "CPS",
-      sexo: "F" as const,
-      camisetaModelo: "CAMISETA" as const,
-      camisetaTamanho: "M" as const,
-      cidade: "Campinas",
-      uf: "SP",
-      temCarro: "NAO" as const,
-    };
-    const comStaff = meuCadastroSchema.parse({ ...base, funcoes: [staffId] });
-    const comDj = meuCadastroSchema.parse({ ...base, funcoes: [djId] });
-    const ator = { usuarioId: staff.usuarioId, pessoaId: staff.pessoaId, origem: "SESSAO" as const };
-    const resultados = await Promise.allSettled([salvarMeuCadastro(comStaff, staff, ator, agora), salvarMeuCadastro(comDj, staff, ator, agora)]);
-    const falhas = resultados.filter((resultado) => resultado.status === "rejected");
-    expect(falhas.map((falha) => (falha.status === "rejected" ? String((falha.reason as { code?: string }).code ?? falha.reason) : ""))).toEqual([]);
-    // Com a trava, a segunda lê o que a primeira gravou e, pela regra do staff, tira o TRAINEE que o formulário dela não marcou.
-    // O conjunto final é o de uma das duas ordens, nunca a união das duas.
-    const finais = await codigos();
-    expect([["DJ"], ["STAFF"]]).toContainEqual(finais);
-  });
+  async function apareceu(consulta: string): Promise<boolean> {
+    const limite = Date.now() + PRAZO_MS;
+    while (Date.now() < limite) {
+      const linhas = (await teste.sql(consulta)) as unknown[];
+      if (linhas.length > 0) return true;
+    }
+    return false;
+  }
+
+  it("o FOR UPDATE de travarStaff segura o Meu cadastro até a primeira transação soltar", async () => {
+    const nome = (await um("select current_database() as nome")).nome as string;
+    const url = new URL(TEST_DATABASE_URL!);
+    url.pathname = `/${nome}`;
+    const conexao = new Client({ connectionString: url.toString() });
+    conexaoDaTrava = conexao;
+    await conexao.connect();
+    let gravacao: Promise<unknown> | undefined;
+    try {
+      await conexao.query("BEGIN");
+      await conexao.query("SET LOCAL lock_timeout = '3s'");
+      await conexao.query("SET LOCAL statement_timeout = '10s'");
+      // O mesmo SELECT de travarStaff: segura a linha e não grava nada.
+      await conexao.query("SELECT pessoa_id FROM eventos.pessoa_evento WHERE pessoa_id = $1 FOR UPDATE", [staff.pessoaId]);
+      const segurou = await apareceu(`
+        select 1
+          from pg_locks l
+          join pg_stat_activity a on a.pid = l.pid
+         where a.datname = current_database()
+           and a.pid <> pg_backend_pid()
+           and a.state = 'idle in transaction'
+           and l.relation = 'eventos.pessoa_evento'::regclass
+           and l.granted
+           and l.mode = 'RowShareLock'
+         limit 1`);
+      expect(segurou).toBe(true);
+
+      const pedido = meuCadastroSchema.parse({
+        poloCodigo: "CPS",
+        sexo: "F",
+        camisetaModelo: "CAMISETA",
+        camisetaTamanho: "M",
+        cidade: "Campinas",
+        uf: "SP",
+        temCarro: "NAO",
+        funcoes: [staffId],
+      });
+      const ator = { usuarioId: staff.usuarioId, pessoaId: staff.pessoaId, origem: "SESSAO" as const };
+      gravacao = salvarMeuCadastro(pedido, staff, ator, agora);
+      // Sem o FOR UPDATE de travarStaff o select não espera. Um UPDATE posterior pode esperar,
+      // mas a query à espera não é o "for update": a asserção fica vermelha.
+      const bloqueou = await apareceu(`
+        select 1
+          from pg_stat_activity a
+         where a.datname = current_database()
+           and a.pid <> pg_backend_pid()
+           and a.wait_event_type = 'Lock'
+           and a.query ilike '%for update%'
+           and a.query ilike '%pessoa_evento%'
+           and exists (
+             select 1 from pg_stat_activity dona
+              where dona.state = 'idle in transaction'
+                and dona.pid = any (pg_blocking_pids(a.pid))
+           )
+         limit 1`);
+      expect(bloqueou).toBe(true);
+    } finally {
+      await conexao.query("ROLLBACK").catch(() => undefined);
+      await conexao.end().catch(() => undefined);
+      conexaoDaTrava = null;
+      if (gravacao) await Promise.allSettled([gravacao]);
+    }
+    expect(await codigos()).toEqual(["STAFF"]);
+  }, 25_000);
 });
