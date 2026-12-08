@@ -2,8 +2,6 @@ import { executarComUmaNovaTentativa, sqlstate, TentativaEsgotadaError } from "@
 import type { IamControlClient } from "@/core/integrations/iam-control";
 import { type ColaboradorIgnorado, type LinhaDaSincronizacao, planoDoColaborador, type RepositorioColaboradores } from "@/modules/pessoas";
 
-import { mensagemDeErro } from "./sincronizar-turmas";
-
 export { sqlstate };
 
 // Colaboradores do IAM Control -> eventos.sincronizar_colaborador (C-mínima). Acesso de time é só manual.
@@ -31,8 +29,8 @@ export type ResumoColaboradores = {
   /** Nomes de campos devolvidos em `campos`. Nunca valores. */
   campos: string[];
   ignorados: ColaboradorIgnorado[];
-  /** 23505 leva só o código e a constraint. Os outros levam a mensagem já sanitizada por `mensagemDeErro`. */
-  falhas: ({ iamControlUserId: number } & ({ erro: string } | { codigo: "23505"; constraint: string }))[];
+  /** Código do pg, constraint e, quando vierem, table e column. Sem message, detail, hint, where nem stack. */
+  falhas: { iamControlUserId: number; codigo: string; constraint: string; table?: string; column?: string }[];
   /** Segunda 40P01 ou 55P03. O id é o `id` da lista do IAM (`iamControlUserId`). */
   falhasDeTrava: { iamControlUserId: number; codigo: string }[];
   /** 22023 (parâmetro inválido). Fora de `falhas`, para o log não levar a mensagem do banco. */
@@ -58,17 +56,30 @@ function resumoVazio(lidos: number): ResumoColaboradores {
   };
 }
 
-/** Nome da constraint na cadeia do erro do pg. Sem `message` e sem `detail`. */
-function constraintDoErro(cause: unknown): string {
+/** Campo curto do pg na cadeia do erro. Não lê message, detail, hint, where nem stack. */
+function campoDoPg(cause: unknown, campo: "constraint" | "table" | "column"): string | undefined {
   const vistos = new Set<unknown>();
   let atual: unknown = cause;
   while (atual && typeof atual === "object" && !vistos.has(atual)) {
     vistos.add(atual);
-    const nome = (atual as { constraint?: unknown }).constraint;
-    if (typeof nome === "string" && nome.length > 0) return nome;
+    const valor = (atual as Record<string, unknown>)[campo];
+    if (typeof valor === "string" && valor.length > 0) return valor;
     atual = atual instanceof Error ? atual.cause : (atual as { cause?: unknown }).cause;
   }
-  return "desconhecida";
+  return undefined;
+}
+
+function falhaDoErro(iamControlUserId: number, cause: unknown): ResumoColaboradores["falhas"][number] {
+  const falha: ResumoColaboradores["falhas"][number] = {
+    iamControlUserId,
+    codigo: sqlstate(cause) ?? "desconhecido",
+    constraint: campoDoPg(cause, "constraint") ?? "desconhecida",
+  };
+  const table = campoDoPg(cause, "table");
+  const column = campoDoPg(cause, "column");
+  if (table) falha.table = table;
+  if (column) falha.column = column;
+  return falha;
 }
 
 function contar(resumo: ResumoColaboradores, linha: LinhaDaSincronizacao): void {
@@ -124,17 +135,13 @@ export async function sincronizarColaboradores(deps: DependenciasColaboradores):
         resumo.falhasDeTrava.push({ iamControlUserId: colaborador.id, codigo: cause.codigo });
         continue;
       }
-      // 22023 é parâmetro inválido. 42501 é permissão: não misturar, e a mensagem do 22023 pode carregar o valor.
-      // 23505 não ganha nova tentativa. `falhas` e o log levam o código e a constraint, nunca message nem detail.
-      if (sqlstate(cause) === "23505") {
-        resumo.falhas.push({ iamControlUserId: colaborador.id, codigo: "23505", constraint: constraintDoErro(cause) });
-        continue;
-      }
+      // 22023 é parâmetro inválido: só o SQLSTATE e a contagem, fora de `falhas`.
+      // Qualquer outro código vai para `falhas` só com codigo, constraint e, se vierem, table e column.
       if (sqlstate(cause) === "22023") {
         resumo.parametrosInvalidos += 1;
         continue;
       }
-      resumo.falhas.push({ iamControlUserId: colaborador.id, erro: mensagemDeErro(cause) });
+      resumo.falhas.push(falhaDoErro(colaborador.id, cause));
     }
   }
 

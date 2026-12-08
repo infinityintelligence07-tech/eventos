@@ -117,7 +117,7 @@ describe("sincronizarColaboradores", () => {
       repo,
     );
     expect(resumo.parametrosInvalidos).toBe(1);
-    expect(resumo.falhas).toEqual([{ iamControlUserId: 2, erro: expect.stringContaining("permission denied") }]);
+    expect(resumo.falhas).toEqual([{ iamControlUserId: 2, codigo: "42501", constraint: "desconhecida" }]);
     expect(JSON.stringify(resumo)).not.toContain("ruim@exemplo.test");
     expect(sqlstate(erroComCodigo("22023", "x"))).toBe("22023");
     expect(sqlstate(erroComCodigo("42501", "permission denied"))).toBe("42501");
@@ -178,6 +178,40 @@ describe("sincronizarColaboradores", () => {
     error.mockRestore();
   });
 
+  it("42501 grava código, tabela e coluna, sem mensagem nem detalhe", async () => {
+    const chamadas = ["debug", "error", "fatal", "info", "warn"] as const;
+    const espias = chamadas.map((nivel) => vi.spyOn(logger, nivel).mockImplementation(() => undefined));
+    const repo = repositorio({});
+    repo.salvarColaborador = async () => {
+      const causa = Object.assign(new Error("permission denied for fulano.teste@exemplo.invalid"), {
+        code: "42501",
+        detail: "Failing row contains (fulano.teste@exemplo.invalid).",
+        hint: "Grant to fulano.teste@exemplo.invalid",
+        where: "PL/pgSQL fulano.teste@exemplo.invalid",
+        table: "usuario",
+        column: "email",
+        constraint: "usuario_email_check",
+      });
+      const externo = new Error("Failed query: fulano.teste@exemplo.invalid");
+      externo.cause = causa;
+      throw externo;
+    };
+    const resumo = await rodar([colaborador({ id: 7, email: "ana@exemplo.test" })], repo);
+    expect(resumo.falhas).toEqual([
+      { iamControlUserId: 7, codigo: "42501", constraint: "usuario_email_check", table: "usuario", column: "email" },
+    ]);
+    expect(() => concluirRodadaDeColaboradores(resumo)).not.toThrow();
+    const texto = JSON.stringify({
+      falhas: resumo.falhas,
+      log: espias.flatMap((espia) => espia.mock.calls),
+    });
+    expect(texto).not.toContain("fulano.teste@exemplo.invalid");
+    expect(texto).toContain("42501");
+    expect(texto).toContain("usuario");
+    expect(texto).toContain("email");
+    for (const espia of espias) espia.mockRestore();
+  });
+
   it("23505 grava só o código e a constraint, sem mensagem nem detalhe", async () => {
     // Uma tentativa só. A rodada não lança: o pg-boss marca sucesso. Message e detail ficam de fora.
     const info = vi.spyOn(logger, "info").mockImplementation(() => undefined);
@@ -228,9 +262,8 @@ describe("sincronizarColaboradores", () => {
     };
     const resumo = await rodar([colaborador({ id: 1, email: "ana@exemplo.test" })], repo);
     expect(resumo.criados).toBe(0);
-    expect(resumo.falhas).toHaveLength(1);
-    const falha = resumo.falhas[0];
-    expect(falha && "erro" in falha ? falha.erro : "").toMatch(/fora da lista/);
+    expect(resumo.falhas).toEqual([{ iamControlUserId: 1, codigo: "desconhecido", constraint: "desconhecida" }]);
+    expect(JSON.stringify(resumo.falhas)).not.toContain("fora da lista");
     expect(resumo.parametrosInvalidos).toBe(0);
   });
 });
