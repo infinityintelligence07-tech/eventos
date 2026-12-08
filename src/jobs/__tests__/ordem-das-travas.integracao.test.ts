@@ -29,7 +29,8 @@ function codigo(erro: unknown): string | undefined {
 }
 
 async function ateQue(prova: () => Promise<boolean>, descricao: string): Promise<void> {
-  for (let i = 0; i < 50; i += 1) {
+  const limite = Date.now() + 8_000;
+  while (Date.now() < limite) {
     if (await prova()) return;
   }
   throw new Error(`tempo esgotado: ${descricao}`);
