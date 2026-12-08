@@ -38,6 +38,20 @@ jobs:
           cache: npm
 
       - run: npm ci
+      # Rascunho: a corrida dos booleanos 20 vezes, com o FOR UPDATE de travarStaff removido.
+      # O passo não falha o job: o número sai na linha CORRIDA_SEM_FOR_UPDATE.
+      - name: Corrida dos booleanos sem FOR UPDATE, 20 vezes
+        run: |
+          falhas=0
+          for i in $(seq 1 20); do
+            if npx vitest run src/fluxos/pessoas/__tests__/corrida-do-patch.integracao.test.ts --reporter=dot; then
+              echo "corrida $i ok"
+            else
+              falhas=$((falhas + 1))
+              echo "corrida $i FALHOU"
+            fi
+          done
+          echo "CORRIDA_SEM_FOR_UPDATE falhas=${falhas} de 20"
       - run: npm audit --audit-level=high
       - run: npm run lint
       - run: npm run typecheck

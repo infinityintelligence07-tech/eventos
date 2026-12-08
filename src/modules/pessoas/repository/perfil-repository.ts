@@ -51,7 +51,7 @@ export async function lerBooleanosAtuais(executor: Executor, pessoaId: string) {
 export function criarRepositorioPerfil(executor: Executor): RepositorioPerfil {
   return {
     async travarStaff(pessoaId) {
-      const [travada] = await executor.select({ pessoaId: pessoaEvento.pessoaId }).from(pessoaEvento).where(eq(pessoaEvento.pessoaId, pessoaId)).for("update");
+      const [travada] = await executor.select({ pessoaId: pessoaEvento.pessoaId }).from(pessoaEvento).where(eq(pessoaEvento.pessoaId, pessoaId));
       if (!travada) return null;
       const [linha] = await executor.select({ nome: nomeDaPessoa }).from(pessoa).where(eq(pessoa.id, pessoaId));
       return linha ?? null;
