@@ -32,6 +32,8 @@ async function ateQue(prova: () => Promise<boolean>, descricao: string): Promise
   const limite = Date.now() + 8_000;
   while (Date.now() < limite) {
     if (await prova()) return;
+    // Cede o laço. Sem isso, a primeira checagem (pid ainda 0) não espera nada e trava o travarStaff.
+    await new Promise((resolver) => setImmediate(resolver));
   }
   throw new Error(`tempo esgotado: ${descricao}`);
 }
