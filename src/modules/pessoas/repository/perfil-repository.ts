@@ -63,9 +63,8 @@ export function criarRepositorioPerfil(executor: Executor): RepositorioPerfil {
       if (camisetaTamanho !== undefined) valores.camisetaTamanho = camisetaTamanho;
       const predicados: SQL[] = [eq(pessoaEvento.pessoaId, pessoaId)];
       for (const alteracao of booleanos) {
-        const coluna = colunaDoBooleano(alteracao.campo);
         valores[alteracao.campo] = alteracao.depois;
-        predicados.push(sql`${coluna} IS NOT DISTINCT FROM ${alteracao.antes}`);
+        colunaDoBooleano(alteracao.campo);
       }
       const linhas = await executor
         .update(pessoaEvento)
