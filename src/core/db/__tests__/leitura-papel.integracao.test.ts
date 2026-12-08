@@ -57,15 +57,6 @@ function urlDoBanco(banco: BancoDeTeste): string {
   return url;
 }
 
-function urlDeLeitura(base: string, senha: string): string {
-  const url = new URL(base);
-  const host = url.hostname;
-  url.username = "app_eventos_leitura";
-  url.password = senha;
-  if (url.hostname !== host) throw new Error("a URL de leitura mudou de host");
-  return url.toString();
-}
-
 async function darLogin(urlAdmin: string, senha: string): Promise<void> {
   const admin = new Client({ connectionString: urlAdmin });
   await admin.connect();
