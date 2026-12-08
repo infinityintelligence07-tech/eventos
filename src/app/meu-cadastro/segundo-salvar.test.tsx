@@ -50,14 +50,15 @@ describe("segundo Salvar do Meu cadastro depois do 409", () => {
     });
     const form = formularioNaTela();
     await dispararSubmit(form);
+    expect(textoDo("possuiCamiseta-estado")).toBe("No cadastro agora: Não");
+    expect(textoDo("possuiCamiseta-estado")).not.toContain("não informado");
     await dispararSubmit(form);
     const segundo = cena.acao.mock.calls[1]?.[1] as { get: (nome: string) => string | null };
     expect(segundo.get("possuiCamiseta[antes]")).toBe("false");
     expect(segundo.get("fezConfronto[antes]")).toBe("false");
     expect(segundo.get("temCnpj[antes]")).toBe("true");
     expect(cena.acao).toHaveBeenCalledTimes(2);
-    expect(textoDo("possuiCamiseta-estado")).toBe("No cadastro agora: Não");
-    expect(textoDo("possuiCamiseta-estado")).not.toContain("não informado");
+    expect(textoDo("possuiCamiseta-estado")).not.toContain("No cadastro agora");
     raiz.unmount();
   });
 });

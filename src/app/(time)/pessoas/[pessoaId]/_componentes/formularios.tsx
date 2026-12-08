@@ -307,7 +307,11 @@ export function FormularioDePerfil({
   antesVisto.current = antes;
 
   useEffect(() => {
-    if (estado.ok || estado.codigo !== "CONFLITO" || !estado.atuais) return;
+    if (estado.ok) {
+      setNotas({});
+      return;
+    }
+    if (estado.codigo !== "CONFLITO" || !estado.atuais) return;
     const atuais = estado.atuais;
     const anterior = antesVisto.current;
     const notasNovas: Partial<Record<(typeof BOOLEANOS)[number], boolean | null>> = {};

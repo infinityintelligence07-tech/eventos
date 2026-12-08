@@ -123,7 +123,12 @@ export function FormularioDoMeuCadastro({ valores, opcoes }: { valores: ValoresD
   antesVisto.current = antes;
 
   useEffect(() => {
-    if (!resultado || resultado.ok || resultado.codigo !== "CONFLITO" || !resultado.atuais) return;
+    if (!resultado) return;
+    if (resultado.ok) {
+      setNotas({});
+      return;
+    }
+    if (resultado.codigo !== "CONFLITO" || !resultado.atuais) return;
     const atuais = resultado.atuais;
     const anterior = antesVisto.current;
     const notasNovas: Partial<Record<(typeof BOOLEANOS)[number], boolean | null>> = {};
