@@ -74,14 +74,45 @@ describe.skipIf(!TEST_DATABASE_URL)("opção A: override de pessoas com IAM", ()
     await teste?.encerrar();
   });
 
-  it("136/136 passa, grava N e a contagem, e não muda o md5 das pessoas", async () => {
+  it("N=136 com contagem 135 aborta dentro da transação e não grava", async () => {
+    await definirIam(136);
+    const sessao = await conectar({ url, alvo: "local" });
+    try {
+      const aceite = { n: 136, aprovacao: TEXTO };
+      const previa = await lerPrecheck(sessao.cliente, aceite);
+      await definirIam(135);
+      await expect(semearNoBanco(sessao.cliente, ATOR_DO_TESTE, previa, sessao.contexto, aceite)).rejects.toThrow(/contado=135/);
+    } finally {
+      await sessao.cliente.end();
+    }
+    expect(await linhasDoSeed()).toBe(0);
+  });
+
+  it("inserção concorrente entre a leitura prévia e o LOCK aborta com rollback", async () => {
+    await definirIam(136);
+    const sessao = await conectar({ url, alvo: "local" });
+    try {
+      const aceite = { n: 136, aprovacao: TEXTO };
+      const previa = await lerPrecheck(sessao.cliente, aceite);
+      expect(previa.pessoasComIam).toBe(136);
+      await teste.sql(
+        `update eventos.pessoa_evento set iam_control_user_id = 990136
+          where pessoa_id = (select pessoa_id from eventos.pessoa_evento where iam_control_user_id is null limit 1)`,
+      );
+      await expect(semearNoBanco(sessao.cliente, ATOR_DO_TESTE, previa, sessao.contexto, aceite)).rejects.toThrow(/contado=137/);
+    } finally {
+      await sessao.cliente.end();
+    }
+    expect(await linhasDoSeed()).toBe(0);
+  });
+
+  it("136/136 passa e a auditoria tem os cinco campos, sem mudar o md5 das pessoas", async () => {
     await definirIam(136);
     const antes = await md5DasPessoas();
     const sessao = await conectar({ url, alvo: "local" });
     try {
       const aceite = { n: 136, aprovacao: TEXTO };
       const precheck = await lerPrecheck(sessao.cliente, aceite);
-      expect(precheck.pessoasComIam).toBe(136);
       const resultado = await semearNoBanco(sessao.cliente, ATOR_DO_TESTE, precheck, sessao.contexto, aceite);
       expect(resultado.inseridos).toBeGreaterThan(0);
       expect(resultado.auditoria).toBe(true);
@@ -89,35 +120,29 @@ describe.skipIf(!TEST_DATABASE_URL)("opção A: override de pessoas com IAM", ()
       await sessao.cliente.end();
     }
     const auditoria = (await teste.sql(
-      `select dados->>'aceitar_pessoas_iam' as n, dados->>'pessoas_com_iam' as contado, dados->>'aprovacao' as aprovacao
+      `select dados->>'aceitar_pessoas_iam' as n, dados->>'pessoas_com_iam' as contado, dados->>'aprovacao' as aprovacao,
+              dados->>'ator' as ator, dados->>'contado_em' as contado_em, usuario_id::text as usuario,
+              ((dados->>'contado_em')::timestamptz = criado_em) as tempo_do_banco
          from eventos.registro_acao where acao = 'SEED_DEMO_EXECUTADO'`,
-    )) as { n: string; contado: string; aprovacao: string }[];
-    expect(auditoria[0]).toMatchObject({ n: "136", contado: "136" });
+    )) as { n: string; contado: string; aprovacao: string; ator: string; contado_em: string; usuario: string; tempo_do_banco: boolean }[];
+    expect(auditoria[0]).toMatchObject({ n: "136", contado: "136", ator: ATOR_DO_TESTE, usuario: ATOR_DO_TESTE, tempo_do_banco: true });
+    expect(auditoria[0]!.contado_em).toBeTruthy();
     expect(auditoria[0]!.aprovacao).toContain(TEXTO);
     expect(auditoria[0]!.aprovacao).toContain(APROVACAO_DO_USUARIO);
     expect(await md5DasPessoas()).toEqual(antes);
   });
 
-  it("136/137 aborta e não grava mais nada", async () => {
+  it("N=136 com contagem 137 aborta e não grava mais nada", async () => {
     await definirIam(137);
     const antes = await linhasDoSeed();
     const sessao = await conectar({ url, alvo: "local" });
     try {
-      await expect(lerPrecheck(sessao.cliente, { n: 136, aprovacao: TEXTO })).rejects.toBeInstanceOf(RecusaDaPremissa);
+      await expect(lerPrecheck(sessao.cliente, { n: 136, aprovacao: TEXTO })).rejects.toThrow(/contado=137/);
+      await expect(semearNoBanco(sessao.cliente, ATOR_DO_TESTE, { pessoasComIam: 136, sensivel: 0, mensagensEnviadasForaDoSeed: 0, registroAcaoUsuarioRecente: 0, pessoasTotal: 137, distribuicao: [] }, sessao.contexto, { n: 136, aprovacao: TEXTO })).rejects.toThrow(/contado=137/);
     } finally {
       await sessao.cliente.end();
     }
     expect(await linhasDoSeed()).toBe(antes);
-  });
-
-  it("contagem menor que N aborta", async () => {
-    await definirIam(100);
-    const sessao = await conectar({ url, alvo: "local" });
-    try {
-      await expect(lerPrecheck(sessao.cliente, { n: 136, aprovacao: TEXTO })).rejects.toThrow(/contado=100/);
-    } finally {
-      await sessao.cliente.end();
-    }
   });
 
   it("sem flag e com contagem > 0 aborta", async () => {

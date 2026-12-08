@@ -32,6 +32,26 @@ export function conferirAceiteNumerico(n: number | undefined, aprovacao: string 
   return { n, aprovacao: texto };
 }
 
+function valorDoArgumento(argv: readonly string[], nome: string): string | undefined {
+  const igual = argv.find((item) => item.startsWith(`${nome}=`));
+  if (igual) return igual.slice(nome.length + 1);
+  const indice = argv.indexOf(nome);
+  if (indice < 0) return undefined;
+  return argv[indice + 1];
+}
+
+/**
+ * A flag só existe na linha de comando. Ambiente e alvo local não entram.
+ * Em produção, `--aprovacao` vazio aborta antes de conectar.
+ */
+export function aceiteDosArgumentos(argv: readonly string[], alvo: "local" | "producao"): AceiteDePessoasIam | null {
+  if (alvo !== "producao") return null;
+  return interpretarAceite({
+    aceitar: valorDoArgumento(argv, "--aceitar-pessoas-iam"),
+    aprovacao: valorDoArgumento(argv, "--aprovacao"),
+  });
+}
+
 /** No alvo local a flag não entra. Em produção vale a igualdade exata com N. */
 export function aceiteDaExecucao(alvo: "local" | "producao", n: number | undefined, aprovacao: string | undefined): AceiteDePessoasIam | null {
   if (alvo !== "producao") return null;

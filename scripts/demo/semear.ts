@@ -1,4 +1,4 @@
-import { aceiteDaExecucao, type AlvoDoComando, interpretarAceite, RecusaDaGuarda } from "@/modules/demo-seed";
+import { aceiteDaExecucao, aceiteDosArgumentos, type AlvoDoComando, RecusaDaGuarda } from "@/modules/demo-seed";
 
 import { semearNoBanco, type ResultadoDoSeed } from "./aplicar-seed";
 import { lerPrecheck, RecusaDaPremissa } from "./precheck";
@@ -57,7 +57,7 @@ async function main(): Promise<number> {
     return 1;
   }
   try {
-    const aceite = alvo === "producao" ? interpretarAceite({ aceitar: argumento(argv, "--aceitar-pessoas-iam"), aprovacao: argumento(argv, "--aprovacao") }) : null;
+    const aceite = aceiteDosArgumentos(argv, alvo);
     const resultado = await semearDemo({
       url,
       alvo,

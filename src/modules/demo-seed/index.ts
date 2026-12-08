@@ -29,6 +29,7 @@ export { idDemo, NAMESPACE_DEMO, namespaceConferido, PK2_VAZIO, uuidV5 } from ".
 export { ESTADOS_DE_VOO, montarPlano, type AlvoDoSeed, type FaseDoAlvo, type PlanoDoSeed } from "./domain/plano";
 export {
   aceiteDaExecucao,
+  aceiteDosArgumentos,
   conferirAceiteNumerico,
   desvioDaPremissa,
   DIAS_DE_USUARIO_RECENTE,

@@ -253,7 +253,10 @@ export async function semearNoBanco(
   aceite: AceiteDePessoasIam | null = null,
 ): Promise<ResultadoDoSeed> {
   const execucao = randomUUID();
-  return transacaoDoSeed(cliente, async () => {
+  return transacaoDoSeed(
+    cliente,
+    async (leitura) => {
+    if (!leitura) throw new Error("releitura da transação ausente");
     await validarAtor(cliente, atorUsuarioId);
     const alvos = await cliente.query<{
       evento_id: string;
@@ -332,7 +335,7 @@ export async function semearNoBanco(
     );
     await cliente.query(
       `insert into eventos.registro_acao (entidade, entidade_id, acao, origem, usuario_id, dados)
-       values ('CONFIGURACAO', $1, $2, 'USUARIO', $3, $4::jsonb)`,
+       values ('CONFIGURACAO', $1, $2, 'USUARIO', $3, $4::jsonb || jsonb_build_object('contado_em', now()))`,
       [
         execucao,
         ACAO_EXECUTADO,
@@ -343,7 +346,8 @@ export async function semearNoBanco(
             contagens,
             manifestoSha256: hash.rows[0]?.hash ?? "",
             aceite,
-            pessoasComIam: precheck.pessoasComIam,
+            pessoasComIam: leitura.pessoasComIam,
+            ator: atorUsuarioId,
             precheck: {
               sensivel: precheck.sensivel,
               mensagensEnviadasForaDoSeed: precheck.mensagensEnviadasForaDoSeed,
@@ -358,5 +362,7 @@ export async function semearNoBanco(
       ],
     );
     return { execucao, inseridos, contagens, auditoria: true };
-  });
+    },
+    { aceite },
+  );
 }

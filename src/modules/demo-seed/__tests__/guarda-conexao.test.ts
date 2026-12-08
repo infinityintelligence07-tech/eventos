@@ -18,6 +18,7 @@ vi.mock("pg", () => {
   return { Client };
 });
 
+import { semearDemo } from "../../../../scripts/demo/semear";
 import { conectar } from "../../../../scripts/demo/sessao";
 
 const REF = "abcdefghijklmnopqrst";
@@ -52,6 +53,15 @@ describe("C1-4: papel do seed antes de conectar", () => {
       }),
     ).rejects.toMatchObject({ motivo: "role-errado" });
     expect(instancias).not.toHaveBeenCalled();
+  });
+
+  it("aprovacao ausente ou vazia aborta antes de conectar", async () => {
+    const url = `postgresql://app_eventos_seed.${REF}:senha-de-teste@aws-0-sa-east-1.pooler.supabase.com:6543/postgres`;
+    const base = { url, alvo: "producao" as const, refDigitada: REF, refEsperada: REF, atorUsuarioId: "00000000-0000-4000-8000-00000000a7e0", aceitarPessoasIam: 136 };
+    await expect(semearDemo(base)).rejects.toThrow(/aprovacao/);
+    await expect(semearDemo({ ...base, aprovacao: "   " })).rejects.toThrow(/aprovacao/);
+    expect(instancias).not.toHaveBeenCalled();
+    expect(connect).not.toHaveBeenCalled();
   });
 
   it("app_eventos_seed.<ref> passa da guarda", async () => {

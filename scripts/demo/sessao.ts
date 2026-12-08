@@ -2,18 +2,23 @@ import { Client } from "pg";
 
 import { conexaoSemDesvio } from "@/core/config/banco-local";
 import {
+  type AceiteDePessoasIam,
   type AlvoDoComando,
   type ContextoDaAuditoria,
   COMENTARIO_DE_PRODUCAO,
   comentarioConfere,
   conferirUrl,
+  desvioDaPremissa,
   hashDaRef,
   marcadorLocalConfere,
   PAPEL_DO_SEED,
   PAPEL_MARCADOR,
+  type PremissaLida,
   RecusaDaGuarda,
   sessaoDeProducaoConfere,
 } from "@/modules/demo-seed";
+
+import { RecusaDaPremissa } from "./precheck";
 
 export type OpcoesDeConexao = {
   url: string;
@@ -153,19 +158,62 @@ export async function exigirComentarioDeProducao(cliente: Client): Promise<void>
   if (!comentarioConfere(await comentarioDoPapel(cliente))) throw new RecusaDaGuarda("comentario-errado");
 }
 
-export async function transacaoDoSeed<T>(cliente: Client, trabalho: () => Promise<T>): Promise<T> {
+/** Contagem lida depois do LOCK, dentro da transação de escrita. `contadoEm` é o now() do banco. */
+export type LeituraTravada = PremissaLida & { notificacoesEmConvocacaoSemeada: number; contadoEm: Date };
+
+export async function transacaoDoSeed<T>(
+  cliente: Client,
+  trabalho: (leitura: LeituraTravada | null) => Promise<T>,
+  gate?: { aceite: AceiteDePessoasIam | null },
+): Promise<T> {
   await cliente.query("BEGIN");
   try {
     await cliente.query(`SET LOCAL ROLE ${PAPEL_DO_SEED}`);
     await cliente.query("SET LOCAL lock_timeout = '5s'");
     await cliente.query("SET LOCAL statement_timeout = '60s'");
-    const resultado = await trabalho();
+    const leitura = gate ? await reconferirNaTransacao(cliente, gate.aceite) : null;
+    const resultado = await trabalho(leitura);
     await cliente.query("COMMIT");
     return resultado;
   } catch (erro) {
     await cliente.query("ROLLBACK");
     throw erro;
   }
+}
+
+async function reconferirNaTransacao(cliente: Client, aceite: AceiteDePessoasIam | null): Promise<LeituraTravada> {
+  // SHARE e ROW SHARE dão 42501: a 0030 só concede SELECT, e no PG 17 esse GRANT só alcança ACCESS SHARE.
+  await cliente.query("LOCK TABLE eventos.pessoa_evento IN ACCESS SHARE MODE");
+  const lido = await cliente.query<{
+    sensivel: number;
+    mensagens_enviadas_fora_do_seed: number;
+    registro_usuario_recente: number;
+    pessoas_com_iam: number;
+    pessoas_total: number;
+    notificacoes_em_convocacao_semeada: number;
+    contado_em: Date;
+  }>("select p.*, now() as contado_em from eventos.seed_precheck() p");
+  const linha = lido.rows[0];
+  if (!linha) throw new RecusaDaPremissa("eventos.seed_precheck() não devolveu linha");
+  const numero = (valor: unknown) => {
+    const n = Number(valor);
+    return Number.isFinite(n) ? n : 0;
+  };
+  const leitura: LeituraTravada = {
+    sensivel: numero(linha.sensivel),
+    mensagensEnviadasForaDoSeed: numero(linha.mensagens_enviadas_fora_do_seed),
+    registroAcaoUsuarioRecente: numero(linha.registro_usuario_recente),
+    pessoasComIam: numero(linha.pessoas_com_iam),
+    pessoasTotal: numero(linha.pessoas_total),
+    notificacoesEmConvocacaoSemeada: numero(linha.notificacoes_em_convocacao_semeada),
+    contadoEm: new Date(linha.contado_em),
+  };
+  const desvio = desvioDaPremissa(leitura, aceite);
+  if (desvio) throw new RecusaDaPremissa(desvio);
+  if (leitura.notificacoesEmConvocacaoSemeada > 0) {
+    throw new RecusaDaPremissa(`notificacoes_em_convocacao_semeada=${leitura.notificacoesEmConvocacaoSemeada}`);
+  }
+  return leitura;
 }
 
 /** Confere o FK do ator sem deixar linha: a inserção é desfeita no savepoint. */

@@ -44,7 +44,10 @@ export function dadosDaExecucao(entrada: {
   contexto: ContextoDaAuditoria;
   /** Presente só com `--aceitar-pessoas-iam`. O texto é o da execução. */
   aceite?: { n: number; aprovacao: string } | null;
+  /** Contagem lida dentro da transação, depois do LOCK. */
   pessoasComIam?: number;
+  /** O mesmo uuid do COMMENT ON ROLE. */
+  ator?: string;
 }): Record<string, unknown> {
   const base = {
     versao: VERSAO_DO_SEED,
@@ -54,12 +57,13 @@ export function dadosDaExecucao(entrada: {
     manifesto_sha256: entrada.manifestoSha256,
     precheck: entrada.precheck,
     ...sessao(entrada.contexto),
+    pessoas_com_iam: entrada.pessoasComIam ?? null,
+    ator: entrada.ator ?? null,
   };
   if (!entrada.aceite) return base;
   return {
     ...base,
     aceitar_pessoas_iam: entrada.aceite.n,
-    pessoas_com_iam: entrada.pessoasComIam ?? null,
     aprovacao: `${APROVACAO_DO_USUARIO} ${entrada.aceite.aprovacao}`,
   };
 }
