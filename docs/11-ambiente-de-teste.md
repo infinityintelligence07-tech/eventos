@@ -30,7 +30,7 @@ entrada mostra "O banco de teste não está pronto" e ninguém entra.
 | Trava | O que confere | O que isso impede |
 |---|---|---|
 | 1. Modo | `EVENTOS_MODO=teste`, sem `EVENTOS_ESCRITA=producao` e sem `DATABASE_URL_ESCRITA` | Ligar o teste no serviço da produção, que tem essas duas variáveis |
-| 2. Banco próprio | Cada URL sem desvio (`host`, `hostaddr`, `options`) e com host de **loopback** ou **nome interno que começa por letra**, sem ponto e sem `:` (como `eventos-teste-db`). FQDN, IP em qualquer grafia (decimal, hex, octal) e IPv6 recusam, inclusive o Supabase com um ponto final no host | Apontar o teste para o `iam-pessoas`, para um IP do pooler (também escrito só com dígitos) ou para outro domínio |
+| 2. Banco próprio | Cada URL sem desvio (`host`, `hostaddr`, `options`) e com host de **loopback** (`127.0.0.1`, `::1`, `localhost` e `localhost.`) ou **nome interno que começa por letra ASCII**, sem ponto e sem `:`. Não são loopback: IPv4-mapped (`::ffff:127.0.0.1`), zona (`::1%eth0`), host vazio e um nome que só parece `localhost` em Unicode. FQDN, IP em qualquer grafia (decimal, hex, octal, `0x` maiúsculo) e IPv6 recusam, inclusive o Supabase com um ponto final no host | Apontar o teste para o `iam-pessoas`, para um IP do pooler (também escrito só com dígitos ou em `::ffff:`) ou para outro domínio |
 | 3. Marcador | o banco tem `eventos.ambiente = 'teste'` gravado no catálogo (lido de `pg_db_role_setting`, não da sessão) e o papel não tem o marcador de produção | Usar um banco que não foi montado pelo `banco:teste` |
 
 O marcador `teste` também fecha os outros modos: um banco marcado como teste nunca é aceito como produção nem como local.

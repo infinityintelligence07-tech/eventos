@@ -431,10 +431,10 @@ transacao<T>(ator: AtorDaEscrita, trabalho: (tx: Executor) => Promise<T>): Promi
   `DATABASE_URL_ESCRITA` e `WORKER_DATABASE_URL` para abrir conexão. Cada uma passa por `lerSemDesvio`: `host`,
   `hostaddr`, `options` e mais de um host recusam o boot, porque no `pg` o parâmetro da URL vence o objeto de
   configuração. A mensagem não leva URL, senha nem host.
-- Modo local: as quatro, se definidas, em loopback (`127.0.0.1`, `::1`, `localhost`). Host remoto ou do Supabase derruba o boot.
-- Modo teste: cada URL em loopback, ou nome interno que começa por letra, sem ponto e sem `:` (o Postgres próprio,
-  como `eventos-teste-db`). FQDN, IP (também em decimal, hexadecimal ou octal) e IPv6 recusam, inclusive host do
-  Supabase com um ponto final no fim, e não há `DATABASE_URL_ESCRITA`.
+- Modo local: as quatro, se definidas, em loopback (`127.0.0.1`, `::1`, `localhost`, também `localhost.`). Host remoto ou do Supabase derruba o boot. IPv4-mapped (`::ffff:127.0.0.1`) e zona (`::1%eth0`) não são loopback.
+- Modo teste: cada URL em loopback, ou nome interno que começa por letra ASCII, sem ponto e sem `:` (o Postgres próprio,
+  como `eventos-teste-db`). FQDN, IP (também em decimal, hexadecimal ou octal, inclusive `0x` maiúsculo), IPv6, IPv4-mapped,
+  zona, host vazio e letra Unicode recusam, inclusive host do Supabase com um ponto final no fim, e não há `DATABASE_URL_ESCRITA`.
 - Produção: nenhuma em loopback; as que estão definidas são distintas entre si (usuário, host e porta normalizados).
 - `DATABASE_URL_LEITURA` é obrigatória no processo web e não existe fallback para a `DATABASE_URL`. O papel esperado é
   `app_eventos_leitura`. O worker não a exige. A `DATABASE_URL` de produção ainda é a do `postgres`; a troca é a etapa 2b.

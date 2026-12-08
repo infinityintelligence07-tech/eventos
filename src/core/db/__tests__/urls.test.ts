@@ -117,8 +117,17 @@ describe("urls do banco", () => {
           ["0340400401", "recusa"],
           ["2852039166", "recusa"],
           ["[2001:db8::1]", "ipv6"],
+          ["[::ffff:127.0.0.1]", "ipv6"],
+          ["[::ffff:169.254.169.254]", "ipv6"],
+          ["[::1%25eth0]", "invalida"],
+          ["", "invalida"],
+          ["é", "recusa"],
+          ["l\u043ecalhost", "recusa"],
+          ["0xA9FEA9FE", "recusa"],
           ["eventos-teste-db", "aceita"],
           ["127.0.0.1", "aceita"],
+          ["[::1]", "aceita"],
+          ["localhost.", "aceita"],
         ] as const
       ).map((linha) => [variavel, ...linha] as const),
     ),
@@ -128,15 +137,18 @@ describe("urls do banco", () => {
       expect(primeiroProblema(entrada)).toBeNull();
       return;
     }
-    const padrao = esperado === "supabase" ? /Supabase/ : esperado === "ipv6" ? /sem ":"./ : /começa por letra/;
+    const padrao =
+      esperado === "supabase" ? /Supabase/ : esperado === "ipv6" ? /sem ":"./ : esperado === "invalida" ? /inválida/ : /começa por letra/;
     expect(() => urlsDoBanco(entrada)).toThrow(padrao);
     try {
       urlsDoBanco(entrada);
     } catch (erro) {
       const mensagem = erro instanceof Error ? erro.message : String(erro);
       semSegredo(mensagem);
-      expect(mensagem).not.toContain(host);
-      expect(mensagem).not.toContain(host.replace(/\.$/, ""));
+      if (host.length > 0) {
+        expect(mensagem).not.toContain(host);
+        expect(mensagem).not.toContain(host.replace(/\.$/, ""));
+      }
       expect(mensagem).not.toContain("senha");
       expect(mensagem).not.toMatch(/postgresql:\/\//);
     }
