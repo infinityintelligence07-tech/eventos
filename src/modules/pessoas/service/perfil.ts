@@ -68,8 +68,8 @@ export async function salvarPerfilDoStaff(repo: RepositorioPerfil, dados: Salvar
     ...(campos.includes("camisetaTamanho") ? { camisetaTamanho: dados.camisetaTamanho } : {}),
     booleanos: efetivas,
   });
-  if (linhas === 0) throw efetivas.length > 0 ? new ConflitoDeCadastroError() : new PessoaNaoEncontradaError(pessoaId);
   await repo.registrar({ pessoaId, acao: "PERFIL_ALTERADO", usuarioId, dados: { campos } });
+  if (linhas === 0) throw efetivas.length > 0 ? new ConflitoDeCadastroError() : new PessoaNaoEncontradaError(pessoaId);
   return pessoa;
 }
 
