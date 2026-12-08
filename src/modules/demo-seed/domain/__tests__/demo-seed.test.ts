@@ -3,8 +3,8 @@ import path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { deveRegistrarAuditoria } from "../auditoria";
-import { COMENTARIO_DE_PRODUCAO, comentarioConfere, conferirUrl, REF_DA_PRODUCAO } from "../guarda";
+import { APROVACAO_DO_USUARIO, deveRegistrarAuditoria } from "../auditoria";
+import { COMENTARIO_DE_PRODUCAO, comentarioConfere, conferirUrl, marcadorLocalConfere, sessaoDeProducaoConfere } from "../guarda";
 import { idDemo, namespaceConferido, uuidV5 } from "../ids";
 import { ESTADOS_DE_VOO, montarPlano } from "../plano";
 import { desvioDaPremissa } from "../premissa";
@@ -20,19 +20,30 @@ describe("ids do seed", () => {
 });
 
 describe("guarda", () => {
-  const host = `db.${REF_DA_PRODUCAO}.exemplo.test`;
-  const usuario = `app_eventos_seed.${REF_DA_PRODUCAO}`;
+  const REF = "abcdefghijklmnopqrst";
 
-  it("recusa ref errada, host sem a ref e role sem a ref", () => {
-    expect(conferirUrl({ alvo: "producao", refDigitada: "outra", host, usuario })).toBe("ref-errada");
-    expect(conferirUrl({ alvo: "producao", refDigitada: REF_DA_PRODUCAO, host: "db.exemplo.test", usuario })).toBe("host-sem-ref");
-    expect(conferirUrl({ alvo: "producao", refDigitada: REF_DA_PRODUCAO, host, usuario: "postgres" })).toBe("role-errado");
-    expect(conferirUrl({ alvo: "producao", refDigitada: REF_DA_PRODUCAO, host, usuario })).toBeNull();
+  it("aceita a direta e o pooler, e recusa pooler sem a ref no usuário", () => {
+    expect(conferirUrl({ alvo: "producao", refDigitada: "outra", refEsperada: REF, host: `db.${REF}.supabase.co`, usuario: "app_eventos_seed" }).motivo).toBe("ref-errada");
+    expect(conferirUrl({ alvo: "producao", refDigitada: REF, refEsperada: REF, host: `db.${REF}.supabase.co`, usuario: "app_eventos_seed" })).toEqual({ motivo: null, papel: "app_eventos_seed" });
+    expect(conferirUrl({ alvo: "producao", refDigitada: REF, refEsperada: REF, host: "aws-0-sa-east-1.pooler.supabase.com", usuario: `app_eventos_seed.${REF}` })).toEqual({ motivo: null, papel: "app_eventos_seed" });
+    expect(conferirUrl({ alvo: "producao", refDigitada: REF, refEsperada: REF, host: "aws-0-sa-east-1.pooler.supabase.com", usuario: "app_eventos_seed" }).motivo).toBe("role-errado");
+    expect(conferirUrl({ alvo: "producao", refDigitada: REF, refEsperada: REF, host: `${REF}.attacker.com`, usuario: `postgres.${REF}` }).motivo).toBe("host-sem-ref");
+    expect(conferirUrl({ alvo: "producao", refDigitada: REF, refEsperada: REF, host: "127.0.0.1", usuario: `app_eventos_seed.${REF}` }).motivo).toBe("host-sem-ref");
   });
 
-  it("sem o alvo de produção, só aceita loopback", () => {
-    expect(conferirUrl({ alvo: "local", host: "127.0.0.1", usuario: "postgres" })).toBeNull();
-    expect(conferirUrl({ alvo: "local", host, usuario })).toBe("fora-do-local");
+  it("a sessão de produção tem de ser app_eventos_seed sem privilégio", () => {
+    expect(sessaoDeProducaoConfere({ sessionUser: "app_eventos_seed", papelEsperado: "app_eventos_seed", rolsuper: false, rolbypassrls: false, rolcreaterole: false })).toBeNull();
+    expect(sessaoDeProducaoConfere({ sessionUser: "postgres", papelEsperado: "postgres", rolsuper: true, rolbypassrls: true, rolcreaterole: true })).toBe("role-errado");
+    expect(sessaoDeProducaoConfere({ sessionUser: "app_eventos_seed", papelEsperado: "app_eventos_seed", rolsuper: false, rolbypassrls: true, rolcreaterole: false })).toBe("papel-privilegiado");
+  });
+
+  it("sem o alvo de produção, só aceita loopback; o marcador do banco recusa produção", () => {
+    expect(conferirUrl({ alvo: "local", host: "127.0.0.1", usuario: "postgres" })).toEqual({ motivo: null, papel: "postgres" });
+    expect(conferirUrl({ alvo: "local", host: `db.${REF}.supabase.co`, usuario: "postgres" }).motivo).toBe("fora-do-local");
+    expect(marcadorLocalConfere("local")).toBeNull();
+    expect(marcadorLocalConfere("teste")).toBeNull();
+    expect(marcadorLocalConfere("producao")).toBe("ambiente-producao");
+    expect(marcadorLocalConfere(null)).toBe("marcador-ausente");
   });
 
   it("o comentário do papel tem de ser o marcador de produção", () => {
@@ -44,8 +55,9 @@ describe("guarda", () => {
 
 describe("premissa e auditoria", () => {
   it("desvio em sensível, mensagem enviada ou ação recente", () => {
-    const limpa = { sensivel: 0, mensagensEnviadasForaDoSeed: 0, registroAcaoUsuarioRecente: 0 };
+    const limpa = { sensivel: 0, mensagensEnviadasForaDoSeed: 0, registroAcaoUsuarioRecente: 0, pessoasComIam: 0, pessoasTotal: 0 };
     expect(desvioDaPremissa(limpa)).toBeNull();
+    expect(desvioDaPremissa({ ...limpa, pessoasComIam: 1 })).toMatch(/iam_control_user_id/);
     expect(desvioDaPremissa({ ...limpa, sensivel: 1 })).toMatch(/sensivel/);
     expect(desvioDaPremissa({ ...limpa, mensagensEnviadasForaDoSeed: 2 })).toMatch(/ENVIADAS/);
     expect(desvioDaPremissa({ ...limpa, registroAcaoUsuarioRecente: 1 })).toMatch(/USUARIO/);
@@ -54,34 +66,81 @@ describe("premissa e auditoria", () => {
   it("não grava auditoria quando nada mudou", () => {
     expect(deveRegistrarAuditoria(0)).toBe(false);
     expect(deveRegistrarAuditoria(3)).toBe(true);
+    expect(APROVACAO_DO_USUARIO).toContain("nao existe dado real, o que tem hoje é tudo inventado tambem");
+    expect(APROVACAO_DO_USUARIO).toContain("Nem a SDC nem o GH usam essa base de verdade hoje");
   });
 });
 
 describe("limpeza", () => {
   it("o delete fica restrito aos ids do manifesto", () => {
     const fonte = readFileSync(path.resolve(import.meta.dirname, "../../../../../scripts/demo/aplicar-limpeza.ts"), "utf8");
-    expect(fonte).toContain("where x.id in (select pk from _m where tabela = %L)");
-    expect(fonte).toContain("where (v.evento_id, v.pessoa_id) in (select pk, pk2 from _m where tabela = 'voo_previsto')");
+    expect(fonte).toContain("where x.id in (select pk from eventos.seed_item where removido_em is null and tabela = %L)");
+    expect(fonte).toContain("where (v.evento_id, v.pessoa_id) in (select pk, pk2 from eventos.seed_item where removido_em is null and tabela = 'voo_previsto')");
+    expect(fonte).not.toContain("create temp table");
   });
 });
 
 describe("plano", () => {
+  const pessoas = Array.from({ length: 8 }, (_, i) => `00000000-0000-7000-8000-00000000000${i + 1}`);
+  const dia = 24 * 60 * 60 * 1000;
+  const alvos = Array.from({ length: 12 }, (_, i) => ({
+    eventoId: `10000000-0000-7000-8000-${String(i + 1).padStart(12, "0")}`,
+    escalaId: `20000000-0000-7000-8000-${String(i + 1).padStart(12, "0")}`,
+    inicio: new Date(i === 11 ? "2026-07-01T15:00:00Z" : AGORA.getTime() + (i < 4 ? 3 : -(30 + i)) * dia),
+    fim: new Date(i === 11 ? "2026-07-02T15:00:00Z" : AGORA.getTime() + (i < 4 ? 4 : -(29 + i)) * dia),
+    rk: i + 1,
+    fase: (i < 4 ? "FUTURO" : "PASSADO") as "FUTURO" | "PASSADO",
+    vagas: 6,
+  }));
+  const eventosLivres = [
+    ...alvos.map((alvo) => ({ eventoId: alvo.eventoId, inicio: alvo.inicio, fim: alvo.fim, status: "PLANEJADO", fase: alvo.fase })),
+    {
+      eventoId: "10000000-0000-7000-8000-000000000099",
+      inicio: new Date(AGORA.getTime() + 2 * dia),
+      fim: new Date(AGORA.getTime() + 5 * dia),
+      status: "CONCLUIDO",
+      fase: "FUTURO" as const,
+    },
+  ];
+
   it("cobre os 11 estados de voo e não usa o prefixo DEMO_ em coluna", () => {
-    const pessoas = Array.from({ length: 8 }, (_, i) => `00000000-0000-7000-8000-00000000000${i + 1}`);
-    const alvos = Array.from({ length: 12 }, (_, i) => ({
-      eventoId: `10000000-0000-7000-8000-${String(i + 1).padStart(12, "0")}`,
-      escalaId: `20000000-0000-7000-8000-${String(i + 1).padStart(12, "0")}`,
-      inicio: new Date(AGORA.getTime() - (30 + i) * 24 * 60 * 60 * 1000),
-      fim: new Date(AGORA.getTime() - (29 + i) * 24 * 60 * 60 * 1000),
-      rk: i + 1,
-      fase: "PASSADO" as const,
-    }));
-    const plano = montarPlano({ alvos, pessoas, hoteis: ["30000000-0000-7000-8000-000000000001"], modeloId: "40000000-0000-7000-8000-000000000001", agora: AGORA });
+    const plano = montarPlano({
+      alvos,
+      eventosLivres,
+      paresOcupados: [],
+      pessoas,
+      hoteis: ["30000000-0000-7000-8000-000000000001"],
+      modeloId: "40000000-0000-7000-8000-000000000001",
+      agora: AGORA,
+    });
     const chaves = new Set(plano.pedidos.map((p) => `${p.estado.situacao}/${p.estado.andamento ?? "-"}/${p.estado.revisar ?? "-"}/${p.estado.aprovado ? "aprovado" : "sem"}`));
     expect(chaves.size).toBe(ESTADOS_DE_VOO.length);
     expect(ESTADOS_DE_VOO).toHaveLength(11);
     const texto = JSON.stringify(plano);
     expect(texto).not.toMatch(/DEMO_/);
     expect(plano.pedidos.every((p) => /^SDC-9[0-9]{5}$/.test(p.referencia))).toBe(true);
+    const piso = new Date("2026-09-01T03:00:00.000Z").toISOString();
+    expect(plano.pedidos.every((p) => p.solicitadoEm >= piso)).toBe(true);
+    expect(plano.convocacoes.filter((c) => c.convidadaEm).every((c) => c.convidadaEm! >= piso)).toBe(true);
+    expect(plano.convocacoes.find((c) => c.inicio.toISOString().startsWith("2026-07-01"))?.convidadaEm).toBe(piso);
+    const abertos = new Set(ESTADOS_DE_VOO.filter((e) => e.situacao === "PEDIDO").map((e) => `${e.situacao}/${e.andamento ?? "-"}/${e.revisar ?? "-"}`));
+    expect(plano.pedidos.filter((p) => p.eventoId.endsWith("99")).every((p) => !abertos.has(`${p.estado.situacao}/${p.estado.andamento ?? "-"}/${p.estado.revisar ?? "-"}`))).toBe(true);
+  });
+
+  it("não convoca par que já existe e não põe mais ocupantes que camas", () => {
+    const plano = montarPlano({
+      alvos,
+      eventosLivres,
+      paresOcupados: [{ escalaId: alvos[0]!.escalaId, pessoaId: pessoas[0]! }],
+      pessoas,
+      hoteis: ["30000000-0000-7000-8000-000000000001"],
+      modeloId: null,
+      agora: AGORA,
+    });
+    expect(plano.convocacoes.some((c) => c.escalaId === alvos[0]!.escalaId && c.pessoaId === pessoas[0])).toBe(false);
+    const porQuarto = new Map<string, number>();
+    for (const ocupante of plano.ocupantes) porQuarto.set(ocupante.quartoId, (porQuarto.get(ocupante.quartoId) ?? 0) + 1);
+    expect(Math.max(...porQuarto.values())).toBeLessThanOrEqual(2);
+    expect(plano.ocupantes.length).toBeGreaterThan(0);
   });
 });

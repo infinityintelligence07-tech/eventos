@@ -11,7 +11,20 @@ export type AlvoDoSeed = {
   fim: Date;
   rk: number;
   fase: FaseDoAlvo;
+  /** Vagas da escala (quantidade_vagas). A cota de convocação não passa disto. */
+  vagas: number;
 };
+
+/** Evento na janela, não cancelado, sem exigir escala. Pedido, voo e hotel nascem daqui. */
+export type EventoLivre = {
+  eventoId: string;
+  inicio: Date;
+  fim: Date;
+  status: string;
+  fase: FaseDoAlvo;
+};
+
+export type ParOcupado = { escalaId: string; pessoaId: string };
 
 export type EstadoDeVoo = {
   situacao: "PEDIDO" | "EMITIDO" | "ALTERADO" | "CANCELADO";
@@ -41,8 +54,13 @@ const STATUS_MENSAGEM = ["GERADA", "ENVIADA", "ENVIADA", "DESATUALIZADA", "FALHO
 const STATUS_TRILHA_ABERTA = ["EM_MONTAGEM", "AGUARDANDO_APROVACAO", "DEVOLVIDA"] as const;
 
 const LIMITE_DE_ESCALAS = 100;
-const PESSOAS_POR_ESCALA = 6;
-const LIMITE_DE_PEDIDOS = 33;
+/** Teto de convocações da demo. A cota por escala é min(vagas, ceil(deste teto / nº de escalas)). */
+const COTA_DE_CONVOCACOES = 240;
+const LIMITE_DE_PEDIDOS = 30;
+/** O histórico real da base começa em setembro de 2026. Datas de negócio não ficam antes disso. */
+const PISO_DO_HISTORICO = new Date("2026-09-01T03:00:00.000Z");
+const CAPACIDADE_DO_QUARTO = 2;
+const OCUPANTES_POR_HOSPEDAGEM = 4;
 const LIMITE_DE_VOOS_PREVISTOS = 12;
 const LIMITE_DE_HOSPEDAGENS = 6;
 const LIMITE_DE_TRILHAS = 40;
@@ -67,7 +85,8 @@ export type PedidoPlano = {
   referencia: string;
   eventoId: string;
   pessoaId: string;
-  convocacaoId: string;
+  convocacaoId: string | null;
+  solicitadoEm: string;
   inicio: Date;
   estado: EstadoDeVoo;
   n: number;
@@ -119,7 +138,16 @@ function md5(texto: string): string {
 }
 
 function menos(instante: Date, dias: number): string {
-  return new Date(instante.getTime() - dias * 24 * 60 * 60 * 1000).toISOString();
+  return clamparNoHistorico(new Date(instante.getTime() - dias * 24 * 60 * 60 * 1000));
+}
+
+/** Idempotência: o mesmo conjunto de alvos gera os mesmos ids. A janela anda com now(), então o conjunto muda com o calendário. */
+export function clamparNoHistorico(instante: Date): string {
+  return new Date(Math.max(instante.getTime(), PISO_DO_HISTORICO.getTime())).toISOString();
+}
+
+function estadoAberto(estado: EstadoDeVoo): boolean {
+  return estado.situacao !== "EMITIDO" && estado.situacao !== "CANCELADO" && estado.situacao !== "ALTERADO";
 }
 
 function dataEmSaoPaulo(instante: Date): string {
@@ -147,10 +175,8 @@ function statusDaConvocacao(fase: FaseDoAlvo, k: number): string {
   }
 }
 
-function pessoaDaEscala(escalaId: string, pessoas: readonly string[], k: number): string | null {
-  if (k > pessoas.length) return null;
-  const ordenadas = [...pessoas].sort((a, b) => md5(escalaId + a).localeCompare(md5(escalaId + b)) || a.localeCompare(b));
-  return ordenadas[k - 1] ?? null;
+function ordenarPessoas(escalaId: string, pessoas: readonly string[]): string[] {
+  return [...pessoas].sort((a, b) => md5(escalaId + a).localeCompare(md5(escalaId + b)) || a.localeCompare(b));
 }
 
 function hotelDoEvento(eventoId: string, hoteis: readonly string[]): string | null {
@@ -158,14 +184,28 @@ function hotelDoEvento(eventoId: string, hoteis: readonly string[]): string | nu
   return [...hoteis].sort((a, b) => md5(eventoId + a).localeCompare(md5(eventoId + b)) || a.localeCompare(b))[0] ?? null;
 }
 
-/** Monta as linhas a inserir. Datas relativas a `agora` e aos instantes do evento, no calendário de São Paulo. */
-export function montarPlano(entrada: { alvos: readonly AlvoDoSeed[]; pessoas: readonly string[]; hoteis: readonly string[]; modeloId: string | null; agora: Date }): PlanoDoSeed {
+/**
+ * Monta as linhas a inserir. Datas relativas a `agora` e aos instantes do evento, no calendário de São Paulo.
+ * A idempotência vale para o mesmo conjunto de alvos: a janela é relativa a now(), então o conjunto muda com o calendário.
+ */
+export function montarPlano(entrada: {
+  alvos: readonly AlvoDoSeed[];
+  eventosLivres: readonly EventoLivre[];
+  paresOcupados: readonly ParOcupado[];
+  pessoas: readonly string[];
+  hoteis: readonly string[];
+  modeloId: string | null;
+  agora: Date;
+}): PlanoDoSeed {
+  const escalas = entrada.alvos.filter((alvo) => alvo.rk <= LIMITE_DE_ESCALAS);
+  const cotaPorEscala = escalas.length === 0 ? 0 : Math.ceil(COTA_DE_CONVOCACOES / escalas.length);
+  const ocupados = new Set(entrada.paresOcupados.map((par) => `${par.escalaId}:${par.pessoaId}`));
   const convocacoes: ConvocacaoPlano[] = [];
-  for (const alvo of entrada.alvos) {
-    if (alvo.rk > LIMITE_DE_ESCALAS) continue;
-    for (let k = 1; k <= PESSOAS_POR_ESCALA; k += 1) {
-      const pessoaId = pessoaDaEscala(alvo.escalaId, entrada.pessoas, k);
-      if (!pessoaId) continue;
+  for (const alvo of escalas) {
+    const cota = Math.min(Math.max(alvo.vagas, 0), cotaPorEscala);
+    const pessoas = ordenarPessoas(alvo.escalaId, entrada.pessoas).filter((pessoaId) => !ocupados.has(`${alvo.escalaId}:${pessoaId}`));
+    pessoas.slice(0, cota).forEach((pessoaId, indice) => {
+      const k = indice + 1;
       const status = statusDaConvocacao(alvo.fase, k);
       const base = new Date(Math.min(entrada.agora.getTime(), alvo.inicio.getTime()));
       convocacoes.push({
@@ -182,26 +222,37 @@ export function montarPlano(entrada: { alvos: readonly AlvoDoSeed[]; pessoas: re
         respondidaEm: status === "ACEITA" || status === "RECUSADA" ? menos(base, 15) : null,
         convidadaEm: status === "SUGERIDA" ? null : menos(base, 20),
       });
-    }
+    });
   }
 
-  const deVoo = convocacoes
-    .filter((c) => c.status === "ACEITA" && c.k % 4 === 0)
-    .sort((a, b) => a.id.localeCompare(b.id))
-    .slice(0, LIMITE_DE_PEDIDOS);
-  const pedidos: PedidoPlano[] = deVoo.map((c, indice) => {
-    const n = indice + 1;
-    return {
-      id: idDemo(`pedido:${c.id}`),
+  const convPorPar = new Map(convocacoes.map((c) => [`${c.eventoId}:${c.pessoaId}`, c.id]));
+  const abertos = entrada.eventosLivres.filter((evento) => evento.fim.getTime() >= entrada.agora.getTime() && evento.status !== "CONCLUIDO");
+  const pedidos: PedidoPlano[] = [];
+  const paresDePedido = new Set<string>();
+  let cursor = 0;
+  while (pedidos.length < LIMITE_DE_PEDIDOS && cursor < entrada.eventosLivres.length * Math.max(entrada.pessoas.length, 1) * 4) {
+    const estado = ESTADOS_DE_VOO[pedidos.length % ESTADOS_DE_VOO.length]!;
+    const lista = estadoAberto(estado) ? abertos : entrada.eventosLivres;
+    const evento = lista.length === 0 ? null : lista[cursor % lista.length];
+    const pessoaId = entrada.pessoas.length === 0 ? null : entrada.pessoas[cursor % entrada.pessoas.length];
+    cursor += 1;
+    if (!evento || !pessoaId) break;
+    const chave = `${evento.eventoId}:${pessoaId}`;
+    if (paresDePedido.has(chave)) continue;
+    paresDePedido.add(chave);
+    const n = pedidos.length + 1;
+    pedidos.push({
+      id: idDemo(`pedido:${evento.eventoId}:${pessoaId}`),
       referencia: `SDC-9${String(n).padStart(5, "0")}`,
-      eventoId: c.eventoId,
-      pessoaId: c.pessoaId,
-      convocacaoId: c.id,
-      inicio: c.inicio,
-      estado: ESTADOS_DE_VOO[n % ESTADOS_DE_VOO.length]!,
+      eventoId: evento.eventoId,
+      pessoaId,
+      convocacaoId: convPorPar.get(chave) ?? null,
+      inicio: evento.inicio,
+      solicitadoEm: menos(evento.inicio, 30),
+      estado,
       n,
-    };
-  });
+    });
+  }
 
   const trechos: TrechoPlano[] = [];
   for (const pedido of pedidos) {
@@ -218,61 +269,52 @@ export function montarPlano(entrada: { alvos: readonly AlvoDoSeed[]; pessoas: re
     }
   }
 
-  const vistos = new Set<string>();
   const voosPrevistos: VooPrevistoPlano[] = [];
-  for (const c of [...convocacoes].sort((a, b) => a.eventoId.localeCompare(b.eventoId) || a.pessoaId.localeCompare(b.pessoaId))) {
-    if (c.fase === "PASSADO" || c.k % 4 !== 0 || (c.status !== "ACEITA" && c.status !== "CONVIDADA")) continue;
-    const chave = `${c.eventoId}:${c.pessoaId}`;
-    if (vistos.has(chave)) continue;
-    vistos.add(chave);
-    const ida = somarDias(dataEmSaoPaulo(c.inicio), -1);
-    const volta = somarDias(dataEmSaoPaulo(c.fim), 1);
-    voosPrevistos.push({ eventoId: c.eventoId, pessoaId: c.pessoaId, dataIda: ida, dataVolta: volta < ida ? ida : volta });
+  const vistosVoos = new Set<string>();
+  for (const evento of entrada.eventosLivres.filter((item) => item.fase !== "PASSADO")) {
+    for (const pessoaId of entrada.pessoas) {
+      const chave = `${evento.eventoId}:${pessoaId}`;
+      if (vistosVoos.has(chave)) continue;
+      vistosVoos.add(chave);
+      const ida = somarDias(dataEmSaoPaulo(evento.inicio), -1);
+      const volta = somarDias(dataEmSaoPaulo(evento.fim), 1);
+      voosPrevistos.push({ eventoId: evento.eventoId, pessoaId, dataIda: ida, dataVolta: volta < ida ? ida : volta });
+      if (voosPrevistos.length >= LIMITE_DE_VOOS_PREVISTOS) break;
+    }
     if (voosPrevistos.length >= LIMITE_DE_VOOS_PREVISTOS) break;
   }
 
-  const porEvento = new Map<string, AlvoDoSeed>();
-  for (const alvo of [...entrada.alvos].sort((a, b) => a.eventoId.localeCompare(b.eventoId) || a.rk - b.rk)) {
-    if (!porEvento.has(alvo.eventoId)) porEvento.set(alvo.eventoId, alvo);
-  }
   const hospedagens: HospedagemPlano[] = [];
   const quartos: QuartoPlano[] = [];
-  for (const alvo of [...porEvento.values()].sort((a, b) => a.eventoId.localeCompare(b.eventoId)).slice(0, LIMITE_DE_HOSPEDAGENS)) {
-    const hotelId = hotelDoEvento(alvo.eventoId, entrada.hoteis);
+  for (const evento of [...entrada.eventosLivres].sort((a, b) => a.eventoId.localeCompare(b.eventoId)).slice(0, LIMITE_DE_HOSPEDAGENS)) {
+    const hotelId = hotelDoEvento(evento.eventoId, entrada.hoteis);
     if (!hotelId) continue;
-    const id = idDemo(`hosp:${alvo.eventoId}`);
-    const checkIn = somarDias(dataEmSaoPaulo(alvo.inicio), -1);
-    const checkOutBase = somarDias(dataEmSaoPaulo(alvo.fim), 1);
+    const id = idDemo(`hosp:${evento.eventoId}`);
+    const checkIn = somarDias(dataEmSaoPaulo(evento.inicio), -1);
+    const checkOutBase = somarDias(dataEmSaoPaulo(evento.fim), 1);
     const checkOut = checkOutBase > checkIn ? checkOutBase : somarDias(checkIn, 1);
-    hospedagens.push({ id, eventoId: alvo.eventoId, hotelId, checkIn, checkOut });
-    for (let q = 1; q <= 3; q += 1) quartos.push({ id: idDemo(`quarto:${alvo.eventoId}:${q}`), hospedagemId: id, nome: `Q${q}` });
+    hospedagens.push({ id, eventoId: evento.eventoId, hotelId, checkIn, checkOut });
+    for (let q = 1; q <= 3; q += 1) quartos.push({ id: idDemo(`quarto:${evento.eventoId}:${q}`), hospedagemId: id, nome: `Q${q}` });
   }
-  const eventosComHotel = new Set(hospedagens.map((h) => h.eventoId));
+
   const ocupantes: OcupantePlano[] = [];
-  const aceitasPorEvento = new Map<string, ConvocacaoPlano[]>();
-  for (const c of convocacoes) {
-    if (c.status !== "ACEITA" || !eventosComHotel.has(c.eventoId)) continue;
-    const lista = aceitasPorEvento.get(c.eventoId) ?? [];
-    lista.push(c);
-    aceitasPorEvento.set(c.eventoId, lista);
-  }
-  for (const [eventoId, lista] of aceitasPorEvento) {
-    const hosp = hospedagens.find((h) => h.eventoId === eventoId)!;
-    const pessoasVistas = new Set<string>();
-    const unicas = lista.filter((c) => (pessoasVistas.has(c.pessoaId) ? false : (pessoasVistas.add(c.pessoaId), true)));
-    unicas.sort((a, b) => a.pessoaId.localeCompare(b.pessoaId));
-    unicas.forEach((c, indice) => {
-      const numero = 1 + ((indice + 1) % 3);
+  for (const hosp of hospedagens) {
+    entrada.pessoas.slice(0, OCUPANTES_POR_HOSPEDAGEM).forEach((pessoaId, indice) => {
+      const numero = Math.floor(indice / CAPACIDADE_DO_QUARTO) + 1;
       ocupantes.push({
-        quartoId: idDemo(`quarto:${eventoId}:${numero}`),
-        eventoId,
-        pessoaId: c.pessoaId,
+        quartoId: idDemo(`quarto:${hosp.eventoId}:${numero}`),
+        eventoId: hosp.eventoId,
+        pessoaId,
         checkIn: hosp.checkIn,
         checkOut: hosp.checkOut,
       });
     });
   }
 
+  const porEvento = new Map<string, AlvoDoSeed>();
+  for (const alvo of [...escalas].sort((a, b) => a.eventoId.localeCompare(b.eventoId) || a.rk - b.rk)) {
+    if (!porEvento.has(alvo.eventoId)) porEvento.set(alvo.eventoId, alvo);
+  }
   const trilhas: TrilhaPlano[] = [];
   for (const alvo of [...porEvento.values()].sort((a, b) => a.eventoId.localeCompare(b.eventoId))) {
     if (alvo.rk > LIMITE_DE_TRILHAS) continue;
@@ -307,3 +349,4 @@ export function montarPlano(entrada: { alvos: readonly AlvoDoSeed[]; pessoas: re
 
   return { convocacoes, pedidos, trechos, voosPrevistos, hospedagens, quartos, ocupantes, trilhas, mensagens };
 }
+

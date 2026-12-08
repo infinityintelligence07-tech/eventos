@@ -1,6 +1,6 @@
 import type { Client } from "pg";
 
-import { desvioDaPremissa, DIAS_DE_USUARIO_RECENTE, type PremissaLida } from "@/modules/demo-seed";
+import { desvioDaPremissa, type PremissaLida } from "@/modules/demo-seed";
 
 export class RecusaDaPremissa extends Error {
   constructor(mensagem: string) {
@@ -9,7 +9,10 @@ export class RecusaDaPremissa extends Error {
   }
 }
 
-/** A consulta de distribuição do Dados, só agregados. Roda em transação somente leitura. */
+/**
+ * Agregados só das tabelas que app_eventos_seed já lê. core.pessoa fica na função
+ * eventos.seed_precheck (SECURITY DEFINER), não neste SELECT.
+ */
 const CONSULTA_DE_DISTRIBUICAO = `
 SELECT 'evento_mes_status' secao, to_char(inicio AT TIME ZONE 'America/Sao_Paulo','YYYY-MM') k1, status k2, status_escala k3, count(*) n
   FROM eventos.evento WHERE deleted_at IS NULL GROUP BY 2,3,4
@@ -21,10 +24,6 @@ SELECT 'alvos_que_encaixam_sem_UPDATE',
        CASE WHEN e.status = 'CANCELADO' THEN 'cancelado' ELSE 'ativo' END, count(DISTINCT e.id)
   FROM eventos.evento e JOIN eventos.escala s ON s.evento_id = e.id AND s.deleted_at IS NULL
  WHERE e.deleted_at IS NULL AND e.inicio BETWEEN now() - interval '180 days' AND now() + interval '28 days' GROUP BY 2,3,4
-UNION ALL
-SELECT 'pessoas', CASE WHEN p.usuario_id IS NULL THEN 'sem_usuario' ELSE 'com_usuario' END, CASE WHEN p.ativo THEN 'ativa' ELSE 'inativa' END,
-       CASE WHEN pe.pessoa_id IS NULL THEN 'sem_pessoa_evento' ELSE 'com_pessoa_evento' END, count(*)
-  FROM core.pessoa p LEFT JOIN eventos.pessoa_evento pe ON pe.pessoa_id = p.id WHERE p.deleted_at IS NULL GROUP BY 2,3,4
 UNION ALL
 SELECT 'local_por_tipo', l.tipo, l.origem, NULL, count(*) FROM eventos.local l WHERE l.deleted_at IS NULL GROUP BY 2,3
 UNION ALL
@@ -40,6 +39,14 @@ SELECT 'escala_funcao_cargo', (funcao_id IS NOT NULL)::text, origem, NULL, count
 ORDER BY 1,2,3,4
 `;
 
+export type ContagensDaFuncao = {
+  sensivel: number;
+  mensagens_enviadas_fora_do_seed: number;
+  registro_usuario_recente: number;
+  pessoas_com_iam: number;
+  pessoas_total: number;
+};
+
 export type Precheck = PremissaLida & { distribuicao: Record<string, unknown>[] };
 
 function numero(valor: unknown): number {
@@ -47,38 +54,21 @@ function numero(valor: unknown): number {
   return Number.isFinite(n) ? n : 0;
 }
 
-/** Lê os agregados e aborta se a premissa "sem dado real" não se sustenta. Não grava nada. */
+/** Chama eventos.seed_precheck() da 0030 (SECURITY DEFINER, seis inteiros, só contagens). */
 export async function lerPrecheck(cliente: Client): Promise<Precheck> {
   await cliente.query("BEGIN READ ONLY");
   try {
-    const sensivel = await cliente.query<{ n: string }>(
-      `select (
-         (select count(*) from sensivel.pessoa_dado_sensivel)
-         + (select count(*) from sensivel.pessoa_dados_bancarios)
-         + (select count(*) from sensivel.pessoa_documento)
-       )::int as n`,
-    );
-    const enviadas = await cliente.query<{ n: string }>(
-      `select count(*)::int as n from eventos.mensagem m
-        where m.status = 'ENVIADA'
-          and not exists (
-            select 1 from eventos.seed_item s
-             where s.tabela = 'mensagem' and s.pk = m.id and s.removido_em is null
-          )`,
-    );
-    const recentes = await cliente.query<{ n: string }>(
-      `select count(*)::int as n from eventos.registro_acao r
-        where r.origem = 'USUARIO'
-          and r.acao not like 'SEED_DEMO%'
-          and r.criado_em > now() - ($1::int * interval '1 day')`,
-      [DIAS_DE_USUARIO_RECENTE],
-    );
+    const contagens = await cliente.query<ContagensDaFuncao>("select * from eventos.seed_precheck()");
+    const linha = contagens.rows[0];
+    if (!linha) throw new RecusaDaPremissa("eventos.seed_precheck() não devolveu linha");
     const distribuicao = await cliente.query<Record<string, unknown>>(CONSULTA_DE_DISTRIBUICAO);
     await cliente.query("ROLLBACK");
     const lida: PremissaLida = {
-      sensivel: numero(sensivel.rows[0]?.n),
-      mensagensEnviadasForaDoSeed: numero(enviadas.rows[0]?.n),
-      registroAcaoUsuarioRecente: numero(recentes.rows[0]?.n),
+      sensivel: numero(linha.sensivel),
+      mensagensEnviadasForaDoSeed: numero(linha.mensagens_enviadas_fora_do_seed),
+      registroAcaoUsuarioRecente: numero(linha.registro_usuario_recente),
+      pessoasComIam: numero(linha.pessoas_com_iam),
+      pessoasTotal: numero(linha.pessoas_total),
     };
     const desvio = desvioDaPremissa(lida);
     if (desvio) throw new RecusaDaPremissa(desvio);

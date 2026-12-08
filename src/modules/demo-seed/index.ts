@@ -1,14 +1,28 @@
-export { ACAO_EXECUTADO, ACAO_LIMPO, dadosDaExecucao, dadosDaLimpeza, deveRegistrarAuditoria, OPERADOR, VERSAO_DO_SEED } from "./domain/auditoria";
+export {
+  ACAO_EXECUTADO,
+  ACAO_LIMPO,
+  APROVACAO_DO_USUARIO,
+  type ContextoDaAuditoria,
+  dadosDaExecucao,
+  dadosDaLimpeza,
+  deveRegistrarAuditoria,
+  hashDaRef,
+  OPERADOR,
+  VERSAO_DO_SEED,
+} from "./domain/auditoria";
 export {
   COMENTARIO_DE_PRODUCAO,
   comentarioConfere,
   conferirUrl,
+  endpointDeProducao,
   HOSTS_DE_LOOPBACK,
+  marcadorLocalConfere,
   PAPEL_DO_SEED,
   PAPEL_MARCADOR,
   RecusaDaGuarda,
-  REF_DA_PRODUCAO,
+  sessaoDeProducaoConfere,
   type AlvoDoComando,
+  type EndpointDeProducao,
   type MotivoDaGuarda,
 } from "./domain/guarda";
 export { idDemo, NAMESPACE_DEMO, namespaceConferido, PK2_VAZIO, uuidV5 } from "./domain/ids";

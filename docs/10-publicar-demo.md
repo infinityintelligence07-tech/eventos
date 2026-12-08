@@ -233,19 +233,22 @@ Sem o cookie do Access, a resposta deve ser um redirecionamento para `*.cloudfla
 
 ## Seed de demonstração (ADR 0019)
 
-Enriquece eventos e pessoas que já existem. Não cria pessoa, usuário, evento nem escala. A migration `0030_seed-demo` é a do Dados (fail closed: sem `app_eventos` ou `app_eventos_worker`, up e down lançam `42704` antes de qualquer DDL). Aplicar no iam-pessoas continua **pendente** de OK explícito do usuário: este runbook não autoriza o merge.
+Enriquece eventos e pessoas que já existem. Não cria pessoa, usuário, evento nem escala. A migration `0030_seed-demo` é a do Dados (fail closed: sem `app_eventos` ou `app_eventos_worker`, up e down lançam `42704` antes de qualquer DDL). sha256 do SQL: `0308caeb321f3dcc62b20af0525d9f182a9c18fa1f8497f2ba967dcf2a87315c`. sha256 do down: `641dbfa6b6004c3a3c03b677b4ce16fef417f8869b3a044c3fe8d3148a31e7e1`. Aplicar no iam-pessoas continua **pendente** de OK explícito do usuário: este runbook não autoriza o merge.
 
 A 0030 só entra pelo migrator do Drizzle (`npm run db:migrate`), que executa as migrations pendentes dentro de uma transação (`session.transaction` em `drizzle-orm`, `pg-core/dialect.js`), ou por `psql -v ON_ERROR_STOP=1 --single-transaction -f src/core/db/migrations/0030_seed-demo.sql`. Com a 0030 sozinha pendente, essa transação é a migration inteira: ou entra, ou não deixa resto. Nenhum script da demo aplica esse arquivo de outro jeito.
 
-`SEED_DATABASE_URL` é a conexão de quem executa, como `app_eventos_seed` (ou um papel que possa `SET ROLE app_eventos_seed` e ler a pré-checagem). O valor não fica no repositório. O ator da auditoria é `--ator`, o `core.usuario` do dono, passado na hora: não está fixo no código.
+`SEED_DATABASE_URL` é a conexão como `app_eventos_seed` (direta: usuário `app_eventos_seed` em `db.<PROJECT_REF>.supabase.co`; pooler: usuário `app_eventos_seed.<PROJECT_REF>` em `aws-*-*.pooler.supabase.com`). `SEED_REF_ESPERADA` é a ref que `--ref` tem de repetir. Os dois nomes ficam no ambiente de quem executa; o valor não fica no repositório. O ator da auditoria é `--ator`, o `core.usuario` do dono, passado na hora. Nada disto roda sem o OK explícito do usuário. Quem executa a janela é o DevOps.
 
 Durante a janela o serviço **worker fica parado no Easypanel**. Não há flag de pausa: os três agendamentos sobem no boot. Não rode `sync:turmas` nem `sync:colaboradores` à mão. Confirme a pausa pelo serviço parado e por nenhum job `active`.
 
 1. Parar o worker.
 2. Snapshot cifrado, pelo DevOps, antes de semear (comando à parte, fora deste repositório; retenção de 30 dias).
-3. `npm run demo:semear -- --alvo=producao --ref=<ref digitada> --ator=<uuid do dono>`. Sem `--alvo=producao` o comando só aceita loopback. Host e usuário da URL têm de conter a ref, e o comentário de `app_eventos` tem de ser `eventos.ambiente=producao`. A pré-checagem é só leitura; desvio aborta. Tudo numa transação, com `lock_timeout` 5s e `statement_timeout` 60s.
-4. Verificar: segunda execução insere 0; manifesto em `eventos.seed_item`; uma linha `SEED_DEMO_EXECUTADO`.
-5. Religar o worker. Confirmar pelo log de boot e pela próxima rodada concluída.
-6. Para limpar, parar o worker de novo. `npm run demo:limpar` é dry-run (contagem e bloqueios). `npm run demo:limpar -- --aplicar --ator=<uuid>` apaga só o manifesto. Bloqueio aborta com `55000` e não apaga nada. Verificar 0 itens vivos e as linhas que já existiam intactas. Religar o worker.
-7. Rolar as datas é limpar e semear de novo.
-8. Go-live (R6), antes de pessoa real: limpeza verificada, PR que tira os filtros de aviso e de wa.me, e só então o down da 0030, que recusa se ainda houver item vivo.
+3. Abrir o login só até o fim da janela. A senha é gerada fora do repositório e não entra no chat nem no git:
+   `ALTER ROLE app_eventos_seed LOGIN PASSWORD '<gerada-fora-do-repositorio>' VALID UNTIL '<fim-da-janela>' CONNECTION LIMIT 1;`
+4. `npm run demo:semear -- --alvo=producao --ref=<ref digitada> --ator=<uuid do dono>`. Sem `--alvo=producao` o comando só aceita loopback e exige o marcador `eventos.ambiente` = `local` ou `teste` no catálogo do banco (`pg_db_role_setting`, `setrole = 0`). Em produção a URL é a direta ou o pooler descritos acima, o comentário de `app_eventos` é `eventos.ambiente=producao`, e a sessão é o papel `app_eventos_seed` sem superusuário, BYPASSRLS nem CREATEROLE. O comentário de `app_eventos_seed` é `ator=<uuid do dono>` (a política de auditoria da 0030 exige). A pré-checagem chama `eventos.seed_precheck()` (seis inteiros) e aborta se `pessoas_com_iam` for maior que zero (`eventos.pessoa_evento.iam_control_user_id`). Tudo numa transação, com `lock_timeout` 5s e `statement_timeout` 60s. A idempotência vale para o mesmo conjunto de alvos: a janela anda com `now()`.
+5. Verificar: segunda execução insere 0; manifesto em `eventos.seed_item`; uma linha `SEED_DEMO_EXECUTADO` com `session_user`, host e a decisão do usuário em `dados.aprovacao`.
+6. Religar o worker. Confirmar pelo log de boot e pela próxima rodada concluída.
+7. Para limpar, parar o worker de novo. `npm run demo:limpar` é dry-run (contagem e bloqueios, inclusive `bloqueio notificacao=N`). `npm run demo:limpar -- --alvo=producao --ref=<ref digitada> --aplicar --ator=<uuid>` apaga só o manifesto. Bloqueio, incluindo notificação em convocação semeada, aborta com `55000` e não apaga nada. A auditoria cita as execuções de origem. Verificar 0 itens vivos e as linhas que já existiam intactas. Religar o worker.
+8. Fechar o login, ainda pelo DevOps: `ALTER ROLE app_eventos_seed NOLOGIN PASSWORD NULL;` e conferir `select rolcanlogin, rolpassword is null from pg_roles where rolname = 'app_eventos_seed';` (`false` e `true`). `RESET ROLE` na sessão que executou, se ela ainda estiver aberta.
+9. Rolar as datas é limpar e semear de novo, com a janela de login aberta de novo.
+10. Go-live (R6), antes de pessoa real: limpeza verificada, PR que tira os filtros de aviso e de wa.me, e só então o down da 0030, que recusa se ainda houver item vivo.

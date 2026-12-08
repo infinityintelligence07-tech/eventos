@@ -4,6 +4,7 @@ import type { Client } from "pg";
 import {
   ACAO_EXECUTADO,
   type AlvoDoSeed,
+  type ContextoDaAuditoria,
   dadosDaExecucao,
   deveRegistrarAuditoria,
   type FaseDoAlvo,
@@ -12,7 +13,7 @@ import {
 } from "@/modules/demo-seed";
 
 import type { Precheck } from "./precheck";
-import { transacaoDoSeed } from "./sessao";
+import { transacaoDoSeed, validarAtor } from "./sessao";
 
 export type ResultadoDoSeed = { execucao: string; inseridos: number; contagens: Record<string, number>; auditoria: boolean };
 
@@ -78,7 +79,7 @@ async function gravarPlano(cliente: Client, plano: PlanoDoSeed, execucao: string
      insert into eventos.seed_item (execucao, tabela, pk)
      select $2::uuid, 'pedido_sdc', id from ins`,
     plano.pedidos.map((p) => {
-      const solicitadoEm = isoMenos(p.inicio, 30);
+      const solicitadoEm = p.solicitadoEm;
       const comValor = p.estado.situacao === "EMITIDO" || p.estado.situacao === "ALTERADO";
       return {
         id: p.id,
@@ -88,7 +89,7 @@ async function gravarPlano(cliente: Client, plano: PlanoDoSeed, execucao: string
         convocacaoId: p.convocacaoId,
         situacao: p.estado.situacao,
         valorCentavos: comValor ? 45000 + p.n * 100 : null,
-        solicitadoEm,
+        solicitadoEm: p.solicitadoEm,
         dataSolicitacao: dataSp(solicitadoEm),
         emitidoEm: p.estado.situacao === "EMITIDO" ? isoMenos(p.inicio, 20) : null,
         canceladoEm: p.estado.situacao === "CANCELADO" ? isoMenos(p.inicio, 25) : null,
@@ -243,11 +244,25 @@ function faseDe(valor: string): FaseDoAlvo {
   }
 }
 
-export async function semearNoBanco(cliente: Client, atorUsuarioId: string, precheck: Precheck): Promise<ResultadoDoSeed> {
+export async function semearNoBanco(
+  cliente: Client,
+  atorUsuarioId: string,
+  precheck: Precheck,
+  contexto: ContextoDaAuditoria,
+): Promise<ResultadoDoSeed> {
   const execucao = randomUUID();
   return transacaoDoSeed(cliente, async () => {
-    const alvos = await cliente.query<{ evento_id: string; escala_id: string; inicio: Date; fim: Date; rk: string; fase: string }>(
-      `select e.id as evento_id, s.id as escala_id, e.inicio, e.fim,
+    await validarAtor(cliente, atorUsuarioId);
+    const alvos = await cliente.query<{
+      evento_id: string;
+      escala_id: string;
+      inicio: Date;
+      fim: Date;
+      rk: string;
+      fase: string;
+      vagas: number;
+    }>(
+      `select e.id as evento_id, s.id as escala_id, e.inicio, e.fim, s.quantidade_vagas as vagas,
               row_number() over (order by md5(e.id::text), s.id) as rk,
               case when e.fim < now() then 'PASSADO' when e.inicio <= now() then 'CORRENTE' else 'FUTURO' end as fase
          from eventos.evento e
@@ -256,6 +271,16 @@ export async function semearNoBanco(cliente: Client, atorUsuarioId: string, prec
           and e.inicio between now() - interval '180 days' and now() + interval '28 days'
           and ((e.fim < now() and e.status_escala in ('APROVADA', 'COMUNICADA'))
             or (e.fim >= now() and e.status_escala <> 'SEM_ESCALA'))`,
+    );
+    const livres = await cliente.query<{ evento_id: string; inicio: Date; fim: Date; status: string; fase: string }>(
+      `select e.id as evento_id, e.inicio, e.fim, e.status,
+              case when e.fim < now() then 'PASSADO' when e.inicio <= now() then 'CORRENTE' else 'FUTURO' end as fase
+         from eventos.evento e
+        where e.deleted_at is null and e.status <> 'CANCELADO'
+          and e.inicio between now() - interval '180 days' and now() + interval '28 days'`,
+    );
+    const ocupados = await cliente.query<{ escala_id: string; pessoa_id: string }>(
+      "select escala_id, pessoa_id from eventos.convocacao",
     );
     const pessoas = await cliente.query<{ pessoa_id: string }>("select pessoa_id from eventos.pessoa_evento order by pessoa_id");
     const hoteis = await cliente.query<{ id: string }>("select id from eventos.local where tipo = 'HOTEL' and deleted_at is null order by id");
@@ -267,9 +292,18 @@ export async function semearNoBanco(cliente: Client, atorUsuarioId: string, prec
       fim: new Date(linha.fim),
       rk: Number(linha.rk),
       fase: faseDe(linha.fase),
+      vagas: Number(linha.vagas),
     }));
     const plano = montarPlano({
       alvos: lista,
+      eventosLivres: livres.rows.map((linha) => ({
+        eventoId: linha.evento_id,
+        inicio: new Date(linha.inicio),
+        fim: new Date(linha.fim),
+        status: linha.status,
+        fase: faseDe(linha.fase),
+      })),
+      paresOcupados: ocupados.rows.map((linha) => ({ escalaId: linha.escala_id, pessoaId: linha.pessoa_id })),
       pessoas: pessoas.rows.map((p) => p.pessoa_id),
       hoteis: hoteis.rows.map((h) => h.id),
       modeloId: modelo.rows[0]?.id ?? null,
@@ -304,7 +338,15 @@ export async function semearNoBanco(cliente: Client, atorUsuarioId: string, prec
             execucao,
             contagens,
             manifestoSha256: hash.rows[0]?.hash ?? "",
-            precheck: { sensivel: precheck.sensivel, mensagensEnviadasForaDoSeed: precheck.mensagensEnviadasForaDoSeed, registroAcaoUsuarioRecente: precheck.registroAcaoUsuarioRecente, distribuicao: precheck.distribuicao },
+            precheck: {
+              sensivel: precheck.sensivel,
+              mensagensEnviadasForaDoSeed: precheck.mensagensEnviadasForaDoSeed,
+              registroAcaoUsuarioRecente: precheck.registroAcaoUsuarioRecente,
+              pessoasComIam: precheck.pessoasComIam,
+              pessoasTotal: precheck.pessoasTotal,
+              distribuicao: precheck.distribuicao,
+            },
+            contexto,
           }),
         ),
       ],

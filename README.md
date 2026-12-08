@@ -202,7 +202,7 @@ A leitura das telas usa só `DATABASE_URL_LEITURA`, no papel `app_eventos_leitur
 
 ## Demonstração em produção
 
-`npm run demo:semear` e `npm run demo:limpar` enriquecem eventos e pessoas que já existem e desfazem isso pelo manifesto. O runbook (parar o worker, semear, verificar, limpar, religar e o item de go-live) está em [docs/10-publicar-demo.md](docs/10-publicar-demo.md). A decisão é o [ADR 0019](docs/adr/0019-dados-demo-producao.md). `SEED_DATABASE_URL` fica só no ambiente de quem executa.
+`npm run demo:semear` e `npm run demo:limpar` enriquecem eventos e pessoas que já existem e desfazem isso pelo manifesto. O runbook (parar o worker, semear, verificar, limpar, religar e o item de go-live) está em [docs/10-publicar-demo.md](docs/10-publicar-demo.md). A decisão é o [ADR 0019](docs/adr/0019-dados-demo-producao.md). `SEED_DATABASE_URL` e `SEED_REF_ESPERADA` ficam só no ambiente de quem executa.
 
 ## Banco
 

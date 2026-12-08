@@ -16,12 +16,15 @@ import { criarRepositorioComunicacao } from "@/modules/comunicacao";
 import { criarRepositorioTrilhas, criarRepositorioVagas } from "@/modules/escala";
 import { criarRepositorioSincronizacao } from "@/modules/eventos";
 import { criarRepositorioColaboradores } from "@/modules/pessoas";
-import { RecusaDaGuarda, REF_DA_PRODUCAO } from "@/modules/demo-seed";
+import { APROVACAO_DO_USUARIO, RecusaDaGuarda } from "@/modules/demo-seed";
 import { type BancoDeTeste, criarBancoDeTeste, TEST_DATABASE_URL } from "@/test/banco";
 
 import { limparDemo } from "../../../../scripts/demo/limpar";
+import { RecusaDaPremissa } from "../../../../scripts/demo/precheck";
 import { semearDemo } from "../../../../scripts/demo/semear";
 import { exigirComentarioDeProducao } from "../../../../scripts/demo/sessao";
+
+import { ATOR_DO_TESTE, marcarBanco, prepararSessaoDoSeed, urlDaSessaoDoSeed } from "./preparo";
 
 const HASH_EXISTENTES = `
 select 'pessoa '||md5(coalesce(string_agg(p::text,'|' order by id), '')) from core.pessoa p where substring(id::text,15,1)<>'5'
@@ -42,6 +45,8 @@ describe.skipIf(!TEST_DATABASE_URL)("seed de demonstração no Postgres descart�
   let url = "";
   let ator = "";
   let futuroId = "";
+  let escalaOcupada = "";
+  let pessoaOcupada = "";
   const opcoes = () => ({ url, alvo: "local" as const, atorUsuarioId: ator });
 
   const um = async (texto: string, params: unknown[] = []) => ((await teste.sql(texto, params)) as Record<string, string>[])[0]!;
@@ -51,13 +56,16 @@ describe.skipIf(!TEST_DATABASE_URL)("seed de demonstração no Postgres descart�
     teste = await criarBancoDeTeste();
     const base = new URL(TEST_DATABASE_URL!);
     const nome = (await teste.sql("select current_database() as nome")) as { nome: string }[];
-    base.pathname = `/${nome[0]!.nome}`;
-    url = base.toString();
-    ator = (await um(`insert into core.usuario (email) values ('dono-seed@exemplo.test') returning id`)).id!;
+    await prepararSessaoDoSeed(teste.sql);
+    await marcarBanco(teste.sql, "local");
+    ator = ATOR_DO_TESTE;
+    url = urlDaSessaoDoSeed(base.toString(), nome[0]!.nome);
+    await teste.sql(`insert into core.usuario (id, email) values ($1, 'dono-seed@exemplo.test')`, [ator]);
     await teste.sql(`insert into eventos.local (nome, tipo, cidade, uf) values ('Hotel Sintetico', 'HOTEL', 'Sao Paulo', 'SP')`);
     for (let i = 1; i <= 8; i += 1) {
       const pessoa = await um(`insert into core.pessoa (nome_completo, telefone) values ($1, '(11) 99999-0000') returning id`, [`Pessoa ${i}`]);
       await teste.sql(`insert into eventos.pessoa_evento (pessoa_id) values ($1)`, [pessoa.id]);
+      if (i === 1) pessoaOcupada = pessoa.id!;
     }
     for (let i = 1; i <= 12; i += 1) {
       const evento = await um(
@@ -66,12 +74,14 @@ describe.skipIf(!TEST_DATABASE_URL)("seed de demonstração no Postgres descart�
          returning id`,
         [`Passado ${i}`, `PSP${String(i).padStart(3, "0")}`, String(40 + i), String(39 + i)],
       );
-      await teste.sql(
+      const escala = await um(
         `insert into eventos.escala (evento_id, data, hora_inicio, hora_fim, quantidade_vagas, status)
-         values ($1, (now() - ($2 || ' days')::interval)::date, '08:00', '18:00', 12, 'ABERTA')`,
+         values ($1, (now() - ($2 || ' days')::interval)::date, '08:00', '18:00', 12, 'ABERTA') returning id`,
         [evento.id, String(40 + i)],
       );
+      if (i === 1) escalaOcupada = escala.id!;
     }
+    await teste.sql(`insert into eventos.convocacao (escala_id, pessoa_id, status) values ($1, $2, 'ACEITA')`, [escalaOcupada, pessoaOcupada]);
     const futuro = await um(
       `insert into eventos.evento (nome, codigo, inicio, fim, status, status_escala, aprovado_em)
        values ('Futuro', 'FSP001', now() + interval '3 days', now() + interval '4 days', 'PLANEJADO', 'APROVADA', now())
@@ -106,17 +116,44 @@ describe.skipIf(!TEST_DATABASE_URL)("seed de demonstração no Postgres descart�
     await teste?.encerrar();
   });
 
-  it("os papéis do app e do worker existem no schema migrado", async () => {
-    const papeis = (await teste.sql(`select rolname from pg_roles where rolname in ('app_eventos', 'app_eventos_worker') order by 1`)) as { rolname: string }[];
-    expect(papeis.map((p) => p.rolname)).toEqual(["app_eventos", "app_eventos_worker"]);
+  it("os papéis do app e do worker existem, e o do seed nasce sem privilégio", async () => {
+    const papeis = (await teste.sql(`select rolname from pg_roles where rolname in ('app_eventos', 'app_eventos_worker', 'app_eventos_seed') order by 1`)) as { rolname: string }[];
+    expect(papeis.map((p) => p.rolname)).toEqual(["app_eventos", "app_eventos_seed", "app_eventos_worker"]);
+    const papel = (await teste.sql(
+      `select rolcanlogin, rolinherit, rolbypassrls, rolcreaterole, rolsuper from pg_roles where rolname = 'app_eventos_seed'`,
+    )) as { rolcanlogin: boolean; rolinherit: boolean; rolbypassrls: boolean; rolcreaterole: boolean; rolsuper: boolean }[];
+    expect(papel[0]).toEqual({ rolcanlogin: false, rolinherit: false, rolbypassrls: false, rolcreaterole: false, rolsuper: false });
   });
 
   it("a guarda aborta com ref errada e com o comentário do papel errado", async () => {
-    await expect(semearDemo({ url, alvo: "producao", refDigitada: "nao-e-a-ref", atorUsuarioId: ator })).rejects.toMatchObject({ motivo: "ref-errada" });
-    expect(REF_DA_PRODUCAO).not.toBe("nao-e-a-ref");
+    await expect(semearDemo({ url, alvo: "producao", refDigitada: "nao-e-a-ref", refEsperada: "abcdefghijklmnopqrst", atorUsuarioId: ator })).rejects.toMatchObject({ motivo: "ref-errada" });
     await teste.comConexao(async (cliente) => {
       await expect(exigirComentarioDeProducao(cliente)).rejects.toBeInstanceOf(RecusaDaGuarda);
     });
+  });
+
+  it("aborta sem gravar quando há staff com iam_control_user_id", async () => {
+    await teste.sql("update eventos.pessoa_evento set iam_control_user_id = 77 where pessoa_id = $1", [pessoaOcupada]);
+    await expect(semearDemo(opcoes())).rejects.toBeInstanceOf(RecusaDaPremissa);
+    const linhas = (await teste.sql("select count(*)::int as n from eventos.seed_item")) as { n: number }[];
+    expect(linhas[0]!.n).toBe(0);
+    await teste.sql("update eventos.pessoa_evento set iam_control_user_id = null where pessoa_id = $1", [pessoaOcupada]);
+  });
+
+  it("o modo local recusa o marcador de produção e a ausência de marcador", async () => {
+    await marcarBanco(teste.sql, "producao");
+    await expect(semearDemo(opcoes())).rejects.toMatchObject({ motivo: "ambiente-producao" });
+    await marcarBanco(teste.sql, null);
+    await expect(semearDemo(opcoes())).rejects.toMatchObject({ motivo: "marcador-ausente" });
+    await marcarBanco(teste.sql, "local");
+    const linhas = (await teste.sql("select count(*)::int as n from eventos.seed_item")) as { n: number }[];
+    expect(linhas[0]!.n).toBe(0);
+  });
+
+  it("ator inexistente falha antes de escrever, mesmo sem linha para inserir", async () => {
+    await expect(semearDemo({ ...opcoes(), atorUsuarioId: "00000000-0000-4000-8000-000000000099" })).rejects.toMatchObject({ motivo: "ator-divergente" });
+    const linhas = (await teste.sql("select count(*)::int as n from eventos.seed_item")) as { n: number }[];
+    expect(linhas[0]!.n).toBe(0);
   });
 
   it("semeia, a segunda execução insere 0 sem auditoria, e a limpeza só mexe no manifesto", async () => {
@@ -124,11 +161,23 @@ describe.skipIf(!TEST_DATABASE_URL)("seed de demonstração no Postgres descart�
     const primeira = await semearDemo(opcoes());
     expect(primeira.inseridos).toBeGreaterThan(0);
     expect(primeira.auditoria).toBe(true);
+    const auditoria = (await teste.sql(
+      `select dados->>'session_user' as session_user, dados->>'application_name' as application_name, dados->>'host' as host, dados->>'aprovacao' as aprovacao
+         from eventos.registro_acao where acao = 'SEED_DEMO_EXECUTADO'`,
+    )) as { session_user: string; application_name: string; host: string; aprovacao: string }[];
+    expect(auditoria[0]).toMatchObject({ session_user: "eventos_seed_sessao", application_name: "eventos-demo-seed", host: "127.0.0.1", aprovacao: APROVACAO_DO_USUARIO });
+    const parReal = (await teste.sql(
+      `select substring(id::text, 15, 1) as versao from eventos.convocacao where escala_id = $1 and pessoa_id = $2`,
+      [escalaOcupada, pessoaOcupada],
+    )) as { versao: string }[];
+    expect(parReal).toHaveLength(1);
+    expect(parReal[0]!.versao).not.toBe("5");
     expect(await hashes()).toEqual(antes);
 
     const segunda = await semearDemo(opcoes());
     expect(segunda.inseridos).toBe(0);
     expect(segunda.auditoria).toBe(false);
+    await expect(semearDemo({ ...opcoes(), atorUsuarioId: "00000000-0000-4000-8000-000000000099" })).rejects.toMatchObject({ motivo: "ator-divergente" });
     const auditorias = (await teste.sql(`select count(*)::int as n from eventos.registro_acao where acao = 'SEED_DEMO_EXECUTADO'`)) as { n: number }[];
     expect(auditorias[0]!.n).toBe(1);
 
@@ -205,6 +254,7 @@ describe.skipIf(!TEST_DATABASE_URL)("seed de demonstração no Postgres descart�
           and r.entidade_id in (select pk from eventos.seed_item where removido_em is null and tabela not in ('voo_previsto', 'quarto_ocupante'))`,
     )) as { n: number }[];
     expect(historicoDemo[0]!.n).toBe(0);
+    await teste.sql("update eventos.pessoa_evento set iam_control_user_id = null");
 
     const antesDaLimpeza = await hashes();
     const convocacao = (await teste.sql(`select pk from eventos.seed_item where tabela = 'convocacao' and removido_em is null limit 1`)) as { pk: string }[];
@@ -214,9 +264,24 @@ describe.skipIf(!TEST_DATABASE_URL)("seed de demonstração no Postgres descart�
     expect(ainda[0]!.n).toBe(total[0]!.n);
     await teste.sql(`delete from eventos.presenca where convocacao_id = $1`, [convocacao[0]!.pk]);
 
+    await teste.sql(
+      `insert into core.notificacao (tipo, convocacao_id, idempotency_key) values ('AVISO', $1, 'seed-teste-notificacao')`,
+      [convocacao[0]!.pk],
+    );
+    const dry = await limparDemo({ ...opcoes(), aplicar: false });
+    expect(dry.bloqueios).toContainEqual({ tipo: "notificacao", n: 1 });
+    await expect(limparDemo({ ...opcoes(), aplicar: true })).rejects.toMatchObject({ code: "55000" });
+    const aposNotificacao = (await teste.sql(`select count(*)::int as n from eventos.seed_item where removido_em is null`)) as { n: number }[];
+    expect(aposNotificacao[0]!.n).toBe(total[0]!.n);
+    await teste.sql(`delete from core.notificacao where idempotency_key = 'seed-teste-notificacao'`);
+
     const limpo = await limparDemo({ ...opcoes(), aplicar: true });
     expect(limpo.removidos).toBe(total[0]!.n);
     expect(limpo.auditoria).toBe(true);
+    const limpoDados = (await teste.sql(
+      `select dados->'execucoes' as execucoes from eventos.registro_acao where acao = 'SEED_DEMO_LIMPO' order by criado_em desc limit 1`,
+    )) as { execucoes: string[] }[];
+    expect(limpoDados[0]!.execucoes).toContain(primeira.execucao);
     expect(await hashes()).toEqual(antesDaLimpeza);
     const vivos = (await teste.sql(`select count(*)::int as n from eventos.seed_item where removido_em is null`)) as { n: number }[];
     expect(vivos[0]!.n).toBe(0);

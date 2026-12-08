@@ -25,6 +25,7 @@ function resolverUrlDeTeste(valor: string | undefined): string | undefined {
 export const TEST_DATABASE_URL = resolverUrlDeTeste(process.env.TEST_DATABASE_URL);
 
 const FIXTURE = path.resolve(import.meta.dirname, "fixtures/gh-schema.sql");
+const PRECHECK_DO_SEED = path.resolve(import.meta.dirname, "fixtures/precheck-do-seed.sql");
 const MIGRATIONS = path.resolve(import.meta.dirname, "../core/db/migrations");
 const PROPOSTA_DO_GH = path.resolve(import.meta.dirname, "../../docs/gh-proposta-papeis-do-eventos.sql");
 const NASCIMENTO_E_FOTO = path.resolve(import.meta.dirname, "fixtures/meu-nascimento-e-foto.sql");
@@ -52,6 +53,17 @@ export type BancoDeTeste = {
 export type IntervaloDeConsulta = { texto: string; inicio: number; fim: number };
 
 /** Aplica a função do GH só no banco de teste. O papel app_eventos_leitura já veio da migration 0005. */
+/** GRANT e política mínimos em core/sensivel para a função da 0030. Não é o arquivo do GH. */
+export async function aplicarPrecheckDoSeedDeTeste(connectionString: string): Promise<void> {
+  const cliente = new Client({ connectionString });
+  await cliente.connect();
+  try {
+    await cliente.query(readFileSync(PRECHECK_DO_SEED, "utf8"));
+  } finally {
+    await cliente.end();
+  }
+}
+
 export async function aplicarNascimentoEFotoDeTeste(connectionString: string): Promise<void> {
   const cliente = new Client({ connectionString });
   await cliente.connect();
@@ -168,6 +180,7 @@ export async function criarBancoDeTeste(): Promise<BancoDeTeste> {
   const { db, pool } = criarDb(url.toString(), "eventos-teste");
   await aplicarEstrutura(url.toString(), db);
   await aplicarNascimentoEFotoDeTeste(url.toString());
+  await aplicarPrecheckDoSeedDeTeste(url.toString());
 
   return {
     db,

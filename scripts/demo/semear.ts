@@ -2,20 +2,31 @@ import { type AlvoDoComando, RecusaDaGuarda } from "@/modules/demo-seed";
 
 import { semearNoBanco, type ResultadoDoSeed } from "./aplicar-seed";
 import { lerPrecheck, RecusaDaPremissa } from "./precheck";
-import { conectar, type OpcoesDeConexao, semSegredo } from "./sessao";
+import { conectar, exigirAtorDoPapel, type OpcoesDeConexao, registrarRecusa, semSegredo } from "./sessao";
 
 export type OpcoesDoSeed = OpcoesDeConexao & { atorUsuarioId: string };
 
 export async function semearDemo(opcoes: OpcoesDoSeed): Promise<ResultadoDoSeed> {
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(opcoes.atorUsuarioId)) {
+    registrarRecusa("ator-invalido");
     throw new Error("ator ausente ou inválido: passe --ator com o core.usuario do dono");
   }
-  const cliente = await conectar(opcoes);
+  let sessao;
   try {
-    const precheck = await lerPrecheck(cliente);
-    return await semearNoBanco(cliente, opcoes.atorUsuarioId, precheck);
+    sessao = await conectar(opcoes);
+  } catch (erro) {
+    if (erro instanceof RecusaDaGuarda) registrarRecusa(erro.motivo);
+    throw erro;
+  }
+  try {
+    await exigirAtorDoPapel(sessao.cliente, opcoes.atorUsuarioId);
+    const precheck = await lerPrecheck(sessao.cliente);
+    return await semearNoBanco(sessao.cliente, opcoes.atorUsuarioId, precheck, sessao.contexto);
+  } catch (erro) {
+    if (erro instanceof RecusaDaPremissa) registrarRecusa("premissa");
+    throw erro;
   } finally {
-    await cliente.end();
+    await sessao.cliente.end();
   }
 }
 
@@ -35,18 +46,30 @@ function alvoDe(argv: string[]): AlvoDoComando {
 async function main(): Promise<number> {
   const argv = process.argv.slice(2);
   const url = process.env.SEED_DATABASE_URL;
+  const alvo = alvoDe(argv);
   if (!url) {
     console.error("Defina SEED_DATABASE_URL.");
     return 1;
   }
+  if (alvo === "producao" && !process.env.SEED_REF_ESPERADA) {
+    console.error("Defina SEED_REF_ESPERADA.");
+    return 1;
+  }
   try {
-    const resultado = await semearDemo({ url, alvo: alvoDe(argv), refDigitada: argumento(argv, "--ref"), atorUsuarioId: argumento(argv, "--ator") ?? "" });
+    const resultado = await semearDemo({
+      url,
+      alvo,
+      refDigitada: argumento(argv, "--ref"),
+      refEsperada: process.env.SEED_REF_ESPERADA,
+      atorUsuarioId: argumento(argv, "--ator") ?? "",
+    });
     console.log(`execucao=${resultado.execucao} inseridos=${resultado.inseridos} auditoria=${resultado.auditoria ? "sim" : "nao"}`);
     for (const [tabela, n] of Object.entries(resultado.contagens).sort(([a], [b]) => a.localeCompare(b))) console.log(`  ${tabela}=${n}`);
     return 0;
   } catch (erro) {
+    const code = erro && typeof erro === "object" && "code" in erro ? String((erro as { code?: string }).code ?? "") : "";
     const mensagem = erro instanceof RecusaDaGuarda ? `guarda: ${erro.motivo}` : erro instanceof RecusaDaPremissa ? `premissa: ${erro.message}` : erro instanceof Error ? erro.message : String(erro);
-    console.error(semSegredo(mensagem, url));
+    console.error(semSegredo(code ? `${mensagem} (SQLSTATE ${code})` : mensagem, url));
     return 1;
   }
 }
