@@ -20,10 +20,17 @@ async function uma<T extends Record<string, unknown>>(executor: Executor, consul
   return (await executor.execute<T>(consulta)).rows[0] as T | undefined;
 }
 
+// Ordem: usuario → pessoa → pessoa_evento, e só então o UPDATE de usuario_id. Esse UPDATE sempre grava
+// pessoa.usuario_id (pessoa_usuario_id_unique): a chave muda quando o valor sai de NULL para um valor e quando
+// sai de um valor para outro; nos dois casos a trava de pessoa sobe para FOR UPDATE. O upsert de pessoa_evento
+// pode reescrever iam_control_user_id, que é UNIQUE, e isso também é mudança de chave. A trava de pessoa_evento
+// tem de vir antes: ela fecha o ciclo do D1 (o save já segura a linha; o KEY SHARE de pessoa_funcao passa
+// enquanto pessoa ainda está em NO KEY UPDATE). Em usuario o UPDATE não grava o e-mail único (só telefone, ativo
+// e atualizado_em). registro_acao.usuario_id pede KEY SHARE, compatível com a trava de usuario.
 async function salvarUsuario(tx: Executor, plano: PlanoDoColaborador, agora: Date) {
   const existente = await uma<{ id: string; ativo: boolean }>(
     tx,
-    sql`select id, ativo from core.usuario where lower(trim(email)) = ${plano.email} and deleted_at is null for update`,
+    sql`select id, ativo from core.usuario where lower(trim(email)) = ${plano.email} and deleted_at is null for no key update`,
   );
   if (!existente) {
     if (!plano.ativo) return null;
@@ -50,9 +57,10 @@ async function salvarPessoa(tx: Executor, plano: PlanoDoColaborador, usuarioId: 
                 or p.usuario_id = ${usuarioId})
          order by (exists (select 1 from eventos.pessoa_evento pe where pe.pessoa_id = p.id and pe.iam_control_user_id = ${plano.iamControlUserId})) desc
          limit 1
-         for update`,
+         for no key update`,
   );
   if (existente) {
+    await uma(tx, sql`select pessoa_id from eventos.pessoa_evento where pessoa_id = ${existente.id} for no key update`);
     await tx.execute(sql`
       update core.pessoa set nome_completo = ${plano.nome}, email = ${plano.email}, telefone = coalesce(${plano.telefone}, telefone),
              usuario_id = ${usuarioId}, ativo = ${plano.ativo}, atualizado_em = ${agora}
