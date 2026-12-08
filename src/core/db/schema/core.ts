@@ -69,15 +69,14 @@ export const vinculo = coreSchema.table("vinculo", {
   deletedAt: timestamp("deleted_at", { withTimezone: true }),
 });
 
+// Nascimento e foto existem na tabela e ficam de fora deste schema: o Meu cadastro não os lê por coluna.
 export const pessoa = coreSchema.table("pessoa", {
   id: uuid("id").primaryKey(),
   usuarioId: uuid("usuario_id"),
   nomeCompleto: text("nome_completo").notNull(),
   nomeSocial: text("nome_social"),
-  dataNascimento: date("data_nascimento"),
   email: text("email"),
   telefone: text("telefone"),
-  foto: text("foto"),
   ativo: boolean("ativo").notNull(),
   deletedAt: timestamp("deleted_at", { withTimezone: true }),
 });

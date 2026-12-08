@@ -20,6 +20,8 @@ jobs:
       contents: read
     env:
       TEST_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
+      # A mesma senha já escrita em TEST_DATABASE_URL. O teste de login do app_eventos_leitura precisa do nome da variável; não é segredo novo.
+      TESTE_SENHA_DO_APP: postgres
       # Senha só deste Postgres do runner (127.0.0.1). Não é secret, não é a do postgres e não serve em produção.
       # O teste troca o nome do banco. O script recusa host diferente de 127.0.0.1 e senha repetida.
       TEST_APP_EVENTOS_URL: postgresql://app_eventos:ci-guarda-app-eventos-so-teste@127.0.0.1:5432/postgres
@@ -42,7 +44,7 @@ jobs:
           sudo -u postgres psql -v ON_ERROR_STOP=1 -c "ALTER USER postgres PASSWORD 'postgres';"
           bash scripts/ci/login-do-app-eventos.sh
 
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: npm

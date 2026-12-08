@@ -51,7 +51,27 @@ export function hostDaUrl(url: string): string | null {
   return lerSemDesvio(url)?.host.toLowerCase() ?? null;
 }
 
-/** URL sem desvio (host, hostaddr, options, vários hosts), local ou remota: a de escrita da produção. */
+/** URL sem desvio (host, hostaddr, options, vários hosts), local ou remota. */
 export function urlSemDesvio(url: string): boolean {
   return lerSemDesvio(url) !== null;
+}
+
+export type ConexaoSemDesvio = { host: string; porta: number; usuario: string; banco: string };
+
+/**
+ * A conexão que o driver abre, sem host, hostaddr, options nem vários hosts.
+ * Host sem diferença de maiúsculas e sem um ponto final (o DNS resolve igual). Porta omitida vale 5432. Nulo = URL inválida ou com desvio.
+ */
+export function conexaoSemDesvio(url: string): ConexaoSemDesvio | null {
+  if (!lerSemDesvio(url)) return null;
+  let lida: ReturnType<typeof parse>;
+  try {
+    lida = parse(url);
+  } catch {
+    return null;
+  }
+  const host = (lida.host ?? "").replace(/^\[|\]$/g, "").replace(/\.$/, "").toLowerCase();
+  const porta = lida.port ? Number(lida.port) : 5432;
+  if (!host || !Number.isInteger(porta)) return null;
+  return { host, porta, usuario: lida.user ?? "", banco: lida.database ?? "" };
 }

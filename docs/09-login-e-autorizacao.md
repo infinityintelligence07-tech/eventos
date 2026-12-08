@@ -418,7 +418,7 @@ type SituacaoDaEscrita = { liberada: true; modo: ModoDeEscrita } | { liberada: f
 // TravaDeEscrita ganha: "MODO_PRODUCAO" | "PAPEL_DE_ESCRITA" | "MARCADOR_NO_PAPEL"
 
 // src/fluxos/_base/banco.ts
-bancoParaLeitura(): Promise<Db>                          // pool de DATABASE_URL (produção: app_eventos_leitura)
+bancoParaLeitura(): Promise<Db>                          // só DATABASE_URL_LEITURA; sem fallback (produção ainda postgres na DATABASE_URL)
 transacao<T>(ator: AtorDaEscrita, trabalho: (tx: Executor) => Promise<T>): Promise<T>
 // AtorDaEscrita = Pick<Ator, "usuarioId" | "pessoaId" | "origem">; a permissão já foi conferida em executarAcao.
 // No modo PRODUCAO: recusa origem LOCAL. Em qualquer modo: abre a transação no pool de escrita, confere as travas
@@ -427,6 +427,28 @@ transacao<T>(ator: AtorDaEscrita, trabalho: (tx: Executor) => Promise<T>): Promi
 
 - No modo `LOCAL` o pool de escrita é o mesmo da `DATABASE_URL` (como hoje); no `PRODUCAO`, um pool separado
   (`max` pequeno) da `DATABASE_URL_ESCRITA`.
+- `src/core/db/urls.ts` (`urlsDoBanco`) é o único lugar que lê `DATABASE_URL`, `DATABASE_URL_LEITURA`,
+  `DATABASE_URL_ESCRITA` e `WORKER_DATABASE_URL` para abrir conexão. Cada uma passa por `lerSemDesvio`: `host`,
+  `hostaddr`, `options` e mais de um host recusam o boot, porque no `pg` o parâmetro da URL vence o objeto de
+  configuração. A mensagem não leva URL, senha nem host.
+- Modo local: as quatro, se definidas, em loopback (`127.0.0.1`, `::1`, `localhost`, também `localhost.`). Host remoto ou do Supabase derruba o boot. IPv4-mapped (`::ffff:127.0.0.1`) e zona (`::1%eth0`) não são loopback.
+- Modo teste: cada URL em loopback, ou nome interno que começa por letra ASCII, sem ponto e sem `:` (o Postgres próprio,
+  como `eventos-teste-db`). FQDN, IP (também em decimal, hexadecimal ou octal, inclusive `0x` maiúsculo), IPv6, IPv4-mapped,
+  zona, host vazio e letra Unicode recusam, inclusive host do Supabase com um ponto final no fim, e não há `DATABASE_URL_ESCRITA`.
+- Produção: nenhuma em loopback; as que estão definidas são distintas entre si (usuário, host e porta normalizados).
+- `DATABASE_URL_LEITURA` é obrigatória no processo web e não existe fallback para a `DATABASE_URL`. O papel esperado é
+  `app_eventos_leitura`. O worker não a exige. A `DATABASE_URL` de produção ainda é a do `postgres`; a troca é a etapa 2b.
+  O `next build` dispensa a variável só enquanto `NEXT_RUNTIME` não é de servidor. O Next 15.5 pula o `register()`
+  quando `NEXT_PHASE=phase-production-build` está gravada no serviço (`instrumentation-globals.external.js`), e por
+  isso essa variável não pode existir nos serviços: ela desliga a conferência de `session_user` antes do nosso código.
+  A defesa no próprio pool fica no backlog.
+- No boot de produção, e também na demo publicada (`EVENTOS_MODO=demo` com `NODE_ENV=production`), `session_user` da
+  leitura tem de ser `app_eventos_leitura` e o da escrita, `app_eventos`. `postgres`, `supabase_admin` e `service_role`
+  não servem para esses pools. Na demo a exceção do `postgres` não existe.
+- `PERMITIR_POSTGRES_ATE_2B=1` só em produção de verdade, e só para o papel `postgres` na `DATABASE_URL` e na
+  `WORKER_DATABASE_URL`: o boot avisa (nome da variável e `session_user`, nada de URL, senha ou host) e segue.
+  Sem a env, com outro valor, na demo ou fora de produção, o boot recusa. O DevOps remove a env na etapa 2b.
+  O worker, quando a `WORKER_DATABASE_URL` existe, espera `app_eventos_worker`, com a mesma exceção de `postgres`.
 - `situacaoDaEscrita()` (cabeçalho "somente leitura") passa a informar o modo.
 - Testes sem banco: cada trava de cada modo fechando sozinha recusa; os dois marcadores juntos recusam; ator `LOCAL` no
   modo `PRODUCAO` recusa. Um teste de integração no banco local confere a trava 2 do modo `PRODUCAO` com o papel errado.
@@ -440,9 +462,9 @@ transacao<T>(ator: AtorDaEscrita, trabalho: (tx: Executor) => Promise<T>): Promi
 | Papel | Usado por | Pode |
 |---|---|---|
 | `app_eventos` | Next em produção, só pelo pool de escrita (`DATABASE_URL_ESCRITA`) | `USAGE` em `eventos` e `core`. Em `eventos`: `SELECT, INSERT, UPDATE` nas tabelas do app; `DELETE` **só** onde o código apaga (`convocacao`, `disponibilidade`, `deslocamento`, `custo_item`, `carona`, `quarto`, `quarto_ocupante`, `trecho_voo`, `pessoa_funcao`, `pessoa_veiculo`); `registro_acao`: só `SELECT, INSERT`; `USAGE` nas sequências; `EXECUTE` em `eventos.proximo_protocolo()` e `public.uuid_v7()`. Em `core`: `SELECT` **por coluna** só no que o app lê (`pessoa`: `id, usuario_id, nome_completo, nome_social, email, telefone, ativo, deleted_at`; `usuario`: `id, email, nome_usuario, ativo, deleted_at`; `polo`; `vinculo`: as colunas de polo/tipo/status; `perfil`; `usuario_perfil`). |
-| `app_eventos_leitura` | Next (todas as páginas, `DATABASE_URL`) | Só `SELECT`, com as mesmas colunas de `core`. `ALTER ROLE … SET default_transaction_read_only = on` e `statement_timeout = '15s'`. |
+| `app_eventos_leitura` | Next (todas as páginas, `DATABASE_URL_LEITURA`) | Só `SELECT`, com as mesmas colunas de `core`. `ALTER ROLE … SET default_transaction_read_only = on` e `statement_timeout = '15s'`. |
 | `app_eventos_copia` | `banco:local` (`ORIGEM_DATABASE_URL`) | Só `SELECT` nas 8 tabelas de `TABELAS_COPIADAS` (`core.polo` e 7 de `eventos`); `default_transaction_read_only = on`. |
-| `postgres` (existente) | migrations (`db:migrate`) e, por enquanto, o worker | Dono das tabelas. Fica fora do app web. |
+| `postgres` (existente) | migrations (`db:migrate`); até a etapa 2b, também a `DATABASE_URL` do web e do worker | Dono das tabelas. O boot só segue assim com `PERMITIR_POSTGRES_ATE_2B=1`. |
 
 Nenhum dos três papéis novos: `sensivel`, `gh`, `auditoria`, `auth`, `storage`, `pgboss`, DDL (`CREATE`), `TRUNCATE`,
 `REFERENCES`, `TRIGGER`. Todos `NOINHERIT`, `NOCREATEDB`, `NOCREATEROLE`.
@@ -496,7 +518,7 @@ e na lista da revisão:
 
 | Action / fluxo | Entidade | Ação a registrar | `dados` (sem dado pessoal) |
 |---|---|---|---|
-| `salvarPerfilAcao` | `PESSOA` | `PERFIL_ALTERADO` | nomes dos campos mudados (`["sexo","camisetaTamanho"]`), nunca os valores |
+| `salvarPerfilAcao` | `PESSOA` | `PERFIL_ALTERADO` | nomes dos campos mudados (`["sexo","possuiCamiseta"]`), nunca os valores nem o `antes`. Camiseta, Confronto e CNPJ são PATCH com compare-and-set (ADR 0015, em revisão): 0 linhas = 409 e a transação desfaz, inclusive este registro |
 | `salvarCoordenadasAcao` | `PESSOA` | `COORDENADAS_ALTERADAS` | `{}` (as coordenadas não entram) |
 | `definirFuncoesAcao` | `PESSOA` | `FUNCOES_DEFINIDAS` | códigos e níveis das funções (de/para) |
 | `salvarVeiculoAcao` / remover | `PESSOA` | `VEICULO_SALVO` / `VEICULO_REMOVIDO` | só os nomes dos campos mudados (decisão de 29/10: o registro é imutável, então valores não entram) |

@@ -1,9 +1,11 @@
-import { type AtorDaEscrita, type Executor, RegraDeNegocioError, transacao } from "@/fluxos/_base";
+import { type AtorDaEscrita, ConflitoDeVersaoError, type Executor, RegraDeNegocioError, transacao } from "@/fluxos/_base";
 import {
+  ConflitoDeCadastroError,
   criarRepositorioPerfil,
   type DefinirFuncoes,
   definirFuncoes as definirFuncoesNoModulo,
   FuncaoInvalidaError,
+  NadaAlteradoError,
   PessoaNaoEncontradaError,
   type SalvarCoordenadas,
   salvarCoordenadas as salvarCoordenadasNoModulo,
@@ -21,12 +23,18 @@ async function emTransacao<T>(ator: AtorDaEscrita, trabalho: (tx: Executor) => P
   } catch (erro: unknown) {
     if (erro instanceof PessoaNaoEncontradaError) throw new RegraDeNegocioError("Pessoa não encontrada.");
     if (erro instanceof FuncaoInvalidaError) throw new RegraDeNegocioError("Alguma função escolhida não existe mais. Recarregue a página.");
+    if (erro instanceof ConflitoDeCadastroError) throw new ConflitoDeVersaoError("o cadastro mudou");
     throw erro;
   }
 }
 
-export function salvarPerfilDoStaff(dados: SalvarPerfilDoStaff, ator: AtorDaEscrita, agora: Date): Promise<{ nome: string }> {
-  return emTransacao(ator, (tx) => salvarPerfilNoModulo(criarRepositorioPerfil(tx), dados, { usuarioId: ator.usuarioId, instante: agora }));
+export async function salvarPerfilDoStaff(dados: SalvarPerfilDoStaff, ator: AtorDaEscrita, agora: Date): Promise<{ nome: string }> {
+  try {
+    return await emTransacao(ator, (tx) => salvarPerfilNoModulo(criarRepositorioPerfil(tx), dados, { usuarioId: ator.usuarioId, instante: agora }));
+  } catch (erro: unknown) {
+    if (erro instanceof NadaAlteradoError) return { nome: erro.nome };
+    throw erro;
+  }
 }
 
 export function definirFuncoes(dados: DefinirFuncoes, ator: AtorDaEscrita, agora: Date): Promise<{ nome: string; quantidade: number }> {

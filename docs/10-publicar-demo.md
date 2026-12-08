@@ -103,9 +103,24 @@ não é do time cai direto aqui depois do login (a tela "Sem acesso" leva para c
 - **Polo:** a pessoa escolhe; grava em `eventos.pessoa_evento.polo_id` (migration 0006), sem mexer no vínculo do GH.
   As telas do time usam esse polo primeiro e, sem ele, o do vínculo. A enquete de disponibilidade usa o mesmo critério.
 - **Nome, e-mail e telefone:** vêm da consulta da ficha, só leitura. Vazio aparece como "não informado". Não dá para editar.
-- **Sexo e camiseta:** gravam no perfil do staff. O tamanho vai de PP a G1. Fez Confronto, CNPJ e "já tem camiseta"
-  continuam com o time, na seção "Dados que o time confirma", só para leitura, e salvar não os altera. Campo vazio
-  mostra "Aguardando confirmação do time", sem sufixo. Campo preenchido mostra "Sim" ou "Não" seguido de " confirmado pelo time".
+- **Nascimento e foto:** no mesmo bloco "Seus dados", só leitura. A data sai completa (dia/mês/ano). Hoje não há host de foto e nenhuma pessoa tem foto no iam-pessoas: `HOSTS_DE_FOTO` fica vazio de propósito, a CSP fica `img-src 'self'` e a foto aparece como "não informado". Acrescentar um host exige decisão do time e entra na CSP pelo mesmo `HOSTS_DE_FOTO`, validado como hostname. Se a função do GH não estiver disponível, os dois mostram "indisponível" e o formulário segue. O CPF não entra aqui.
+  A leitura das telas, inclusive o "Entrar como", usa só `DATABASE_URL_LEITURA` (papel `app_eventos_leitura`), sem
+  fallback para a `DATABASE_URL`. No processo web ela é obrigatória; o worker não a exige. A `DATABASE_URL` de produção
+  ainda é a do `postgres` (etapa 2b). As quatro URLs passam pelas travas de `urls.ts`: sem `options`/`host`/`hostaddr`,
+  loopback no modo local, loopback ou nome interno sem ponto no modo teste, distintas e fora de loopback em produção.
+  O boot confere `session_user`. Na demo publicada a conferência é a mesma e é estrita: a leitura tem de ser
+  `app_eventos_leitura` e `PERMITIR_POSTGRES_ATE_2B` não relaxa o `postgres`. Fora da demo, `PERMITIR_POSTGRES_ATE_2B=1`
+  só avisa o papel `postgres` na `DATABASE_URL` e na `WORKER_DATABASE_URL`, e só em produção de verdade; o DevOps remove
+  essa env na etapa 2b. `NEXT_PHASE=phase-production-build` no serviço não desliga o boot.
+- **Sexo e modelo/tamanho da camiseta:** gravam no perfil do staff. O tamanho vai de PP a G1.
+- **Já tem camiseta, Fez o Confronto e Tem CNPJ** (ADR 0015, em revisão): rádios Sim/Não no Meu cadastro e na ficha.
+  Enquanto o valor é nulo, a tela mostra "não informado" e nenhum rádio marcado. Depois de responder, não volta a nulo
+  (o servidor recusa `depois: null` quando `antes` é booleano, 422). O PATCH manda só o que mudou, com `antes` e `depois`.
+  O `UPDATE` usa `IS NOT DISTINCT FROM`. 0 linhas = 409 e a transação desfaz (inclusive o `registro_acao`). O aviso do
+  titular é "Outra pessoa alterou o seu cadastro enquanto você editava, então nada foi salvo. Confira os dados atuais e
+  salve de novo. O que você escolheu continua na tela." Na ficha, "o seu cadastro" vira "o cadastro de {nome}" (sem nome,
+  "o cadastro desta pessoa"). A resposta traz só o sim/não atual desses três, para o `antes` acompanhar o banco sem
+  apagar o que a pessoa escolheu. O `pessoa_id` do Meu cadastro sai só da sessão.
 - **Funções:** o grupo se chama "Sua função". A pessoa sugere; o que ela marca entra como TRAINEE e o time muda para
   HABILITADO na ficha. As já habilitadas aparecem travadas e nunca saem por ela.
 - **Endereço:** CEP (com preenchimento automático pelo ViaCEP), rua, número, bairro, cidade e UF. O servidor converte em
@@ -114,7 +129,8 @@ não é do time cai direto aqui depois do login (a tela "Sem acesso" leva para c
   "aproximada"). Guarda só CEP, cidade, UF e a coordenada; rua e número não ficam gravados nem vão para o log. Sem rua e
   número, quem já tem localização a mantém; quem não tem recebe o ponto do CEP.
 - **Carro:** lugares para passageiros e consumo.
-- O histórico (`registro_acao`, ação `CADASTRO_REVISADO`) guarda só os nomes dos campos que mudaram.
+- O histórico (`registro_acao`, ação `CADASTRO_REVISADO`, com `pelaPropriaPessoa: true`) guarda só os nomes dos campos
+  que mudaram (`possuiCamiseta`, `fezConfronto`, `temCnpj` entre eles), nunca o `antes` nem o `depois`.
 
 A localização não precisa de configuração (nenhuma chave ou variável).
 
@@ -169,9 +185,13 @@ Só a Patricia recebe `EVENTOS_LIDER` (doc 09 §13.1). Na demo somente leitura o
   ```
   EVENTOS_MODO=demo
   DATABASE_URL=<a do passo 1>
+  DATABASE_URL_LEITURA=<o papel app_eventos_leitura, host e porta distintos da DATABASE_URL>
   EVENTOS_URL_PUBLICA=https://eventos.iamcontrol.com.br
   LOG_LEVEL=info
   ```
+
+  Com `NODE_ENV=production`, o boot lê `session_user`. `DATABASE_URL_LEITURA` tem de estar em `app_eventos_leitura`.
+  O papel `postgres` na `DATABASE_URL` recusa, mesmo com `PERMITIR_POSTGRES_ATE_2B=1` (essa env não vale na demo).
 
   Quando ligar o login (passos 2 e 3): tirar `EVENTOS_MODO=demo` e incluir
   `NEXT_PUBLIC_SUPABASE_URL=https://<PROJECT_REF>.supabase.co` e

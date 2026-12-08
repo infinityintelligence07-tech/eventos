@@ -152,8 +152,12 @@ describe.skipIf(!TEST_DATABASE_URL)("sincronização não pisa no público marca
 
     const depois = await linha(903);
     expect(depois).toMatchObject({ expectativa_publico: 77, publico_origem: "MANUAL", meta_turma: 500 });
-    expect(String(depois.atualizado_em)).toContain("16:00:00");
-    expect(String(depois.atualizado_em)).not.toContain("18:00:00");
+    // `atualizado_em::text` sai no fuso da sessão. O instante é o da tela (16:00 UTC), não o da sync (18:00 UTC).
+    const emUtc = (await um(
+      `select to_char(atualizado_em at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as em
+         from eventos.evento where iam_control_turma_id = 903`,
+    )).em;
+    expect(emUtc).toBe("2026-10-26T16:00:00.000Z");
     expect(await registrosDeOrigem(903)).toEqual([]);
   });
 

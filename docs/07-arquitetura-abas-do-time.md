@@ -865,6 +865,19 @@ Escala e na Logística do evento, o endereço sem `?etapa=` só redireciona para
 antes das outras leituras da tela (antes a tela era montada inteira duas vezes). O teto agora é o pool de 4 conexões:
 com mais de 4 leituras ao mesmo tempo, as outras esperam vaga.
 
+O Meu cadastro lê o próprio nascimento e a própria foto dentro do `Promise.all` de `carregarMeuCadastro`, na mesma
+leva da ficha, das opções e do local. Não há um `await` novo depois desse bloco. A função é `core.meu_nascimento_e_foto()`
+(do GH, fora das migrations do Eventos), numa transação explícita com dois comandos: o setting de transação com
+`is_local` verdadeiro e o `SELECT`. O id vem só de `staffDaIdentidade`. Sem a função ou sem linha, a tela mostra
+"indisponível". Foto só entra em `<img src>` com https e host na allowlist; hoje essa lista está vazia (não há host de
+foto do GH em `leitura.ts`, na CSP nem no `.env.example`), então a foto aparece como "não informado" e a CSP fica
+`img-src 'self'`.
+
+Medido no banco local com 115 ms por ida: os ramos que já existiam no `Promise.all` levam 2 idas (233 ms). O ramo novo
+leva 4 (abrir transação, gravar o setting, ler a função, fechar): 465 ms. Ele passa a ser o caminho crítico. Com a
+consulta do staff antes da página, a tela vai de 3 esperas (~348 ms) para 5 (~580 ms). A variante com parâmetro não foi
+usada.
+
 **Cadastros lembrados por 30 segundos (02/12/2026).** Polos, tipos de evento, funções, modelos de copy, regras de
 custo e a configuração mudam raramente e eram relidos a cada clique (2 ou 3 das 5 a 7 consultas de um clique no
 Calendário, em Escalas ou em Pessoas). `core/db/cadastros-lembrados.ts` guarda a resposta por 30 s entre uma
@@ -1303,7 +1316,12 @@ Server actions (Zod): `abrirEnquete` ← `{ titulo: 3..120, fechaEm: iso futuro,
 | Repository | `pessoas-repository.ts` |
 
 Server actions (Zod): `incluirComoStaff` ← `{ pessoaId }`; `salvarPerfilDoStaff` ← `{ pessoaId, sexo?: 'F'|'M'|null,
-camisetaModelo?: 'CAMISETA'|'BABY_LOOK'|null, camisetaTamanho?: 'PP'…'XG'|null, possuiCamiseta?, fezConfronto?, temCnpj? }`;
+camisetaModelo?: 'CAMISETA'|'BABY_LOOK'|null, camisetaTamanho?: 'PP'…'G1'|null, possuiCamiseta?: { antes, depois },
+fezConfronto?: { antes, depois }, temCnpj?: { antes, depois } }` (ADR 0015, em revisão). Os três booleanos são PATCH:
+só o campo em que `antes` difere de `depois` entra no `UPDATE`, com `IS NOT DISTINCT FROM` no `antes`. 0 linhas = 409
+e a transação desfaz, inclusive o `registro_acao`. A borda usa `patchDosBooleanosSchema`: corpo vazio e campo desconhecido são recusados (422). Omitir um booleano significa não mexer nele.
+`antes === depois` não grava e não registra. O `registro_acao` (`PERFIL_ALTERADO`) leva só os nomes dos campos, nunca
+os valores nem o `antes`. `atualizado_em` não é versão.
 `definirFuncoes` ← `{ pessoaId, funcoes: [{ funcaoId, nivel: 'TRAINEE'|'HABILITADO' }] }` (substitui o conjunto);
 `salvarVeiculo` ← `{ pessoaId, lugares: 1..8, consumoKmL?: > 0 }`; `removerVeiculo` ← `{ pessoaId }`;
 `salvarCoordenadas` ← `{ pessoaId, lat: -90..90, lng: -180..180 }` (manual até existir geocodificação).

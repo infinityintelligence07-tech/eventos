@@ -58,9 +58,10 @@ try {
     urlOrigem,
     nomeDaOrigem: process.env.ORIGEM_DATABASE_URL ? "ORIGEM_DATABASE_URL" : "a DATABASE_URL (ORIGEM_DATABASE_URL vazia)",
   });
-  console.log(`\nPronto. No serviço de teste (Easypanel), a DATABASE_URL é:`);
-  console.log(`  postgresql://app_eventos:<TESTE_SENHA_DO_APP>@<host interno do Postgres de teste>:5432/${NOME_DO_BANCO}`);
-  console.log("com EVENTOS_MODO=teste. Roteiro completo: docs/11-ambiente-de-teste.md");
+  console.log(`\nPronto. No serviço de teste (Easypanel), com EVENTOS_MODO=teste:`);
+  console.log(`  DATABASE_URL=postgresql://app_eventos:<TESTE_SENHA_DO_APP>@<host interno do Postgres de teste>:5432/${NOME_DO_BANCO}`);
+  console.log(`  DATABASE_URL_LEITURA=postgresql://app_eventos_leitura:<TESTE_SENHA_DO_APP>@<host interno do Postgres de teste>:5432/${NOME_DO_BANCO}`);
+  console.log("Roteiro completo: docs/11-ambiente-de-teste.md");
 } catch (erro: unknown) {
   console.error(`\nFalhou: ${esconder(erro instanceof Error ? erro.message : String(erro))}`);
   process.exitCode = 1;

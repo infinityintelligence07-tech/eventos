@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import type { ModeloDeCamiseta, NivelNaFuncao, Sexo, TamanhoDeCamiseta } from "./cadastro";
+import { alteracaoDeBooleanoSchema, comBordaDoPatch } from "./schemas";
 
 // "Meu cadastro" (docs/10): o próprio staff completa o que o Eventos precisa. Só os dados dele, decididos no servidor
 // pela sessão (nunca um id vindo do formulário). Rua e número viram coordenada e não ficam gravados (minimização).
@@ -28,8 +29,8 @@ const consumo = z
     return numero;
   });
 
-export const meuCadastroSchema = z
-  .object({
+const meuCadastroInterno = z
+  .strictObject({
     poloCodigo: z.string().trim().min(1, "Escolha o seu polo.").max(10),
     sexo: z.enum(["F", "M"] satisfies Sexo[], { message: "Escolha uma opção." }),
     camisetaModelo: z.enum(["CAMISETA", "BABY_LOOK"] satisfies ModeloDeCamiseta[], { message: "Escolha o modelo." }),
@@ -56,6 +57,9 @@ export const meuCadastroSchema = z
       .transform((valor) => (valor?.trim() ? Number(valor) : null))
       .pipe(z.number().int("Use um número inteiro.").min(1, "De 1 a 8 lugares.").max(8, "De 1 a 8 lugares.").nullable()),
     consumoKmL: consumo,
+    possuiCamiseta: alteracaoDeBooleanoSchema.optional(),
+    fezConfronto: alteracaoDeBooleanoSchema.optional(),
+    temCnpj: alteracaoDeBooleanoSchema.optional(),
   })
   .superRefine((dados, contexto) => {
     if (dados.temCarro === "SIM" && dados.lugares === null) {
@@ -64,6 +68,26 @@ export const meuCadastroSchema = z
     if (!dados.cidade) contexto.addIssue({ code: "custom", path: ["cidade"], message: "Informe a cidade." });
     if (!dados.uf) contexto.addIssue({ code: "custom", path: ["uf"], message: "Informe a UF." });
   });
+
+export const meuCadastroSchema = comBordaDoPatch(meuCadastroInterno, [
+  "poloCodigo",
+  "sexo",
+  "camisetaModelo",
+  "camisetaTamanho",
+  "funcoes",
+  "cep",
+  "logradouro",
+  "numero",
+  "bairro",
+  "cidade",
+  "uf",
+  "temCarro",
+  "lugares",
+  "consumoKmL",
+  "possuiCamiseta",
+  "fezConfronto",
+  "temCnpj",
+]);
 
 export type MeuCadastro = z.output<typeof meuCadastroSchema>;
 

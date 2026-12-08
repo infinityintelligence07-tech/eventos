@@ -1,5 +1,6 @@
 import { camposAlterados } from "../domain/auditoria";
-import { FuncaoInvalidaError, PessoaNaoEncontradaError } from "../domain/cadastro";
+import { type ModeloDeCamiseta, FuncaoInvalidaError, PessoaNaoEncontradaError, type Sexo, type TamanhoDeCamiseta } from "../domain/cadastro";
+import { type AlteracaoEfetiva, alteracoesEfetivas, ConflitoDeCadastroError, NadaAlteradoError } from "../domain/patch-booleano";
 import type { DefinirFuncoes, SalvarCoordenadas, SalvarPerfilDoStaff, SalvarVeiculo } from "../domain/schemas";
 
 /** Tudo roda no executor recebido (a transação do fluxo). `travarStaff` trava a linha de pessoa_evento. */
@@ -8,7 +9,18 @@ export type RepositorioPerfil = {
   travarStaff(pessoaId: string): Promise<{ nome: string } | null>;
   /** Dos ids pedidos, os que são função ativa que uma pessoa pode ter (cargo do evento, como Pai / mãe, fica de fora). */
   funcoesAtivas(funcaoIds: string[]): Promise<string[]>;
-  salvarPerfil(dados: Omit<SalvarPerfilDoStaff, "pessoaId"> & { pessoaId: string; instante: Date }): Promise<void>;
+  /**
+   * Grava só os campos recebidos. `booleanos` entram no mesmo UPDATE com compare-and-set
+   * (`coluna IS NOT DISTINCT FROM antes`). Devolve quantas linhas o UPDATE acertou.
+   */
+  salvarPerfil(dados: {
+    pessoaId: string;
+    instante: Date;
+    sexo?: Sexo | null;
+    camisetaModelo?: ModeloDeCamiseta | null;
+    camisetaTamanho?: TamanhoDeCamiseta | null;
+    booleanos: readonly AlteracaoEfetiva[];
+  }): Promise<number>;
   substituirFuncoes(pessoaId: string, funcoes: DefinirFuncoes["funcoes"]): Promise<void>;
   salvarVeiculo(dados: { pessoaId: string; lugares: number; consumoKmL: number | null; instante: Date }): Promise<void>;
   removerVeiculo(pessoaId: string): Promise<void>;
@@ -39,9 +51,24 @@ async function staff(repo: RepositorioPerfil, pessoaId: string): Promise<{ nome:
 
 export async function salvarPerfilDoStaff(repo: RepositorioPerfil, dados: SalvarPerfilDoStaff, { usuarioId, instante }: Autoria): Promise<{ nome: string }> {
   const pessoa = await staff(repo, dados.pessoaId);
-  const { pessoaId, ...perfil } = dados;
-  const campos = camposAlterados(await repo.perfilAtual(pessoaId), perfil);
-  await repo.salvarPerfil({ ...dados, instante });
+  const { pessoaId } = dados;
+  const perfil = { sexo: dados.sexo, camisetaModelo: dados.camisetaModelo, camisetaTamanho: dados.camisetaTamanho };
+  const efetivas = alteracoesEfetivas({
+    possuiCamiseta: dados.possuiCamiseta,
+    fezConfronto: dados.fezConfronto,
+    temCnpj: dados.temCnpj,
+  });
+  const campos = [...camposAlterados(await repo.perfilAtual(pessoaId), perfil), ...efetivas.map((alteracao) => alteracao.campo)];
+  if (campos.length === 0) throw new NadaAlteradoError(pessoa.nome);
+  const linhas = await repo.salvarPerfil({
+    pessoaId,
+    instante,
+    ...(campos.includes("sexo") ? { sexo: dados.sexo } : {}),
+    ...(campos.includes("camisetaModelo") ? { camisetaModelo: dados.camisetaModelo } : {}),
+    ...(campos.includes("camisetaTamanho") ? { camisetaTamanho: dados.camisetaTamanho } : {}),
+    booleanos: efetivas,
+  });
+  if (linhas === 0) throw efetivas.length > 0 ? new ConflitoDeCadastroError() : new PessoaNaoEncontradaError(pessoaId);
   await repo.registrar({ pessoaId, acao: "PERFIL_ALTERADO", usuarioId, dados: { campos } });
   return pessoa;
 }

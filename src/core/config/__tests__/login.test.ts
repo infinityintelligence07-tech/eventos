@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { cabecalhosDeSeguranca, origensDasServerActions, parseEnvironment } from "../leitura";
+import { cabecalhosDeSeguranca, HOSTS_DE_FOTO, hostsDeFotoAceitos, origensDasServerActions, parseEnvironment } from "../leitura";
 
 const BASE = { DATABASE_URL: "postgresql://postgres@localhost:55432/eventos_local" };
 const LOGIN = {
@@ -54,12 +54,35 @@ describe("cabeçalhos e origens das server actions (next.config.ts)", () => {
   it("anti-iframe e referrer em todo ambiente; HSTS só em produção", () => {
     const local = Object.fromEntries(cabecalhosDeSeguranca(false).map(({ key, value }) => [key, value]));
     expect(local).toEqual({
-      "Content-Security-Policy": "frame-ancestors 'none'",
+      "Content-Security-Policy": "frame-ancestors 'none'; img-src 'self'",
       "X-Frame-Options": "DENY",
       "Referrer-Policy": "same-origin",
     });
     const producao = Object.fromEntries(cabecalhosDeSeguranca(true).map(({ key, value }) => [key, value]));
     expect(producao["Strict-Transport-Security"]).toBe("max-age=63072000; includeSubDomains");
+  });
+
+  it("img-src fica em 'self' sem host de foto; frame-ancestors continua 'none'", () => {
+    expect(HOSTS_DE_FOTO).toEqual([]);
+    const csp = (hosts?: readonly string[]) => cabecalhosDeSeguranca(false, hosts).find((item) => item.key === "Content-Security-Policy")?.value;
+    expect(csp()).toBe("frame-ancestors 'none'; img-src 'self'");
+    expect(csp(["fotos.exemplo.test"])).toBe("frame-ancestors 'none'; img-src 'self' https://fotos.exemplo.test");
+    expect(cabecalhosDeSeguranca(true).some((item) => item.key === "Strict-Transport-Security")).toBe(true);
+  });
+
+  it("host de foto recusa esquema, porta, curinga e ponto e vírgula", () => {
+    expect(hostsDeFotoAceitos([";", "*", "fotos.exemplo.test:8443", "https://fotos.exemplo.test"])).toEqual([]);
+    expect(hostsDeFotoAceitos(["fotos.exemplo.test", "*", "https://evil.test"])).toEqual(["fotos.exemplo.test"]);
+    const csp = cabecalhosDeSeguranca(false, [";", "*", "x:8443", "https://evil.test"]).find((item) => item.key === "Content-Security-Policy")?.value;
+    expect(csp).toBe("frame-ancestors 'none'; img-src 'self'");
+  });
+
+  it("DATABASE_URL_LEITURA é opcional e vazia some", () => {
+    expect(parseEnvironment({ ...BASE, NODE_ENV: "development" }).DATABASE_URL_LEITURA).toBeUndefined();
+    expect(parseEnvironment({ ...BASE, NODE_ENV: "development", DATABASE_URL_LEITURA: "" }).DATABASE_URL_LEITURA).toBeUndefined();
+    expect(parseEnvironment({ ...BASE, NODE_ENV: "development", DATABASE_URL_LEITURA: "postgresql://app_eventos_leitura:senha@127.0.0.1:55432/eventos_local" }).DATABASE_URL_LEITURA).toBe(
+      "postgresql://app_eventos_leitura:senha@127.0.0.1:55432/eventos_local",
+    );
   });
 
   it("origens vêm só do host da URL pública", () => {

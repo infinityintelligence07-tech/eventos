@@ -1,7 +1,8 @@
 import type { QuemEscreve } from "@/core/autorizacao";
-import { bancoLocal, bancoLocalDaUrl, hostDaUrl, urlSemDesvio } from "@/core/config/banco-local";
+import { bancoLocalDaUrl } from "@/core/config/banco-local";
 import { type ConfigDeEscrita, lerConfigDeEscrita } from "@/core/config/escrita";
 import { type Config, lerConfig } from "@/core/config/leitura";
+import { entradaDoProcesso, primeiroProblema, urlsDoBanco, type EntradaDasUrls } from "@/core/db/urls";
 
 // Guarda de escrita (docs/07 §3 e docs/09 §5): dois modos, decididos pela configuração. Fora deles, somente leitura.
 //   LOCAL    — EVENTOS_MODO=local: NODE_ENV ≠ production; DATABASE_URL em loopback; marcador `local` no BANCO, servidor
@@ -27,7 +28,9 @@ export const PAPEL_DE_ESCRITA = "app_eventos";
 
 export type ModoDeEscrita = "LOCAL" | "TESTE" | "PRODUCAO";
 
-export type AmbienteDeEscrita = Pick<Config, "NODE_ENV" | "EVENTOS_MODO" | "DATABASE_URL"> & Partial<ConfigDeEscrita>;
+export type AmbienteDeEscrita = Pick<Config, "NODE_ENV" | "EVENTOS_MODO" | "DATABASE_URL"> &
+  Partial<ConfigDeEscrita> &
+  Partial<Pick<EntradaDasUrls, "DATABASE_URL_LEITURA" | "WORKER_DATABASE_URL" | "EVENTOS_PROCESSO" | "PERMITIR_POSTGRES_ATE_2B" | "faseDeBuild">>;
 
 export type TravaDeEscrita =
   | "MODO_LOCAL"
@@ -66,23 +69,14 @@ export function verificarModoLocal(ambiente: Pick<AmbienteDeEscrita, "NODE_ENV" 
   return { liberada: true, modo: "LOCAL" };
 }
 
-/** Onde mora a produção (iam-pessoas): o modo teste nunca aceita um banco de lá, com qualquer papel. */
-const HOSTS_DA_PRODUCAO = [".supabase.co", ".supabase.com", ".supabase.net"];
-
 /**
- * Travas 1 e 2 do modo TESTE: a configuração pede teste, o banco é próprio (fora do Supabase, sem desvio) e o processo
- * não carrega a conexão de escrita da produção. O marcador `teste` no banco é conferido depois (trava 3).
+ * Travas 1 e 2 do modo TESTE: a configuração pede teste e as URLs passam por urls.ts (fora do Supabase, sem desvio,
+ * sem DATABASE_URL_ESCRITA). O marcador `teste` no banco é conferido depois (trava 3).
  */
 export function verificarModoTeste(ambiente: AmbienteDeEscrita): SituacaoDaEscrita {
   if (ambiente.EVENTOS_MODO !== "teste") return fechada("MODO_TESTE", "EVENTOS_MODO não é teste.");
-  if (ambiente.DATABASE_URL_ESCRITA) {
-    return fechada("MODO_TESTE", "O ambiente de teste não pode ter DATABASE_URL_ESCRITA (a conexão de escrita da produção).");
-  }
-  const host = hostDaUrl(ambiente.DATABASE_URL);
-  if (!host) return fechada("MODO_TESTE", "DATABASE_URL inválida ou com host, hostaddr ou options (desviam o servidor ou o papel).");
-  if (HOSTS_DA_PRODUCAO.some((sufixo) => host.endsWith(sufixo))) {
-    return fechada("MODO_TESTE", "O ambiente de teste precisa de um banco próprio: DATABASE_URL aponta para o Supabase, onde está a produção.");
-  }
+  const urls = fecharPorUrls(ambiente, "MODO_TESTE");
+  if (urls) return urls;
   return { liberada: true, modo: "TESTE" };
 }
 
@@ -90,13 +84,16 @@ export function verificarModoTeste(ambiente: AmbienteDeEscrita): SituacaoDaEscri
 export function verificarModoProducao(ambiente: AmbienteDeEscrita): SituacaoDaEscrita {
   if (ambiente.NODE_ENV !== "production") return fechada("MODO_PRODUCAO", "Escrita em produção só com NODE_ENV=production (next dev nunca grava).");
   if (!ambiente.DATABASE_URL_ESCRITA) return fechada("PAPEL_DE_ESCRITA", "Sem DATABASE_URL_ESCRITA (conexão de escrita no papel app_eventos).");
-  if (ambiente.DATABASE_URL_ESCRITA === ambiente.DATABASE_URL) {
-    return fechada("PAPEL_DE_ESCRITA", "A escrita precisa de uma conexão própria, diferente da DATABASE_URL de leitura.");
-  }
-  if (!urlSemDesvio(ambiente.DATABASE_URL_ESCRITA)) {
-    return fechada("PAPEL_DE_ESCRITA", "DATABASE_URL_ESCRITA inválida ou com host, hostaddr ou options (desviam o servidor ou o papel).");
-  }
+  const urls = fecharPorUrls(ambiente, "PAPEL_DE_ESCRITA");
+  if (urls) return urls;
   return { liberada: true, modo: "PRODUCAO" };
+}
+
+/** As quatro URLs, pela regra única. A trava depende do modo; o texto não leva URL, senha nem host. */
+function fecharPorUrls(ambiente: AmbienteDeEscrita, trava: TravaDeEscrita): Fechada | null {
+  const problema = primeiroProblema(ambiente);
+  if (!problema) return null;
+  return fechada(trava, problema.motivo);
 }
 
 /** Travas 1 e 2 do modo pedido pela configuração. */
@@ -110,9 +107,8 @@ export function verificarAmbiente(ambiente: AmbienteDeEscrita): SituacaoDaEscrit
     case "LOCAL": {
       const local = verificarModoLocal(ambiente);
       if (!local.liberada) return local;
-      if (!bancoLocal(ambiente.DATABASE_URL)) {
-        return fechada("HOST_LOCAL", "DATABASE_URL não aponta para localhost (ou desvia a conexão com host, hostaddr ou options).");
-      }
+      const urls = fecharPorUrls(ambiente, "HOST_LOCAL");
+      if (urls) return urls;
       return local;
     }
     case "TESTE":
@@ -234,10 +230,13 @@ export function portaDoBancoConfigurado(): number | null {
   return ambiente ? (bancoLocalDaUrl(ambiente.DATABASE_URL)?.porta ?? null) : null;
 }
 
-/** URL da conexão de escrita do modo PRODUCAO (nula fora dele). */
+/** URL da conexão de escrita do modo PRODUCAO, já validada (nula fora dele ou com a configuração recusada). */
 export function urlDeEscritaDeProducao(): string | null {
-  const ambiente = ambienteAtual();
-  return ambiente?.DATABASE_URL_ESCRITA ?? null;
+  try {
+    return urlsDoBanco(entradaDoProcesso()).escrita?.url ?? null;
+  } catch {
+    return null;
+  }
 }
 
 /** Demo sem login (docs/10): entra como o visitante, sempre somente leitura. */
