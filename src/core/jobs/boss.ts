@@ -1,11 +1,12 @@
 import { PgBoss } from "pg-boss";
 
-import { config } from "@/core/config";
 import { VAGAS } from "@/core/db/vagas";
+import { entradaDoProcesso, urlsDoBanco } from "@/core/db/urls";
 
 export function createJobQueue(): PgBoss {
+  const urls = urlsDoBanco(entradaDoProcesso());
   return new PgBoss({
-    connectionString: config.WORKER_DATABASE_URL ?? config.DATABASE_URL,
+    connectionString: urls.worker?.url ?? urls.geral.url,
     // Fila própria do Eventos; a do GH fica em pgboss_gh (ADR 0001).
     schema: "pgboss_eventos",
     createSchema: true,

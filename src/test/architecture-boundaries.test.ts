@@ -31,7 +31,7 @@ function arquivos(diretorio: string): string[] {
     if (nome === "node_modules" || nome === ".next") continue;
     const caminho = path.join(diretorio, nome);
     if (statSync(caminho).isDirectory()) saida.push(...arquivos(caminho));
-    else if (/\.(ts|tsx|sql|js|mjs)$/.test(nome)) saida.push(caminho);
+    else if (/\.(ts|tsx|mts|cts|jsx|cjs|sql|js|mjs)$/.test(nome)) saida.push(caminho);
   }
   return saida;
 }

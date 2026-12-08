@@ -3,8 +3,9 @@ import { z } from "zod";
 const environmentSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   DATABASE_URL: z.string().min(1),
-  // Opcional. Papel app_eventos_leitura. Sem ela, a leitura usa DATABASE_URL.
-  // No modo local, DATABASE_URL é app_eventos (sem EXECUTE na função de nascimento e foto).
+  // No processo web, urls.ts exige esta variável: a leitura das telas não cai na DATABASE_URL.
+  // O papel esperado é app_eventos_leitura. A DATABASE_URL de produção ainda é a do postgres;
+  // a troca desse papel é a etapa 2b. O worker não usa esta variável.
   DATABASE_URL_LEITURA: z
     .string()
     .optional()
@@ -64,6 +65,12 @@ const environmentSchema = z.object({
     .optional()
     .transform((value) => (value === "" ? undefined : value))
     .pipe(z.string().url().optional()),
+  // Só o valor "1" relaxa, e só em produção: o papel postgres na DATABASE_URL e na WORKER_DATABASE_URL
+  // vira aviso em vez de derrubar o boot. Qualquer outro valor exige o papel. O DevOps remove na etapa 2b.
+  PERMITIR_POSTGRES_ATE_2B: z
+    .string()
+    .optional()
+    .transform((value) => (value === "" ? undefined : value)),
 })
   .refine(
     (env) => env.EVENTOS_MODO !== "local" || apontaParaLocalhost(env.DATABASE_URL),
@@ -160,6 +167,11 @@ export function origensDasServerActions(urlPublica: string | undefined): string[
   } catch {
     return [];
   }
+}
+
+/** O `next build` avalia módulos com NODE_ENV=production. A exigência da leitura não vale nessa fase. */
+export function faseDeBuildDoNext(): boolean {
+  return process.env.NEXT_PHASE === "phase-production-build";
 }
 
 let lida: Config | undefined;

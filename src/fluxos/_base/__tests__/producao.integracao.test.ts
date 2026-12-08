@@ -77,7 +77,12 @@ describe.skipIf(!TEST_DATABASE_URL || !credenciais)("guarda do modo PRODUCAO no 
   });
 
   it("a URL de escrita com options, host ou hostaddr é recusada já no ambiente", () => {
-    const ambiente = { NODE_ENV: "production" as const, EVENTOS_ESCRITA: "producao" as const, DATABASE_URL: "postgresql://leitura:x@db.exemplo.com/postgres" };
+    const ambiente = {
+      NODE_ENV: "production" as const,
+      EVENTOS_ESCRITA: "producao" as const,
+      DATABASE_URL: "postgresql://leitura:x@db.exemplo.com/postgres",
+      DATABASE_URL_LEITURA: "postgresql://app_eventos_leitura:z@db.exemplo.com:6543/postgres",
+    };
     for (const desvio of ["options=-c%20role%3Dapp_eventos", "OPTIONS=-c%20role%3Dapp_eventos", "host=outro.exemplo.com", "hostaddr=10.0.0.5"]) {
       expect(verificarAmbiente({ ...ambiente, DATABASE_URL_ESCRITA: `postgresql://postgres:y@db.exemplo.com/postgres?${desvio}` })).toMatchObject({
         liberada: false,
