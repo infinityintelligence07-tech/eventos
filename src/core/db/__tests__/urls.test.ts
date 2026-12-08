@@ -105,6 +105,55 @@ describe("urls do banco", () => {
     }
   });
 
+  it.each(
+    (["DATABASE_URL", "DATABASE_URL_LEITURA", "WORKER_DATABASE_URL"] as const).flatMap((variavel) =>
+      (
+        [
+          ["x.supabase.com.", "supabase"],
+          ["3.130.1.1", "recusa"],
+          ["meu-pg.empresa.com.br", "recusa"],
+          ["58851585", "recusa"],
+          ["0x3820101", "recusa"],
+          ["0340400401", "recusa"],
+          ["2852039166", "recusa"],
+          ["[2001:db8::1]", "ipv6"],
+          ["[::ffff:127.0.0.1]", "ipv6"],
+          ["[::ffff:169.254.169.254]", "ipv6"],
+          ["[::1%25eth0]", "invalida"],
+          ["", "invalida"],
+          ["é", "recusa"],
+          ["l\u043ecalhost", "recusa"],
+          ["0xA9FEA9FE", "recusa"],
+          ["eventos-teste-db", "aceita"],
+          ["127.0.0.1", "aceita"],
+          ["[::1]", "aceita"],
+          ["localhost.", "aceita"],
+        ] as const
+      ).map((linha) => [variavel, ...linha] as const),
+    ),
+  )("modo teste: %s com host %s (%s)", (variavel, host, esperado) => {
+    const entrada = { ...TESTE, [variavel]: `postgresql://papel:senha@${host}:5432/eventos_teste` };
+    if (esperado === "aceita") {
+      expect(primeiroProblema(entrada)).toBeNull();
+      return;
+    }
+    const padrao =
+      esperado === "supabase" ? /Supabase/ : esperado === "ipv6" ? /sem ":"./ : esperado === "invalida" ? /inválida/ : /começa por letra/;
+    expect(() => urlsDoBanco(entrada)).toThrow(padrao);
+    try {
+      urlsDoBanco(entrada);
+    } catch (erro) {
+      const mensagem = erro instanceof Error ? erro.message : String(erro);
+      semSegredo(mensagem);
+      if (host.length > 0) {
+        expect(mensagem).not.toContain(host);
+        expect(mensagem).not.toContain(host.replace(/\.$/, ""));
+      }
+      expect(mensagem).not.toContain("senha");
+      expect(mensagem).not.toMatch(/postgresql:\/\//);
+    }
+  });
+
   it("modo teste recusa DATABASE_URL_ESCRITA", () => {
     expect(() => urlsDoBanco({ ...TESTE, DATABASE_URL_ESCRITA: "postgresql://app_eventos:senha@eventos-teste-db:5432/eventos_teste" })).toThrow(/DATABASE_URL_ESCRITA/);
     expect(() =>

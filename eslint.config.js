@@ -238,6 +238,11 @@ export default tseslint.config(
           selector: "ImportSpecifier[imported.name='UsuarioIdDaSessao'][local.name!='UsuarioIdDaSessao']",
           message: "Não importe a marca UsuarioIdDaSessao com outro nome.",
         },
+        {
+          selector:
+            "CallExpression[callee.property.name='from'][callee.object.callee.property.name='select'][callee.object.arguments.length=0][arguments.0.name=/^(usuario|perfil|usuarioPerfil|polo|cargo|vinculo|pessoa)$/]",
+          message: "select() sem lista de colunas numa tabela do core inclui coluna sem GRANT (42501). Nomeie as colunas.",
+        },
       ],
     },
   },

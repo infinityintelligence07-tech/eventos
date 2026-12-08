@@ -113,6 +113,22 @@ function hostDeLoopback(host: string): boolean {
   return HOSTS_LOCAIS.has(host) || HOSTS_LOCAIS.has(`[${host}]`);
 }
 
+/** Nome interno do EasyPanel: começa por letra, sem ponto e sem ":". eventos-teste-db cabe. IP numérico não. */
+const NOME_INTERNO_DE_TESTE = /^[a-z][a-z0-9_-]*$/i;
+
+type ClasseDeHostDeTeste = "permitido" | "dois-pontos" | "forma";
+
+/**
+ * Modo teste: loopback, ou nome interno que começa por letra.
+ * O ":" fica numa classe própria. O teste do IPv6 exige essa mensagem: tirar a checagem muda o resultado do teste.
+ */
+function classificarHostDeTeste(host: string): ClasseDeHostDeTeste {
+  if (hostDeLoopback(host)) return "permitido";
+  if (host.includes(":")) return "dois-pontos";
+  if (NOME_INTERNO_DE_TESTE.test(host)) return "permitido";
+  return "forma";
+}
+
 function hostDoSupabase(host: string): boolean {
   return HOSTS_DA_PRODUCAO.some((sufixo) => host.endsWith(sufixo));
 }
@@ -122,8 +138,8 @@ function motivoDoDesvio(variavel: VariavelDeBanco): string {
 }
 
 /**
- * Primeiro problema, ou nulo. Não inclui o valor da URL.
- * LOCAL: tudo em loopback. TESTE: nada no Supabase e sem escrita. PRODUCAO: nada em loopback e URLs distintas.
+ * Primeiro problema, ou nulo. Não inclui o valor da URL, o host nem a senha.
+ * LOCAL: tudo em loopback. TESTE: loopback ou nome interno que começa por letra, e sem escrita. PRODUCAO: nada em loopback e URLs distintas.
  */
 export function primeiroProblema(entrada: EntradaDasUrls): ProblemaDeUrl | null {
   const modo = modoDasUrls(entrada);
@@ -143,8 +159,17 @@ export function primeiroProblema(entrada: EntradaDasUrls): ProblemaDeUrl | null 
     if (modo === "LOCAL" && !hostDeLoopback(conexao.host)) {
       return { variavel, motivo: `${variavel} no modo local precisa apontar para loopback.` };
     }
-    if (modo === "TESTE" && (hostDoSupabase(conexao.host) || !conexao.host)) {
-      return { variavel, motivo: `O ambiente de teste precisa de um banco próprio: ${variavel} aponta para o Supabase, onde está a produção.` };
+    if (modo === "TESTE") {
+      const classe = classificarHostDeTeste(conexao.host);
+      if (classe !== "permitido") {
+        if (hostDoSupabase(conexao.host)) {
+          return { variavel, motivo: `O ambiente de teste precisa de um banco próprio: ${variavel} aponta para o Supabase, onde está a produção.` };
+        }
+        if (classe === "dois-pontos") {
+          return { variavel, motivo: `O ambiente de teste precisa de um banco próprio: ${variavel} só aceita loopback ou nome interno que começa por letra, sem ponto e sem ":".` };
+        }
+        return { variavel, motivo: `O ambiente de teste precisa de um banco próprio: ${variavel} só aceita loopback ou nome interno que começa por letra, sem ponto.` };
+      }
     }
     if ((modo === "PRODUCAO" || (modo === "DEMO" && entrada.NODE_ENV === "production")) && hostDeLoopback(conexao.host)) {
       return { variavel, motivo: `${variavel} no modo produção não pode apontar para loopback.` };

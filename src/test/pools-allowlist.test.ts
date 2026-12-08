@@ -11,6 +11,7 @@ const SRC = path.resolve(import.meta.dirname, "..");
 const NEW_POOL = new Set([
   path.join("core", "db", "database.ts"),
   path.join("test", "banco.ts"),
+  path.join("core", "db", "__tests__", "leitura-papel.integracao.test.ts"),
   path.join("core", "db", "__tests__", "vagas-treinador.integracao.test.ts"),
 ]);
 
