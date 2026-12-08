@@ -8,16 +8,17 @@ import { Client, Pool } from "pg";
 
 import { criarDb, type Db, schema } from "@/core/db/database";
 
-import { lerCredenciaisLocais, urlLocal } from "./credenciais-locais";
+import { lerCredenciaisLocais, temArquivoDeCredenciais, urlLocal } from "./credenciais-locais";
 
 // Banco descartável para testes de integração: estrutura do GH (fixture) + migrations do Eventos + proposta de
 // papéis do GH, na mesma ordem do iam-pessoas. Só roda com TEST_DATABASE_URL (usuário que pode criar banco).
 // TEST_DATABASE_URL=local usa o Postgres do banco:local, com a senha guardada em .banco-local/ (não aparece).
+// A URL do app_eventos no CI (TEST_APP_EVENTOS_URL) não substitui esse arquivo.
 
 function resolverUrlDeTeste(valor: string | undefined): string | undefined {
   if (valor !== "local") return valor;
-  const credenciais = lerCredenciaisLocais();
-  if (!credenciais) throw new Error("TEST_DATABASE_URL=local: rode antes `npm run banco:local` (gera .banco-local/credenciais.json).");
+  const credenciais = temArquivoDeCredenciais() ? lerCredenciaisLocais() : null;
+  if (!credenciais?.postgres) throw new Error("TEST_DATABASE_URL=local: rode antes `npm run banco:local` (gera .banco-local/credenciais.json).");
   return urlLocal("postgres", credenciais.postgres, "postgres");
 }
 

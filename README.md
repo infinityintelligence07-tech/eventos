@@ -21,6 +21,7 @@ npm run sync:turmas:local     # o mesmo, gravando só no banco local (a produç�
 npm run sync:colaboradores    # sincroniza as contas do IAM Control uma vez (login, time e staff; docs/10)
 npm run lint && npm run typecheck && npm test
 TEST_DATABASE_URL=local npm test   # inclui integração, no Postgres do banco:local (senha lida de .banco-local/)
+# Sem esse arquivo, a guarda de produção usa TEST_APP_EVENTOS_URL (veja .env.example). O CI já define.
 ```
 
 ## Desenvolvimento local (banco de teste)
@@ -118,6 +119,12 @@ Regras puras já prontas, com testes:
 | `disponibilidade` | Evento cancelado sai da enquete e do link. Resposta nova para ele é recusada; a já gravada permanece no histórico. O polo da pessoa é o do Meu cadastro (`pessoa_evento.polo_id`); vazio, cai no vínculo ativo mais recente do GH. |
 
 Os testes leem os tipos de evento e os modelos de copy direto da migration `0002`, então um dado inicial inválido quebra o CI.
+
+A guarda de produção (`src/fluxos/_base/__tests__/producao.integracao.test.ts`) entra como `app_eventos`.
+No `banco:local`, a senha fica em `.banco-local/credenciais.json`. Sem o arquivo, `TEST_APP_EVENTOS_URL` aponta para
+o mesmo papel num Postgres só de teste em `127.0.0.1` (no CI o valor é literal no workflow, não é secret do GitHub).
+A senha não é a do usuário `postgres`, nem a `TESTE_SENHA_DO_APP`, nem senha de produção. Sem arquivo e sem essa URL,
+a guarda fica de fora.
 
 Testes de integração (`*.integracao.test.ts`) rodam com `TEST_DATABASE_URL`: criam um banco descartável com a
 estrutura do GH (`src/test/fixtures/gh-schema.sql`, gerada por `pg_dump --schema-only` das migrations do GH-System)
