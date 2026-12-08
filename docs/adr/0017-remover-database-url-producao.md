@@ -3,7 +3,7 @@
 - **Arquivo no repo:** `docs/adr/0017-remover-database-url-producao.md`
 - **Status:** Aceito em 2026-12-08 pelo Gerente de Projetos (opção (c), respostas das 13:00 UTC-3). Aplicação **PENDENTE**: depende do PR da ADR 0017, da 2W e da revisão da Segurança.
 - **Numeração:** o PR do Dev que remove a `DATABASE_URL` é chamado aqui de "PR da ADR 0017", sem número, até ser aberto (o #73 real é o PR-A do 0015, compare-and-set).
-- **Relaciona:** ADR 0016 (**reverte em parte**: Decisão 9, na parte da `DATABASE_URL`, e item 11.5), PR #70 (ciclo 2, `urls.ts`), PR #72 (job de colaboradores), runbook `eventos-troca-papel-banco.md` (v3.7), relatório `database-url-2b.md`.
+- **Relaciona:** ADR 0016 (**reverte em parte**: Decisão 9, na parte da `DATABASE_URL`, e item 11.5), PR #70 (ciclo 2, `urls.ts`), PR #72 (job de colaboradores), runbook `eventos-troca-papel-banco.md` (v3.8), relatório `database-url-2b.md`.
 - **Reversão parcial explícita:** a Decisão 9 do ADR 0016 dizia que "a `DATABASE_URL` de leitura (`app_eventos_leitura`) vai para a 6543", e o item 11.5 dizia que a 2b seria "`DATABASE_URL` para o papel definitivo". **As duas frases deixam de valer.** A `DATABASE_URL` não vai para papel nem porta nenhuma: em produção ela é **apagada**. O restante do ADR 0016 continua válido (worker na 5432 por causa do LISTEN do pg-boss, ordem do rollout, dono do `pgboss_eventos`). O ADR 0016 recebeu uma nota na Decisão 9 e a nova redação do item 11.5.
 
 ## Contexto
@@ -62,7 +62,7 @@ O #70 e a 2a **não** são bloqueados por esta decisão; só a 2b depende do PR 
 - Vale até a Fase 6. Voltar ao `app_eventos_worker` é prioridade e também entra no registro.
 
 ### Critérios de aceite do PR da ADR 0017 (código, sem número)
-- **C1 (worker fail-closed):** em produção de verdade, worker sem `WORKER_DATABASE_URL` não sobe; com `WORKER_DATABASE_URL` no `postgres`, recusa; com `app_eventos_worker`, sobe e registra só o nome do papel. Teste de mutação: reintroduzir `?? urls.geral` deve falhar.
+- **C1 (worker fail-closed):** o fallback para a `DATABASE_URL` só existe nos modos LOCAL e TESTE, decididos pela mesma função que já separa os modos no #70 (`modoDasUrls`/`emProducaoDeVerdade`); nunca depende só do `NODE_ENV`. Em produção de verdade, worker sem `WORKER_DATABASE_URL` não sobe; com `WORKER_DATABASE_URL` no `postgres`, recusa; com `app_eventos_worker`, sobe e registra só o nome do papel. Teste de mutação: reintroduzir `?? urls.geral` deve falhar. Teste de aceite: demo publicada com `NODE_ENV=production` é tratada pelo modo que `modoDasUrls`/`emProducaoDeVerdade` decidir, nunca pelo `NODE_ENV`; o caso precisa estar coberto por teste.
 - **C2 (web sem `DATABASE_URL`):** em produção, `urls.geral` ausente não é erro; o boot (`subirBanco`) pula a `DATABASE_URL` quando ela está ausente (`boot.ts:24` hoje põe `urls.geral` sempre nos alvos); o `client.ts` não exige `urls.geral` (`client.ts:13` hoje cria o pool geral na carga do módulo com `urls.geral.url`); o pool geral não é criado em produção (import tardio ou pool da `_LEITURA`); health (`/api/health?db=1`) e versão leem pela `_LEITURA` sem chamar `aquecimento.usado()` (`leitura.ts:72`). Teste: boot da web em produção sem `DATABASE_URL`, com `_LEITURA` e `_ESCRITA`, sobe; `/api/health?db=1` e `/api/versao` respondem pela `_LEITURA`; `DATABASE_URL` definida em produção depois da limpeza recusa.
 - **N8 (boot do worker):** o worker chama `subirBanco()` no início de `runWorkerOnce` (`src/worker.ts`), com `WORKER_DATABASE_URL` estrita = `app_eventos_worker`. Hoje `subirBanco` só é chamado pela web (`src/instrumentation.ts:12-13` no #70).
 - **C3 (verificação):** ver a seção seguinte.
@@ -98,7 +98,7 @@ A prova com senha do papel (rodar `show default_transaction_read_only` e uma esc
 ### Pendências
 - **PENDENTE:** PR da ADR 0017 (Dev), a revisão da Segurança do PR da ADR 0017 (inclui aceitar a barreira grant + `ALTER ROLE`, resposta 5), a 2W.
 - **PENDENTE (Gerente → DevOps):** conferir no EasyPanel se o healthcheck de 30 s é o do `Dockerfile:59-60` e se o worker tem `DATABASE_URL_ESCRITA` (resposta 3).
-- **PENDENTE (DevOps):** o runbook já está na v3.7 (13:50). **Conflito a resolver:** a v3.7 (rollback da 2W) ainda diz que, no rollback, o usuário "apaga a `WORKER_DATABASE_URL` e, se a 2b já tiver sido feita, recoloca a `DATABASE_URL` guardada", o que pressupõe o fallback no código. Com o C1 (fail-closed), o rollback da 2W é recolocar a `WORKER_DATABASE_URL` com o `postgres`. O DevOps precisa alinhar esse trecho.
+- **Resolvido na v3.8 (runbook:192):** o rollback da 2W, que na v3.7 dizia "apaga a `WORKER_DATABASE_URL` e, se a 2b já tiver sido feita, recoloca a `DATABASE_URL` guardada" (o que pressupunha o fallback no código), agora segue o C1 (fail-closed): recolocar a `WORKER_DATABASE_URL` com o `postgres`.
 - **PENDENTE (índice de ADRs):** não mexer no `docs/adr/README.md` agora. O PR da 0017 sai da `main`, onde 0015 e 0016 ainda não existem; o índice fica para **depois do merge do #71**, para não dar conflito.
 - **Opcional:** prova de read-only com senha do papel, quando o usuário quiser.
 
@@ -118,7 +118,8 @@ Docs com estado antigo a corrigir no PR da ADR 0017, com a linha de cada branch:
 | `.env.example`, comentário da `DATABASE_URL` e da `_LEITURA` | não existe nessa redação | 3-5, 14 |
 | `src/core/db/vagas.ts`, comentário "modo sessão" | 3 | 3 |
 
-Runbook: este ADR cita a **v3.7** (13:50).
+Runbook: este ADR cita a **v3.8**.
 
 ## Histórico
 - 2026-12-08 13:49, condições C1 a C4 do parecer da Segurança sobre o #76.
+- 2026-12-08 14:03, itens B1 (runbook v3.8) e B2 (fallback só em LOCAL/TESTE, caso da demo publicada) da Segurança sobre o #76.
