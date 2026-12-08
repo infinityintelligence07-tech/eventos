@@ -30,7 +30,7 @@ entrada mostra "O banco de teste não está pronto" e ninguém entra.
 | Trava | O que confere | O que isso impede |
 |---|---|---|
 | 1. Modo | `EVENTOS_MODO=teste`, sem `EVENTOS_ESCRITA=producao` e sem `DATABASE_URL_ESCRITA` | Ligar o teste no serviço da produção, que tem essas duas variáveis |
-| 2. Banco próprio | `DATABASE_URL` sem desvio (`host`, `hostaddr`, `options`) e **fora do Supabase** | Apontar o teste para o `iam-pessoas`, com qualquer usuário |
+| 2. Banco próprio | Cada URL sem desvio (`host`, `hostaddr`, `options`) e com host de **loopback** ou **nome sem ponto** (o host interno, como `eventos-teste-db`). FQDN e IP recusam, inclusive o Supabase com um ponto final no host | Apontar o teste para o `iam-pessoas`, para um IP do pooler ou para outro domínio |
 | 3. Marcador | o banco tem `eventos.ambiente = 'teste'` gravado no catálogo (lido de `pg_db_role_setting`, não da sessão) e o papel não tem o marcador de produção | Usar um banco que não foi montado pelo `banco:teste` |
 
 O marcador `teste` também fecha os outros modos: um banco marcado como teste nunca é aceito como produção nem como local.
@@ -71,9 +71,12 @@ Novo serviço de app, mesma origem da produção (GitHub `infinityintelligence07
 ```
 EVENTOS_MODO=teste
 DATABASE_URL=postgresql://app_eventos:<TESTE_SENHA_DO_APP>@<host interno do Postgres de teste>:5432/eventos_teste
+DATABASE_URL_LEITURA=postgresql://app_eventos_leitura:<senha desse papel>@<o mesmo host interno>:5432/eventos_teste
 EVENTOS_URL_PUBLICA=https://eventos-teste.iamcontrol.com.br
 LOG_LEVEL=info
 ```
+
+O processo web exige `DATABASE_URL_LEITURA`. O host das duas é o nome interno, sem ponto, ou loopback. Um FQDN ou um IP recusa o boot. O `banco:teste` dá senha ao `app_eventos`; o papel `app_eventos_leitura` precisa existir nesse Postgres com senha própria.
 
 **Não** coloque `EVENTOS_ESCRITA`, `DATABASE_URL_ESCRITA`, `EVENTOS_SESSAO_SEGREDO`, `EVENTOS_DONO_EMAIL` nem as
 variáveis do Supabase: com `DATABASE_URL_ESCRITA` ou `EVENTOS_ESCRITA=producao` o modo teste se recusa a abrir.

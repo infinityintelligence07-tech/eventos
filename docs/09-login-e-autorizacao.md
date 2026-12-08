@@ -432,16 +432,19 @@ transacao<T>(ator: AtorDaEscrita, trabalho: (tx: Executor) => Promise<T>): Promi
   `hostaddr`, `options` e mais de um host recusam o boot, porque no `pg` o parâmetro da URL vence o objeto de
   configuração. A mensagem não leva URL, senha nem host.
 - Modo local: as quatro, se definidas, em loopback (`127.0.0.1`, `::1`, `localhost`). Host remoto ou do Supabase derruba o boot.
-- Modo teste: nenhuma no Supabase (o Postgres próprio do ambiente, como `eventos-teste-db`, continua válido) e sem
-  `DATABASE_URL_ESCRITA`.
+- Modo teste: cada URL em loopback ou nome interno sem ponto (o Postgres próprio, como `eventos-teste-db`). FQDN e IP
+  recusam, inclusive host do Supabase com um ponto final no fim, e não há `DATABASE_URL_ESCRITA`.
 - Produção: nenhuma em loopback; as que estão definidas são distintas entre si (usuário, host e porta normalizados).
 - `DATABASE_URL_LEITURA` é obrigatória no processo web e não existe fallback para a `DATABASE_URL`. O papel esperado é
   `app_eventos_leitura`. O worker não a exige. A `DATABASE_URL` de produção ainda é a do `postgres`; a troca é a etapa 2b.
-- No boot de produção, `session_user` da leitura tem de ser `app_eventos_leitura` e o da escrita, `app_eventos`.
-  `postgres`, `supabase_admin` e `service_role` não servem para esses pools.
-- `PERMITIR_POSTGRES_ATE_2B=1` só em produção, e só para o papel `postgres` na `DATABASE_URL` e na
+  O `next build` dispensa a variável só enquanto `NEXT_RUNTIME` não é de servidor. `NEXT_PHASE=phase-production-build`
+  gravada no serviço não dispensa.
+- No boot de produção, e também na demo publicada (`EVENTOS_MODO=demo` com `NODE_ENV=production`), `session_user` da
+  leitura tem de ser `app_eventos_leitura` e o da escrita, `app_eventos`. `postgres`, `supabase_admin` e `service_role`
+  não servem para esses pools. Na demo a exceção do `postgres` não existe.
+- `PERMITIR_POSTGRES_ATE_2B=1` só em produção de verdade, e só para o papel `postgres` na `DATABASE_URL` e na
   `WORKER_DATABASE_URL`: o boot avisa (nome da variável e `session_user`, nada de URL, senha ou host) e segue.
-  Sem a env, com outro valor, ou fora de produção, o boot recusa. O DevOps remove a env na etapa 2b.
+  Sem a env, com outro valor, na demo ou fora de produção, o boot recusa. O DevOps remove a env na etapa 2b.
   O worker, quando a `WORKER_DATABASE_URL` existe, espera `app_eventos_worker`, com a mesma exceção de `postgres`.
 - `situacaoDaEscrita()` (cabeçalho "somente leitura") passa a informar o modo.
 - Testes sem banco: cada trava de cada modo fechando sozinha recusa; os dois marcadores juntos recusam; ator `LOCAL` no

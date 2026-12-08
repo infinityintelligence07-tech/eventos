@@ -107,9 +107,11 @@ não é do time cai direto aqui depois do login (a tela "Sem acesso" leva para c
   A leitura das telas, inclusive o "Entrar como", usa só `DATABASE_URL_LEITURA` (papel `app_eventos_leitura`), sem
   fallback para a `DATABASE_URL`. No processo web ela é obrigatória; o worker não a exige. A `DATABASE_URL` de produção
   ainda é a do `postgres` (etapa 2b). As quatro URLs passam pelas travas de `urls.ts`: sem `options`/`host`/`hostaddr`,
-  loopback no modo local, fora do Supabase no modo teste, distintas e fora de loopback em produção. O boot confere
-  `session_user`. `PERMITIR_POSTGRES_ATE_2B=1` só avisa o papel `postgres` na `DATABASE_URL` e na `WORKER_DATABASE_URL`,
-  e só em produção; o DevOps remove essa env na etapa 2b.
+  loopback no modo local, loopback ou nome interno sem ponto no modo teste, distintas e fora de loopback em produção.
+  O boot confere `session_user`. Na demo publicada a conferência é a mesma e é estrita: a leitura tem de ser
+  `app_eventos_leitura` e `PERMITIR_POSTGRES_ATE_2B` não relaxa o `postgres`. Fora da demo, `PERMITIR_POSTGRES_ATE_2B=1`
+  só avisa o papel `postgres` na `DATABASE_URL` e na `WORKER_DATABASE_URL`, e só em produção de verdade; o DevOps remove
+  essa env na etapa 2b. `NEXT_PHASE=phase-production-build` no serviço não desliga o boot.
 - **Sexo e camiseta:** gravam no perfil do staff. O tamanho vai de PP a G1. Fez Confronto, CNPJ e "já tem camiseta"
   continuam com o time, na seção "Dados que o time confirma", só para leitura, e salvar não os altera. Campo vazio
   mostra "Aguardando confirmação do time", sem sufixo. Campo preenchido mostra "Sim" ou "Não" seguido de " confirmado pelo time".
@@ -176,9 +178,13 @@ Só a Patricia recebe `EVENTOS_LIDER` (doc 09 §13.1). Na demo somente leitura o
   ```
   EVENTOS_MODO=demo
   DATABASE_URL=<a do passo 1>
+  DATABASE_URL_LEITURA=<o papel app_eventos_leitura, host e porta distintos da DATABASE_URL>
   EVENTOS_URL_PUBLICA=https://eventos.iamcontrol.com.br
   LOG_LEVEL=info
   ```
+
+  Com `NODE_ENV=production`, o boot lê `session_user`. `DATABASE_URL_LEITURA` tem de estar em `app_eventos_leitura`.
+  O papel `postgres` na `DATABASE_URL` recusa, mesmo com `PERMITIR_POSTGRES_ATE_2B=1` (essa env não vale na demo).
 
   Quando ligar o login (passos 2 e 3): tirar `EVENTOS_MODO=demo` e incluir
   `NEXT_PUBLIC_SUPABASE_URL=https://rpnyvqinqdvqwripqlxj.supabase.co` e

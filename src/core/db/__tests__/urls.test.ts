@@ -105,6 +105,37 @@ describe("urls do banco", () => {
     }
   });
 
+  it.each(
+    (["DATABASE_URL", "DATABASE_URL_LEITURA", "WORKER_DATABASE_URL"] as const).flatMap((variavel) =>
+      (
+        [
+          ["x.supabase.com.", "supabase"],
+          ["3.130.1.1", "recusa"],
+          ["meu-pg.empresa.com.br", "recusa"],
+          ["eventos-teste-db", "aceita"],
+          ["127.0.0.1", "aceita"],
+        ] as const
+      ).map((linha) => [variavel, ...linha] as const),
+    ),
+  )("modo teste: %s com host %s (%s)", (variavel, host, esperado) => {
+    const entrada = { ...TESTE, [variavel]: `postgresql://papel:senha@${host}:5432/eventos_teste` };
+    if (esperado === "aceita") {
+      expect(primeiroProblema(entrada)).toBeNull();
+      return;
+    }
+    expect(() => urlsDoBanco(entrada)).toThrow(esperado === "supabase" ? /Supabase/ : /loopback ou nome interno sem ponto/);
+    try {
+      urlsDoBanco(entrada);
+    } catch (erro) {
+      const mensagem = erro instanceof Error ? erro.message : String(erro);
+      semSegredo(mensagem);
+      expect(mensagem).not.toContain(host);
+      expect(mensagem).not.toContain(host.replace(/\.$/, ""));
+      expect(mensagem).not.toContain("senha");
+      expect(mensagem).not.toMatch(/postgresql:\/\//);
+    }
+  });
+
   it("modo teste recusa DATABASE_URL_ESCRITA", () => {
     expect(() => urlsDoBanco({ ...TESTE, DATABASE_URL_ESCRITA: "postgresql://app_eventos:senha@eventos-teste-db:5432/eventos_teste" })).toThrow(/DATABASE_URL_ESCRITA/);
     expect(() =>

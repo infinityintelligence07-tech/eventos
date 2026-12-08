@@ -169,8 +169,20 @@ export function origensDasServerActions(urlPublica: string | undefined): string[
   }
 }
 
-/** O `next build` avalia módulos com NODE_ENV=production. A exigência da leitura não vale nessa fase. */
+/**
+ * Verdadeiro só no `next build`, enquanto o processo ainda não é um servidor.
+ *
+ * O `next build` define `NEXT_PHASE=phase-production-build` no processo que avalia os
+ * módulos (a coleta de páginas). Nesse processo `NEXT_RUNTIME` não existe: não há
+ * servidor. `next start` e `next dev` definem `NEXT_RUNTIME` como `nodejs` ou `edge`.
+ *
+ * `NEXT_PHASE` sozinha não serve de sinal. O operador controla essa env e, gravada no
+ * serviço, ela desligaria a exigência de `DATABASE_URL_LEITURA` e o boot. Com runtime
+ * de servidor, a fase de build é recusada.
+ */
 export function faseDeBuildDoNext(): boolean {
+  const runtime = process.env.NEXT_RUNTIME;
+  if (runtime === "nodejs" || runtime === "edge") return false;
   return process.env.NEXT_PHASE === "phase-production-build";
 }
 

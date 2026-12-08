@@ -60,7 +60,7 @@ export type ConexaoSemDesvio = { host: string; porta: number; usuario: string; b
 
 /**
  * A conexão que o driver abre, sem host, hostaddr, options nem vários hosts.
- * Host sem diferença de maiúsculas. Porta omitida vale 5432. Nulo = URL inválida ou com desvio.
+ * Host sem diferença de maiúsculas e sem um ponto final (o DNS resolve igual). Porta omitida vale 5432. Nulo = URL inválida ou com desvio.
  */
 export function conexaoSemDesvio(url: string): ConexaoSemDesvio | null {
   if (!lerSemDesvio(url)) return null;
@@ -70,7 +70,7 @@ export function conexaoSemDesvio(url: string): ConexaoSemDesvio | null {
   } catch {
     return null;
   }
-  const host = (lida.host ?? "").replace(/^\[|\]$/g, "").toLowerCase();
+  const host = (lida.host ?? "").replace(/^\[|\]$/g, "").replace(/\.$/, "").toLowerCase();
   const porta = lida.port ? Number(lida.port) : 5432;
   if (!host || !Number.isInteger(porta)) return null;
   return { host, porta, usuario: lida.user ?? "", banco: lida.database ?? "" };

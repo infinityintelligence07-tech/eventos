@@ -113,6 +113,16 @@ function hostDeLoopback(host: string): boolean {
   return HOSTS_LOCAIS.has(host) || HOSTS_LOCAIS.has(`[${host}]`);
 }
 
+/**
+ * Modo teste: loopback ou nome da rede interna do EasyPanel (sem ponto, como eventos-teste-db).
+ * FQDN e IP ficam de fora: a produção é sempre um ou outro, mesmo se mudar de provedor.
+ */
+function hostPermitidoNoTeste(host: string): boolean {
+  if (hostDeLoopback(host)) return true;
+  if (host.includes(".") || host.includes(":")) return false;
+  return host.length > 0;
+}
+
 function hostDoSupabase(host: string): boolean {
   return HOSTS_DA_PRODUCAO.some((sufixo) => host.endsWith(sufixo));
 }
@@ -122,8 +132,8 @@ function motivoDoDesvio(variavel: VariavelDeBanco): string {
 }
 
 /**
- * Primeiro problema, ou nulo. Não inclui o valor da URL.
- * LOCAL: tudo em loopback. TESTE: nada no Supabase e sem escrita. PRODUCAO: nada em loopback e URLs distintas.
+ * Primeiro problema, ou nulo. Não inclui o valor da URL, o host nem a senha.
+ * LOCAL: tudo em loopback. TESTE: loopback ou nome sem ponto, e sem escrita. PRODUCAO: nada em loopback e URLs distintas.
  */
 export function primeiroProblema(entrada: EntradaDasUrls): ProblemaDeUrl | null {
   const modo = modoDasUrls(entrada);
@@ -143,8 +153,11 @@ export function primeiroProblema(entrada: EntradaDasUrls): ProblemaDeUrl | null 
     if (modo === "LOCAL" && !hostDeLoopback(conexao.host)) {
       return { variavel, motivo: `${variavel} no modo local precisa apontar para loopback.` };
     }
-    if (modo === "TESTE" && (hostDoSupabase(conexao.host) || !conexao.host)) {
-      return { variavel, motivo: `O ambiente de teste precisa de um banco próprio: ${variavel} aponta para o Supabase, onde está a produção.` };
+    if (modo === "TESTE" && !hostPermitidoNoTeste(conexao.host)) {
+      if (hostDoSupabase(conexao.host)) {
+        return { variavel, motivo: `O ambiente de teste precisa de um banco próprio: ${variavel} aponta para o Supabase, onde está a produção.` };
+      }
+      return { variavel, motivo: `O ambiente de teste precisa de um banco próprio: ${variavel} só aceita loopback ou nome interno sem ponto.` };
     }
     if ((modo === "PRODUCAO" || (modo === "DEMO" && entrada.NODE_ENV === "production")) && hostDeLoopback(conexao.host)) {
       return { variavel, motivo: `${variavel} no modo produção não pode apontar para loopback.` };
