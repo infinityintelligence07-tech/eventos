@@ -4,11 +4,13 @@ import { permissoesDoAtor } from "@/app/(time)/_servidor/usuario-atual";
 import { situacaoDaEscrita } from "@/fluxos/_base";
 import { FILA_DE_EXEMPLO, listarRegrasDeVagas, PUBLICO_DE_EXEMPLO } from "@/fluxos/escalas";
 import { listarEmPortugues } from "@/modules/comunicacao";
-import { TEXTO_DO_DESCONTO_DE_STAFF, TEXTO_SEM_DESCONTO_DE_STAFF } from "@/modules/escala";
+import { AVISO_AO_DESLIGAR_FUNCAO, TEXTO_DO_DESCONTO_DE_STAFF, TEXTO_SEM_DESCONTO_DE_STAFF } from "@/modules/escala";
 
 import { Aviso, FaixaSomenteLeitura } from "../../_componentes/ui/aviso";
 import { Cartao } from "../../_componentes/ui/cartao";
 import { FaixaSemPermissao } from "../../_componentes/ui/permissao";
+import { AvisoDeFuncoesHabilitadas, funcoesHabilitadasVisiveis } from "./_componentes/aviso-de-funcoes";
+import { EditorDeFuncoes } from "./_componentes/editor-de-funcoes";
 import { EditorDeRegra } from "./_componentes/editor-de-regra";
 import { exigirAtor } from "@/app/(time)/_servidor/usuario-atual";
 
@@ -25,13 +27,28 @@ export default async function PaginaRegrasDeVagas() {
     <>
       {!escrita.liberada ? <FaixaSomenteLeitura /> : !edita && <FaixaSemPermissao permissao="config.regras_vagas" />}
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-        {tipos.map((tipo) => (
+        {tipos.map((tipo) => {
+          const semFuncao = funcoesHabilitadasVisiveis(tipo.funcoesHabilitadas, funcoes).length === 0;
+          const idDoAviso = `sem-funcao-${tipo.sigla}`;
+          return (
           <Cartao
             key={tipo.id}
             id={`tipo-${tipo.sigla}`}
             titulo={`${tipo.nome} (${tipo.sigla})`}
             acoes={
-              tipo.erros ? undefined : (
+              <span className="flex flex-wrap items-center justify-end gap-2">
+                {edita && (
+                  <EditorDeFuncoes
+                    tipoEventoId={tipo.id}
+                    nomeDoTipo={tipo.nome}
+                    sigla={tipo.sigla}
+                    habilitadas={tipo.funcoesHabilitadas}
+                    funcoes={funcoes}
+                    avisoAoDesligar={AVISO_AO_DESLIGAR_FUNCAO}
+                    idDoAviso={semFuncao ? idDoAviso : undefined}
+                  />
+                )}
+                {!tipo.erros && (
                 <EditorDeRegra
                   tipoEventoId={tipo.id}
                   nomeDoTipo={tipo.nome}
@@ -43,10 +60,21 @@ export default async function PaginaRegrasDeVagas() {
                   avisoDoStaff={TEXTO_DO_DESCONTO_DE_STAFF}
                   avisoSemDesconto={TEXTO_SEM_DESCONTO_DE_STAFF}
                 />
-              )
+                )}
+              </span>
             }
           >
-            {tipo.erros ? (
+            <div className="mb-3">
+              <AvisoDeFuncoesHabilitadas
+                habilitadas={tipo.funcoesHabilitadas}
+                funcoes={funcoes}
+                edita={edita}
+                nomeDoTipo={tipo.nome}
+                idDoAviso={idDoAviso}
+                idDaSecao={`funcoes-habilitadas-${tipo.sigla}`}
+              />
+            </div>
+            {semFuncao ? null : tipo.erros ? (
               <Aviso tom="perigo" titulo="A regra gravada tem erro.">
                 {tipo.erros.join("; ")}
               </Aviso>
@@ -75,7 +103,8 @@ export default async function PaginaRegrasDeVagas() {
               </>
             )}
           </Cartao>
-        ))}
+          );
+        })}
       </div>
     </>
   );

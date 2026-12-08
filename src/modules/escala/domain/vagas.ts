@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import type { StatusConvocacao } from "./convite";
+import { CODIGO_TREINADOR, type ContextoDasVagas, vagasDeTreinador } from "./funcoes-habilitadas";
 import {
   avaliarFormula,
   compilarFormula,
@@ -237,11 +238,22 @@ export function compilarRegraVagas(json: unknown): FuncaoCompilada[] {
  * zero escondido esconderia uma consulta que esqueceu o mapa. Com ele, a sugestão de Staff
  * (e só Staff) é a fórmula atual menos as pessoas distintas no apoio, com piso zero.
  * Staff digitado não muda. Fórmula de Staff que já cita `escalados_` também não desconta de novo.
+ *
+ * `contexto.funcoesHabilitadas`, quando a consulta já trouxe a lista do tipo, tira da geração a função
+ * que não está nela. O valor continua disponível para a fórmula seguinte. Treinador não sai da regra:
+ * a vaga dele é `vagasTreinador`, de 1 a 500, e só se o tipo contém TREINADOR.
  */
-export function calcularVagas(regra: unknown, dados: DadosDoEvento, escalados?: EscaladosNoEvento): ResultadoVagas {
+export function calcularVagas(
+  regra: unknown,
+  dados: DadosDoEvento,
+  escalados?: EscaladosNoEvento,
+  contexto?: ContextoDasVagas,
+): ResultadoVagas {
   const lidos = lerEscalados(escalados);
   const vagas: Vaga[] = [];
   const pendencias: Pendencia[] = [];
+  // Inclui a função que não entra na geração: quem depende dela herda a mesma variável.
+  const acompanhadas: Pendencia[] = [];
   const valores: Record<string, number | null | undefined> = { ...dados };
   if (lidos) {
     for (const [codigo, quantidade] of Object.entries(lidos.porFuncao)) {
@@ -249,10 +261,29 @@ export function calcularVagas(regra: unknown, dados: DadosDoEvento, escalados?: 
     }
   }
 
+  const filtra = contexto?.funcoesHabilitadas !== undefined;
+  const habilitadas = new Set(contexto?.funcoesHabilitadas ?? []);
+  const publica = (codigo: string): boolean => !filtra || (codigo !== CODIGO_TREINADOR && habilitadas.has(codigo));
+  const anotar = (pendencia: Pendencia): void => {
+    acompanhadas.push(pendencia);
+    if (publica(pendencia.funcao)) pendencias.push(pendencia);
+  };
+  const variavelHerdada = (nome: string): string => {
+    const origem = acompanhadas.find((pendencia) => pendencia.funcao === nome);
+    return origem && "variavel" in origem ? origem.variavel : nome;
+  };
+  let vagaDeTreinador: number | null = null;
+  if (filtra && habilitadas.has(CODIGO_TREINADOR)) {
+    vagaDeTreinador = vagasDeTreinador(contexto?.vagasTreinador);
+    if (vagaDeTreinador !== null) valores[CODIGO_TREINADOR] = vagaDeTreinador;
+  }
+
   for (const funcao of compilarRegraVagas(regra)) {
+    if (filtra && funcao.funcao === CODIGO_TREINADOR) continue;
+
     if ("digitado" in funcao) {
       valores[funcao.funcao] = undefined;
-      pendencias.push({ funcao: funcao.funcao, digitar: true });
+      anotar({ funcao: funcao.funcao, digitar: true });
       continue;
     }
 
@@ -260,11 +291,11 @@ export function calcularVagas(regra: unknown, dados: DadosDoEvento, escalados?: 
       const quantidade = descontarApoio(funcao, funcao.fixo, lidos);
       if (quantidade === null) {
         valores[funcao.funcao] = undefined;
-        pendencias.push({ funcao: funcao.funcao, variavel: "escalados" });
+        anotar({ funcao: funcao.funcao, variavel: "escalados" });
         continue;
       }
       valores[funcao.funcao] = quantidade;
-      vagas.push({ funcao: funcao.funcao, quantidade });
+      if (publica(funcao.funcao)) vagas.push({ funcao: funcao.funcao, quantidade });
       continue;
     }
 
@@ -275,21 +306,21 @@ export function calcularVagas(regra: unknown, dados: DadosDoEvento, escalados?: 
       const quantidade = descontarApoio(funcao, inteira, lidos);
       if (quantidade === null) {
         valores[funcao.funcao] = undefined;
-        pendencias.push({ funcao: funcao.funcao, variavel: "escalados" });
+        anotar({ funcao: funcao.funcao, variavel: "escalados" });
         continue;
       }
       valores[funcao.funcao] = quantidade;
-      vagas.push({ funcao: funcao.funcao, quantidade });
+      if (publica(funcao.funcao)) vagas.push({ funcao: funcao.funcao, quantidade });
     } catch (cause: unknown) {
       if (!(cause instanceof VariavelAusenteError)) {
         throw cause;
       }
       valores[funcao.funcao] = undefined;
-      const origem = pendencias.find((pendencia) => pendencia.funcao === cause.variavel);
-      const variavel = origem && "variavel" in origem ? origem.variavel : cause.variavel;
-      pendencias.push({ funcao: funcao.funcao, variavel });
+      anotar({ funcao: funcao.funcao, variavel: variavelHerdada(cause.variavel) });
     }
   }
+
+  if (vagaDeTreinador !== null) vagas.push({ funcao: CODIGO_TREINADOR, quantidade: vagaDeTreinador });
 
   return { vagas, pendencias };
 }

@@ -30,6 +30,8 @@ export type EventoDaMontagem = {
   statusEscala: StatusEscala;
   tipoSigla: string | null;
   regraVagas: unknown;
+  funcoesHabilitadas: string[];
+  vagasTreinador: number | null;
   expectativaPublico: number | null;
   pessoasNaFila: number | null;
   dataInicio: string;
@@ -180,6 +182,8 @@ export function criarConsultaDaEscala(executor: Executor) {
           statusEscala: evento.statusEscala,
           tipoSigla: tipoEvento.sigla,
           regraVagas: tipoEvento.regraVagas,
+          funcoesHabilitadas: tipoEvento.funcoesHabilitadas,
+          vagasTreinador: evento.vagasTreinador,
           expectativaPublico: evento.expectativaPublico,
           pessoasNaFila: evento.pessoasNaFila,
           dataInicio: diaEmSaoPaulo(evento.inicio),
@@ -191,7 +195,9 @@ export function criarConsultaDaEscala(executor: Executor) {
         .leftJoin(tipoEvento, eq(tipoEvento.id, evento.tipoEventoId))
         .leftJoin(usuario, eq(usuario.id, evento.aprovadoPor))
         .where(and(eq(evento.id, eventoId), isNull(evento.deletedAt)));
-      return linha ? { ...linha, statusEscala: linha.statusEscala as StatusEscala, regraVagas: linha.regraVagas ?? {} } : null;
+      return linha
+        ? { ...linha, statusEscala: linha.statusEscala as StatusEscala, regraVagas: linha.regraVagas ?? {}, funcoesHabilitadas: linha.funcoesHabilitadas ?? [] }
+        : null;
     },
 
     async linhasDaTela(eventoId: string): Promise<LinhaDaTela[]> {

@@ -155,3 +155,12 @@ export const salvarRegraDeVagasSchema = z.object({
 });
 
 export const recalcularVagasDoTipoSchema = z.object({ tipoEventoId: id });
+
+/**
+ * Códigos marcados na tela. Ausente = nenhuma função marcada (lista vazia válida).
+ * Formato, código inativo e o teto de 80 são recusa do domínio, com trilha. O teto daqui só corta um payload enorme.
+ */
+export const salvarFuncoesHabilitadasSchema = z.object({
+  tipoEventoId: id,
+  codigos: z.array(z.string().max(80)).max(400).default([]),
+});

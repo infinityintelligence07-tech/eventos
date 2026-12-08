@@ -1,6 +1,7 @@
 import { type AtorDaEscrita, bancoParaLeitura, ConflitoDeVersaoError, RegraDeNegocioError, transacao } from "@/fluxos/_base";
 import {
   andamentoDoEvento,
+  contextoDasVagas,
   criarConsultaDaEscala,
   criarRepositorioVagas,
   type Etapa,
@@ -11,6 +12,10 @@ import {
   resumoDaMontagem,
   type ResumoDaMontagem,
   type ResultadoGerarVagas,
+  TipoDoEventoMudou,
+  treinadorHabilitado,
+  travarEventoNaOrdem,
+  vagasTreinadorDaTela,
 } from "@/modules/escala";
 import { criarRepositorioEvento, dadosEditados, type EventoDoResumo, origemGravadaPelaTela, usaFila } from "@/modules/eventos";
 
@@ -48,6 +53,7 @@ export async function carregarResumoDoEvento(eventoId: string): Promise<ResumoDo
     { expectativa_publico: evento.expectativaPublico, pessoas_na_fila: evento.pessoasNaFila },
     ordenarLinhasDaEscala(linhas),
     (codigo) => nomes.get(codigo) ?? codigo,
+    contextoDasVagas(daMontagem),
   );
   return {
     evento,
@@ -65,15 +71,34 @@ export type ResultadoDosDados = { vagas: ResultadoGerarVagas["situacao"] };
  * `atualizadoEm` é a versão da tela: se o evento mudou depois (outra pessoa ou a sincronização), pede para recarregar.
  */
 export async function salvarDadosDoEvento(
-  entrada: { eventoId: string; expectativaPublico: number | null; pessoasNaFila: number | null; atualizadoEm: string },
+  entrada: {
+    eventoId: string;
+    expectativaPublico: number | null;
+    pessoasNaFila: number | null;
+    atualizadoEm: string;
+    vagasTreinadorInformado?: "1";
+    vagasTreinador?: number | null;
+  },
   ator: AtorDaEscrita,
   agora: Date,
 ): Promise<ResultadoDosDados> {
-  return transacao(ator, async (tx) => {
+  try {
+    return await transacao(ator, async (tx) => {
     const repositorio = criarRepositorioEvento(tx);
     const atual = await repositorio.dadosDoEvento(entrada.eventoId);
     if (!atual) throw new RegraDeNegocioError("Evento não encontrado.");
-    const dados = dadosEditados(atual.tipoSigla, atual, entrada);
+    // O advisory do tipo vem antes do UPDATE. Se o tipo mudou, o savepoint desfaz e tenta de novo.
+    const travado = await tx.transaction((savepoint) => travarEventoNaOrdem(savepoint, entrada.eventoId));
+    if (!travado) throw new RegraDeNegocioError("Evento não encontrado.");
+    const dados = {
+      ...dadosEditados(atual.tipoSigla, atual, entrada),
+      vagasTreinador: vagasTreinadorDaTela(
+        treinadorHabilitado(atual.funcoesHabilitadas),
+        atual.vagasTreinador,
+        entrada.vagasTreinadorInformado === "1",
+        entrada.vagasTreinador ?? null,
+      ),
+    };
     const publicoOrigem = origemGravadaPelaTela(atual.expectativaPublico, dados.expectativaPublico, atual.publicoOrigem);
     const gravou = await repositorio.atualizarDadosDoEvento(entrada.eventoId, dados, {
       versaoEsperada: entrada.atualizadoEm,
@@ -82,11 +107,15 @@ export async function salvarDadosDoEvento(
     });
     if (!gravou) throw new ConflitoDeVersaoError("o evento mudou desde que a tela abriu");
     await repositorio.registrarDadosAlterados(entrada.eventoId, {
-      de: { expectativaPublico: atual.expectativaPublico, pessoasNaFila: atual.pessoasNaFila, publicoOrigem: atual.publicoOrigem },
+      de: { expectativaPublico: atual.expectativaPublico, pessoasNaFila: atual.pessoasNaFila, publicoOrigem: atual.publicoOrigem, vagasTreinador: atual.vagasTreinador },
       para: { ...dados, publicoOrigem },
       usuarioId: ator.usuarioId,
     });
     const { situacao } = await gerarVagasDoEvento(criarRepositorioVagas(tx, { usuarioId: ator.usuarioId }), entrada.eventoId);
     return { vagas: situacao };
   });
+  } catch (erro: unknown) {
+    if (erro instanceof TipoDoEventoMudou) throw new RegraDeNegocioError(erro.message);
+    throw erro;
+  }
 }

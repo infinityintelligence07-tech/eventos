@@ -1228,6 +1228,19 @@ banco para ordenar. A ordem do array `regra_vagas` continua sendo a ordem de cá
 anterior), não a de tela. `TREINADOR` entra na constante antes da linha existir; a linha é migration de dado de outra
 equipe. Sem ela, a função simplesmente não aparece.
 
+**Funções habilitadas (ADR 0013, migration 0029) e Treinador (ADR 0012, migration 0028).** O `SELECT` que já traz o
+tipo também traz `funcoes_habilitadas`. Função fora da lista não entra em `vagas` nem em `pendencias`; o número
+continua valendo para a fórmula seguinte. Lista vazia (`{}`) não gera vaga nenhuma: é o estado de função criada
+depois do seed e de tipo que estava inativo no seed e foi reativado. Não há habilitação automática. O plano que já
+existia remove a linha `REGRA` sem convocação e sem confirmação, e mantém, com aviso, a linha confirmada ou com
+gente. Treinador não vem de `regra_vagas`: a vaga é `evento.vagas_treinador` entre 1 e 500, e só se a lista contém
+`TREINADOR`. Fora disso não há vaga nova. Quem tem `evento.editar` grava essa quantidade (decisão (c) do usuário em
+08/12/2026, 09:32 UTC-3: o time define as vagas de Treinador, como já está). Com a função desligada, o valor gravado permanece. "Adicionar função"
+oferece a interseção das funções ativas com a lista; `adicionarVagaManual` recusa o código que não está nela. A
+gravação da lista tira código inativo, não recusa escala aberta e registra `TIPO_EVENTO` /
+`FUNCOES_DO_TIPO_ALTERADAS` com `{ antes, depois }`. A ordem de tela não muda. Configurações mostra "Nenhuma função
+habilitada neste tipo." quando a interseção com as funções ativas está vazia.
+
 **Resumo de atenção da aprovação:** vagas sem pessoa, funções sem confirmação, pessoas com `deslocamento = 'VOO'` sem
 pedido, pessoas sem resposta na enquete. "Sem PIX" fica fora (dado em `sensivel`).
 
@@ -1372,7 +1385,7 @@ Cada sub-tela é do módulo dono do dado (e da frente dona desse módulo). O `la
 | Sub-tela | Módulo | Lê / escreve | Fluxos e actions (Zod) |
 |---|---|---|---|
 | Regras de custo | `custos` | `regra_custo` | `listarRegrasDeCusto`; `criarVigenciaDeRegra` ← `{ regraId, valorCentavos?, parametros?, vigenteDesde: date }` (nova linha; nunca edita a antiga, porque solicitações apontam para ela); `desativarRegra` ← `{ regraId }` |
-| Regras de vagas | `escala` | `tipo_evento.regra_vagas` | `listarRegrasDeVagas`; `salvarRegraDeVagas` ← `{ tipoEventoId, funcoes: [{ funcao, formula? \| fixo? \| digitado? }] }` (validado por `compilarRegraVagas`; prévia com público de exemplo); `recalcularVagasDoTipo` ← `{ tipoEventoId }` (chama `gerarVagasDoEvento` nos eventos futuros em `SEM_ESCALA`/`RASCUNHO`/`DEVOLVIDA`; linhas confirmadas não mudam) |
+| Regras de vagas | `escala` | `tipo_evento.regra_vagas` e, quando a migration existir, `tipo_evento.funcoes_habilitadas` no mesmo `SELECT` | `listarRegrasDeVagas` (`Promise.all` de tipos e funções ativas, as duas consultas de hoje); `salvarRegraDeVagas` ← `{ tipoEventoId, funcoes: [{ funcao, formula? \| fixo? \| digitado? }] }` (validado por `compilarRegraVagas`; prévia com público de exemplo); `recalcularVagasDoTipo` ← `{ tipoEventoId }` (chama `gerarVagasDoEvento` nos eventos futuros em `SEM_ESCALA`/`RASCUNHO`/`DEVOLVIDA`; linhas confirmadas não mudam). A lista habilitada se grava à parte: código inativo sai, desligar avisa que a geração para, escala aberta não recusa, auditoria `FUNCOES_DO_TIPO_ALTERADAS` |
 | Modelos de copy | `comunicacao` | `modelo_copy` | `listarModelos`; `salvarModelo` ← `{ modeloId?, tipo: enum do CHECK, nome, corpo }` (recusa se `validarModelo` devolver erro); `ativarModelo`/`desativarModelo` ← `{ modeloId }`. Mudar o texto não deixa copy enviada "desatualizada" (o hash é dos dados) |
 | Locais e hotéis | `eventos` | `local` | `listarLocais` ← `{ tipo?, origem?, busca? }`; `salvarLocal` ← `{ localId?, nome, tipo: 'EVENTO'\|'HOTEL'\|'APARTAMENTO', endereço…, cidade, uf: /^[A-Z]{2}$/, lat?, lng?, capacidade? }` (só cadastro do Eventos); `ajustarLocalDoIamControl` ← `{ localId, tipo: 'EVENTO'\|'HOTEL', complemento?, lat?, lng?, capacidade? }` (só local vindo do IAM Control); `arquivarLocal` ← `{ localId }` (`deleted_at`) |
 

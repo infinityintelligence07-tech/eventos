@@ -99,4 +99,34 @@ describe("gerar vagas do evento", () => {
     expect(mantido.plano.atualizar.find((item) => item.funcao === "STAFF")).toBeUndefined();
     expect(mantido.plano.avisos.join(" ")).toContain("STAFF");
   });
+
+  it("função desligada sai da geração; Treinador entra só com a lista e a quantidade", async () => {
+    const asm: EventoParaVagas = {
+      id: "e1",
+      status: "PLANEJADO",
+      statusEscala: "RASCUNHO",
+      regraVagas: regras.ASM,
+      expectativaPublico: 100,
+      pessoasNaFila: null,
+      convocacoes: [],
+      funcoesHabilitadas: ["STAFF_LIDER", "STAFF", "TREINADOR"],
+      vagasTreinador: 4,
+    };
+    const gerado = await gerarVagasDoEvento(repositorio(asm).repo, "e1");
+    expect(gerado.situacao).toBe("GERADA");
+    if (gerado.situacao !== "GERADA") return;
+    expect(gerado.plano.inserir.map((item) => item.funcao)).toEqual(["STAFF_LIDER", "STAFF", "TREINADOR"]);
+    expect(gerado.plano.inserir).toContainEqual({ funcao: "TREINADOR", quantidade: 4 });
+
+    const comGente = repositorio(
+      { ...asm, funcoesHabilitadas: ["STAFF_LIDER", "STAFF"], vagasTreinador: 4 },
+      [{ id: "dj", funcao: "DJ", quantidade: 1, convocacoes: 1 }],
+    );
+    const mantido = await gerarVagasDoEvento(comGente.repo, "e1");
+    expect(mantido.situacao).toBe("GERADA");
+    if (mantido.situacao !== "GERADA") return;
+    expect(mantido.plano.remover).toEqual([]);
+    expect(mantido.plano.inserir.map((item) => item.funcao)).not.toContain("TREINADOR");
+    expect(mantido.plano.avisos.join(" ")).toContain("DJ");
+  });
 });

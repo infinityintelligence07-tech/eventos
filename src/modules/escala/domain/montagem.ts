@@ -1,5 +1,6 @@
 import { quantidadeDe } from "@/app/(time)/_componentes/ui/formatos";
 
+import { type ContextoDasVagas } from "./funcoes-habilitadas";
 import { compararFuncoes } from "./ordem-das-funcoes";
 import { conferirEnvio, type ConferenciaDoEnvio, type MotivoDaPendencia, motivoDaPendencia } from "./status-escala";
 import type { StatusConvocacao } from "./convite";
@@ -96,9 +97,14 @@ export function resumoDaBarra(resumo: Pick<ResumoDaMontagem, "preenchidas" | "va
   return partes.join(" · ");
 }
 
-function calcular(regra: unknown, dados: DadosDoEvento, escalados: EscaladosNoEvento | undefined): { resultado: ResultadoVagas; erros: string[] | null } {
+function calcular(
+  regra: unknown,
+  dados: DadosDoEvento,
+  escalados: EscaladosNoEvento | undefined,
+  contexto?: ContextoDasVagas,
+): { resultado: ResultadoVagas; erros: string[] | null } {
   try {
-    return { resultado: calcularVagas(regra, dados, escalados), erros: null };
+    return { resultado: calcularVagas(regra, dados, escalados, contexto), erros: null };
   } catch (cause: unknown) {
     if (cause instanceof RegraVagasInvalidaError) return { resultado: { vagas: [], pendencias: [] }, erros: cause.erros };
     throw cause;
@@ -132,8 +138,9 @@ export function resumoDaMontagem(
   dados: DadosDoEvento,
   linhas: readonly LinhaDaMontagem[],
   nomeDaFuncao: (codigo: string) => string,
+  contexto?: ContextoDasVagas,
 ): ResumoDaMontagem {
-  const { resultado, erros } = calcular(regra, dados, escaladosDasLinhas(linhas));
+  const { resultado, erros } = calcular(regra, dados, escaladosDasLinhas(linhas), contexto);
   const sugeridas = new Map(resultado.vagas.map((vaga) => [vaga.funcao, vaga.quantidade]));
   const digitadas = new Set(resultado.pendencias.filter((pendencia) => "digitar" in pendencia).map((pendencia) => pendencia.funcao));
   const comLinha = new Set(linhas.map((linha) => linha.funcao));

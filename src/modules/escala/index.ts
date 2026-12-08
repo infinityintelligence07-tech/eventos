@@ -20,6 +20,30 @@ export {
   type Vaga,
   VARIAVEIS_DO_EVENTO,
 } from "./domain/vagas";
+export {
+  ACAO_FUNCOES_DO_TIPO_ALTERADAS,
+  ACAO_FUNCOES_DO_TIPO_RECUSADAS,
+  AVISO_AO_DESLIGAR_FUNCAO,
+  CODIGO_TREINADOR,
+  type ContagemDaRecusa,
+  type ContextoDasVagas,
+  contextoDasVagas,
+  funcaoPermitidaNoTipo,
+  type FuncoesPreparadas,
+  funcoesParaAdicionar,
+  LIMITE_DE_FUNCOES_DO_TIPO,
+  ListaDeFuncoesRecusadaError,
+  MENSAGEM_LISTA_RECUSADA,
+  mensagemDaListaRecusada,
+  normalizarCodigos,
+  prepararFuncoesDoTipo,
+  registroDaRecusa,
+  registroDasFuncoesDoTipo,
+  treinadorHabilitado,
+  vagasDeTreinador,
+  vagasTreinadorDaTela,
+  vagasTreinadorGravadas,
+} from "./domain/funcoes-habilitadas";
 export { DivisaoPorZeroError, FormulaInvalidaError } from "./domain/formula";
 export { type LinhaDaRegra, type PlanoVagas, planejarVagas, planoVazio } from "./domain/plano-vagas";
 export {
@@ -30,6 +54,7 @@ export {
   type TransacaoVagas,
 } from "./service/gerar-vagas";
 export { criarRepositorioVagas, HORARIO_PADRAO } from "./repository/vagas-repository";
+export { TipoDoEventoMudou, travarEventoNaOrdem, type Transacao } from "./repository/trava-do-tipo";
 export {
   ConvocacaoInativaError,
   ConvocacaoNaoEncontradaError,
@@ -170,6 +195,7 @@ export {
   recalcularVagasDoTipoSchema,
   registrarRespostaDoStaffSchema,
   removerVagaManualSchema,
+  salvarFuncoesHabilitadasSchema,
   salvarRegraDeVagasSchema,
   tirarDaVagaSchema,
 } from "./domain/schemas";

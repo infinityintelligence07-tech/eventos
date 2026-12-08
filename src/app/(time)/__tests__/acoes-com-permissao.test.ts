@@ -93,7 +93,11 @@ const ESPERADO: Record<string, Record<string, Permissao>> = {
     salvarLinkDeCustosAcao: "config.link_custos",
   },
   "configuracoes/voos/acoes.ts": { salvarAvisoDeVoosAcao: "config.aviso_de_voos" },
-  "configuracoes/vagas/acoes.ts": { salvarRegraDeVagas: "config.regras_vagas", recalcularVagasDoTipo: "config.regras_vagas" },
+  "configuracoes/vagas/acoes.ts": {
+    salvarRegraDeVagas: "config.regras_vagas",
+    salvarFuncoesHabilitadas: "config.regras_vagas",
+    recalcularVagasDoTipo: "config.regras_vagas",
+  },
   "configuracoes/regras-de-custo/acoes.ts": { criarVigenciaDeRegraAcao: "config.regras_custo", desativarRegraAcao: "config.regras_custo" },
 };
 
@@ -125,7 +129,7 @@ describe("server actions com permissão (docs/09 §4.3)", () => {
     for (const permissao of Object.values(encontradas)) expect(PERMISSOES).toContain(permissao);
   });
 
-  it("79 actions no total", () => {
-    expect(Object.values(ESPERADO).flatMap(Object.keys)).toHaveLength(79);
+  it("80 actions no total", () => {
+    expect(Object.values(ESPERADO).flatMap(Object.keys)).toHaveLength(80);
   });
 });
