@@ -74,6 +74,12 @@ Caminho no código: `avisos-do-dia-job.ts:3,25` → `avisos-do-dia.ts:17-30` →
 - O DELETE em `eventos.aviso` apaga `aviso_lido` em cascata (`ON DELETE cascade`, 0025:38), ação feita pelo dono da tabela. O job não precisa de grant em `aviso_lido`.
 - **Conclusão:** o código não pede grant novo para o `avisos-do-dia`. **PENDENTE do Dados:** confirmar no catálogo de produção que esses grants e policies (0025, 0009) estão de fato aplicados, que `uuid_v7()` executa, e que o `pgboss_eventos` tem o `app_eventos_worker` como dono e o `postgres` ainda com acesso (até a Fase 6).
 
+13. **Limite de 50 desativações por hora por gatilho (segundo o gerente, 2026-12-08 14:27).** Decisão própria, separada do J7:
+    - O limite é aplicado nos dois pontos: pelo gatilho em `core.usuario` e por uma checagem na função `eventos.sincronizar_colaborador`. Assim ele vale também para a escrita feita como o dono fora da função.
+    - É **fail-closed**: ao estourar o limite, a desativação é recusada com o erro **54000**.
+    - **Isolamento (achado N1 da Segurança, ALTO, parecer `seguranca-gdt14-v2.txt`, 08/12/2026 14:25 UTC-3):** o limite "se contorna com REPEATABLE READ. Com 4 sessões RR em paralelo, o worker desativou 200 logins em ~3 s; com 2 sessões RR, 100. Em READ COMMITTED o limite segura (50 + 3 recusas com 54000), e em SERIALIZABLE também (40001)". Por isso, a transação que desativa precisa ser **read committed** ou **serializable**, e **repeatable read é rejeitado com 25001**, nos dois pontos e antes de contar.
+    - Aplicação **PENDENTE**: o Dados está implementando a correção do N1, e o SQL passa pela revisão separada da Segurança.
+
 ## Alternativas
 - **A. Grants por coluna ao `app_eventos_worker` em `core` (recomendação anterior).** **Vetada pela Segurança (J1, ALTO).** Também deixa J3, J4 e J5 abertos e deixa a regra do 0015 só no código do job. Reduzi-la com mitigações (tirar `usuario_id` do UPDATE, trigger anti-troca, trilha, alerta) vira uma C disfarçada com mais peças; tirar `usuario_id` do UPDATE quebra o job atual, que sempre o grava.
 - **B. Papel próprio (`app_eventos_sync`).** Não resolve: custa uma vaga a mais no pooler (13 de 15; vagas esgotaram em 01/12), e a credencial fica no mesmo processo. **Um papel NOLOGIN com `SET ROLE` também não isola (J6).**
@@ -101,3 +107,4 @@ Nenhuma pergunta em aberto. As duas perguntas anteriores foram respondidas pelo 
 ## Histórico
 
 - 2026-12-08 13:48, fechamento do parecer v2 da Segurança
+- 2026-12-08 14:27, segundo o gerente: nova Decisão 13, limite de 50 desativações por hora aplicado pelo gatilho em `core.usuario` e pela checagem na função, fail-closed com 54000, e repeatable read rejeitado com 25001 (N1 da Segurança). Aplicação PENDENTE (Dados implementando).
