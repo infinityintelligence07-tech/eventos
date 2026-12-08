@@ -38,7 +38,9 @@ npm run banco:teste           # monta o banco do ambiente de teste publicado ("E
   `ORIGEM_DATABASE_URL` com o papel `app_eventos_copia` (só `SELECT` nas tabelas copiadas). Sem ela o comando falha
   e não usa a `DATABASE_URL` do app. Texto livre, endereço (rua, número, complemento, bairro, CEP, coordenada) e
   identificador de pessoa saem mascarados; o calendário (datas, código, status, cidade e UF) vem como está. O destino
-  tem de ser loopback e não pode ser o mesmo banco da origem. Cada cópia grava uma linha em `.banco-local/copias.log`
+  tem de ser loopback (no `banco:teste`, também o host de `TESTE_HOST_PERMITIDO`) e não pode ser o mesmo banco da origem.
+  Supabase e o projeto de produção são recusados mesmo nesse host explícito. Banco que já existe só é apagado se
+  `eventos.ambiente` for `local` ou `teste`. Cada cópia grava uma linha em `.banco-local/copias.log`
   (quem, quando, host, porta e banco sem senha, linhas por tabela). A pasta `.banco-local/` e o banco `eventos_teste`
   não passam de 30 dias. Aplica todas as migrations do repositório (inclusive as que ainda não foram à produção),
   grava o marcador `eventos.ambiente = 'local'` no banco e semeia ~60 pessoas fictícias (`@exemplo.test`, telefones

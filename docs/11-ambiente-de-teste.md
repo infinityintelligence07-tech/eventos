@@ -61,7 +61,18 @@ TESTE_HOST_PERMITIDO=<IP do servidor ou o host interno, só o host, sem usuário
 `localhost` ou `[::1]`. Maiúsculas e um ponto final no fim do host são o mesmo host. IP em decimal, octal ou
 hexadecimal, IPv4 escrito dentro de IPv6, caractere que não é ASCII e host vazio são recusados, mesmo se alguém os
 colocar na variável. Origem e destino com o mesmo host, a mesma porta e o mesmo banco (já normalizados) também são
-recusados: o comando apaga e recria o destino. Não aponte `TESTE_HOST_PERMITIDO` para o host da produção.
+recusados: o comando apaga e recria o destino.
+
+Host que, já em minúsculas e sem ponto final, termina em `.supabase.co`, `.supabase.com` ou qualquer `.supabase.<tld>`
+(inclusive `pooler.supabase.com` e o pooler regional) é recusado. O mesmo vale para host ou usuário que contenha o ref
+de produção `rpnyvqinqdvqwripqlxj`. A recusa acontece mesmo quando `TESTE_HOST_PERMITIDO` repete esse host. A origem da
+cópia pode ser esse projeto; o destino, não.
+
+Se o banco de destino já existe, o comando conecta nele e lê `current_setting('eventos.ambiente', true)` antes de
+qualquer `DROP`, `CREATE` ou escrita. Só segue com `local` ou `teste`. Valor ausente, vazio ou outro (`producao`, por
+exemplo) aborta e não apaga nada. A mensagem não leva host nem senha. Se o banco ainda não existe, a allowlist basta:
+o banco novo recebe `ALTER DATABASE ... SET eventos.ambiente` (`teste` neste comando, `local` no `banco:local`), e a
+execução seguinte confere esse marcador antes de apagar.
 
 ```bash
 npm run banco:teste

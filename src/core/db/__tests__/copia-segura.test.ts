@@ -15,6 +15,7 @@ import {
   colunasDecididas,
   colunasParaLer,
   DECISOES_DA_COPIA,
+  decidirMarcadorDoDestino,
   decisaoDaColuna,
   destinoPermitido,
   DIAS_DE_RETENCAO,
@@ -187,6 +188,76 @@ describe("allowlist do destino", () => {
 
   it("o host explícito não libera um segundo host", () => {
     expect(() => destinoPermitido(url("outro-db"), hostExplicito("eventos-teste-db"))).toThrow(/allowlist/);
+  });
+});
+
+const REF_DA_PRODUCAO = "rpnyvqinqdvqwripqlxj";
+
+describe("destino de produção, mesmo com TESTE_HOST_PERMITIDO", () => {
+  it.each([
+    "db.ref.supabase.co",
+    "db.ref.supabase.com",
+    "pooler.supabase.com",
+    "aws-1-sa-east-1.pooler.supabase.com",
+    "foo.supabase.net",
+    "DB.REF.SUPABASE.CO.",
+    "POOLER.SUPABASE.COM.",
+    `${REF_DA_PRODUCAO}.exemplo.test`,
+  ])("recusa o host %s", (host) => {
+    const normalizado = host.replace(/\.+$/, "").toLowerCase();
+    expect(() => destinoPermitido(url(host), normalizado)).toThrow(/produção/);
+    expect(() => hostExplicito(host)).toThrow(/produção/);
+    for (const ler of [() => destinoPermitido(url(host), normalizado), () => hostExplicito(host)]) {
+      try {
+        ler();
+      } catch (erro) {
+        const mensagem = erro instanceof Error ? erro.message : String(erro);
+        semSegredo(mensagem);
+        expect(mensagem).not.toContain(normalizado);
+        expect(mensagem).not.toContain(REF_DA_PRODUCAO);
+        expect(mensagem).not.toContain("pooler.supabase.com");
+      }
+    }
+  });
+
+  it("recusa o usuário com o ref, em loopback e com maiúsculas", () => {
+    for (const usuario of [`postgres.${REF_DA_PRODUCAO}`, `app.${REF_DA_PRODUCAO.toUpperCase()}`]) {
+      const destino = `postgresql://${usuario}:${SENHA}@127.0.0.1:5432/eventos_teste`;
+      expect(() => destinoPermitido(destino, null)).toThrow(/produção/);
+      try {
+        destinoPermitido(destino, null);
+      } catch (erro) {
+        const mensagem = erro instanceof Error ? erro.message : String(erro);
+        semSegredo(mensagem);
+        expect(mensagem).not.toContain(REF_DA_PRODUCAO);
+        expect(mensagem).not.toContain(usuario);
+      }
+    }
+  });
+});
+
+describe("marcador eventos.ambiente antes de apagar", () => {
+  it("banco que ainda não existe segue: a allowlist já decidiu o host", () => {
+    expect(decidirMarcadorDoDestino(false, null)).toBe("seguir");
+    expect(decidirMarcadorDoDestino(false, undefined)).toBe("seguir");
+  });
+
+  it.each([null, undefined, "", "producao"])("banco existente com %s recusa", (valor) => {
+    expect(decidirMarcadorDoDestino(true, valor)).toBe("recusar");
+  });
+
+  it.each(["local", "teste"])("banco existente com %s segue", (valor) => {
+    expect(decidirMarcadorDoDestino(true, valor)).toBe("seguir");
+  });
+
+  it("a leitura do marcador acontece antes do primeiro DROP", () => {
+    const fonte = readFileSync(path.resolve(import.meta.dirname, "../../../../scripts/banco-local/montar.ts"), "utf8");
+    const corpo = fonte.slice(fonte.indexOf("export async function montarBanco"));
+    const checagem = corpo.indexOf("await exigirMarcadorSeExistir");
+    const drop = corpo.indexOf("DROP DATABASE");
+    expect(checagem).toBeGreaterThan(-1);
+    expect(drop).toBeGreaterThan(checagem);
+    expect(corpo).toContain("ALTER DATABASE ${emMontagem} SET eventos.ambiente");
   });
 });
 

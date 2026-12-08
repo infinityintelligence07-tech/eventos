@@ -15,7 +15,13 @@ const MENSAGEM_DE_DESTINO_INVALIDO = "Destino recusado: URL inválida, host vazi
 const MENSAGEM_DE_TRUQUE = "Destino recusado: o host não está na forma canônica da allowlist.";
 const MENSAGEM_DE_ALLOWLIST = "Destino recusado: o host não está na allowlist (127.0.0.1, localhost, ::1 ou TESTE_HOST_PERMITIDO).";
 const MENSAGEM_DE_HOST_EXPLICITO = "TESTE_HOST_PERMITIDO recusado: informe só o host canônico do Postgres de teste, sem URL e sem credencial.";
+const MENSAGEM_DE_PRODUCAO = "Destino recusado: host ou usuário de produção (Supabase) não pode ser o destino, nem via TESTE_HOST_PERMITIDO.";
 const MENSAGEM_DE_MESMO_BANCO = "Recusado: a origem e o destino são o mesmo banco (host, porta e nome já normalizados).";
+export const MENSAGEM_DO_MARCADOR =
+  "Recusado: eventos.ambiente do destino precisa ser 'local' ou 'teste' antes de qualquer alteração. Nada foi apagado.";
+
+/** Ref do projeto de produção. Entra na recusa do destino; a mensagem de erro não o repete. */
+const REF_DA_PRODUCAO = "rpnyvqinqdvqwripqlxj";
 
 type Copiar = { acao: "copiar" };
 type MascararTexto = { acao: "mascarar"; tipo: "texto"; rotulo: string };
@@ -178,6 +184,29 @@ function hostCanonico(valor: string): string {
   return valor.trim().replace(/^\[|\]$/g, "").replace(/\.$/, "").toLowerCase();
 }
 
+/** Minúsculas e sem ponto final, para comparar com a allowlist e com o host de produção. */
+export function hostJaNormalizado(host: string): string {
+  return host.trim().replace(/^\[|\]$/g, "").replace(/\.+$/, "").toLowerCase();
+}
+
+/**
+ * Supabase (qualquer `.supabase.<tld>`, inclusive o pooler) ou o ref do projeto de produção no host ou no usuário.
+ * Vale depois da normalização, também quando o host veio de TESTE_HOST_PERMITIDO.
+ */
+export function identificaProducao(host: string, usuario: string): boolean {
+  const hostLimpo = hostJaNormalizado(host);
+  const usuarioLimpo = usuario.trim().toLowerCase();
+  if (hostLimpo.includes(REF_DA_PRODUCAO) || usuarioLimpo.includes(REF_DA_PRODUCAO)) return true;
+  return /(^|\.)supabase\.[a-z0-9-]+$/.test(hostLimpo);
+}
+
+/** Banco ausente: a allowlist basta. Banco presente: só 'local' ou 'teste'. */
+export function decidirMarcadorDoDestino(existe: boolean, valor: string | null | undefined): "seguir" | "recusar" {
+  if (!existe) return "seguir";
+  if (valor === "local" || valor === "teste") return "seguir";
+  return "recusar";
+}
+
 function hostExplicitoValido(host: string): boolean {
   if (host.length === 0 || hostDeTruque(host)) return false;
   if (hostDeLoopback(host)) return true;
@@ -190,6 +219,7 @@ function hostExplicitoValido(host: string): boolean {
 export function hostExplicito(valor: string | undefined): string | null {
   if (valor === undefined || valor.trim() === "") return null;
   const host = hostCanonico(valor);
+  if (identificaProducao(host, "")) throw new Error(MENSAGEM_DE_PRODUCAO);
   if (!hostExplicitoValido(host)) throw new Error(MENSAGEM_DE_HOST_EXPLICITO);
   return host;
 }
@@ -200,9 +230,12 @@ function conexaoOuRecusa(url: string, mensagem: string): ConexaoSemDesvio {
   return { ...conexao, banco: conexao.banco.toLowerCase() };
 }
 
-/** Destino da cópia: loopback, ou o host de TESTE_HOST_PERMITIDO. A mensagem não leva a URL. */
+/** Destino da cópia: loopback, ou o host de TESTE_HOST_PERMITIDO. Produção recusa antes da allowlist. A mensagem não leva a URL. */
 export function destinoPermitido(url: string, hostPermitido: string | null): ConexaoSemDesvio {
   const conexao = conexaoOuRecusa(url, MENSAGEM_DE_DESTINO_INVALIDO);
+  if (identificaProducao(conexao.host, conexao.usuario) || (hostPermitido !== null && identificaProducao(hostPermitido, ""))) {
+    throw new Error(MENSAGEM_DE_PRODUCAO);
+  }
   if (hostDeTruque(conexao.host)) throw new Error(MENSAGEM_DE_TRUQUE);
   if (hostDeLoopback(conexao.host)) return conexao;
   if (hostPermitido && conexao.host === hostPermitido) return conexao;

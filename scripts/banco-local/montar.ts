@@ -3,7 +3,7 @@
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Client } from "pg";
 
-import { afirmarCopiaPermitida, origemComparavel, pontoPublico, type PontoPublico } from "@/core/db/copia-segura";
+import { afirmarCopiaPermitida, decidirMarcadorDoDestino, MENSAGEM_DO_MARCADOR, origemComparavel, pontoPublico, type PontoPublico } from "@/core/db/copia-segura";
 import { criarDb, schema } from "@/core/db/database";
 import { aplicarEstrutura, aplicarNascimentoEFotoDeTeste } from "@/test/banco";
 
@@ -80,6 +80,34 @@ export type ResultadoDaMontagem = {
 
 const literal = (texto: string) => `'${texto.replace(/'/g, "''")}'`;
 
+function codigoPg(erro: unknown): string | null {
+  if (typeof erro === "object" && erro !== null && "code" in erro && typeof erro.code === "string") return erro.code;
+  return null;
+}
+
+/**
+ * O banco final, se já existe, precisa ter eventos.ambiente em local ou teste. Lê antes de qualquer DROP.
+ * Banco que ainda não existe não tem o que conferir: a allowlist já recusou o host.
+ */
+async function exigirMarcadorSeExistir(url: string): Promise<void> {
+  const cliente = new Client({ connectionString: url });
+  try {
+    await cliente.connect();
+  } catch (erro: unknown) {
+    if (codigoPg(erro) === "3D000") return;
+    throw new Error("Recusado: não foi possível ler eventos.ambiente no destino. Nada foi apagado.");
+  }
+  try {
+    const lido = await cliente.query<{ marcador: string | null }>("SELECT current_setting('eventos.ambiente', true) AS marcador");
+    if (decidirMarcadorDoDestino(true, lido.rows[0]?.marcador ?? null) === "recusar") throw new Error(MENSAGEM_DO_MARCADOR);
+  } catch (erro: unknown) {
+    if (erro instanceof Error && erro.message === MENSAGEM_DO_MARCADOR) throw erro;
+    throw new Error("Recusado: não foi possível ler eventos.ambiente no destino. Nada foi apagado.");
+  } finally {
+    await cliente.end();
+  }
+}
+
 /**
  * Monta o banco do zero: estrutura do GH + migrations, cópia somente leitura da produção e staff fictício.
  * O banco novo é montado à parte e só toma o lugar do anterior quando fica pronto: se a leitura da produção falhar
@@ -96,6 +124,7 @@ export async function montarBanco({ nome, urlDoServidor, marcador, senhaDoApp, u
     urlOrigem: semCopia ? null : urlOrigem,
   });
   const origemPublica = !semCopia && urlOrigem ? pontoPublico(origemComparavel(urlOrigem)) : null;
+  await exigirMarcadorSeExistir(urlDoServidor(nome));
   const emMontagem = `${nome}_novo`;
   const urlDoBanco = urlDoServidor(emMontagem);
   const admin = (sql: string) => noServidor(urlDoServidor(), sql);
