@@ -242,10 +242,10 @@ describe("modo TESTE (ambiente de teste publicado, docs/11)", () => {
   });
 
   it.each<[string, Partial<AmbienteDeEscrita>, string]>([
-    ["banco no Supabase (onde está a produção), pelo pooler", { DATABASE_URL: "postgresql://app_eventos.ref:senha@aws-1-sa-east-1.pooler.supabase.com:6543/postgres" }, "MODO_TESTE"],
+    ["banco no Supabase (onde está a produção), pelo pooler", { DATABASE_URL: "postgresql://app_eventos.ref:senha@exemplo.pooler.supabase.com:6543/postgres" }, "MODO_TESTE"],
     ["banco no Supabase, conexão direta", { DATABASE_URL: "postgresql://postgres:senha@db.ref.supabase.co:5432/postgres" }, "MODO_TESTE"],
-    ["conexão de escrita da produção presente", { DATABASE_URL_ESCRITA: "postgresql://app_eventos.ref:senha@aws-1-sa-east-1.pooler.supabase.com:6543/postgres" }, "MODO_TESTE"],
-    ["leitura no Supabase, pelo pooler", { DATABASE_URL_LEITURA: "postgresql://app_eventos_leitura.ref:senha@aws-1-sa-east-1.pooler.supabase.com:6543/postgres" }, "MODO_TESTE"],
+    ["conexão de escrita da produção presente", { DATABASE_URL_ESCRITA: "postgresql://app_eventos.ref:senha@exemplo.pooler.supabase.com:6543/postgres" }, "MODO_TESTE"],
+    ["leitura no Supabase, pelo pooler", { DATABASE_URL_LEITURA: "postgresql://app_eventos_leitura.ref:senha@exemplo.pooler.supabase.com:6543/postgres" }, "MODO_TESTE"],
     ["leitura no Supabase, conexão direta", { DATABASE_URL_LEITURA: "postgresql://postgres:senha@db.ref.supabase.co:5432/postgres" }, "MODO_TESTE"],
     ["leitura com options", { DATABASE_URL_LEITURA: "postgresql://app_eventos_leitura:senha@eventos-teste-db:5432/eventos_teste?options=-c%20default_transaction_read_only%3Doff" }, "MODO_TESTE"],
     ["leitura com host na query", { DATABASE_URL_LEITURA: "postgresql://app_eventos_leitura:senha@eventos-teste-db:5432/eventos_teste?host=db.ref.supabase.co" }, "MODO_TESTE"],

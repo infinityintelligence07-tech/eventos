@@ -77,15 +77,15 @@ Web (Easypanel, serviço `eventos`):
 
 ```
 PORT=3000
-DATABASE_URL=postgresql://app_eventos_leitura.rpnyvqinqdvqwripqlxj:<senha>@aws-1-sa-east-1.pooler.supabase.com:6543/postgres
-DATABASE_URL_ESCRITA=postgresql://app_eventos.rpnyvqinqdvqwripqlxj:<senha>@aws-1-sa-east-1.pooler.supabase.com:6543/postgres
+DATABASE_URL=postgresql://app_eventos_leitura.<PROJECT_REF>:<senha>@<POOLER_HOST>:6543/postgres
+DATABASE_URL_ESCRITA=postgresql://app_eventos.<PROJECT_REF>:<senha>@<POOLER_HOST>:6543/postgres
 EVENTOS_ESCRITA=producao
 EVENTOS_URL_PUBLICA=https://eventos.iamcontrol.com.br
 EVENTOS_SESSAO_SEGREDO=<64 caracteres aleatórios: openssl rand -hex 32>
 EVENTOS_DONO_EMAIL=infinityintelligence07@gmail.com
 IAM_CONTROL_URL=https://iamcontrol.com.br
-NEXT_PUBLIC_SUPABASE_URL=https://rpnyvqinqdvqwripqlxj.supabase.co
-NEXT_PUBLIC_SUPABASE_ANON_KEY=sb_publishable_6xd4FjpJcUNtKcpUYoRsKg_sctjPGE4
+NEXT_PUBLIC_SUPABASE_URL=https://<PROJECT_REF>.supabase.co
+NEXT_PUBLIC_SUPABASE_ANON_KEY=<PUBLISHABLE_KEY>
 LOG_LEVEL=info
 ```
 
@@ -136,7 +136,7 @@ ALTER ROLE app_eventos_leitura WITH LOGIN PASSWORD '<senha forte, gerada por voc
 A `DATABASE_URL` da web fica (Transaction pooler, porta 6543; o usuário leva o ref do projeto):
 
 ```
-postgresql://app_eventos_leitura.rpnyvqinqdvqwripqlxj:<senha>@aws-1-sa-east-1.pooler.supabase.com:6543/postgres
+postgresql://app_eventos_leitura.<PROJECT_REF>:<senha>@<POOLER_HOST>:6543/postgres
 ```
 
 A senha fica só no Easypanel. `app_eventos` e `app_eventos_copia` continuam sem login.
@@ -144,7 +144,7 @@ A senha fica só no Easypanel. `app_eventos` e `app_eventos_copia` continuam sem
 ### 2. Google no Supabase Auth (depois; não precisa para a demo sem login)
 
 1. Google Cloud › APIs e serviços › Credenciais › Criar ID do cliente OAuth › "Aplicativo da Web".
-   URI de redirecionamento autorizado: `https://rpnyvqinqdvqwripqlxj.supabase.co/auth/v1/callback`.
+   URI de redirecionamento autorizado: `https://<PROJECT_REF>.supabase.co/auth/v1/callback`.
 2. Supabase › Authentication › Sign In / Providers › Google: ligar e colar o ID e o segredo do cliente.
 3. Supabase › Authentication › URL Configuration › Redirect URLs: incluir `https://eventos.iamcontrol.com.br/auth/callback`
    (sem curinga). **Não trocar a Site URL** se o GH já usa.
@@ -181,8 +181,8 @@ Só a Patricia recebe `EVENTOS_LIDER` (doc 09 §13.1). Na demo somente leitura o
   ```
 
   Quando ligar o login (passos 2 e 3): tirar `EVENTOS_MODO=demo` e incluir
-  `NEXT_PUBLIC_SUPABASE_URL=https://rpnyvqinqdvqwripqlxj.supabase.co` e
-  `NEXT_PUBLIC_SUPABASE_ANON_KEY=sb_publishable_6xd4FjpJcUNtKcpUYoRsKg_sctjPGE4` (chave pública).
+  `NEXT_PUBLIC_SUPABASE_URL=https://<PROJECT_REF>.supabase.co` e
+  `NEXT_PUBLIC_SUPABASE_ANON_KEY=<PUBLISHABLE_KEY>` (chave pública).
   Nunca `EVENTOS_ESCRITA`, `DATABASE_URL_ESCRITA` nem a `service_role`.
 
   Para ligar o anexo de comprovantes no formulário de custo do staff (doc 08 §11.4; sem elas o formulário funciona sem o
