@@ -9,6 +9,7 @@ Travam o PR-16, cada um **PENDENTE** (decisão do usuário ainda não tomada): c
 - **0006.** Decidir hospedagem pelo tempo de deslocamento entre a residência de quem está na escala e o local do evento.
 - **0007.** Entregar à agência (SDC), só para comprar o voo, os dados do passageiro que o bilhete pede. Decisão do usuário: essa leitura está autorizada para a compra, sem pedido de aprovação a outra pessoa. Não serve a outra tela.
 - **0008.** Exportar custos do staff para o financeiro, no período pedido.
+- **0014.** O titular vê o próprio dado (nascimento e foto), sem registro em `acesso_dado_pessoal` por ser acesso do próprio titular. [ADR 0014](adr/0014-leitura-do-proprio-dado-pessoal.md).
 
 ## Base legal proposta
 
