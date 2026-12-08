@@ -80,7 +80,7 @@ function cadastro(mudanca: Record<string, unknown> = {}) {
     pendencias: ["FUNCAO"] as const,
     local: { cep: "13015001", cidade: "Campinas", uf: "SP", revisadoEm: null, temLocalizacao: true },
     opcoes: { polos: [{ codigo: "CPS", nome: "Campinas" }], funcoes: [{ id: FUNCAO, codigo: "STAFF", nome: "Staff" }] },
-    nascimentoEFoto: nascimentoEFoto ?? { situacao: "LIDO", dataNascimento: "15/03/1990", foto: null },
+    nascimentoEFoto: nascimentoEFoto ?? { situacao: "LIDO", dataNascimento: "15/03/1990", dataNascimentoIso: "1990-03-15", foto: null },
   };
 }
 
@@ -193,17 +193,19 @@ describe("Meu cadastro", () => {
 
   it("com nascimento e foto https permitida, os dois aparecem só para leitura em Seus dados", async () => {
     const foto = fotoPermitida("https://fotos.exemplo.test/ana.jpg", new Set(["fotos.exemplo.test"]));
-    cena.cadastro.mockResolvedValue(cadastro({ nascimentoEFoto: { situacao: "LIDO", dataNascimento: "15/03/1990", foto } }));
+    cena.cadastro.mockResolvedValue(cadastro({ nascimentoEFoto: { situacao: "LIDO", dataNascimento: "15/03/1990", dataNascimentoIso: "1990-03-15", foto } }));
     const html = await htmlDaPagina();
     expect(html).toContain("<h2>Seus dados</h2>");
     expect(valorDo(html, "cadastro-nascimento")).toBe("15/03/1990");
-    expect(html).toContain('<img src="https://fotos.exemplo.test/ana.jpg" alt="Sua foto"');
+    expect(html).toContain('<time dateTime="1990-03-15">15/03/1990</time>');
+    expect(html).toContain('<img src="https://fotos.exemplo.test/ana.jpg" alt=""');
+    expect(html).not.toContain('alt="Sua foto"');
     expect(html).not.toMatch(/<(input|textarea|select)[^>]*(nascimento|foto)/);
     expect(html).not.toMatch(/name="(nascimento|dataNascimento|data_nascimento|foto)"/);
   });
 
   it("foto que não é https ou está fora da allowlist não vai para img e mostra não informado", async () => {
-    cena.cadastro.mockResolvedValue(cadastro({ nascimentoEFoto: { situacao: "LIDO", dataNascimento: null, foto: null } }));
+    cena.cadastro.mockResolvedValue(cadastro({ nascimentoEFoto: { situacao: "LIDO", dataNascimento: null, dataNascimentoIso: null, foto: null } }));
     const html = await htmlDaPagina();
     expect(valorDo(html, "cadastro-nascimento")).toBe("não informado");
     expect(valorDo(html, "cadastro-foto")).toBe("não informado");

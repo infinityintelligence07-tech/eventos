@@ -3,6 +3,12 @@ import { z } from "zod";
 const environmentSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   DATABASE_URL: z.string().min(1),
+  // Opcional. Papel app_eventos_leitura. Sem ela, a leitura usa DATABASE_URL.
+  // No modo local, DATABASE_URL é app_eventos (sem EXECUTE na função de nascimento e foto).
+  DATABASE_URL_LEITURA: z
+    .string()
+    .optional()
+    .transform((value) => (value === "" ? undefined : value)),
   WORKER_DATABASE_URL: z
     .string()
     .optional()
@@ -114,8 +120,20 @@ export type CabecalhoHttp = { key: string; value: string };
  */
 export const HOSTS_DE_FOTO: readonly string[] = [];
 
+/** Hostname puro: sem esquema, porta, curinga ou pontuação de CSP. */
+const HOSTNAME_DE_FOTO = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?:\.(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?))*$/i;
+
+export function hostDeFotoValido(host: string): boolean {
+  return HOSTNAME_DE_FOTO.test(host);
+}
+
+/** Descarta entrada que não é hostname. A lista de produção continua vazia. */
+export function hostsDeFotoAceitos(hosts: readonly string[]): string[] {
+  return hosts.filter(hostDeFotoValido);
+}
+
 function diretivaImgSrc(hosts: readonly string[]): string {
-  return ["'self'", ...hosts.map((host) => `https://${host}`)].join(" ");
+  return ["'self'", ...hostsDeFotoAceitos(hosts).map((host) => `https://${host}`)].join(" ");
 }
 
 /** Em toda resposta. frame-ancestors segue 'none'. img-src é 'self' mais os hosts de foto, se houver. */

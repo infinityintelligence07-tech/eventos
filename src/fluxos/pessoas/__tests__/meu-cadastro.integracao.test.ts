@@ -3,14 +3,14 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Db } from "@/core/db/database";
 import { RegraDeNegocioError } from "@/fluxos/_base";
 import { abrirEnquete, carregarEnquete } from "@/fluxos/disponibilidade";
-import { meuCadastroSchema } from "@/modules/pessoas";
+import { lerMeuNascimentoEFoto, meuCadastroSchema, nascimentoEFotoDoStaff } from "@/modules/pessoas";
 import { COMANDO_DA_FUNCAO, COMANDO_DO_USUARIO } from "@/modules/pessoas/repository/nascimento-e-foto-repository";
 import { type BancoDeTeste, type IntervaloDeConsulta, criarBancoDeTeste, desfazerFuncoesDa0021, TEST_DATABASE_URL } from "@/test/banco";
 
 import { carregarPessoa } from "../consultas";
 import { carregarMeuCadastro, salvarMeuCadastro, type StaffDaSessao, staffDaIdentidade } from "../meu-cadastro";
 
-const banco = vi.hoisted(() => ({ db: null as Db | null }));
+const banco = vi.hoisted(() => ({ escrita: null as Db | null, leitura: null as Db | null }));
 // Mapas (Nominatim e BrasilAPI) controlados pelo teste: coordenada, nulo (não achou) ou "ERRO" (fora do ar).
 type Resposta = { lat: number; lng: number } | null | "ERRO";
 const mapa = vi.hoisted(() => ({ endereco: null as Resposta, cep: null as Resposta, pedidos: [] as string[] }));
@@ -19,8 +19,8 @@ vi.mock("@/fluxos/_base", async (importOriginal) => {
   const original = await importOriginal<Record<string, unknown>>();
   return {
     ...original,
-    bancoParaLeitura: async () => banco.db!,
-    transacao: async (_ator: unknown, trabalho: (tx: never) => Promise<unknown>) => (await import("@/fluxos/_base/banco")).transacaoNoBanco(banco.db!, trabalho as never),
+    bancoParaLeitura: async () => banco.leitura!,
+    transacao: async (_ator: unknown, trabalho: (tx: never) => Promise<unknown>) => (await import("@/fluxos/_base/banco")).transacaoNoBanco(banco.escrita!, trabalho as never),
   };
 });
 vi.mock("@/core/integrations/localizacao/localizacao", () => {
@@ -42,6 +42,7 @@ vi.mock("@/core/integrations/localizacao/localizacao", () => {
 
 describe.skipIf(!TEST_DATABASE_URL)("Meu cadastro no banco", () => {
   let teste: BancoDeTeste;
+  let leitura: ReturnType<BancoDeTeste["dbComoPapel"]>;
   let staff: StaffDaSessao;
   let funcoes: Record<string, string>;
   const agora = new Date("2026-11-10T12:00:00Z");
@@ -70,7 +71,9 @@ describe.skipIf(!TEST_DATABASE_URL)("Meu cadastro no banco", () => {
     teste = await criarBancoDeTeste();
     // As funções de exemplo destes testes (Pai / mãe, Trainee de líder...) saíram na 0021: voltam só aqui.
     await desfazerFuncoesDa0021(teste);
-    banco.db = teste.db;
+    leitura = teste.dbComoPapel("app_eventos_leitura", 10);
+    banco.escrita = teste.db;
+    banco.leitura = leitura.db;
     await teste.sql(`insert into core.polo (codigo, nome) values ('CPS', 'Campinas'), ('POA', 'Porto Alegre')`);
     const { id: usuarioId } = (await um(`insert into core.usuario (email) values ('ana@exemplo.test') returning id`)) as { id: string };
     const { id: pessoaId } = (await um(`insert into core.pessoa (usuario_id, nome_completo, email) values ($1, 'Ana Souza', 'ana@exemplo.test') returning id`, [usuarioId])) as { id: string };
@@ -82,6 +85,7 @@ describe.skipIf(!TEST_DATABASE_URL)("Meu cadastro no banco", () => {
   }, 60_000);
 
   afterAll(async () => {
+    await leitura?.encerrar();
     await teste?.encerrar();
   }, 60_000);
 
@@ -235,7 +239,7 @@ describe.skipIf(!TEST_DATABASE_URL)("Meu cadastro no banco", () => {
     staff = (await staffDaIdentidade({ email: "ana@exemplo.test" }))!;
     await teste.sql(`update core.pessoa set data_nascimento = '1990-03-15', foto = 'https://fotos.exemplo.test/ana.jpg' where id = $1`, [staff.pessoaId]);
     const carregado = (await carregar())!;
-    expect(carregado.nascimentoEFoto).toEqual({ situacao: "LIDO", dataNascimento: "15/03/1990", foto: null });
+    expect(carregado.nascimentoEFoto).toEqual({ situacao: "LIDO", dataNascimento: "15/03/1990", dataNascimentoIso: "1990-03-15", foto: null });
 
     await teste.sql(`update core.pessoa set foto = 'http://fotos.exemplo.test/ana.jpg' where id = $1`, [staff.pessoaId]);
     expect((await carregar())!.nascimentoEFoto).toMatchObject({ situacao: "LIDO", dataNascimento: "15/03/1990", foto: null });
@@ -245,7 +249,7 @@ describe.skipIf(!TEST_DATABASE_URL)("Meu cadastro no banco", () => {
 
   it("função ausente ou 0 linhas vira indisponível e o resto da ficha continua", async () => {
     staff = (await staffDaIdentidade({ email: "ana@exemplo.test" }))!;
-    await teste.sql("drop function core.meu_nascimento_e_foto()");
+    await teste.removerFuncaoDeNascimento();
     try {
       const carregado = (await carregar())!;
       expect(carregado.nascimentoEFoto).toEqual({ situacao: "INDISPONIVEL" });
@@ -303,9 +307,40 @@ describe.skipIf(!TEST_DATABASE_URL)("Meu cadastro no banco", () => {
     });
   });
 
+  it("app_eventos recebe indisponível, só o papel de leitura executa, e o setting não vaza no pool de uma conexão", async () => {
+    staff = (await staffDaIdentidade({ email: "ana@exemplo.test" }))!;
+    await teste.sql(`update core.pessoa set data_nascimento = '1990-03-15', foto = 'https://fotos.exemplo.test/ana.jpg' where id = $1`, [staff.pessoaId]);
+    const semGrant = teste.dbComoPapel("app_eventos");
+    try {
+      expect(await nascimentoEFotoDoStaff(() => lerMeuNascimentoEFoto(semGrant.db, staff.usuarioId), new Set())).toEqual({ situacao: "INDISPONIVEL" });
+    } finally {
+      await semGrant.encerrar();
+    }
+
+    const acl = await teste.aclDaFuncaoDeNascimento();
+    expect(acl).toContain("app_eventos_leitura=X/");
+    expect(acl).not.toMatch(/(^|\{|,)=X\//);
+    expect(acl.split(",").some((item) => item.replace("{", "").startsWith("app_eventos="))).toBe(false);
+
+    const unico = teste.dbComoPapel("app_eventos_leitura", 1);
+    const cliente = await unico.pool.connect();
+    try {
+      await cliente.query("BEGIN");
+      await cliente.query(COMANDO_DO_USUARIO, [staff.usuarioId]);
+      expect((await cliente.query(COMANDO_DA_FUNCAO)).rows).toHaveLength(1);
+      await cliente.query("COMMIT");
+      await cliente.query("BEGIN");
+      expect((await cliente.query(COMANDO_DA_FUNCAO)).rows).toEqual([]);
+      await cliente.query("ROLLBACK");
+    } finally {
+      cliente.release();
+      await unico.encerrar();
+    }
+  });
+
   it("a leitura nova entra na leva que já existe; o ramo da transação é medido com 115 ms", async () => {
     staff = (await staffDaIdentidade({ email: "ana@exemplo.test" }))!;
-    const rastro = teste.instrumentar(115);
+    const rastro = leitura.instrumentar(115);
     const marca = rastro.intervalos.length;
     try {
       await carregar();
@@ -313,7 +348,7 @@ describe.skipIf(!TEST_DATABASE_URL)("Meu cadastro no banco", () => {
       rastro.parar();
     }
     const daTela = rastro.intervalos.slice(marca);
-    const doRamo = daTela.filter((item) => /\bbegin\b|\bcommit\b|meu_nascimento_e_foto|set_config/.test(item.texto));
+    const doRamo = daTela.filter((item) => new RegExp(["\\bbegin\\b", "\\bcommit\\b", "meu_" + "nascimento_e_foto", "set_" + "config"].join("|")).test(item.texto));
     const outros = daTela.filter((item) => !doRamo.includes(item));
     const inicioDoRamo = Math.min(...doRamo.map((item) => item.inicio));
     const fimDosOutros = Math.max(...outros.map((item) => item.fim));

@@ -28,6 +28,13 @@ describe("redactSensitive", () => {
     expect(JSON.stringify(limpo)).not.toContain("fotos.exemplo.test");
   });
 
+  it("redige qualquer chave que case com foto ou nascimento", () => {
+    const limpo = redactSensitive({ fotoUrl: "https://fotos.exemplo.test/a.jpg", urlDaFoto: "https://fotos.exemplo.test/b.jpg", nascimentoEm: "15/03/1990", codigo: "ok" });
+    expect(limpo).toEqual({ codigo: "ok" });
+    expect(JSON.stringify(limpo)).not.toContain("fotos.exemplo.test");
+    expect(JSON.stringify(limpo)).not.toContain("15/03/1990");
+  });
+
   it("tira o link do WhatsApp, que leva o telefone da pessoa no endereço", () => {
     const limpo = redactSensitive({ protocolo: "STF-202612-0007", mensagemDeAprovado: { linkDoWhatsApp: "https://wa.me/5511999990000?text=Ol%C3%A1", semTelefone: false } });
     expect(limpo).toEqual({ protocolo: "STF-202612-0007", mensagemDeAprovado: { semTelefone: false } });

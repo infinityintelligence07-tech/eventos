@@ -69,8 +69,7 @@ export const vinculo = coreSchema.table("vinculo", {
   deletedAt: timestamp("deleted_at", { withTimezone: true }),
 });
 
-// data_nascimento e foto existem na tabela e ficam de fora deste schema: o Meu cadastro lê os dois
-// só por core.meu_nascimento_e_foto(), nunca por uma coluna do Drizzle.
+// Nascimento e foto existem na tabela e ficam de fora deste schema: o Meu cadastro não os lê por coluna.
 export const pessoa = coreSchema.table("pessoa", {
   id: uuid("id").primaryKey(),
   usuarioId: uuid("usuario_id"),

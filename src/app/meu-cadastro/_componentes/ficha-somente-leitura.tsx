@@ -38,12 +38,12 @@ function Confirmado({ valor }: { valor: boolean | null | undefined }) {
   );
 }
 
-function textoDoNascimento(leitura: NascimentoEFotoDaTela): string {
+function textoDoNascimento(leitura: NascimentoEFotoDaTela): ReactNode {
   switch (leitura.situacao) {
     case "INDISPONIVEL":
       return "indisponível";
     case "LIDO":
-      return leitura.dataNascimento ?? "não informado";
+      return leitura.dataNascimento && leitura.dataNascimentoIso ? <time dateTime={leitura.dataNascimentoIso}>{leitura.dataNascimento}</time> : "não informado";
     default: {
       const nunca: never = leitura;
       return nunca;
@@ -56,7 +56,7 @@ function fotoDo(leitura: NascimentoEFotoDaTela): ReactNode {
     case "INDISPONIVEL":
       return "indisponível";
     case "LIDO":
-      return leitura.foto ? <img src={leitura.foto} alt="Sua foto" referrerPolicy="no-referrer" /> : "não informado";
+      return leitura.foto ? <img src={leitura.foto} alt="" referrerPolicy="no-referrer" /> : "não informado";
     default: {
       const nunca: never = leitura;
       return nunca;

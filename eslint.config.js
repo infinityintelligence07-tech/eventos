@@ -109,6 +109,22 @@ export default tseslint.config(
           selector: "NewExpression[callee.name='Date'][arguments.length=0]",
           message: "Receba o instante como parâmetro. domain/ é determinístico.",
         },
+        {
+          selector: "TSAsExpression[typeAnnotation.type='TSTypeReference'][typeAnnotation.typeName.name='UsuarioIdDaSessao']",
+          message: "A marca UsuarioIdDaSessao só nasce em staffDaIdentidade.",
+        },
+        {
+          selector: "TSTypeAssertion[typeAnnotation.type='TSTypeReference'][typeAnnotation.typeName.name='UsuarioIdDaSessao']",
+          message: "A marca UsuarioIdDaSessao só nasce em staffDaIdentidade.",
+        },
+        {
+          selector: "TSAsExpression[typeAnnotation.type='TSTypeQuery'][typeAnnotation.exprName.name=/[Uu]suarioId/]",
+          message: "Não faça cast por typeof de um usuarioId.",
+        },
+        {
+          selector: "TSTypeAssertion[typeAnnotation.type='TSTypeQuery'][typeAnnotation.exprName.name=/[Uu]suarioId/]",
+          message: "Não faça cast por typeof de um usuarioId.",
+        },
       ],
     },
   },
@@ -149,6 +165,32 @@ export default tseslint.config(
     rules: {
       "no-restricted-imports": "off",
       "no-restricted-properties": "off",
+    },
+  },
+
+  {
+    files: ["src/**/*.{ts,tsx}"],
+    ignores: ["src/fluxos/pessoas/meu-cadastro.ts", "src/modules/*/domain/**"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: "TSAsExpression[typeAnnotation.type='TSTypeReference'][typeAnnotation.typeName.name='UsuarioIdDaSessao']",
+          message: "A marca UsuarioIdDaSessao só nasce em staffDaIdentidade.",
+        },
+        {
+          selector: "TSTypeAssertion[typeAnnotation.type='TSTypeReference'][typeAnnotation.typeName.name='UsuarioIdDaSessao']",
+          message: "A marca UsuarioIdDaSessao só nasce em staffDaIdentidade.",
+        },
+        {
+          selector: "TSAsExpression[typeAnnotation.type='TSTypeQuery'][typeAnnotation.exprName.name=/[Uu]suarioId/]",
+          message: "Não faça cast por typeof de um usuarioId.",
+        },
+        {
+          selector: "TSTypeAssertion[typeAnnotation.type='TSTypeQuery'][typeAnnotation.exprName.name=/[Uu]suarioId/]",
+          message: "Não faça cast por typeof de um usuarioId.",
+        },
+      ],
     },
   },
 );

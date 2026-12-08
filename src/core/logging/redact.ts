@@ -33,6 +33,7 @@ const SENSITIVE_FIELDS = new Set([
 ]);
 
 function isSensitiveField(field: string): boolean {
+  if (/foto|nascimento/i.test(field)) return true;
   const normalizedField = field.replace(/[-_]/g, "").toLowerCase();
 
   return [...SENSITIVE_FIELDS].some(

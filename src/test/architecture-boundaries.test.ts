@@ -11,6 +11,19 @@ import { redactSensitive } from "@/core/logging";
 const SRC = path.resolve(import.meta.dirname, "..");
 const MODULO = path.join("modules", "pessoas", "repository", "nascimento-e-foto-repository.ts");
 const MARCA_DA_SESSAO = path.join("fluxos", "pessoas", "meu-cadastro.ts");
+const PROIBIDO = /set_config|app\s*\.\s*usuario_id|meu_nascimento_e_foto/i;
+const PERMITIDOS = new Set([
+  MODULO,
+  path.join("test", "banco.ts"),
+  path.join("test", "architecture-boundaries.test.ts"),
+  path.join("test", "fixtures", "gh-schema.sql"),
+  path.join("test", "fixtures", "meu-nascimento-e-foto.sql"),
+]);
+
+function permitido(relativoAoSrc: string): boolean {
+  if (PERMITIDOS.has(relativoAoSrc)) return true;
+  return relativoAoSrc.startsWith(path.join("test", "fixtures") + path.sep) && relativoAoSrc.endsWith(".sql");
+}
 
 function arquivos(diretorio: string): string[] {
   const saida: string[] = [];
@@ -27,16 +40,17 @@ function relativo(caminho: string): string {
   return path.relative(SRC, caminho);
 }
 
-const AGULHA = "set_config(" + "'app.usuario_id'";
 const MARCA = "as " + "UsuarioIdDaSessao";
 const CHAMADA = new RegExp("set_config\\(\\s*['\"`]app\\.usuario_id['\"`][^)]*\\)", "g");
 
 describe("fronteira do setting de nascimento e foto", () => {
   const fontes = arquivos(SRC).map((caminho) => ({ caminho, texto: readFileSync(caminho, "utf8") }));
 
-  it("set_config do usuario da sessão aparece num único módulo", () => {
-    const onde = fontes.filter((fonte) => fonte.texto.includes(AGULHA)).map((fonte) => relativo(fonte.caminho));
-    expect(onde).toEqual([MODULO]);
+  it("fora da allowlist, o src não grava o setting nem chama a função", () => {
+    const fora = fontes.filter((fonte) => PROIBIDO.test(fonte.texto) && !permitido(relativo(fonte.caminho))).map((fonte) => relativo(fonte.caminho));
+    expect(fora).toEqual([]);
+    const modulo = fontes.find((fonte) => relativo(fonte.caminho) === MODULO);
+    expect(modulo && PROIBIDO.test(modulo.texto)).toBe(true);
   });
 
   it("o terceiro argumento é o literal true: false e a ausência falham", () => {

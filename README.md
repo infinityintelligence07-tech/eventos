@@ -174,6 +174,8 @@ No `npm run dev:local` não precisa de nada disso: os arquivos vão para `.banco
 
 Em `/meu-cadastro`, o bloco "Seus dados" mostra nome, e-mail, telefone e, só para leitura, a data de nascimento completa e a foto da própria pessoa. A leitura usa a função `core.meu_nascimento_e_foto()` do GH (não há migration neste repositório). A identidade é a da sessão. Sem a função, a tela mostra "indisponível". A foto só entra na página se o host estiver na allowlist de `src/core/config/leitura.ts`; essa lista está vazia até existir um host de Storage de foto, e a CSP fica `img-src 'self'`.
 
+`DATABASE_URL_LEITURA` é opcional. Quando existe, as leituras da tela usam essa conexão (o papel `app_eventos_leitura`, o único com `EXECUTE` na função). Sem ela, o fallback é a `DATABASE_URL`: em produção esse papel já é o de leitura; no modo local é o `app_eventos`, que não executa a função, e nascimento e foto ficam "indisponível". O `app_eventos` não recebe `EXECUTE`.
+
 ## Banco
 
 ```bash

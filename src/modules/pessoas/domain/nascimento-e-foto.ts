@@ -6,7 +6,7 @@ export type FotoPermitida = string & { readonly [marcaFotoPermitida]: true };
 export type LinhaDeNascimentoEFoto = { dataNascimento: string | null; foto: string | null };
 
 export type NascimentoEFotoDaTela =
-  | { situacao: "LIDO"; dataNascimento: string | null; foto: FotoPermitida | null }
+  | { situacao: "LIDO"; dataNascimento: string | null; dataNascimentoIso: string | null; foto: FotoPermitida | null }
   | { situacao: "INDISPONIVEL" };
 
 /** Data completa em dia/mês/ano, a partir do `date` do Postgres (`AAAA-MM-DD`). Inválida vira nulo. */
@@ -22,9 +22,11 @@ export function dataCompleta(valor: string | null): string | null {
   return `${String(dia).padStart(2, "0")}/${String(mes).padStart(2, "0")}/${ano}`;
 }
 
+const LIMITE_DA_FOTO = 500;
+
 /**
- * Foto exibível: https, sem usuário/senha na URL, host exatamente na allowlist.
- * Allowlist vazia rejeita qualquer URL (nenhuma foto vai para `<img src>`).
+ * Foto exibível: https, sem usuário, senha ou porta, host na allowlist, no máximo 500 caracteres.
+ * O que volta é `url.href` (normalizado), nunca a string crua. Allowlist vazia rejeita qualquer URL.
  */
 export function fotoPermitida(valor: string | null, hosts: ReadonlySet<string>): FotoPermitida | null {
   if (!valor?.trim() || hosts.size === 0) return null;
@@ -36,13 +38,23 @@ export function fotoPermitida(valor: string | null, hosts: ReadonlySet<string>):
   }
   if (url.protocol !== "https:") return null;
   if (url.username !== "" || url.password !== "") return null;
+  if (url.port !== "") return null;
+  if (url.href.length > LIMITE_DA_FOTO) return null;
+  if (/['"\\\s]/.test(url.href)) return null;
   const aceitos = new Set([...hosts].map((host) => host.toLowerCase()));
   if (!aceitos.has(url.hostname.toLowerCase())) return null;
-  return valor.trim() as FotoPermitida;
+  return url.href as FotoPermitida;
 }
 
 /** 0 linhas (nulo) é indisponível. Linha lida formata a data e filtra a foto. */
 export function apresentarNascimentoEFoto(linha: LinhaDeNascimentoEFoto | null, hosts: ReadonlySet<string>): NascimentoEFotoDaTela {
   if (!linha) return { situacao: "INDISPONIVEL" };
-  return { situacao: "LIDO", dataNascimento: dataCompleta(linha.dataNascimento), foto: fotoPermitida(linha.foto, hosts) };
+  const cru = linha.dataNascimento?.trim() ?? null;
+  const dataNascimento = dataCompleta(cru);
+  return {
+    situacao: "LIDO",
+    dataNascimento,
+    dataNascimentoIso: dataNascimento ? cru : null,
+    foto: fotoPermitida(linha.foto, hosts),
+  };
 }

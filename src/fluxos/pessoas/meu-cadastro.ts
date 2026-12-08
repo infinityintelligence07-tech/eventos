@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 
-import { HOSTS_DE_FOTO } from "@/core/config/leitura";
+import { HOSTS_DE_FOTO, hostsDeFotoAceitos } from "@/core/config/leitura";
 import { type Coordenadas, localizarCep, localizarEndereco } from "@/core/integrations/localizacao/localizacao";
 import { logger } from "@/core/logging";
 import { type AtorDaEscrita, bancoParaLeitura, RegraDeNegocioError, transacao } from "@/fluxos/_base";
@@ -36,7 +36,7 @@ function usuarioIdDaSessao(id: string): UsuarioIdDaSessao {
   return id as UsuarioIdDaSessao;
 }
 
-const HOSTS_DE_FOTO_DA_TELA = new Set(HOSTS_DE_FOTO);
+const HOSTS_DE_FOTO_DA_TELA = new Set(hostsDeFotoAceitos(HOSTS_DE_FOTO));
 
 /** Nulo = sem usuário ativo ou o usuário não é staff (sem pessoa com pessoa_evento). */
 export async function staffDaIdentidade(identidade: IdentidadeDaSessao): Promise<StaffDaSessao | null> {

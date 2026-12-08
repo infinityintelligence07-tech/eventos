@@ -18,9 +18,24 @@ describe("data completa", () => {
 });
 
 describe("foto na allowlist", () => {
-  it("https no host permitido vira foto exibível", () => {
+  it("https no host permitido vira o href normalizado, não a string crua", () => {
     expect(fotoPermitida("https://fotos.exemplo.test/ana.jpg", HOSTS)).toBe("https://fotos.exemplo.test/ana.jpg");
-    expect(fotoPermitida("  https://FOTOS.exemplo.test/ana.jpg  ", HOSTS)).toBe("https://FOTOS.exemplo.test/ana.jpg");
+    expect(fotoPermitida("  https://FOTOS.exemplo.test/ana.jpg  ", HOSTS)).toBe("https://fotos.exemplo.test/ana.jpg");
+  });
+
+  it("recusa porta, URL longa, barra invertida, tab e aspas", () => {
+    expect(fotoPermitida("https://fotos.exemplo.test:8443/ana.jpg", HOSTS)).toBeNull();
+    const longa = `https://fotos.exemplo.test/${"a".repeat(600)}`;
+    expect(fotoPermitida(longa, HOSTS)).toBeNull();
+    const barra = String.raw`https:\\fotos.exemplo.test/ana.jpg`;
+    const daBarra = fotoPermitida(barra, HOSTS);
+    expect(daBarra === null || !daBarra.includes("\\")).toBe(true);
+    expect(daBarra).not.toBe(barra);
+    for (const bruta of [`https://fotos.exemplo.test/a\t.jpg`, `https://fotos.exemplo.test/a".jpg`, `https://fotos.exemplo.test/a'.jpg`]) {
+      const lida = fotoPermitida(bruta, HOSTS);
+      expect(lida === null || (!lida.includes("\t") && !lida.includes('"') && !lida.includes("'"))).toBe(true);
+      expect(lida).not.toBe(bruta);
+    }
   });
 
   it("http, host de fora, usuário na URL ou allowlist vazia não viram src", () => {
@@ -39,11 +54,13 @@ describe("foto na allowlist", () => {
     expect(apresentarNascimentoEFoto({ dataNascimento: null, foto: "http://fotos.exemplo.test/a.jpg" }, HOSTS)).toEqual({
       situacao: "LIDO",
       dataNascimento: null,
+      dataNascimentoIso: null,
       foto: null,
     });
     expect(apresentarNascimentoEFoto({ dataNascimento: "1990-03-15", foto: "https://fotos.exemplo.test/ana.jpg" }, HOSTS)).toMatchObject({
       situacao: "LIDO",
       dataNascimento: "15/03/1990",
+      dataNascimentoIso: "1990-03-15",
       foto: "https://fotos.exemplo.test/ana.jpg",
     });
   });

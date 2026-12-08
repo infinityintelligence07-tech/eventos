@@ -63,13 +63,15 @@ let somenteLeitura: { db: Db; aquecimento: Aquecimento } | undefined;
  * aqui (o ator é lido deste banco), e é isso que mantém o aquecimento ligado.
  */
 export async function bancoParaLeitura(): Promise<Db> {
-  if (modoComEntrarComo()) {
-    // Modo local e ambiente de teste: o mesmo pool do ambiente (leitura e escrita juntas), com a mesma fachada da produção na frente.
+  // DATABASE_URL_LEITURA, se existir, é o papel app_eventos_leitura. Sem ela, o fallback é:
+  // em produção a DATABASE_URL já é esse papel; no modo local é o pool do app (app_eventos), sem EXECUTE na função de nascimento.
+  const urlLeitura = lerConfig().DATABASE_URL_LEITURA;
+  if (!urlLeitura && modoComEntrarComo()) {
     doAmbiente ??= leituraSobre((await import("./client")).pool);
     return doAmbiente;
   }
   if (!somenteLeitura) {
-    const { pool } = criarDb(lerConfig().DATABASE_URL, "eventos-web-leitura", { somenteLeitura: true, max: VAGAS.leitura });
+    const { pool } = criarDb(urlLeitura ?? lerConfig().DATABASE_URL, "eventos-web-leitura", { somenteLeitura: true, max: VAGAS.leitura });
     const aquecimento = manterAquecido(pool, { conexoes: AQUECIMENTO.leitura, intervaloMs: AQUECIMENTO.intervaloMs, janelaDeUsoMs: AQUECIMENTO.janelaDeUsoMs });
     somenteLeitura = { db: leituraSobre(pool), aquecimento };
   }

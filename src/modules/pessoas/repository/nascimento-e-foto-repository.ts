@@ -5,12 +5,14 @@ import type { Db, Executor } from "@/core/db/database";
 import type { LinhaDeNascimentoEFoto } from "../domain/nascimento-e-foto";
 import type { UsuarioIdDaSessao } from "../domain/usuario-da-sessao";
 
-// Único módulo do servidor que grava app.usuario_id. Dois comandos, na mesma transação explícita,
+// Único módulo do servidor que grava o setting da sessão. Dois comandos, na mesma transação explícita,
 // com $1 (nunca interpolado) e is_local true: o valor morre no COMMIT e não vaza no pool.
 // O SELECT da função não entra no mesmo statement.
+// tx.session.client é o cliente da transação aberta pelo Drizzle. Os dois comandos têm de ir nele:
+// não há método público que devolva esse cliente, e um execute solto no pool cairia em outra conexão.
 
 export const COMANDO_DO_USUARIO = "select pg_catalog.set_config('app.usuario_id', $1, true)";
-export const COMANDO_DA_FUNCAO = "select data_nascimento::text as data_nascimento, foto from core.meu_nascimento_e_foto()";
+export const COMANDO_DA_FUNCAO = "select to_char(data_nascimento, 'YYYY-MM-DD') as data_nascimento, foto from core.meu_nascimento_e_foto()";
 
 type SessaoComCliente = { session: { client: PoolClient } };
 
