@@ -67,7 +67,7 @@ Peças:
    mão com `npm run sync:colaboradores`. Cada colaborador é uma chamada a `eventos.sincronizar_colaborador` pelo
    `worker.db` (papel `app_eventos_worker`). O job não grava `core.*` nem `pessoa_*`. Não dá perfil do Eventos; perfil
    e função dados à mão não são retirados. Travas: pessoa e depois pessoa_evento, a mesma ordem do salvar do Meu cadastro.
-   40P01 (deadlock) e 55P03 (lock_timeout) refazem a transação daquele colaborador uma vez; qualquer outro erro, nenhuma.
+   40P01 (deadlock) e 55P03 (lock_timeout) refazem a transação daquele colaborador uma vez. Se a segunda também falhar, a trilha guarda o índice e o código, a rodada segue para o próximo e o job termina com erro. Qualquer outro código, inclusive 23505, não ganha nova tentativa e não derruba a rodada.
    Login ativo cujo e-mail saiu do IAM não é desativado. O relatório (contagem e ids) precisa ler `core.usuario`, e o
    worker não tem esse SELECT: falta uma função que devolva só ids.
    `eventos.sincronizar_colaborador` está na migration `0031`; o dono e os grants em `core` estão em

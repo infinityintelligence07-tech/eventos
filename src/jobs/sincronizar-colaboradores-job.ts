@@ -26,8 +26,11 @@ const COMPONENTE = "sincronizar-colaboradores";
 
 /** Contagens e nomes de campos. Conflito e bloqueio: só tipo e contagem, sem e-mail, nome, telefone ou id do IAM. */
 export function registrarResumoDeColaboradores(resumo: ResumoColaboradores): void {
-  const { ignorados, falhas, ...contagens } = resumo;
-  logger.info({ componente: COMPONENTE, ...contagens, ignorados: ignorados.length, falhas: falhas.length }, "colaboradores sincronizados");
+  const { ignorados, falhas, falhasDeTrava, ...contagens } = resumo;
+  logger.info(
+    { componente: COMPONENTE, ...contagens, ignorados: ignorados.length, falhas: falhas.length, falhasDeTrava: falhasDeTrava.length },
+    "colaboradores sincronizados",
+  );
   if (resumo.conflitosDeVinculo > 0) {
     logger.warn({ componente: COMPONENTE, tipo: "CONFLITO_DE_VINCULO", contagem: resumo.conflitosDeVinculo }, "conflito de vínculo na sincronização de colaboradores");
   }
@@ -38,7 +41,21 @@ export function registrarResumoDeColaboradores(resumo: ResumoColaboradores): voi
     logger.error({ componente: COMPONENTE, sqlstate: "22023", contagem: resumo.parametrosInvalidos }, "parâmetro inválido na sincronização de colaboradores");
   }
   if (ignorados.length) logger.warn({ componente: COMPONENTE, ignorados }, "colaboradores ignorados");
+  if (falhasDeTrava.length) {
+    logger.error({ componente: COMPONENTE, contagem: falhasDeTrava.length, falhasDeTrava }, "falha de trava na sincronização de colaboradores");
+  }
   if (falhas.length) logger.error({ componente: COMPONENTE, falhas }, "colaboradores com falha");
+}
+
+/**
+ * Registra o resumo e, se alguma segunda tentativa de trava falhou, lança.
+ * O pg-boss marca o job como falho (retryLimit da fila) e o alerta sai daí. A mensagem só diz a contagem.
+ */
+export function concluirRodadaDeColaboradores(resumo: ResumoColaboradores): void {
+  registrarResumoDeColaboradores(resumo);
+  if (resumo.falhasDeTrava.length > 0) {
+    throw new Error(`sincronização de colaboradores terminou com ${resumo.falhasDeTrava.length} falha(s) de trava`);
+  }
 }
 
 /** Sincroniza com as dependências reais e registra o resumo no log (sem e-mails nem nomes). */
@@ -47,7 +64,7 @@ export async function executarSincronizacaoDeColaboradores(): Promise<ResumoCola
     iamControl: iamControlDoAmbiente(),
     colaboradores: criarRepositorioColaboradores(worker.db),
   });
-  registrarResumoDeColaboradores(resumo);
+  concluirRodadaDeColaboradores(resumo);
   return resumo;
 }
 

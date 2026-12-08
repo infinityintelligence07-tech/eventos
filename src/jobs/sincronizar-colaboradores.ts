@@ -32,6 +32,8 @@ export type ResumoColaboradores = {
   campos: string[];
   ignorados: ColaboradorIgnorado[];
   falhas: { iamControlUserId: number; erro: string }[];
+  /** Segunda 40P01 ou 55P03. Só o índice na lista lida e o SQLSTATE. */
+  falhasDeTrava: { indice: number; codigo: string }[];
   /** 22023 (parâmetro inválido). Fora de `falhas`, para o log não levar a mensagem do banco. */
   parametrosInvalidos: number;
 };
@@ -50,6 +52,7 @@ function resumoVazio(lidos: number): ResumoColaboradores {
     campos: [],
     ignorados: [],
     falhas: [],
+    falhasDeTrava: [],
     parametrosInvalidos: 0,
   };
 }
@@ -89,7 +92,7 @@ export async function sincronizarColaboradores(deps: DependenciasColaboradores):
   const resumo = resumoVazio(resposta.colaboradores.length);
   const campos = new Set<string>();
 
-  for (const colaborador of resposta.colaboradores) {
+  for (const [indice, colaborador] of resposta.colaboradores.entries()) {
     const convertido = planoDoColaborador(colaborador);
     if (!convertido.ok) {
       resumo.ignorados.push({ iamControlUserId: convertido.iamControlUserId, motivo: convertido.motivo });
@@ -102,8 +105,13 @@ export async function sincronizarColaboradores(deps: DependenciasColaboradores):
       for (const campo of linha.campos) campos.add(campo);
       if (convertido.plano.escalavel) resumo.escalaveis += 1;
     } catch (cause: unknown) {
-      if (cause instanceof TentativaEsgotadaError) throw cause;
+      // A segunda 40P01/55P03 não para a rodada. A trilha leva o índice e o código; o alerta sai no fim.
+      if (cause instanceof TentativaEsgotadaError) {
+        resumo.falhasDeTrava.push({ indice, codigo: cause.codigo });
+        continue;
+      }
       // 22023 é parâmetro inválido. 42501 é permissão: não misturar, e a mensagem do 22023 pode carregar o valor.
+      // 23505 (unique) não ganha nova tentativa: entra em `falhas` com a mensagem do banco e a rodada segue sem lançar.
       if (sqlstate(cause) === "22023") {
         resumo.parametrosInvalidos += 1;
         continue;

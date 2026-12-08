@@ -4,7 +4,7 @@ import type { ColaboradorRecebido } from "@/core/integrations/iam-control";
 import { logger } from "@/core/logging";
 import type { AcaoDoColaborador, LinhaDaSincronizacao, PlanoDoColaborador, RepositorioColaboradores } from "@/modules/pessoas";
 
-import { registrarResumoDeColaboradores } from "../sincronizar-colaboradores-job";
+import { concluirRodadaDeColaboradores, registrarResumoDeColaboradores } from "../sincronizar-colaboradores-job";
 import { type ResumoColaboradores, sincronizarColaboradores, sqlstate } from "../sincronizar-colaboradores";
 
 const colaborador = (mudanca: Partial<ColaboradorRecebido> & Pick<ColaboradorRecebido, "id" | "email">): ColaboradorRecebido => ({
@@ -123,7 +123,7 @@ describe("sincronizarColaboradores", () => {
     expect(sqlstate(erroComCodigo("42501", "permission denied"))).toBe("42501");
   });
 
-  it("40P01 e 55P03 refazem a chamada uma vez; a segunda sobe sem o e-mail", async () => {
+  it("40P01 e 55P03 refazem a chamada uma vez; a segunda vai para a trilha e a rodada termina com erro", async () => {
     let vezes = 0;
     const uma = repositorio({});
     uma.salvarColaborador = async (plano) => {
@@ -140,16 +140,42 @@ describe("sincronizarColaboradores", () => {
     duas.salvarColaborador = async () => {
       throw erroComCodigo("55P03", "canceling statement due to lock timeout: ana@exemplo.test");
     };
-    await expect(rodar([colaborador({ id: 1, email: "ana@exemplo.test" })], duas)).rejects.toThrow(/55P03/);
-    await expect(rodar([colaborador({ id: 1, email: "ana@exemplo.test" })], duas)).rejects.toThrow(/não foi possível concluir/);
-    try {
-      await rodar([colaborador({ id: 1, email: "ana@exemplo.test" })], duas);
-    } catch (erro: unknown) {
-      expect(erro instanceof Error ? erro.message : "").not.toContain("ana@exemplo.test");
-    }
+    const resumo55 = await rodar([colaborador({ id: 1, email: "ana@exemplo.test" })], duas);
+    expect(resumo55.falhasDeTrava).toEqual([{ indice: 0, codigo: "55P03" }]);
+    expect(JSON.stringify(resumo55.falhasDeTrava)).not.toContain("ana@exemplo.test");
+    expect(() => concluirRodadaDeColaboradores(resumo55)).toThrow(/1 falha/);
   });
 
-  it("23505 não ganha nova tentativa", async () => {
+  it("a segunda 40P01 fica na trilha, os vizinhos seguem e a rodada termina com erro", async () => {
+    const chamadas: string[] = [];
+    const repo = repositorio({});
+    repo.salvarColaborador = async (plano) => {
+      chamadas.push(plano.email);
+      if (plano.email === "meio@exemplo.test") throw erroComCodigo("40P01", "deadlock detected: meio@exemplo.test");
+      return linha("CRIADO");
+    };
+    const lista = [
+      colaborador({ id: 1, email: "um@exemplo.test" }),
+      colaborador({ id: 2, email: "meio@exemplo.test", nome: "Nome Do Meio", telefone: "11911112222" }),
+      colaborador({ id: 3, email: "tres@exemplo.test" }),
+    ];
+    const resumo = await rodar(lista, repo);
+    expect(chamadas).toEqual(["um@exemplo.test", "meio@exemplo.test", "meio@exemplo.test", "tres@exemplo.test"]);
+    expect(resumo.criados).toBe(2);
+    expect(resumo.falhasDeTrava).toEqual([{ indice: 1, codigo: "40P01" }]);
+    const error = vi.spyOn(logger, "error").mockImplementation(() => undefined);
+    expect(() => concluirRodadaDeColaboradores(resumo)).toThrow(/1 falha\(s\) de trava/);
+    const texto = JSON.stringify({ trilha: resumo.falhasDeTrava, log: error.mock.calls, mensagem: "sincronização de colaboradores terminou com 1 falha(s) de trava" });
+    expect(texto).not.toContain("meio@exemplo.test");
+    expect(texto).not.toContain("Nome Do Meio");
+    expect(texto).not.toContain("11911112222");
+    expect(texto).toContain("40P01");
+    error.mockRestore();
+  });
+
+  it("23505 não ganha nova tentativa e a rodada não lança", async () => {
+    // Comportamento atual, diferente da trava: uma tentativa só, a mensagem do banco vai para `falhas`
+    // e a rodada termina sem erro. O pg-boss marca o job como sucesso.
     let vezes = 0;
     const repo = repositorio({});
     repo.salvarColaborador = async () => {
@@ -158,8 +184,10 @@ describe("sincronizarColaboradores", () => {
     };
     const resumo = await rodar([colaborador({ id: 1, email: "ana@exemplo.test" })], repo);
     expect(vezes).toBe(1);
-    expect(resumo.falhas).toHaveLength(1);
+    expect(resumo.falhas).toEqual([{ iamControlUserId: 1, erro: "falha no banco: duplicate key" }]);
+    expect(resumo.falhasDeTrava).toEqual([]);
     expect(resumo.semMudanca).toBe(0);
+    expect(() => concluirRodadaDeColaboradores(resumo)).not.toThrow();
   });
 
   it("resultado desconhecido derrubado pelo repositório vira falha, não sucesso", async () => {
@@ -198,6 +226,7 @@ describe("registrarResumoDeColaboradores", () => {
       campos: ["ativo"],
       ignorados: [],
       falhas: [],
+      falhasDeTrava: [],
       parametrosInvalidos: 2,
     };
     registrarResumoDeColaboradores(resumo);
