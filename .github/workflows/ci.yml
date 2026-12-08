@@ -44,6 +44,34 @@ jobs:
           cache: npm
 
       - run: npm ci
+      # Rascunho: a prova do FOR UPDATE 20 vezes com a mutação e 20 vezes sem ela.
+      # O passo não falha o job. As linhas FOR_UPDATE_* ficam no log.
+      - name: Prova do FOR UPDATE, 20 vezes
+        run: |
+          arquivo=src/modules/pessoas/repository/perfil-repository.ts
+          cp "$arquivo" /tmp/perfil-repository.com-trava.ts
+          sed -i 's/\.for("update")//' "$arquivo"
+          falhas=0
+          for i in $(seq 1 20); do
+            if npx vitest run src/fluxos/pessoas/__tests__/trava-do-meu-cadastro.integracao.test.ts --reporter=dot; then
+              echo "com mutacao $i ok"
+            else
+              falhas=$((falhas + 1))
+              echo "com mutacao $i FALHOU"
+            fi
+          done
+          echo "FOR_UPDATE_COM_MUTACAO falhas=${falhas} de 20"
+          cp /tmp/perfil-repository.com-trava.ts "$arquivo"
+          falhas=0
+          for i in $(seq 1 20); do
+            if npx vitest run src/fluxos/pessoas/__tests__/trava-do-meu-cadastro.integracao.test.ts --reporter=dot; then
+              echo "sem mutacao $i ok"
+            else
+              falhas=$((falhas + 1))
+              echo "sem mutacao $i FALHOU"
+            fi
+          done
+          echo "FOR_UPDATE_SEM_MUTACAO falhas=${falhas} de 20"
       - run: npm audit --audit-level=high
       - run: npm run lint
       - run: npm run typecheck
