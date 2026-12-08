@@ -1,4 +1,4 @@
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -6,8 +6,10 @@ import { describe, expect, it } from "vitest";
 
 import {
   COMO_CORRIGIR,
+  FOLGA_WHEN_MS,
   PREV_ID_RAIZ,
   executar,
+  main,
   verificarJournal,
   type EntradaJournal,
   type Journal,
@@ -177,5 +179,63 @@ describe("verificar journal das migrations", () => {
       true,
     );
     expect(relatorio.erros.at(-1)).toBe(COMO_CORRIGIR);
+  });
+
+  it("falha fechado quando o journal da base é {} ou não tem entries (A-1)", () => {
+    const vazio = verificarJournal({
+      base: {} as Journal,
+      head: headOk,
+      snapshotsHead: snapshotsOk,
+    });
+    expect(vazio.ok).toBe(false);
+    expect(vazio.erros.some((e) => e.includes("entries") && e.includes("falha fechada"))).toBe(true);
+    expect(vazio.erros.at(-1)).toBe(COMO_CORRIGIR);
+
+    const indefinida = verificarJournal({
+      base: { entries: undefined } as unknown as Journal,
+      head: headOk,
+      snapshotsHead: snapshotsOk,
+    });
+    expect(indefinida.ok).toBe(false);
+
+    const semEntradas = verificarJournal({
+      base: journal(),
+      head: headOk,
+      snapshotsHead: snapshotsOk,
+    });
+    expect(semEntradas.ok).toBe(false);
+    expect(semEntradas.erros.some((e) => e.includes("vazia"))).toBe(true);
+  });
+
+  it("recusa --base que começa com hífen sem repassar a opção ao git (A-3)", async () => {
+    const alvo = path.join(tmpdir(), `journal-guard-opcao-${process.pid}-${Date.now()}`);
+    await expect(main(["--base", `--output=${alvo}`])).resolves.toBe(1);
+    expect(existsSync(alvo)).toBe(false);
+    expect(() =>
+      executar({
+        base: `--output=${alvo}`,
+        caminhoJournal: "src/core/db/migrations/meta/_journal.json",
+      }),
+    ).toThrow(/começa com "-"[\s\S]*não ser interpretado como opção/);
+  });
+
+  it("falha quando a entrada nova tem when acima do teto de 24h (A-4)", () => {
+    const dentro = verificarJournal({
+      base,
+      head: journal(...base.entries, entrada(2, "0002_dentro", Date.now() + FOLGA_WHEN_MS - 60_000)),
+      snapshotsHead: snapshotsOk,
+      snapshotsBase,
+    });
+    expect(dentro).toEqual({ ok: true, erros: [] });
+
+    const longe = verificarJournal({
+      base,
+      head: journal(...base.entries, entrada(2, "0002_futura", 8.64e15)),
+      snapshotsHead: snapshotsOk,
+      snapshotsBase,
+    });
+    expect(longe.ok).toBe(false);
+    expect(longe.erros.some((e) => e.includes("0002_futura") && e.includes("acima do teto"))).toBe(true);
+    expect(longe.erros.at(-1)).toBe(COMO_CORRIGIR);
   });
 });

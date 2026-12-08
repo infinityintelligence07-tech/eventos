@@ -15,7 +15,7 @@
 
 ## Decisão
 
-**Um projeto Supabase compartilhado, `iam-pessoas` (`sa-east-1`, ref `rpnyvqinqdvqwripqlxj`),
+**Um projeto Supabase compartilhado, `iam-pessoas` (`sa-east-1`, ref `<PROJECT_REF>`),
 usado por dois apps em dois repositórios.** Cada repositório é dono das migrations de alguns
 schemas, e só deles.
 
