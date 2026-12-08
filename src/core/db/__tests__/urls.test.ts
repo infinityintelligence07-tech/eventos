@@ -112,6 +112,11 @@ describe("urls do banco", () => {
           ["x.supabase.com.", "supabase"],
           ["3.130.1.1", "recusa"],
           ["meu-pg.empresa.com.br", "recusa"],
+          ["58851585", "recusa"],
+          ["0x3820101", "recusa"],
+          ["0340400401", "recusa"],
+          ["2852039166", "recusa"],
+          ["[2001:db8::1]", "ipv6"],
           ["eventos-teste-db", "aceita"],
           ["127.0.0.1", "aceita"],
         ] as const
@@ -123,7 +128,8 @@ describe("urls do banco", () => {
       expect(primeiroProblema(entrada)).toBeNull();
       return;
     }
-    expect(() => urlsDoBanco(entrada)).toThrow(esperado === "supabase" ? /Supabase/ : /loopback ou nome interno sem ponto/);
+    const padrao = esperado === "supabase" ? /Supabase/ : esperado === "ipv6" ? /sem ":"./ : /começa por letra/;
+    expect(() => urlsDoBanco(entrada)).toThrow(padrao);
     try {
       urlsDoBanco(entrada);
     } catch (erro) {
