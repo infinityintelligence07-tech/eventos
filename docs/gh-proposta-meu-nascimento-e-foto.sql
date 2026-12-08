@@ -1,20 +1,23 @@
 -- =====================================================================================
 -- docs/gh-proposta-meu-nascimento-e-foto.sql
--- Proposta (aprovada pelo Arquiteto com condições C2, C5, C6) de função no iam-pessoas (banco do GH)
--- para o Meu cadastro do Eventos: nascimento e foto SÓ da própria pessoa.
--- NÃO é migration do Eventos e não roda no deploy. Aplicação em produção só com o OK final do usuário,
--- pelo conector Supabase (seção APLICAR em apply_migration, sem BEGIN/COMMIT), seguida da seção VERIFICAR.
--- Testes locais: nascimento-foto-testes-local.sh (31 casos, PG17 descartável, seed sintético).
+-- Proposta aprovada pelo Arquiteto (C2, C5, C6) e pela Segurança (com condições) de função no iam-pessoas
+-- (banco do GH) para o Meu cadastro do Eventos: nascimento e foto SÓ da própria pessoa.
+-- NÃO é migration do Eventos e não roda no deploy. Produção só com o OK final do usuário, via
+-- apply_migration do conector Supabase (nome eventos_meu_nascimento_e_foto, arquivo -aplicar-conector),
+-- seguida da seção VERIFICAR. Testes locais: nascimento-foto-testes-local.sh (PG17 descartável, seed sintético).
 -- =====================================================================================
 
 -- ======================== APLICAR ========================
 -- APLICAR: nascimento e foto da própria pessoa para o Meu cadastro do Eventos (iam-pessoas, opção ii).
 -- SÓ EXECUTAR COM O OK FINAL DO USUÁRIO, repassado pelo Maestro com a frase e o horário.
+-- CAMINHO DE PRODUÇÃO: nascimento-foto-aplicar-conector.sql, uso exclusivo via apply_migration do conector
+--   (nome eventos_meu_nascimento_e_foto); nunca em autocommit/psql. Este arquivo (com BEGIN/COMMIT) é o caminho manual.
+--   Os dois têm o mesmo corpo; a única diferença são as linhas BEGIN; e COMMIT;.
 -- Tudo numa única transação: se a pré-checagem ou qualquer comando falhar, nada fica aplicado.
 -- Não altera tabela, coluna nem grant de coluna. Não registra nada no drizzle do GH (aplicado fora do GH-System).
 -- Consumo (C2, referência para o Dev): na MESMA transação explícita do pool de leitura, dois comandos:
 --   BEGIN; SELECT set_config('app.usuario_id', $1, true); SELECT data_nascimento, foto FROM core.meu_nascimento_e_foto(); COMMIT;
---   $1 = usuario_id já verificado do token. is_local=true: o valor morre no fim da transação e não vaza no pooler.
+--   $1 = core.usuario.id resolvido a partir da sessão (staffDaIdentidade). is_local=true: o valor morre no fim da transação e não vaza no pooler.
 --   Nunca num único statement: a ordem de avaliação não é garantida.
 -- DÍVIDA (C6): o dono da função é herdado do dono de core.pessoa (em produção, provavelmente postgres).
 --   O ideal registrado é um papel dedicado NOLOGIN, dono só desta função, com SELECT apenas em
@@ -100,7 +103,7 @@ COMMIT;
 
 -- ======================== DESFAZER ========================
 -- COMENTADO de propósito: rodar o arquivo inteiro não pode desfazer o que acabou de aplicar.
--- Para desfazer, use nascimento-foto-desfazer.sql (ou descomente só este bloco).
+-- Para desfazer, use gh-proposta-meu-nascimento-e-foto.down.sql (= nascimento-foto-desfazer.sql).
 -- -- DESFAZER: remove a função de nascimento e foto. Não perde dado (nenhuma tabela é tocada).
 -- -- Ordem segura: primeiro tirar o consumo no Eventos (deploy do app sem a chamada), depois rodar isto.
 -- -- Se o app ainda chamar a função, o Meu cadastro passa a falhar nessa consulta.
@@ -167,3 +170,19 @@ SELECT r.rolname AS dono, r.rolsuper AS superuser, r.rolbypassrls AS bypassrls,
  WHERE p.oid = 'core.meu_nascimento_e_foto()'::regprocedure;
 -- Leitura: superuser ou bypassrls = true => a função ignora RLS (comportamento atual esperado).
 -- Se ambos false e alguém ligar FORCE RLS sem policy para o dono => a função devolve 0 linhas (falha fechada).
+
+-- V7) TODOS os papéis com EXECUTE na função, pela ACL (não só os conhecidos).
+SELECT CASE WHEN a.grantee = 0 THEN 'PUBLIC' ELSE pg_catalog.pg_get_userbyid(a.grantee) END AS papel,
+       pg_catalog.pg_get_userbyid(a.grantor) AS concedido_por, a.is_grantable
+  FROM pg_catalog.pg_proc p, pg_catalog.aclexplode(p.proacl) a
+ WHERE p.oid = 'core.meu_nascimento_e_foto()'::regprocedure AND a.privilege_type = 'EXECUTE'
+ ORDER BY 1;
+-- Esperado: exatamente 2 linhas: o dono (mesmo de V1) e app_eventos_leitura. Qualquer outra = desfazer e reportar.
+
+-- V8) Papéis NÃO superuser com EXECUTE efetivo (inclui herança por membership).
+SELECT r.rolname, r.rolinherit
+  FROM pg_catalog.pg_roles r
+ WHERE NOT r.rolsuper
+   AND pg_catalog.has_function_privilege(r.oid, 'core.meu_nascimento_e_foto()'::regprocedure, 'EXECUTE')
+ ORDER BY 1;
+-- Esperado: o dono, app_eventos_leitura e, se houver, papéis membros deles (listar e justificar cada um no registro).

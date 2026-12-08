@@ -22,7 +22,7 @@ Função `core.meu_nascimento_e_foto()`:
 
 Schema `core` porque o dado e o definer são do GH. Pôr em `eventos` exigiria grant de coluna a papel do Eventos; um schema `api` seria abstração sem segunda implementação.
 
-O texto está em [`docs/gh-proposta-meu-nascimento-e-foto.sql`](../gh-proposta-meu-nascimento-e-foto.sql). O rollback é a seção DESFAZER desse arquivo, comentada de propósito. É proposta documental, no padrão de `docs/gh-proposta-papeis-do-eventos.sql`. Não é migration do Eventos.
+O texto está em [`docs/gh-proposta-meu-nascimento-e-foto.sql`](../gh-proposta-meu-nascimento-e-foto.sql). O rollback é a seção DESFAZER desse arquivo, comentada de propósito, e [`docs/gh-proposta-meu-nascimento-e-foto.down.sql`](../gh-proposta-meu-nascimento-e-foto.down.sql). É proposta documental, no padrão de `docs/gh-proposta-papeis-do-eventos.sql`. Não é migration do Eventos.
 
 ### Condições obrigatórias
 
@@ -58,7 +58,7 @@ Decisão do usuário de 08/12/2026, 10:48 (UTC-3), repassada pelo Gerente de Pro
 
 O time aplica o SQL revisado pelo conector Supabase, sem PR no GH por enquanto, com o OK final do usuário antes de aplicar.
 
-O SQL fica versionado em `docs/gh-proposta-meu-nascimento-e-foto.sql`. O rollback é a seção DESFAZER, comentada de propósito.
+O SQL fica versionado em `docs/gh-proposta-meu-nascimento-e-foto.sql`. O rollback é a seção DESFAZER, comentada de propósito, e `docs/gh-proposta-meu-nascimento-e-foto.down.sql`.
 
 Drift registrado:
 
@@ -95,7 +95,7 @@ A Segurança aprovou com condições, sem veto, com 2 achados MÉDIOS no consumo
 
 ## Consequências
 
-- Rollback: seção DESFAZER de `docs/gh-proposta-meu-nascimento-e-foto.sql` (`DROP FUNCTION`, sem perda de dado).
+- Rollback: seção DESFAZER de `docs/gh-proposta-meu-nascimento-e-foto.sql`, comentada de propósito, e `docs/gh-proposta-meu-nascimento-e-foto.down.sql` (`DROP FUNCTION`, sem perda de dado).
 - Não há registro em `acesso_dado_pessoal`, porque o acesso é do próprio titular.
 - Dívida: C6 e a baseline do GH.
 - S1, S2, S3 e S5 são testes ou código do Dev no PR de consumo. S6 e S7 são do Dados na aplicação.
