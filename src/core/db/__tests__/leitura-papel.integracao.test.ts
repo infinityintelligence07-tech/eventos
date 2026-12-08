@@ -2,7 +2,6 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { polo, usuario } from "@/core/db/schema/core";
 import { type BancoDeTeste, criarBancoDeTeste, TEST_DATABASE_URL } from "@/test/banco";
-import { comoLeitura, encerrarLeitura } from "@/test/leitura-papel";
 
 // O bancoParaLeitura de produção devolve o pool de DATABASE_URL_LEITURA.
 // No banco descartável o helper faz o mesmo papel (app_eventos_leitura), sem senha no cluster.
@@ -15,7 +14,6 @@ describe.skipIf(!TEST_DATABASE_URL)("leitura no papel app_eventos_leitura", () =
 
   afterAll(async () => {
     if (!banco) return;
-    await encerrarLeitura(banco.db);
     await banco.encerrar();
   });
 
