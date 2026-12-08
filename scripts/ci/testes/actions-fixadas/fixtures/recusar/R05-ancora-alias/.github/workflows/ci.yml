@@ -1,0 +1,10 @@
+name: Teste
+on: push
+jobs:
+  x:
+    runs-on: ubuntu-latest
+    steps:
+      - name: base
+        uses: &acao_fixada actions/checkout@v4
+      - name: repete
+        uses: *acao_fixada

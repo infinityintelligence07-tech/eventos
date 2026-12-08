@@ -1,0 +1,8 @@
+name: Teste
+on: push
+jobs:
+  x:
+    runs-on: ubuntu-latest
+    steps:
+      # o comentário do dono ('s) sobre as actions
+      - uses: actions/checkout@v4

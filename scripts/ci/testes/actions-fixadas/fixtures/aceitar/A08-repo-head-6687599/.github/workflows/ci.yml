@@ -1,0 +1,108 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      TEST_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Actions fixadas por SHA
+        run: bash scripts/ci/verificar-actions-fixadas.sh
+
+      # Testes de integração: estrutura do GH (src/test/fixtures) + migrations do Eventos.
+      # Postgres do próprio runner, e não um service container: a guarda de escrita exige que o
+      # servidor responda no loopback, e um contêiner aparece com o IP da rede do Docker.
+      - name: Postgres local
+        run: |
+          sudo systemctl start postgresql.service
+          until pg_isready -h 127.0.0.1 -p 5432; do sleep 1; done
+          sudo -u postgres psql -c "ALTER USER postgres PASSWORD 'postgres';"
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+      - run: npm audit --audit-level=high
+      - run: npm run lint
+      - run: npm run typecheck
+      # Recusa journal que o drizzle-orm 0.45.4 pularia em silêncio (when <= última da main).
+      - name: Journal das migrations
+        run: npm run journal:verificar
+      - run: npm run test
+      # Migrations coerentes com os snapshots (offline, sem banco).
+      - run: npm run db:check
+        env:
+          DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
+      - run: npm run build
+      # O worker não passa pelo build do Next: garante que as dependências dele carregam.
+      - name: Worker carrega
+        run: node -e "import('pg-boss')"
+
+  docker:
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    needs: verify
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+      - name: Build web
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: .
+          target: web
+          push: false
+          load: true
+          tags: eventos-web:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Build worker
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: .
+          target: worker
+          push: false
+          cache-from: type=gha
+      - name: Build worker (Dockerfile.worker, o do EasyPanel)
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: .
+          file: Dockerfile.worker
+          push: false
+          load: true
+          tags: eventos-worker:ci
+          cache-from: type=gha
+      # O fluxo Deploy compara a impressão digital do commit com a que a imagem carrega: as duas contas têm de bater.
+      - name: Impressão digital das imagens
+        run: |
+          esperado=$(sh scripts/impressao-do-codigo.sh)
+          for imagem in eventos-web:ci eventos-worker:ci; do
+            na_imagem=$(docker run --rm --entrypoint cat "$imagem" .versao)
+            echo "$imagem: $na_imagem (esperado $esperado)"
+            [ "$na_imagem" = "$esperado" ]
+          done

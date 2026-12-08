@@ -34,6 +34,17 @@ jobs:
       - name: Actions fixadas por SHA
         run: bash scripts/ci/verificar-actions-fixadas.sh
 
+      # O próprio check não pode regredir: casos que ele precisa recusar (tag, YAML de fluxo, alias, SHA com sufixo...) e aceitar.
+      - name: Teste do check de pinagem
+        run: bash scripts/ci/testes/actions-fixadas/rodar.sh
+
+      # O build de PR não pode publicar imagem nem ler segredo.
+      - name: Teste do check de build de PR
+        run: bash scripts/ci/testes/docker-pr/rodar.sh
+
+      - name: Build de PR sem push nem segredo
+        run: bash scripts/ci/verificar-docker-pr.sh
+
       # Testes de integração: estrutura do GH (src/test/fixtures) + migrations do Eventos.
       # Postgres do próprio runner, e não um service container: a guarda de escrita exige que o
       # servidor responda no loopback, e um contêiner aparece com o IP da rede do Docker.
@@ -49,7 +60,10 @@ jobs:
           node-version: 22
           cache: npm
 
-      - run: npm ci
+      # Sem scripts de instalação (preinstall/install/postinstall) de nenhum pacote: o deploy.yml já faz o mesmo. Nenhum pacote
+      # do lockfile precisa deles para lint, typecheck, teste e build (ver docs do PR); o esbuild só os usa para trocar o
+      # wrapper JS pelo binário nativo, como otimização.
+      - run: npm ci --ignore-scripts
       - run: npm audit --audit-level=high
       - run: npm run lint
       - run: npm run typecheck
@@ -104,6 +118,105 @@ jobs:
           tags: eventos-worker:ci
           cache-from: type=gha
       # O fluxo Deploy compara a impressão digital do commit com a que a imagem carrega: as duas contas têm de bater.
+      - name: Impressão digital das imagens
+        run: |
+          esperado=$(sh scripts/impressao-do-codigo.sh)
+          for imagem in eventos-web:ci eventos-worker:ci; do
+            na_imagem=$(docker run --rm --entrypoint cat "$imagem" .versao)
+            echo "$imagem: $na_imagem (esperado $esperado)"
+            [ "$na_imagem" = "$esperado" ]
+          done
+
+  # Diz se o pull request mexe na imagem ou neste workflow. O diff é contra o SHA da base, sem action nova.
+  mudancas:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      docker: ${{ steps.arquivos.outputs.docker }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Arquivos que pedem build
+        id: arquivos
+        env:
+          EVENTO: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENTO" != "pull_request" ]; then
+            echo "docker=nao" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if ! printf '%s' "$BASE" | grep -Eq '^[0-9a-fA-F]{40}$'; then
+            echo "SHA da base ausente ou inválido. Sem o diff, não dá para decidir o build." >&2
+            exit 1
+          fi
+          if ! git rev-parse --verify --quiet "${BASE}^{commit}" >/dev/null; then
+            echo "Não achei o commit da base ($BASE)." >&2
+            exit 1
+          fi
+          if ! lista="$(git diff --name-only "$BASE" HEAD)"; then
+            echo "git diff contra a base falhou." >&2
+            exit 1
+          fi
+          achou=nao
+          while IFS= read -r caminho || [ -n "${caminho:-}" ]; do
+            [ -z "${caminho:-}" ] && continue
+            nome="${caminho##*/}"
+            if [ "$caminho" = ".github/workflows/ci.yml" ]; then
+              achou=sim
+            fi
+            case "$nome" in
+              Dockerfile|Dockerfile.*|package.json|package-lock.json|.dockerignore)
+                achou=sim
+                ;;
+            esac
+          done <<< "$lista"
+          echo "docker=$achou" >> "$GITHUB_OUTPUT"
+          echo "Build de imagem neste pull request: $achou"
+
+  # Só build, e só em pull_request quando `mudancas` apontar. Sem login, sem segredo e sem push.
+  # Fork não recebe segredo de repositório: o evento é pull_request e o job não referencia nenhum.
+  docker-pr:
+    if: github.event_name == 'pull_request' && needs.verify.result == 'success' && needs.mudancas.result == 'success' && needs.mudancas.outputs.docker == 'sim'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    needs: [mudancas, verify]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+      - name: Build web
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: .
+          target: web
+          push: false
+          load: true
+          tags: eventos-web:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Build worker
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: .
+          target: worker
+          push: false
+          cache-from: type=gha
+      - name: Build worker (Dockerfile.worker, o do EasyPanel)
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: .
+          file: Dockerfile.worker
+          push: false
+          load: true
+          tags: eventos-worker:ci
+          cache-from: type=gha
       - name: Impressão digital das imagens
         run: |
           esperado=$(sh scripts/impressao-do-codigo.sh)

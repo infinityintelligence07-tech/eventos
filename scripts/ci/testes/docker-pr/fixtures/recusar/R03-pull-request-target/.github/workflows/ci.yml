@@ -1,0 +1,11 @@
+name: CI
+on:
+  pull_request_target:
+jobs:
+  docker-pr:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - run: echo ok

@@ -1,0 +1,8 @@
+name: Teste
+x-chave: &k uses
+on: push
+jobs:
+  x:
+    runs-on: ubuntu-latest
+    steps:
+      - *k: actions/checkout@v4
