@@ -33,10 +33,14 @@ npm run dev:local             # next dev com esse banco (EVENTOS_MODO=local); ou
 npm run banco:teste           # monta o banco do ambiente de teste publicado ("Entrar como" para o time testar; docs/11)
 ```
 
-- `banco:local` copia da produção, **só leitura** (transação `READ ONLY` conferida), polos, locais, eventos, escalas,
-  tipos de evento, funções, regras de custo e modelos de copy (com os mesmos ids). Origem: **use
-  `ORIGEM_DATABASE_URL` com o papel `app_eventos_copia`** (só `SELECT` nas tabelas copiadas). Sem ela, cai na
-  `DATABASE_URL` do `.env` (compatibilidade) e avisa na saída que a origem não é o `app_eventos_copia`. Aplica todas as migrations do repositório (inclusive as que ainda não foram à produção),
+- `banco:local` copia da origem, **só leitura** (transação `READ ONLY` conferida), polos, locais, eventos, escalas,
+  tipos de evento, funções, regras de custo e modelos de copy (com os mesmos ids). A origem é **só**
+  `ORIGEM_DATABASE_URL` com o papel `app_eventos_copia` (só `SELECT` nas tabelas copiadas). Sem ela o comando falha
+  e não usa a `DATABASE_URL` do app. Texto livre, endereço (rua, número, complemento, bairro, CEP, coordenada) e
+  identificador de pessoa saem mascarados; o calendário (datas, código, status, cidade e UF) vem como está. O destino
+  tem de ser loopback e não pode ser o mesmo banco da origem. Cada cópia grava uma linha em `.banco-local/copias.log`
+  (quem, quando, host, porta e banco sem senha, linhas por tabela). A pasta `.banco-local/` e o banco `eventos_teste`
+  não passam de 30 dias. Aplica todas as migrations do repositório (inclusive as que ainda não foram à produção),
   grava o marcador `eventos.ambiente = 'local'` no banco e semeia ~60 pessoas fictícias (`@exemplo.test`, telefones
   `90000-xxxx`, sem CPF/PIX) nos 8 polos, uma enquete aberta e um cenário por frente nos próximos ASM/Confronto com vagas:
   escala `APROVADA` (convocações em todos os status, copys enviadas e desatualizada, pedidos à SDC, hotel com quartos,

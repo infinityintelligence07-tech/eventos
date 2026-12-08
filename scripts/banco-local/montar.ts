@@ -3,11 +3,12 @@
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Client } from "pg";
 
+import { afirmarCopiaPermitida, origemComparavel, pontoPublico, type PontoPublico } from "@/core/db/copia-segura";
 import { criarDb, schema } from "@/core/db/database";
 import { aplicarEstrutura, aplicarNascimentoEFotoDeTeste } from "@/test/banco";
 
 import { colunasLocais, gravarCopia, lerProducao } from "./copiar-producao";
-import { semear, USUARIOS_LOCAIS } from "./semear";
+import { garantirPolosFicticios, semear, USUARIOS_LOCAIS } from "./semear";
 
 const TABELAS_RESUMO = [
   "core.polo", "core.usuario", "core.pessoa", "core.vinculo",
@@ -61,10 +62,20 @@ export type OpcoesDoBanco = {
   marcador: "local" | "teste";
   /** Senha do papel app_eventos neste cluster (o app conecta com ele). */
   senhaDoApp: string;
-  /** Banco de origem da cópia (somente leitura). */
-  urlOrigem: string;
+  /** Banco de origem da cópia (somente leitura). Nulo no modo sem cópia. */
+  urlOrigem: string | null;
   /** Nome da variável de origem usada, só para a mensagem. */
   nomeDaOrigem: string;
+  /** TESTE_SEM_COPIA: estrutura e semente fictícia, sem ler a origem. */
+  semCopia: boolean;
+  /** Host fora do loopback, já validado (TESTE_HOST_PERMITIDO). Nulo = só loopback. */
+  hostPermitido: string | null;
+};
+
+export type ResultadoDaMontagem = {
+  linhasCopiadas: Record<string, number>;
+  origem: PontoPublico | null;
+  destino: PontoPublico;
 };
 
 const literal = (texto: string) => `'${texto.replace(/'/g, "''")}'`;
@@ -74,10 +85,21 @@ const literal = (texto: string) => `'${texto.replace(/'/g, "''")}'`;
  * O banco novo é montado à parte e só toma o lugar do anterior quando fica pronto: se a leitura da produção falhar
  * (senha, rede), o banco que já existia continua como estava.
  */
-export async function montarBanco({ nome, urlDoServidor, marcador, senhaDoApp, urlOrigem, nomeDaOrigem }: OpcoesDoBanco): Promise<void> {
+export async function montarBanco({ nome, urlDoServidor, marcador, senhaDoApp, urlOrigem, nomeDaOrigem, semCopia, hostPermitido }: OpcoesDoBanco): Promise<ResultadoDaMontagem> {
+  if (!semCopia && !urlOrigem) {
+    throw new Error("Defina ORIGEM_DATABASE_URL com o papel app_eventos_copia. A cópia não usa DATABASE_URL.");
+  }
+  // O banco que este comando apaga e recria é `nome`, não o banco de manutenção da URL de administrador.
+  const destino = afirmarCopiaPermitida({
+    urlDestino: urlDoServidor(nome),
+    hostPermitido,
+    urlOrigem: semCopia ? null : urlOrigem,
+  });
+  const origemPublica = !semCopia && urlOrigem ? pontoPublico(origemComparavel(urlOrigem)) : null;
   const emMontagem = `${nome}_novo`;
   const urlDoBanco = urlDoServidor(emMontagem);
   const admin = (sql: string) => noServidor(urlDoServidor(), sql);
+  let linhasCopiadas: Record<string, number> = {};
 
   console.log(`Montando o novo ${nome} (o atual só é substituído quando o novo estiver pronto) ...`);
   // Sobra de uma execução interrompida.
@@ -99,21 +121,24 @@ export async function montarBanco({ nome, urlDoServidor, marcador, senhaDoApp, u
 
     const local = await pool.connect();
     try {
-      console.log(
-        `Lendo a produção (transação somente leitura) com ${nomeDaOrigem} ...`,
-      );
-      const copia = await lerProducao(urlOrigem, await colunasLocais(local));
-
-      await local.query("BEGIN");
-      const divergencias = await gravarCopia(local, copia);
+      if (semCopia) {
+        console.log("Sem cópia de produção (TESTE_SEM_COPIA=1): estrutura, polos fictícios e a semente que já existe.");
+        await local.query("BEGIN");
+        await garantirPolosFicticios(local);
+      } else {
+        console.log(`Lendo a produção (transação somente leitura) com ${nomeDaOrigem} ...`);
+        const copia = await lerProducao(urlOrigem as string, await colunasLocais(local));
+        linhasCopiadas = Object.fromEntries(copia.map((item) => [`${item.tabela.schema}.${item.tabela.nome}`, item.linhas.length]));
+        await local.query("BEGIN");
+        const divergencias = await gravarCopia(local, copia);
+        console.log("\nCadastros substituídos pelos da produção (mesmos ids; texto livre, endereço e identificador de pessoa mascarados):");
+        console.table(
+          divergencias.map((d) => ({ tabela: d.tabela, "semente das migrations": d.semente, "produção": d.producao, "diferentes da semente": d.diferentes })),
+        );
+      }
       console.log("Semeando staff fictício, enquete e convocações ...");
       await semear({ sql: local, drizzle: drizzle({ client: local, schema }) });
       await local.query("COMMIT");
-
-      console.log("\nCadastros substituídos pelos da produção (mesmos ids):");
-      console.table(
-        divergencias.map((d) => ({ tabela: d.tabela, "semente das migrations": d.semente, "produção": d.producao, "diferentes da semente": d.diferentes })),
-      );
 
       const contagens: Record<string, number> = {};
       for (const tabela of TABELAS_RESUMO) {
@@ -147,4 +172,5 @@ export async function montarBanco({ nome, urlDoServidor, marcador, senhaDoApp, u
 
   console.log("\nUsuários do Entrar como:");
   for (const u of USUARIOS_LOCAIS) console.log(`  ${u.nome.padEnd(20)} ${(u.perfil ?? (u.staff ? "staff" : "sem perfil")).padEnd(14)} core.usuario.id = ${u.usuarioId}`);
+  return { linhasCopiadas, origem: origemPublica, destino: pontoPublico(destino) };
 }

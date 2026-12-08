@@ -47,21 +47,41 @@ No projeto do Eventos, crie um serviço **Postgres** (por exemplo `eventos-teste
 
 ### 2. Montar o banco (da sua máquina)
 
-No `.env` do repositório, acrescente (e mantenha a `ORIGEM_DATABASE_URL`, que já lê a produção em somente leitura):
+No `.env` do repositório, acrescente. `ORIGEM_DATABASE_URL` é obrigatória e usa o papel `app_eventos_copia`. O comando
+não lê `DATABASE_URL`.
 
 ```
 TESTE_DATABASE_URL=postgresql://postgres:<senha do Postgres de teste>@<IP do servidor>:<porta externa>/postgres
 TESTE_SENHA_DO_APP=<uma senha nova, só letras e números, 16 ou mais>
+ORIGEM_DATABASE_URL=postgresql://app_eventos_copia:<senha da cópia>@<host da origem>:<porta>/<banco>
+TESTE_HOST_PERMITIDO=<IP do servidor ou o host interno, só o host, sem usuário nem senha>
 ```
+
+`TESTE_HOST_PERMITIDO` é o único host fora do loopback que o destino aceita. Sem ela, o destino tem de ser `127.0.0.1`,
+`localhost` ou `[::1]`. Maiúsculas e um ponto final no fim do host são o mesmo host. IP em decimal, octal ou
+hexadecimal, IPv4 escrito dentro de IPv6, caractere que não é ASCII e host vazio são recusados, mesmo se alguém os
+colocar na variável. Origem e destino com o mesmo host, a mesma porta e o mesmo banco (já normalizados) também são
+recusados: o comando apaga e recria o destino. Não aponte `TESTE_HOST_PERMITIDO` para o host da produção.
 
 ```bash
 npm run banco:teste
 ```
 
-O comando cria o banco `eventos_teste` com a estrutura, a cópia somente leitura da produção (polos, locais, eventos,
-vagas e cadastros) e as pessoas fictícias, grava o marcador `teste` e dá a `TESTE_SENHA_DO_APP` ao papel `app_eventos`
-**desse Postgres**. Ele recusa rodar contra o Supabase. Rodar de novo recria o banco (zera os testes); o banco atual só
-é substituído quando o novo fica pronto.
+O comando cria o banco `eventos_teste` com a estrutura, a cópia somente leitura da origem e as pessoas fictícias, grava
+o marcador `teste` e dá a `TESTE_SENHA_DO_APP` ao papel `app_eventos` **e** ao `app_eventos_leitura` **desse Postgres**.
+O calendário (datas, código, status, cidade e UF) vem como está. Texto livre, rua, número, complemento, bairro, CEP,
+coordenada e identificador de pessoa (`lider_id`, `aprovado_por`, `confirmada_por`) saem mascarados, com valor fictício
+e estável, ou nulos. Rodar de novo recria o banco (zera os testes); o banco atual só é substituído quando o novo fica
+pronto.
+
+Demo só sintética, sem ler a origem (a allowlist do destino continua valendo; `ORIGEM_DATABASE_URL` não é pedida):
+
+```
+TESTE_SEM_COPIA=1 npm run banco:teste
+```
+
+O banco fica com a estrutura, os cadastros que as migrations semeiam, polos fictícios dos códigos que a semente já usa
+e as pessoas fictícias. Não há calendário copiado: os cenários que precisam de um ASM ou Confronto futuro avisam e seguem.
 
 ### 3. Serviço web de teste (Easypanel)
 
@@ -99,6 +119,19 @@ Sem o cookie do Access, a resposta deve ser um redirecionamento para `*.cloudfla
 e-mail da lista: abre o "Entrar como"; entrando como Líder aparece o selo "Ambiente de teste"; marque "Montagem" em
 alguém numa escala e confira que salvou; entre como Staff e veja o "Meu cadastro".
 
+## Retenção de 30 dias
+
+A pasta `.banco-local/` (cluster, credenciais e o log `copias.log`) e o banco `eventos_teste` não ficam mais de 30 dias.
+Apague a pasta, ou rode `banco:local` / `banco:teste` de novo: os dois recriam o banco. O registro de cada cópia traz
+`reter_ate`, 30 dias depois de `quando`.
+
+## Registro de cada cópia
+
+No fim da montagem o comando imprime uma linha JSON e anexa a mesma linha em `.banco-local/copias.log` (fora do Git,
+modo 0600). A linha diz quem rodou (o usuário do sistema operacional), quando, se foi sem cópia, a origem e o destino
+só com host, porta e nome do banco, e quantas linhas foram lidas em cada tabela. Não entram senha, usuário da URL nem
+valor de coluna. Na cópia seguinte, a linha com mais de 30 dias sai do arquivo.
+
 ## Dia a dia
 
 - **Zerar os testes:** `npm run banco:teste` de novo (precisa da porta externa do passo 1 aberta).
@@ -113,6 +146,6 @@ alguém numa escala e confira que salvou; entre como Staff e veja o "Meu cadastr
 
 ## O que este ambiente não é
 
-- Não tem pessoas reais, PIX, CPF nem endereço: só os eventos, locais e polos vêm da produção.
+- Não tem pessoas reais, PIX nem CPF. Rua, CEP, coordenada, texto livre e id de pessoa da origem saem mascarados. O calendário (evento, data, cidade, UF) pode vir da origem; com `TESTE_SEM_COPIA=1`, nem isso.
 - Não envia nada: a Comunicação continua só gerando a copy para copiar.
 - Não sincroniza turmas sozinho: os eventos são os do momento em que o banco foi montado.

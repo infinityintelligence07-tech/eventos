@@ -1,5 +1,7 @@
 import { Client, type ClientBase, types } from "pg";
 
+import { colunasParaLer, listaDoSelect, mascararLinha } from "@/core/db/copia-segura";
+
 // Copia da produção os cadastros e o calendário. A origem é aberta só para leitura:
 // transação READ ONLY conferida antes da primeira consulta e apenas SELECT/SHOW passam.
 
@@ -56,11 +58,6 @@ async function colunasDe(cliente: ClientBase, t: Tabela): Promise<string[]> {
 }
 
 export async function lerProducao(urlOrigem: string, colunasLocais: Map<string, string[]>): Promise<Copia> {
-  const destino = new URL(urlOrigem);
-  if (["localhost", "127.0.0.1", "::1"].includes(destino.hostname) && destino.port === "55432") {
-    throw new Error("A origem aponta para o próprio banco local. Use a DATABASE_URL da produção (ou ORIGEM_DATABASE_URL).");
-  }
-
   const origem = new Client({ connectionString: urlOrigem, application_name: "eventos-banco-local (leitura)", types: tiposTextuais });
   const ler = async (texto: string, params: unknown[] = []) => {
     if (!/^\s*(SELECT|SHOW)\b/i.test(texto)) throw new Error("Só SELECT/SHOW na origem.");
@@ -79,22 +76,22 @@ export async function lerProducao(urlOrigem: string, colunasLocais: Map<string, 
     if (papel !== PAPEL_DA_COPIA) {
       console.warn(
         `  AVISO: a origem não usa o papel ${PAPEL_DA_COPIA} (usa ${papel === "postgres" ? "postgres, dono do banco" : "outro papel"}). ` +
-          `Defina ORIGEM_DATABASE_URL com o ${PAPEL_DA_COPIA}; a leitura segue em transação somente leitura.`,
+          `A origem precisa ser o ${PAPEL_DA_COPIA} em ORIGEM_DATABASE_URL; a leitura segue em transação somente leitura.`,
       );
     }
 
     const copia: Copia = [];
     for (const tabela of TABELAS_COPIADAS) {
-      const naOrigem = new Set(await colunasDe(origem, tabela));
+      const chave = `${tabela.schema}.${tabela.nome}`;
+      const naOrigem = await colunasDe(origem, tabela);
       const locais = colunasLocais.get(nomeQualificado(tabela)) ?? [];
-      const colunas = locais.filter((c) => naOrigem.has(c));
-      const faltando = locais.filter((c) => !naOrigem.has(c));
-      if (faltando.length > 0) {
-        console.log(`  ${nomeQualificado(tabela)}: ${faltando.join(", ")} ainda não existe(m) na produção; fica(m) com o padrão local.`);
+      // Lista fechada: coluna que não está na decisão (nem para copiar, nem para mascarar) interrompe a cópia.
+      const { ler: colunas, faltandoNaOrigem } = colunasParaLer(chave, naOrigem, locais);
+      if (faltandoNaOrigem.length > 0) {
+        console.log(`  ${nomeQualificado(tabela)}: ${faltandoNaOrigem.join(", ")} ainda não existe(m) na produção; fica(m) com o padrão local.`);
       }
-      const lista = colunas.map((c) => `"${c}"`).join(", ");
-      const r = await ler(`SELECT ${lista} FROM ${nomeQualificado(tabela)} ORDER BY "id"`);
-      copia.push({ tabela, colunas, linhas: r.rows });
+      const r = await ler(`SELECT ${listaDoSelect(colunas)} FROM ${nomeQualificado(tabela)} ORDER BY "id"`);
+      copia.push({ tabela, colunas, linhas: r.rows.map((linha) => mascararLinha(chave, linha)) });
     }
     return copia;
   } finally {
