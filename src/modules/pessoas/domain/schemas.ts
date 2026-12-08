@@ -1,12 +1,11 @@
 import { z } from "zod";
 
 import type { ModeloDeCamiseta, NivelNaFuncao, Sexo, TamanhoDeCamiseta } from "./cadastro";
+import { CAMPOS_BOOLEANOS, corpoVazio } from "./patch-booleano";
 
 // Schemas das server actions da ficha (docs/07 §6.5). Campo vazio chega ausente (lerFormulario) e vira null.
 
 const opcional = <T extends z.ZodType>(schema: T) => schema.optional().transform((valor) => valor ?? null);
-
-const simOuNao = opcional(z.enum(["SIM", "NAO"]).transform((valor) => valor === "SIM"));
 
 /** "10,5" ou "10.5". */
 function decimal(minimo: number, maximo: number, mensagem: string) {
@@ -24,14 +23,38 @@ function decimal(minimo: number, maximo: number, mensagem: string) {
     });
 }
 
-export const salvarPerfilDoStaffSchema = z.object({
+const valorDeBooleano = z.union([
+  z.boolean(),
+  z.null(),
+  z.enum(["true", "false", "null"]).transform((valor) => (valor === "true" ? true : valor === "false" ? false : null)),
+]);
+
+/** Um campo do PATCH: o valor que a tela mostrou e o valor novo. */
+export const alteracaoDeBooleanoSchema = z.strictObject({
+  antes: valorDeBooleano,
+  depois: valorDeBooleano,
+});
+
+/**
+ * Corpo do PATCH dos três booleanos (ADR 0015, em revisão). Campo desconhecido e corpo vazio são recusados.
+ * Embutido na ficha e no Meu cadastro; omitir um campo significa não mexer nele.
+ */
+export const patchDosBooleanosSchema = z
+  .strictObject({
+    possuiCamiseta: alteracaoDeBooleanoSchema.optional(),
+    fezConfronto: alteracaoDeBooleanoSchema.optional(),
+    temCnpj: alteracaoDeBooleanoSchema.optional(),
+  })
+  .refine((dados) => !corpoVazio(dados) && CAMPOS_BOOLEANOS.some((campo) => dados[campo] !== undefined), { message: "Informe ao menos um campo." });
+
+export const salvarPerfilDoStaffSchema = z.strictObject({
   pessoaId: z.uuid(),
   sexo: opcional(z.enum(["F", "M"] satisfies Sexo[])),
   camisetaModelo: opcional(z.enum(["CAMISETA", "BABY_LOOK"] satisfies ModeloDeCamiseta[])),
   camisetaTamanho: opcional(z.enum(["PP", "P", "M", "G", "GG", "XG", "G1"] satisfies TamanhoDeCamiseta[])),
-  possuiCamiseta: simOuNao,
-  fezConfronto: simOuNao,
-  temCnpj: simOuNao,
+  possuiCamiseta: alteracaoDeBooleanoSchema.optional(),
+  fezConfronto: alteracaoDeBooleanoSchema.optional(),
+  temCnpj: alteracaoDeBooleanoSchema.optional(),
 });
 
 export type SalvarPerfilDoStaff = z.output<typeof salvarPerfilDoStaffSchema>;

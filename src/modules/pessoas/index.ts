@@ -52,8 +52,10 @@ export {
   type UltimoEvento,
 } from "./domain/lista";
 export {
+  alteracaoDeBooleanoSchema,
   type DefinirFuncoes,
   definirFuncoesSchema,
+  patchDosBooleanosSchema,
   type SalvarCoordenadas,
   salvarCoordenadasSchema,
   type SalvarPerfilDoStaff,
@@ -61,6 +63,18 @@ export {
   type SalvarVeiculo,
   salvarVeiculoSchema,
 } from "./domain/schemas";
+export {
+  type AlteracaoDeBooleano,
+  type AlteracaoEfetiva,
+  alteracoesEfetivas,
+  CAMPOS_BOOLEANOS,
+  CampoDesconhecidoError,
+  type CampoBooleano,
+  codificarBooleano,
+  ConflitoDeCadastroError,
+  corpoVazio,
+  NadaAlteradoError,
+} from "./domain/patch-booleano";
 export { definirFuncoes, type RepositorioPerfil, salvarCoordenadas, salvarPerfilDoStaff, salvarVeiculo } from "./service/perfil";
 export { criarRepositorioMeuCadastro, criarRepositorioPerfil } from "./repository/perfil-repository";
 export {

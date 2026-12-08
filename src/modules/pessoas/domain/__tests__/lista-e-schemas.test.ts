@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { PerfilDoStaff } from "../cadastro";
 import { filtrarStaff, type FiltrosDaLista, lerFiltrosDaLista, limiteDaLista, type StaffNaLista } from "../lista";
-import { definirFuncoesSchema, salvarCoordenadasSchema, salvarPerfilDoStaffSchema, salvarVeiculoSchema } from "../schemas";
+import { definirFuncoesSchema, patchDosBooleanosSchema, salvarCoordenadasSchema, salvarPerfilDoStaffSchema, salvarVeiculoSchema } from "../schemas";
 
 const ID = "7e570000-0000-7000-8000-000000000001";
 const F1 = "7e570000-0000-7000-8000-0000000000f1";
@@ -85,17 +85,34 @@ describe("lista de pessoas", () => {
 });
 
 describe("schemas da ficha", () => {
-  it("perfil: vazio vira null e sim/não vira booleano", () => {
-    expect(salvarPerfilDoStaffSchema.parse({ pessoaId: ID, sexo: "M", possuiCamiseta: "SIM", fezConfronto: "NAO" })).toEqual({
+  it("perfil: vazio vira null e o booleano vai com antes e depois", () => {
+    expect(
+      salvarPerfilDoStaffSchema.parse({
+        pessoaId: ID,
+        sexo: "M",
+        possuiCamiseta: { antes: "false", depois: "true" },
+        fezConfronto: { antes: null, depois: false },
+      }),
+    ).toEqual({
       pessoaId: ID,
       sexo: "M",
       camisetaModelo: null,
       camisetaTamanho: null,
-      possuiCamiseta: true,
-      fezConfronto: false,
-      temCnpj: null,
+      possuiCamiseta: { antes: false, depois: true },
+      fezConfronto: { antes: null, depois: false },
     });
     expect(salvarPerfilDoStaffSchema.safeParse({ pessoaId: ID, camisetaTamanho: "XXG" }).success).toBe(false);
+  });
+
+  it("recusa campo desconhecido e corpo vazio", () => {
+    expect(patchDosBooleanosSchema.safeParse({}).success).toBe(false);
+    expect(patchDosBooleanosSchema.safeParse({ email: { antes: false, depois: true } }).success).toBe(false);
+    expect(patchDosBooleanosSchema.safeParse({ possuiCamiseta: { antes: false, depois: true, extra: 1 } }).success).toBe(false);
+    expect(salvarPerfilDoStaffSchema.safeParse({}).success).toBe(false);
+    expect(salvarPerfilDoStaffSchema.safeParse({ pessoaId: ID, pessoaExtra: "x" }).success).toBe(false);
+    expect(patchDosBooleanosSchema.parse({ possuiCamiseta: { antes: false, depois: true } })).toEqual({
+      possuiCamiseta: { antes: false, depois: true },
+    });
   });
 
   it("funções: ignora caixas desmarcadas, nível padrão habilitado, recusa repetida", () => {

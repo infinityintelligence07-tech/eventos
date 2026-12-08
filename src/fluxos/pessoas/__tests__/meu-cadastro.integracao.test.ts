@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import type { Db } from "@/core/db/database";
-import { RegraDeNegocioError } from "@/fluxos/_base";
+import { ConflitoDeVersaoError, RegraDeNegocioError } from "@/fluxos/_base";
 import { abrirEnquete, carregarEnquete } from "@/fluxos/disponibilidade";
 import { meuCadastroSchema } from "@/modules/pessoas";
 import { type BancoDeTeste, criarBancoDeTeste, desfazerFuncoesDa0021, TEST_DATABASE_URL } from "@/test/banco";
@@ -226,5 +226,46 @@ describe.skipIf(!TEST_DATABASE_URL)("Meu cadastro no banco", () => {
 
     expect((await carregarMeuCadastro(staff.pessoaId, agora))?.ficha.ultimoEvento).toBeNull();
     expect((await carregarPessoa(staff.pessoaId, agora))?.ultimoEvento).toMatchObject({ codigo: "ULTIMO_MEU" });
+  });
+
+  it("salva só a camiseta e deixa o CNPJ do time intacto; antes velho desfaz a transação inteira", async () => {
+    staff = (await staffDaIdentidade({ email: "ana@exemplo.test" }))!;
+    await teste.sql(`update eventos.pessoa_evento set possui_camiseta = false, fez_confronto = true, tem_cnpj = true, sexo = 'F' where pessoa_id = $1`, [staff.pessoaId]);
+    mapa.endereco = { lat: -22.905, lng: -47.061 };
+    await expect(salvar({ possuiCamiseta: { antes: false, depois: true } })).resolves.toMatchObject({ localizacao: "CALCULADA" });
+    expect(await um(`select possui_camiseta, fez_confronto, tem_cnpj from eventos.pessoa_evento where pessoa_id = $1`, [staff.pessoaId])).toEqual({
+      possui_camiseta: true,
+      fez_confronto: true,
+      tem_cnpj: true,
+    });
+    const registro = await um(`select dados::text as dados from eventos.registro_acao where entidade_id = $1 order by criado_em desc limit 1`, [staff.pessoaId]);
+    const dados = JSON.parse(registro.dados as string) as { campos: string[]; pelaPropriaPessoa: boolean };
+    expect(dados.pelaPropriaPessoa).toBe(true);
+    expect(dados.campos).toContain("possuiCamiseta");
+    expect(dados.campos).not.toContain("temCnpj");
+    expect(registro.dados).not.toMatch(/antes|depois/);
+
+    const congelado = await um(`select sexo, possui_camiseta, tem_cnpj, cadastro_revisado_em from eventos.pessoa_evento where pessoa_id = $1`, [staff.pessoaId]);
+    const registros = await um(`select count(*)::int as n from eventos.registro_acao where entidade_id = $1`, [staff.pessoaId]);
+    await expect(salvar({ sexo: "M", possuiCamiseta: { antes: false, depois: true } })).rejects.toBeInstanceOf(ConflitoDeVersaoError);
+    expect(await um(`select sexo, possui_camiseta, tem_cnpj, cadastro_revisado_em from eventos.pessoa_evento where pessoa_id = $1`, [staff.pessoaId])).toEqual(congelado);
+    expect(await um(`select count(*)::int as n from eventos.registro_acao where entidade_id = $1`, [staff.pessoaId])).toEqual(registros);
+  });
+
+  it("o staff só grava a própria pessoa", async () => {
+    staff = (await staffDaIdentidade({ email: "ana@exemplo.test" }))!;
+    const { id: outra } = (await um(
+      `insert into core.pessoa (nome_completo, email) values ('Outra Pessoa', 'outra@exemplo.test') returning id`,
+    )) as { id: string };
+    await teste.sql(`insert into eventos.pessoa_evento (pessoa_id, possui_camiseta, fez_confronto, tem_cnpj) values ($1, false, false, false)`, [outra]);
+    await teste.sql(`update eventos.pessoa_evento set possui_camiseta = true where pessoa_id = $1`, [staff.pessoaId]);
+    mapa.endereco = { lat: -22.905, lng: -47.061 };
+    await salvar({ possuiCamiseta: { antes: true, depois: false } });
+    expect(await um(`select possui_camiseta from eventos.pessoa_evento where pessoa_id = $1`, [staff.pessoaId])).toEqual({ possui_camiseta: false });
+    expect(await um(`select possui_camiseta, fez_confronto, tem_cnpj from eventos.pessoa_evento where pessoa_id = $1`, [outra])).toEqual({
+      possui_camiseta: false,
+      fez_confronto: false,
+      tem_cnpj: false,
+    });
   });
 });

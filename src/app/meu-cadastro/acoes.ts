@@ -17,6 +17,24 @@ export type ResultadoDoMeuCadastro =
   | null;
 
 const CAMPOS = ["poloCodigo", "sexo", "camisetaModelo", "camisetaTamanho", "cep", "logradouro", "numero", "bairro", "cidade", "uf", "temCarro", "lugares", "consumoKmL"] as const;
+const BOOLEANOS = ["possuiCamiseta", "fezConfronto", "temCnpj"] as const;
+
+/** Lê só os booleanos alterados. `pessoaId` e qualquer outro campo do formulário ficam de fora: a pessoa é a da sessão. */
+function patchDosBooleanos(form: FormData): Record<string, { antes: string; depois: string }> {
+  const patch: Record<string, { antes: string; depois: string }> = {};
+  for (const campo of BOOLEANOS) {
+    const antes = form.get(`${campo}[antes]`);
+    const depois = form.get(`${campo}[depois]`);
+    if (antes === null && depois === null) continue;
+    if (typeof antes !== "string" || typeof depois !== "string") {
+      patch[campo] = { antes: "", depois: "" };
+      continue;
+    }
+    if (antes === depois) continue;
+    patch[campo] = { antes, depois };
+  }
+  return patch;
+}
 
 export async function salvarMeuCadastroAcao(_anterior: ResultadoDoMeuCadastro, form: FormData): Promise<ResultadoDoMeuCadastro> {
   const sessao = await identidadeDaSessao();
@@ -28,6 +46,7 @@ export async function salvarMeuCadastroAcao(_anterior: ResultadoDoMeuCadastro, f
     CAMPOS.map((campo) => [campo, typeof form.get(campo) === "string" ? (form.get(campo) as string) : undefined]),
   );
   bruto.funcoes = form.getAll("funcoes").filter((valor) => typeof valor === "string");
+  Object.assign(bruto, patchDosBooleanos(form));
   const leitura = meuCadastroSchema.safeParse(bruto);
   if (!leitura.success) {
     const erros = Object.fromEntries(leitura.error.issues.map((issue) => [String(issue.path[0] ?? "formulario"), issue.message]));

@@ -2,12 +2,14 @@ import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { salvarMeuCadastroAcao } from "./acoes";
 import PaginaMeuCadastro from "./page";
 
 const cena = vi.hoisted(() => ({
   identidade: vi.fn(),
   staff: vi.fn(),
   cadastro: vi.fn(),
+  salvar: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({
@@ -35,6 +37,7 @@ vi.mock("@/app/(time)/_servidor/sessao", () => ({
 vi.mock("@/fluxos/pessoas", () => ({
   staffDaIdentidade: cena.staff,
   carregarMeuCadastro: cena.cadastro,
+  salvarMeuCadastro: cena.salvar,
 }));
 
 const FUNCAO = "0193a3f0-0000-7000-8000-00000000000a";
@@ -186,5 +189,42 @@ describe("Meu cadastro", () => {
     cena.identidade.mockResolvedValue(null);
     await expect(htmlDaPagina()).rejects.toThrow("REDIRECT /login?proximo=%2Fmeu-cadastro");
     expect(cena.staff).not.toHaveBeenCalled();
+  });
+
+  it("o formulário manda o antes e o conflito pede para recarregar, sem valores", async () => {
+    const html = await htmlDaPagina();
+    expect(html).toContain('name="possuiCamiseta[antes]" value="true"');
+    expect(html).toContain('name="fezConfronto[antes]" value="false"');
+    expect(html).toContain('name="temCnpj[antes]" value="null"');
+
+    const { ConflitoDeVersaoError, MENSAGEM_CONFLITO } = await import("@/fluxos/_base");
+    cena.salvar.mockRejectedValue(new ConflitoDeVersaoError("o cadastro mudou"));
+    const form = new FormData();
+    for (const [chave, valor] of Object.entries({
+      poloCodigo: "CPS",
+      sexo: "F",
+      camisetaModelo: "BABY_LOOK",
+      camisetaTamanho: "G1",
+      cep: "13015001",
+      cidade: "Campinas",
+      uf: "SP",
+      temCarro: "NAO",
+      pessoaId: "0193a3f0-0000-7000-8000-000000000099",
+      "possuiCamiseta[antes]": "false",
+      "possuiCamiseta[depois]": "true",
+    })) {
+      form.set(chave, valor);
+    }
+    form.append("funcoes", FUNCAO);
+    const resultado = await salvarMeuCadastroAcao(null, form);
+    expect(resultado).toEqual({ ok: false, mensagem: MENSAGEM_CONFLITO });
+    expect(resultado && !resultado.ok ? resultado.mensagem : "").not.toMatch(/0193a3f0|antes|depois/);
+    expect(cena.salvar).toHaveBeenCalledWith(
+      expect.objectContaining({ possuiCamiseta: { antes: false, depois: true } }),
+      expect.objectContaining({ pessoaId: "p1" }),
+      expect.objectContaining({ pessoaId: "p1" }),
+      expect.any(Date),
+    );
+    expect(cena.salvar.mock.calls[0]?.[0]).not.toHaveProperty("pessoaId");
   });
 });

@@ -103,9 +103,13 @@ não é do time cai direto aqui depois do login (a tela "Sem acesso" leva para c
 - **Polo:** a pessoa escolhe; grava em `eventos.pessoa_evento.polo_id` (migration 0006), sem mexer no vínculo do GH.
   As telas do time usam esse polo primeiro e, sem ele, o do vínculo. A enquete de disponibilidade usa o mesmo critério.
 - **Nome, e-mail e telefone:** vêm da consulta da ficha, só leitura. Vazio aparece como "não informado". Não dá para editar.
-- **Sexo e camiseta:** gravam no perfil do staff. O tamanho vai de PP a G1. Fez Confronto, CNPJ e "já tem camiseta"
-  continuam com o time, na seção "Dados que o time confirma", só para leitura, e salvar não os altera. Campo vazio
-  mostra "Aguardando confirmação do time", sem sufixo. Campo preenchido mostra "Sim" ou "Não" seguido de " confirmado pelo time".
+- **Sexo e modelo/tamanho da camiseta:** gravam no perfil do staff. O tamanho vai de PP a G1.
+- **Já tem camiseta, Fez o Confronto e Tem CNPJ** (ADR 0015, em revisão): a seção "Dados que o time confirma" continua
+  mostrando o valor (vazio: "Aguardando confirmação do time"; preenchido: "Sim" ou "Não" seguido de " confirmado pelo time").
+  O formulário também envia esses três campos em PATCH — ligação provisória, o visual ainda vai ser especificado. Só entra
+  o que mudou, com o valor que estava na tela (`antes`) e o novo (`depois`). O `UPDATE` usa `IS NOT DISTINCT FROM`.
+  0 linhas = 409, a transação inteira desfaz (inclusive o `registro_acao`) e a tela pede para recarregar, sem mostrar valores.
+  Salvar sem mudança nesses campos não os regrava: o time e o staff não se apagam. O `pessoa_id` do Meu cadastro sai só da sessão.
 - **Funções:** o grupo se chama "Sua função". A pessoa sugere; o que ela marca entra como TRAINEE e o time muda para
   HABILITADO na ficha. As já habilitadas aparecem travadas e nunca saem por ela.
 - **Endereço:** CEP (com preenchimento automático pelo ViaCEP), rua, número, bairro, cidade e UF. O servidor converte em
@@ -114,7 +118,8 @@ não é do time cai direto aqui depois do login (a tela "Sem acesso" leva para c
   "aproximada"). Guarda só CEP, cidade, UF e a coordenada; rua e número não ficam gravados nem vão para o log. Sem rua e
   número, quem já tem localização a mantém; quem não tem recebe o ponto do CEP.
 - **Carro:** lugares para passageiros e consumo.
-- O histórico (`registro_acao`, ação `CADASTRO_REVISADO`) guarda só os nomes dos campos que mudaram.
+- O histórico (`registro_acao`, ação `CADASTRO_REVISADO`, com `pelaPropriaPessoa: true`) guarda só os nomes dos campos
+  que mudaram (`possuiCamiseta`, `fezConfronto`, `temCnpj` entre eles), nunca o `antes` nem o `depois`.
 
 A localização não precisa de configuração (nenhuma chave ou variável).
 

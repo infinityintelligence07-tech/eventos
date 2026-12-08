@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import type { ModeloDeCamiseta, NivelNaFuncao, Sexo, TamanhoDeCamiseta } from "./cadastro";
+import { alteracaoDeBooleanoSchema } from "./schemas";
 
 // "Meu cadastro" (docs/10): o próprio staff completa o que o Eventos precisa. Só os dados dele, decididos no servidor
 // pela sessão (nunca um id vindo do formulário). Rua e número viram coordenada e não ficam gravados (minimização).
@@ -29,7 +30,7 @@ const consumo = z
   });
 
 export const meuCadastroSchema = z
-  .object({
+  .strictObject({
     poloCodigo: z.string().trim().min(1, "Escolha o seu polo.").max(10),
     sexo: z.enum(["F", "M"] satisfies Sexo[], { message: "Escolha uma opção." }),
     camisetaModelo: z.enum(["CAMISETA", "BABY_LOOK"] satisfies ModeloDeCamiseta[], { message: "Escolha o modelo." }),
@@ -56,6 +57,9 @@ export const meuCadastroSchema = z
       .transform((valor) => (valor?.trim() ? Number(valor) : null))
       .pipe(z.number().int("Use um número inteiro.").min(1, "De 1 a 8 lugares.").max(8, "De 1 a 8 lugares.").nullable()),
     consumoKmL: consumo,
+    possuiCamiseta: alteracaoDeBooleanoSchema.optional(),
+    fezConfronto: alteracaoDeBooleanoSchema.optional(),
+    temCnpj: alteracaoDeBooleanoSchema.optional(),
   })
   .superRefine((dados, contexto) => {
     if (dados.temCarro === "SIM" && dados.lugares === null) {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { type FormEvent, startTransition, useActionState, useState } from "react";
 
 import { Seletor } from "@/app/(time)/_componentes/ui/seletor";
 
@@ -17,6 +17,9 @@ export type ValoresDoMeuCadastro = {
   uf: string | null;
   temLocalizacao: boolean;
   veiculo: { lugares: number; consumoKmL: number | null } | null;
+  possuiCamiseta: boolean | null;
+  fezConfronto: boolean | null;
+  temCnpj: boolean | null;
 };
 
 export type OpcoesDoMeuCadastro = { polos: { codigo: string; nome: string }[]; funcoes: { id: string; nome: string }[] };
@@ -29,6 +32,14 @@ const AVISO_DA_LOCALIZACAO: Record<string, string> = {
   NAO_ENCONTRADA: "Não achamos esse endereço no mapa. Confira rua, número e CEP e salve de novo.",
   INDISPONIVEL: "O mapa não respondeu agora. O resto foi salvo; tente salvar de novo mais tarde para calcular a localização.",
 };
+
+const BOOLEANOS = ["possuiCamiseta", "fezConfronto", "temCnpj"] as const;
+
+function codigoDoBooleano(valor: boolean | null): "true" | "false" | "null" {
+  if (valor === true) return "true";
+  if (valor === false) return "false";
+  return "null";
+}
 
 const MODELOS_DE_CAMISETA = [
   { valor: "CAMISETA", rotulo: "Camiseta" },
@@ -52,6 +63,28 @@ export function FormularioDoMeuCadastro({ valores, opcoes }: { valores: ValoresD
   const habilitadas = new Set(valores.funcoes.filter((funcao) => funcao.nivel === "HABILITADO").map((funcao) => funcao.funcaoId));
   const marcadas = new Set(valores.funcoes.map((funcao) => funcao.funcaoId));
 
+  function aoEnviar(evento: FormEvent<HTMLFormElement>) {
+    evento.preventDefault();
+    const form = evento.currentTarget;
+    const religar: HTMLInputElement[] = [];
+    for (const campo of BOOLEANOS) {
+      const antes = form.elements.namedItem(`${campo}[antes]`);
+      const depois = form.elements.namedItem(`${campo}[depois]`);
+      const marcado = depois instanceof RadioNodeList ? depois.value : depois instanceof HTMLInputElement ? depois.value : "";
+      if (antes instanceof HTMLInputElement && antes.value === marcado) {
+        antes.disabled = true;
+        religar.push(antes);
+        for (const radio of form.querySelectorAll<HTMLInputElement>(`input[name="${campo}[depois]"]`)) {
+          radio.disabled = true;
+          religar.push(radio);
+        }
+      }
+    }
+    const dados = new FormData(form);
+    for (const campo of religar) campo.disabled = false;
+    startTransition(() => enviar(dados));
+  }
+
   // ViaCEP no navegador: só completa os campos; quem vale é o que a pessoa enviar.
   async function buscarCep(valor: string) {
     const cep = valor.replace(/\D/g, "");
@@ -73,7 +106,7 @@ export function FormularioDoMeuCadastro({ valores, opcoes }: { valores: ValoresD
   }
 
   return (
-    <form action={enviar} className="cadastro-form" noValidate>
+    <form onSubmit={aoEnviar} className="cadastro-form" noValidate>
       <fieldset>
         <legend>Onde você atua</legend>
         <div className="login-campo">
@@ -140,6 +173,35 @@ export function FormularioDoMeuCadastro({ valores, opcoes }: { valores: ValoresD
             <Erro erros={erros} campo="camisetaTamanho" />
           </div>
         </div>
+        {(
+          [
+            ["possuiCamiseta", "Já tem a camiseta do staff", valores.possuiCamiseta],
+            ["fezConfronto", "Fez o Confronto", valores.fezConfronto],
+            ["temCnpj", "Tem CNPJ", valores.temCnpj],
+          ] as const
+        ).map(([nome, rotulo, valor]) => {
+          const atual = codigoDoBooleano(valor);
+          return (
+            <div key={nome} className="login-campo">
+              <span>{rotulo}</span>
+              <input type="hidden" name={`${nome}[antes]`} value={atual} />
+              <div className="cadastro-opcoes">
+                {(
+                  [
+                    ["true", "Sim"],
+                    ["false", "Não"],
+                    ["null", "—"],
+                  ] as const
+                ).map(([opcao, texto]) => (
+                  <label key={opcao} className="cadastro-opcao">
+                    <input type="radio" name={`${nome}[depois]`} value={opcao} defaultChecked={atual === opcao} />
+                    {texto}
+                  </label>
+                ))}
+              </div>
+            </div>
+          );
+        })}
       </fieldset>
 
       <fieldset>

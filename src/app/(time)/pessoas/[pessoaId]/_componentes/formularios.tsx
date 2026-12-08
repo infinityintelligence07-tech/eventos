@@ -24,7 +24,7 @@ import { definirFuncoesAcao, salvarCoordenadasAcao, salvarPerfilAcao, salvarVeic
 /** Envia por onSubmit (`enviar`) para o React não limpar o formulário: no erro, o valor digitado fica. */
 function useFormulario(acao: AcaoDoFormulario) {
   const { estado, enviar, pendente } = useAcao(acao);
-  return { aoEnviar: enviar, pendente, campos: estado.ok ? undefined : estado.campos };
+  return { aoEnviar: enviar, pendente, estado, campos: estado.ok ? undefined : estado.campos };
 }
 
 /** Todo cartão salva com "Salvar + o nome do cartão". */
@@ -49,7 +49,19 @@ const SIM_NAO: OpcaoDoCampo[] = [
   { valor: "NAO", rotulo: "Não" },
 ];
 
-const simNao = (valor: boolean | null) => (valor === null ? "" : valor ? "SIM" : "NAO");
+const BOOLEANOS = ["possuiCamiseta", "fezConfronto", "temCnpj"] as const;
+
+const OPCOES_DO_PATCH: OpcaoDoCampo[] = [
+  { valor: "true", rotulo: "Sim" },
+  { valor: "false", rotulo: "Não" },
+  { valor: "null", rotulo: "—" },
+];
+
+function codigoDoBooleano(valor: boolean | null): "true" | "false" | "null" {
+  if (valor === true) return "true";
+  if (valor === false) return "false";
+  return "null";
+}
 
 export type FuncaoDisponivel = { id: string; nome: string };
 export type FuncaoAtual = { funcaoId: string; nivel: "TRAINEE" | "HABILITADO" };
@@ -237,11 +249,27 @@ export function FormularioDePerfil({
   opcoes: { sexos: OpcaoDoCampo[]; modelos: OpcaoDoCampo[]; tamanhos: OpcaoDoCampo[] };
   somenteLeitura: boolean;
 }) {
-  const { aoEnviar, pendente, campos } = useFormulario(salvarPerfilAcao);
+  const { aoEnviar, pendente, campos, estado } = useFormulario(salvarPerfilAcao);
+
+  function aoEnviarPerfil(evento: FormEvent<HTMLFormElement>) {
+    const form = evento.currentTarget;
+    const religar: HTMLInputElement[] = [];
+    for (const campo of BOOLEANOS) {
+      const antes = form.elements.namedItem(`${campo}[antes]`);
+      const depois = form.elements.namedItem(`${campo}[depois]`);
+      if (antes instanceof HTMLInputElement && depois instanceof HTMLInputElement && antes.value === depois.value) {
+        antes.disabled = true;
+        depois.disabled = true;
+        religar.push(antes, depois);
+      }
+    }
+    aoEnviar(evento);
+    for (const campo of religar) campo.disabled = false;
+  }
 
   return (
     <Cartao id="perfil" titulo="Camiseta e experiência">
-      <form onSubmit={aoEnviar} aria-labelledby="perfil-titulo" className="flex flex-col gap-3">
+      <form onSubmit={aoEnviarPerfil} aria-labelledby="perfil-titulo" className="flex flex-col gap-3">
         <input type="hidden" name="pessoaId" value={pessoaId} />
         <CampoDeSelecao
           nome="sexo"
@@ -256,9 +284,23 @@ export function FormularioDePerfil({
           <CampoDeSelecao nome="camisetaModelo" rotulo="Modelo" vazio="—" opcoes={opcoes.modelos} valorInicial={perfil.camisetaModelo ?? ""} erros={campos?.camisetaModelo} />
           <CampoDeSelecao nome="camisetaTamanho" rotulo="Tamanho" vazio="—" opcoes={opcoes.tamanhos} valorInicial={perfil.camisetaTamanho ?? ""} erros={campos?.camisetaTamanho} />
         </div>
-        <CampoDeSelecao nome="possuiCamiseta" rotulo="Já tem a camiseta do staff" vazio="—" opcoes={SIM_NAO} valorInicial={simNao(perfil.possuiCamiseta)} />
-        <CampoDeSelecao nome="fezConfronto" rotulo="Fez o Confronto" vazio="—" opcoes={SIM_NAO} valorInicial={simNao(perfil.fezConfronto)} />
-        <CampoDeSelecao nome="temCnpj" rotulo="Tem CNPJ" vazio="—" opcoes={SIM_NAO} valorInicial={simNao(perfil.temCnpj)} />
+        {(
+          [
+            ["possuiCamiseta", "Já tem a camiseta do staff", perfil.possuiCamiseta],
+            ["fezConfronto", "Fez o Confronto", perfil.fezConfronto],
+            ["temCnpj", "Tem CNPJ", perfil.temCnpj],
+          ] as const
+        ).map(([nome, rotulo, valor]) => (
+          <div key={nome}>
+            <input type="hidden" name={`${nome}[antes]`} value={codigoDoBooleano(valor)} />
+            <CampoDeSelecao nome={`${nome}[depois]`} rotulo={rotulo} opcoes={OPCOES_DO_PATCH} valorInicial={codigoDoBooleano(valor)} />
+          </div>
+        ))}
+        {!estado.ok && (
+          <p role="alert" className="text-[14px] text-[var(--ds-red-deep)]">
+            {estado.erro}
+          </p>
+        )}
         <Salvar somenteLeitura={somenteLeitura} pendente={pendente}>
           Salvar camiseta e experiência
         </Salvar>
