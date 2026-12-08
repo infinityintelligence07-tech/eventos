@@ -64,6 +64,14 @@ function codigoDoBooleano(valor: boolean | null): "true" | "false" | "null" {
   return "null";
 }
 
+function aceitoNoFormulario(form: HTMLFormElement, campo: (typeof BOOLEANOS)[number], atual: boolean | null): boolean | null {
+  const depois = form.elements.namedItem(`${campo}[depois]`);
+  const marcado = depois instanceof RadioNodeList ? depois.value : "";
+  if (marcado === "true") return true;
+  if (marcado === "false") return false;
+  return atual;
+}
+
 export function FieldsetDoBooleano({
   nome,
   rotulo,
@@ -302,12 +310,23 @@ export function FormularioDePerfil({
     fezConfronto: perfil.fezConfronto,
     temCnpj: perfil.temCnpj,
   });
+  const [mostrado, setMostrado] = useState(antes);
 
   const antesVisto = useRef(antes);
   antesVisto.current = antes;
 
   useEffect(() => {
     if (estado.ok) {
+      const form = formRef.current;
+      if (form) {
+        const aceitos = {
+          possuiCamiseta: aceitoNoFormulario(form, "possuiCamiseta", antesVisto.current.possuiCamiseta),
+          fezConfronto: aceitoNoFormulario(form, "fezConfronto", antesVisto.current.fezConfronto),
+          temCnpj: aceitoNoFormulario(form, "temCnpj", antesVisto.current.temCnpj),
+        };
+        setAntes(aceitos);
+        setMostrado(aceitos);
+      }
       setNotas({});
       return;
     }
@@ -375,12 +394,12 @@ export function FormularioDePerfil({
             ["fezConfronto", "Fez o Confronto?", perfil.fezConfronto],
             ["temCnpj", "Tem CNPJ?", perfil.temCnpj],
           ] as const
-        ).map(([nome, rotulo, valor]) => (
+        ).map(([nome, rotulo]) => (
           <FieldsetDoBooleano
-            key={nome}
+            key={`${nome}-${codigoDoBooleano(mostrado[nome])}`}
             nome={nome}
             rotulo={rotulo}
-            valor={valor}
+            valor={mostrado[nome]}
             antes={antes[nome]}
             ajuda={AJUDA_DO_BOOLEANO[nome]}
             somenteLeitura={somenteLeitura}

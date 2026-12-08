@@ -43,6 +43,14 @@ function codigoDoBooleano(valor: boolean | null): "true" | "false" | "null" {
   return "null";
 }
 
+function aceitoNoFormulario(form: HTMLFormElement, campo: (typeof BOOLEANOS)[number], atual: boolean | null): boolean | null {
+  const depois = form.elements.namedItem(`${campo}[depois]`);
+  const marcado = depois instanceof RadioNodeList ? depois.value : "";
+  if (marcado === "true") return true;
+  if (marcado === "false") return false;
+  return atual;
+}
+
 const MODELOS_DE_CAMISETA = [
   { valor: "CAMISETA", rotulo: "Camiseta" },
   { valor: "BABY_LOOK", rotulo: "Baby look" },
@@ -114,6 +122,7 @@ export function FormularioDoMeuCadastro({ valores, opcoes }: { valores: ValoresD
     fezConfronto: valores.fezConfronto,
     temCnpj: valores.temCnpj,
   });
+  const [mostrado, setMostrado] = useState(antes);
   const [temCarro, setTemCarro] = useState(valores.veiculo ? "SIM" : "NAO");
   const [endereco, setEndereco] = useState({ cep: valores.cep ?? "", logradouro: "", bairro: "", cidade: valores.cidade ?? "", uf: valores.uf ?? "" });
   const erros = resultado && !resultado.ok ? resultado.erros : undefined;
@@ -125,6 +134,16 @@ export function FormularioDoMeuCadastro({ valores, opcoes }: { valores: ValoresD
   useEffect(() => {
     if (!resultado) return;
     if (resultado.ok) {
+      const form = formRef.current;
+      if (form) {
+        const aceitos = {
+          possuiCamiseta: aceitoNoFormulario(form, "possuiCamiseta", antesVisto.current.possuiCamiseta),
+          fezConfronto: aceitoNoFormulario(form, "fezConfronto", antesVisto.current.fezConfronto),
+          temCnpj: aceitoNoFormulario(form, "temCnpj", antesVisto.current.temCnpj),
+        };
+        setAntes(aceitos);
+        setMostrado(aceitos);
+      }
       setNotas({});
       return;
     }
@@ -264,9 +283,10 @@ export function FormularioDoMeuCadastro({ valores, opcoes }: { valores: ValoresD
           </div>
         </div>
         <GrupoSimNao
+          key={`possuiCamiseta-${codigoDoBooleano(mostrado.possuiCamiseta)}`}
           nome="possuiCamiseta"
           rotulo="Já tem a camiseta do staff?"
-          valor={valores.possuiCamiseta}
+          valor={mostrado.possuiCamiseta}
           antes={antes.possuiCamiseta}
           ajuda="O time também pode corrigir esta informação."
           erro={erros?.possuiCamiseta}
@@ -277,18 +297,20 @@ export function FormularioDoMeuCadastro({ valores, opcoes }: { valores: ValoresD
       <fieldset>
         <legend>Confronto e CNPJ</legend>
         <GrupoSimNao
+          key={`fezConfronto-${codigoDoBooleano(mostrado.fezConfronto)}`}
           nome="fezConfronto"
           rotulo="Fez o Confronto?"
-          valor={valores.fezConfronto}
+          valor={mostrado.fezConfronto}
           antes={antes.fezConfronto}
           ajuda="O time também pode corrigir esta informação."
           erro={erros?.fezConfronto}
           nota={"fezConfronto" in notas ? notas.fezConfronto : undefined}
         />
         <GrupoSimNao
+          key={`temCnpj-${codigoDoBooleano(mostrado.temCnpj)}`}
           nome="temCnpj"
           rotulo="Tem CNPJ?"
-          valor={valores.temCnpj}
+          valor={mostrado.temCnpj}
           antes={antes.temCnpj}
           ajuda="Só diga se tem. Não digite o número aqui."
           erro={erros?.temCnpj}

@@ -13,6 +13,14 @@ vi.mock("./acoes", () => ({
 
 instalarDomMinimo();
 
+function marcar(form: { querySelectorAll: (seletor: string) => { value: string; checked: boolean }[] }, nome: string, valor: string) {
+  for (const campo of form.querySelectorAll(`input[name="${nome}"]`)) campo.checked = campo.value === valor;
+}
+
+function marcado(form: { querySelectorAll: (seletor: string) => { value: string; checked: boolean }[] }, nome: string, valor: string) {
+  return form.querySelectorAll(`input[name="${nome}"]`).some((campo) => campo.value === valor && campo.checked);
+}
+
 const atuais = { possuiCamiseta: false as const, fezConfronto: false as const, temCnpj: true as const };
 
 describe("segundo Salvar do Meu cadastro depois do 409", () => {
@@ -20,6 +28,7 @@ describe("segundo Salvar do Meu cadastro depois do 409", () => {
     cena.acao.mockReset();
     cena.acao
       .mockResolvedValueOnce({ ok: false, codigo: "CONFLITO", mensagem: "conflito", atuais })
+      .mockResolvedValueOnce({ ok: true, localizacao: "MANTIDA" })
       .mockResolvedValueOnce({ ok: true, localizacao: "MANTIDA" });
   });
 
@@ -49,6 +58,7 @@ describe("segundo Salvar do Meu cadastro depois do 409", () => {
       );
     });
     const form = formularioNaTela();
+    marcar(form, "possuiCamiseta[depois]", "true");
     await dispararSubmit(form);
     expect(textoDo("possuiCamiseta-estado")).toBe("No cadastro agora: Não");
     expect(textoDo("possuiCamiseta-estado")).not.toContain("não informado");
@@ -58,6 +68,13 @@ describe("segundo Salvar do Meu cadastro depois do 409", () => {
     expect(segundo.get("fezConfronto[antes]")).toBe("false");
     expect(segundo.get("temCnpj[antes]")).toBe("true");
     expect(cena.acao).toHaveBeenCalledTimes(2);
+    expect(textoDo("possuiCamiseta-estado")).not.toContain("não informado");
+    expect(marcado(form, "possuiCamiseta[depois]", "true")).toBe(true);
+    marcar(form, "possuiCamiseta[depois]", "false");
+    await dispararSubmit(form);
+    const terceiro = cena.acao.mock.calls[2]?.[1] as { get: (nome: string) => string | null };
+    expect(terceiro.get("possuiCamiseta[antes]")).toBe("true");
+    expect(cena.acao).toHaveBeenCalledTimes(3);
     expect(textoDo("possuiCamiseta-estado")).not.toContain("No cadastro agora");
     raiz.unmount();
   });
