@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 import { Client } from "pg";
@@ -16,14 +16,26 @@ const PASTA = "/tmp/pg-guarda-destino";
 const DADOS = path.join(PASTA, "dados");
 const SOCKET = path.join(PASTA, "socket");
 
+function pastasDoPostgres(): string[] {
+  const pastas: string[] = [];
+  if (process.env.PG_BIN) pastas.push(process.env.PG_BIN);
+  const raiz = "/usr/lib/postgresql";
+  if (existsSync(raiz)) {
+    const versoes = readdirSync(raiz).filter((nome) => existsSync(path.join(raiz, nome, "bin"))).sort().reverse();
+    for (const versao of versoes) pastas.push(path.join(raiz, versao, "bin"));
+  }
+  pastas.push("/usr/bin", "/usr/local/bin");
+  return pastas;
+}
+
 function binario(nome: string): string {
-  const pastas = [process.env.PG_BIN, "/usr/lib/postgresql/17/bin", "/usr/lib/postgresql/16/bin", "/usr/lib/postgresql/15/bin", "/usr/bin"].filter(
-    (pasta): pasta is string => Boolean(pasta),
-  );
-  for (const pasta of pastas) {
+  for (const pasta of pastasDoPostgres()) {
     const caminho = path.join(pasta, nome);
     if (existsSync(caminho)) return caminho;
   }
+  const busca = spawnSync("find", ["/usr/lib/postgresql", "/usr/bin", "/usr/local/bin", "-name", nome, "-type", "f"], { encoding: "utf8" });
+  const achado = busca.stdout.split("\n").map((linha) => linha.trim()).find((linha) => linha.endsWith(`/${nome}`));
+  if (achado && existsSync(achado)) return achado;
   throw new Error(`Não achei ${nome}.`);
 }
 
@@ -87,14 +99,14 @@ describe("guarda do destino num Postgres efêmero", () => {
     const criado = spawnSync(initdb, ["-D", DADOS, "-U", "postgres", "--auth=scram-sha-256", `--pwfile=${path.join(PASTA, "pw")}`, "-E", "UTF8", "--no-locale"], {
       encoding: "utf8",
     });
-    if (criado.status !== 0) throw new Error("initdb do teste falhou.");
+    if (criado.status !== 0) throw new Error(`initdb do teste falhou.\n${criado.stdout}\n${criado.stderr}`);
     writeFileSync(
       path.join(DADOS, "postgresql.conf"),
       `listen_addresses = '127.0.0.1'\nport = ${PORTA}\nunix_socket_directories = '${SOCKET}'\n`,
       { flag: "a" },
     );
     const subiu = spawnSync(pgCtl, ["-D", DADOS, "-l", path.join(PASTA, "postgres.log"), "-w", "start"], { encoding: "utf8" });
-    if (subiu.status !== 0) throw new Error("pg_ctl do teste falhou.");
+    if (subiu.status !== 0) throw new Error(`pg_ctl do teste falhou.\n${subiu.stdout}\n${subiu.stderr}`);
   }, 60_000);
 
   afterAll(() => {
