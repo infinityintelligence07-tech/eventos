@@ -25,6 +25,7 @@ BEGIN
     EXECUTE format('DROP POLICY %I ON eventos.%I', politica.policyname, politica.tablename);
   END LOOP;
 END $$;
+DROP FUNCTION IF EXISTS eventos.seed_precheck();
 DROP POLICY IF EXISTS seed_item_leitura_app ON eventos.seed_item;
 REVOKE SELECT ON eventos.seed_item FROM app_eventos, app_eventos_worker;
 DROP TABLE eventos.seed_item;
@@ -33,3 +34,8 @@ REVOKE ALL ON SCHEMA eventos FROM app_eventos_seed;
 REVOKE EXECUTE ON FUNCTION public.uuid_v7() FROM app_eventos_seed;
 DROP OWNED BY app_eventos_seed;
 DROP ROLE app_eventos_seed;
+-- Dono da pré-checagem: DROP OWNED também retira os GRANTs e as políticas que o GH deu em core/sensivel (o arquivo .down do GH faz o mesmo de forma explícita).
+REVOKE ALL ON ALL TABLES IN SCHEMA eventos FROM app_eventos_seed_precheck;
+REVOKE ALL ON SCHEMA eventos FROM app_eventos_seed_precheck;
+DROP OWNED BY app_eventos_seed_precheck;
+DROP ROLE app_eventos_seed_precheck;
