@@ -107,6 +107,10 @@ alguém numa escala e confira que salvou; entre como Staff e veja o "Meu cadastr
 - **Quem entra como quem:** Líder (aprova escala, reabre, muda regras), Time A e Time B (montam, registram, auditam; dois
   para testar "quem registrou não audita"), Staff (só o "Meu cadastro") e "sem perfil" (tela Sem acesso).
 
+## Teste da guarda de produção
+
+`src/fluxos/_base/__tests__/producao.integracao.test.ts` entra de verdade com o papel `app_eventos` (a senha vem de `.banco-local/`, gerada pelo `banco:local`). A migration `0005` cria esse papel **sem** `LOGIN`. Fora do CI, se `pg_roles.rolcanlogin` é falso, ou se a conexão devolve `28P01` (senha recusada), o teste pula com a mensagem `app_eventos sem LOGIN no ambiente de teste; pulando`. No CI (`CI=true`) o mesmo caso falha o teste: a guarda de produção não pode ser pulada. Outro erro da conexão continua falhando o teste. Sem `TEST_DATABASE_URL` a suíte não roda. Sem o arquivo de senha e fora do CI, a suíte também não conecta.
+
 ## O que este ambiente não é
 
 - Não tem pessoas reais, PIX, CPF nem endereço: só os eventos, locais e polos vêm da produção.

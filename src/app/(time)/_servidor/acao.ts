@@ -44,7 +44,7 @@ export async function executarAcao<S extends z.ZodType>(
   form: FormData,
   schema: S,
   permissao: Permissao,
-  trabalho: (dados: z.output<S>, ator: Ator) => Promise<string | void>,
+  trabalho: (dados: z.output<S>, ator: Ator) => Promise<string | void | ResultadoAcao>,
 ): Promise<ResultadoAcao> {
   // Antes do formulário: quem não pode agir não faz o servidor ler e validar a entrada.
   const autorizacao = await autorizar(permissao);
@@ -55,8 +55,9 @@ export async function executarAcao<S extends z.ZodType>(
   if (!lido.ok) return lido;
 
   try {
-    const mensagem = await trabalho(lido.dados, ator);
-    return mensagem ? { ok: true, mensagem } : { ok: true };
+    const devolvido = await trabalho(lido.dados, ator);
+    if (devolvido && typeof devolvido === "object") return devolvido;
+    return devolvido ? { ok: true, mensagem: devolvido } : { ok: true };
   } catch (erro: unknown) {
     unstable_rethrow(erro);
     return { ok: false, erro: mensagemDoErro(erro) };

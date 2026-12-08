@@ -21,6 +21,7 @@ npm run sync:turmas:local     # o mesmo, gravando só no banco local (a produç�
 npm run sync:colaboradores    # sincroniza as contas do IAM Control uma vez (login, time e staff; docs/10)
 npm run lint && npm run typecheck && npm test
 TEST_DATABASE_URL=local npm test   # inclui integração, no Postgres do banco:local (senha lida de .banco-local/)
+# Sem esse arquivo, a guarda de produção usa TEST_APP_EVENTOS_URL (veja .env.example). O CI já define.
 ```
 
 ## Desenvolvimento local (banco de teste)
@@ -119,11 +120,28 @@ Regras puras já prontas, com testes:
 
 Os testes leem os tipos de evento e os modelos de copy direto da migration `0002`, então um dado inicial inválido quebra o CI.
 
+A guarda de produção (`src/fluxos/_base/__tests__/producao.integracao.test.ts`) entra como `app_eventos`.
+No `banco:local`, a senha fica em `.banco-local/credenciais.json`. Sem o arquivo, `TEST_APP_EVENTOS_URL` aponta para
+o mesmo papel num Postgres só de teste em `127.0.0.1` (no CI o valor é literal no workflow, não é secret do GitHub).
+A senha não é a do usuário `postgres`, nem a `TESTE_SENHA_DO_APP`, nem senha de produção. Sem arquivo e sem essa URL,
+a guarda fica de fora.
+
 Testes de integração (`*.integracao.test.ts`) rodam com `TEST_DATABASE_URL`: criam um banco descartável com a
 estrutura do GH (`src/test/fixtures/gh-schema.sql`, gerada por `pg_dump --schema-only` das migrations do GH-System)
 e aplicam as migrations do Eventos e a proposta de acesso do GH por cima. Regere a fixture quando o GH mudar `core` ou
 as tabelas de evento. `TEST_DATABASE_URL=local` usa o Postgres do `banco:local`; `BancoDeTeste.comoPapel` roda SQL como
 `app_eventos`/`app_eventos_leitura`/`app_eventos_copia` (grants e RLS de verdade).
+
+## Camiseta, Confronto e CNPJ (ADR 0015, em revisão)
+
+O staff, no Meu cadastro, e o time, na ficha com `pessoas.editar`, gravam `possui_camiseta`, `fez_confronto` e `tem_cnpj`
+por PATCH: só o campo alterado, `{ antes, depois }`. O `UPDATE` compara com `IS NOT DISTINCT FROM`. Zero linhas vira 409
+e a transação desfaz (inclusive o `registro_acao`). O aviso do titular fala "o seu cadastro"; o do time fala "o cadastro
+de {nome}" (sem nome, "o cadastro desta pessoa"). O 409 devolve só o sim/não atual desses três campos, para atualizar o
+`antes` sem apagar o rascunho, e só a quem já pode ver a ficha (o titular, ou quem tem `pessoas.editar`). `antes` igual a
+`depois` não grava e não registra. O registro leva só o nome do campo. `atualizado_em` não serve de versão. No Meu
+cadastro o `pessoa_id` sai da sessão (`staffDaIdentidade`), nunca do corpo. Não há rota HTTP: o contrato é o das server
+actions. A borda chama `patchDosBooleanosSchema`: corpo vazio e campo desconhecido são recusados (422). Omitir um booleano não é corpo vazio: significa não mexer nele.
 
 ## Deploy (EasyPanel)
 

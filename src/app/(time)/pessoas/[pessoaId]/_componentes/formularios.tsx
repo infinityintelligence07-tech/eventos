@@ -1,7 +1,7 @@
 "use client";
 
 import { ChevronUp, MapPin, MapPinned, Plus } from "lucide-react";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 
 import {
   type AcaoDoFormulario,
@@ -16,6 +16,7 @@ import {
   type OpcaoDoCampo,
   useAcao,
 } from "@/app/(time)/_componentes/ui";
+import { descritoDoGrupo, textoNoCadastroAgora } from "@/app/(time)/_componentes/ui/grupo-sim-nao";
 
 import { definirFuncoesAcao, salvarCoordenadasAcao, salvarPerfilAcao, salvarVeiculoAcao } from "../acoes";
 
@@ -24,7 +25,7 @@ import { definirFuncoesAcao, salvarCoordenadasAcao, salvarPerfilAcao, salvarVeic
 /** Envia por onSubmit (`enviar`) para o React não limpar o formulário: no erro, o valor digitado fica. */
 function useFormulario(acao: AcaoDoFormulario) {
   const { estado, enviar, pendente } = useAcao(acao);
-  return { aoEnviar: enviar, pendente, campos: estado.ok ? undefined : estado.campos };
+  return { aoEnviar: enviar, pendente, estado, campos: estado.ok ? undefined : estado.campos };
 }
 
 /** Todo cartão salva com "Salvar + o nome do cartão". */
@@ -49,7 +50,70 @@ const SIM_NAO: OpcaoDoCampo[] = [
   { valor: "NAO", rotulo: "Não" },
 ];
 
-const simNao = (valor: boolean | null) => (valor === null ? "" : valor ? "SIM" : "NAO");
+const BOOLEANOS = ["possuiCamiseta", "fezConfronto", "temCnpj"] as const;
+
+const AJUDA_DO_BOOLEANO = {
+  possuiCamiseta: "A própria pessoa também pode corrigir.",
+  fezConfronto: "A própria pessoa também pode corrigir.",
+  temCnpj: "Só diga se tem. Não digite o número aqui.",
+} as const;
+
+function codigoDoBooleano(valor: boolean | null): "true" | "false" | "null" {
+  if (valor === true) return "true";
+  if (valor === false) return "false";
+  return "null";
+}
+
+function aceitoNoFormulario(form: HTMLFormElement, campo: (typeof BOOLEANOS)[number], atual: boolean | null): boolean | null {
+  const depois = form.elements.namedItem(`${campo}[depois]`);
+  const marcado = depois instanceof RadioNodeList ? depois.value : "";
+  if (marcado === "true") return true;
+  if (marcado === "false") return false;
+  return atual;
+}
+
+export function FieldsetDoBooleano({
+  nome,
+  rotulo,
+  valor,
+  ajuda,
+  somenteLeitura,
+  erro,
+  nota,
+  antes = valor,
+}: {
+  nome: string;
+  rotulo: string;
+  valor: boolean | null;
+  ajuda: string;
+  somenteLeitura: boolean;
+  erro?: string;
+  nota?: boolean | null;
+  antes?: boolean | null;
+}) {
+  const estado = nota !== undefined ? textoNoCadastroAgora(nota) : valor === null ? "não informado" : "";
+  return (
+    <fieldset aria-describedby={descritoDoGrupo(nome, erro !== undefined)} aria-invalid={erro ? true : undefined}>
+      <legend className="text-[14px] font-medium text-[var(--ds-label)]">{rotulo}</legend>
+      <p id={`${nome}-estado`} className="text-[12px] text-[var(--ds-label-2)]" hidden={estado === "" ? true : undefined}>
+        {estado}
+      </p>
+      <input type="hidden" name={`${nome}[antes]`} value={codigoDoBooleano(antes)} />
+      <div className="flex flex-wrap gap-4">
+        <CaixaDeMarcar type="radio" name={`${nome}[depois]`} value="true" rotulo="Sim" defaultChecked={valor === true} disabled={somenteLeitura} />
+        <CaixaDeMarcar type="radio" name={`${nome}[depois]`} value="false" rotulo="Não" defaultChecked={valor === false} disabled={somenteLeitura} />
+      </div>
+      <p id={`${nome}-ajuda`} className="text-[12px] text-[var(--ds-label-2)]">
+        {ajuda}
+      </p>
+      {erro && (
+        <p id={`${nome}-erro`} className="text-[13px] text-[var(--ds-red-deep)]" role="alert">
+          {erro}
+        </p>
+      )}
+    </fieldset>
+  );
+}
 
 export type FuncaoDisponivel = { id: string; nome: string };
 export type FuncaoAtual = { funcaoId: string; nivel: "TRAINEE" | "HABILITADO" };
@@ -237,11 +301,79 @@ export function FormularioDePerfil({
   opcoes: { sexos: OpcaoDoCampo[]; modelos: OpcaoDoCampo[]; tamanhos: OpcaoDoCampo[] };
   somenteLeitura: boolean;
 }) {
-  const { aoEnviar, pendente, campos } = useFormulario(salvarPerfilAcao);
+  const { aoEnviar, pendente, campos, estado } = useFormulario(salvarPerfilAcao);
+  const formRef = useRef<HTMLFormElement>(null);
+  const alertaRef = useRef<HTMLParagraphElement>(null);
+  const [notas, setNotas] = useState<Partial<Record<(typeof BOOLEANOS)[number], boolean | null>>>({});
+  const [antes, setAntes] = useState({
+    possuiCamiseta: perfil.possuiCamiseta,
+    fezConfronto: perfil.fezConfronto,
+    temCnpj: perfil.temCnpj,
+  });
+  const [mostrado, setMostrado] = useState(antes);
+
+  const antesVisto = useRef(antes);
+  antesVisto.current = antes;
+
+  useEffect(() => {
+    if (estado.ok) {
+      const form = formRef.current;
+      if (form) {
+        const aceitos = {
+          possuiCamiseta: aceitoNoFormulario(form, "possuiCamiseta", antesVisto.current.possuiCamiseta),
+          fezConfronto: aceitoNoFormulario(form, "fezConfronto", antesVisto.current.fezConfronto),
+          temCnpj: aceitoNoFormulario(form, "temCnpj", antesVisto.current.temCnpj),
+        };
+        setAntes(aceitos);
+        setMostrado(aceitos);
+      }
+      setNotas({});
+      return;
+    }
+    if (estado.codigo !== "CONFLITO" || !estado.atuais) return;
+    const atuais = estado.atuais;
+    const anterior = antesVisto.current;
+    const notasNovas: Partial<Record<(typeof BOOLEANOS)[number], boolean | null>> = {};
+    let mudou = false;
+    for (const campo of BOOLEANOS) {
+      if (atuais[campo] !== anterior[campo]) {
+        mudou = true;
+        notasNovas[campo] = atuais[campo];
+      }
+    }
+    if (mudou) {
+      setAntes({ ...anterior, ...atuais });
+      setNotas((notasAtuais) => ({ ...notasAtuais, ...notasNovas }));
+    }
+    alertaRef.current?.focus();
+  }, [estado]);
+
+  function aoEnviarPerfil(evento: FormEvent<HTMLFormElement>) {
+    const form = evento.currentTarget;
+    const religar: HTMLInputElement[] = [];
+    for (const campo of BOOLEANOS) {
+      const antes = form.elements.namedItem(`${campo}[antes]`);
+      const depois = form.elements.namedItem(`${campo}[depois]`);
+      const marcado = depois instanceof RadioNodeList ? depois.value : "";
+      const igual = antes instanceof HTMLInputElement && (marcado === "" ? antes.value === "null" : antes.value === marcado);
+      if (igual && antes instanceof HTMLInputElement) {
+        antes.disabled = true;
+        religar.push(antes);
+        if (depois instanceof RadioNodeList) {
+          for (const radio of depois) {
+            radio.disabled = true;
+            religar.push(radio);
+          }
+        }
+      }
+    }
+    aoEnviar(evento);
+    for (const campo of religar) campo.disabled = false;
+  }
 
   return (
     <Cartao id="perfil" titulo="Camiseta e experiência">
-      <form onSubmit={aoEnviar} aria-labelledby="perfil-titulo" className="flex flex-col gap-3">
+      <form ref={formRef} onSubmit={aoEnviarPerfil} aria-labelledby="perfil-titulo" className="flex flex-col gap-3">
         <input type="hidden" name="pessoaId" value={pessoaId} />
         <CampoDeSelecao
           nome="sexo"
@@ -256,9 +388,30 @@ export function FormularioDePerfil({
           <CampoDeSelecao nome="camisetaModelo" rotulo="Modelo" vazio="—" opcoes={opcoes.modelos} valorInicial={perfil.camisetaModelo ?? ""} erros={campos?.camisetaModelo} />
           <CampoDeSelecao nome="camisetaTamanho" rotulo="Tamanho" vazio="—" opcoes={opcoes.tamanhos} valorInicial={perfil.camisetaTamanho ?? ""} erros={campos?.camisetaTamanho} />
         </div>
-        <CampoDeSelecao nome="possuiCamiseta" rotulo="Já tem a camiseta do staff" vazio="—" opcoes={SIM_NAO} valorInicial={simNao(perfil.possuiCamiseta)} />
-        <CampoDeSelecao nome="fezConfronto" rotulo="Fez o Confronto" vazio="—" opcoes={SIM_NAO} valorInicial={simNao(perfil.fezConfronto)} />
-        <CampoDeSelecao nome="temCnpj" rotulo="Tem CNPJ" vazio="—" opcoes={SIM_NAO} valorInicial={simNao(perfil.temCnpj)} />
+        {(
+          [
+            ["possuiCamiseta", "Já tem a camiseta do staff?", perfil.possuiCamiseta],
+            ["fezConfronto", "Fez o Confronto?", perfil.fezConfronto],
+            ["temCnpj", "Tem CNPJ?", perfil.temCnpj],
+          ] as const
+        ).map(([nome, rotulo]) => (
+          <FieldsetDoBooleano
+            key={`${nome}-${codigoDoBooleano(mostrado[nome])}`}
+            nome={nome}
+            rotulo={rotulo}
+            valor={mostrado[nome]}
+            antes={antes[nome]}
+            ajuda={AJUDA_DO_BOOLEANO[nome]}
+            somenteLeitura={somenteLeitura}
+            erro={campos?.[nome]?.[0] ?? campos?.[`${nome}.depois`]?.[0]}
+            nota={nome in notas ? notas[nome] : undefined}
+          />
+        ))}
+        {!estado.ok && (
+          <p ref={alertaRef} tabIndex={-1} role="alert" className="text-[14px] text-[var(--ds-red-deep)]">
+            {estado.erro}
+          </p>
+        )}
         <Salvar somenteLeitura={somenteLeitura} pendente={pendente}>
           Salvar camiseta e experiência
         </Salvar>
