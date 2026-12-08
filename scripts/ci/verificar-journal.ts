@@ -14,6 +14,9 @@ export const PREV_ID_RAIZ = "00000000-0000-0000-0000-000000000000";
 export const COMO_CORRIGIR =
   "Para corrigir: faça rebase na main e rode `drizzle-kit generate` de novo (`npm run db:generate`).";
 
+/** Entrada nova não pode passar disto: um `when` no futuro distante faz o migrator pular as seguintes. */
+export const FOLGA_WHEN_MS = 24 * 60 * 60 * 1000;
+
 export type EntradaJournal = {
   idx: number;
   version?: string;
@@ -60,13 +63,20 @@ export function verificarJournal(entrada: {
   snapshotsBase?: SnapshotElo[];
 }): Relatorio {
   const erros: string[] = [];
-  const base = entrada.base.entries ?? [];
-  const head = entrada.head.entries ?? [];
+  const entriesDaBase = entrada.base && Array.isArray(entrada.base.entries) ? entrada.base.entries : null;
+  if (!entriesDaBase || entriesDaBase.length === 0) {
+    erros.push(
+      "O journal da base não tem a lista `entries` ou ela está vazia. A guarda falha fechada: sem a base, os checks (a) e (d) não rodariam.",
+    );
+    return { ok: false, erros: [...erros, COMO_CORRIGIR] };
+  }
+  const base = entriesDaBase;
 
   if (!Array.isArray(entrada.head.entries)) {
     erros.push("O journal do HEAD não tem a lista `entries`.");
     return { ok: false, erros: [...erros, COMO_CORRIGIR] };
   }
+  const head = entrada.head.entries;
 
   const tagsDaBase = new Map<string, EntradaJournal>();
   for (const item of base) {
@@ -115,18 +125,23 @@ export function verificarJournal(entrada: {
     }
   }
 
-  // (a) entrada nova com when <= maior when da base
+  // (a) entrada nova com when <= maior when da base, ou when acima do teto (agora + 24h)
   const maiorWhenDaBase = base.reduce((maior, item) => (item.when > maior ? item.when : maior), -Infinity);
-  if (base.length > 0 && Number.isFinite(maiorWhenDaBase)) {
-    for (const item of head) {
-      if (tagsDaBase.has(item.tag)) continue;
-      if (item.when <= maiorWhenDaBase) {
-        erros.push(
-          `A entrada nova ${descrever(item)} tem \`when\` menor ou igual ao maior \`when\` da base (${maiorWhenDaBase}). ` +
-            "O drizzle-orm 0.45.4 (pg-core/dialect.js:62) só aplica a migration se o created_at da última aplicada for " +
-            "estritamente menor que esse `when`; do contrário ela é pulada para sempre, sem erro.",
-        );
-      }
+  const tetoWhen = Date.now() + FOLGA_WHEN_MS;
+  for (const item of head) {
+    if (tagsDaBase.has(item.tag)) continue;
+    if (typeof item.when === "number" && Number.isFinite(item.when) && item.when > tetoWhen) {
+      erros.push(
+        `A entrada nova ${descrever(item)} tem \`when\` acima do teto (agora + 24h). ` +
+          "Depois de entrar na main, o drizzle-orm 0.45.4 compara só o created_at da última aplicada e pula as migrations seguintes em silêncio.",
+      );
+    }
+    if (Number.isFinite(maiorWhenDaBase) && item.when <= maiorWhenDaBase) {
+      erros.push(
+        `A entrada nova ${descrever(item)} tem \`when\` menor ou igual ao maior \`when\` da base (${maiorWhenDaBase}). ` +
+          "O drizzle-orm 0.45.4 (pg-core/dialect.js:62) só aplica a migration se o created_at da última aplicada for " +
+          "estritamente menor que esse `when`; do contrário ela é pulada para sempre, sem erro.",
+      );
     }
   }
 
@@ -235,9 +250,22 @@ export function lerSnapshotsDoDiretorio(diretorio: string): SnapshotElo[] {
     });
 }
 
+function afirmarArgumentoDeGit(valor: string, nome: string): void {
+  if (valor.length === 0 || valor.startsWith("-") || valor.includes("\0")) {
+    throw new Error(
+      `${nome} inválido: vazio ou começa com "-". Recusado antes de chamar o git, para não ser interpretado como opção.`,
+    );
+  }
+}
+
 function gitShow(ref: string, caminho: string): string {
+  afirmarArgumentoDeGit(ref, "Ref da base");
+  afirmarArgumentoDeGit(caminho, "Caminho no git");
   try {
-    return execFileSync("git", ["show", `${ref}:${caminho}`], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+    return execFileSync("git", ["show", "--end-of-options", `${ref}:${caminho}`], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+    });
   } catch (erro) {
     const detalhe = erro instanceof Error ? erro.message : String(erro);
     throw new Error(
@@ -247,10 +275,13 @@ function gitShow(ref: string, caminho: string): string {
 }
 
 function gitListar(ref: string, diretorio: string): string[] {
+  afirmarArgumentoDeGit(ref, "Ref da base");
+  afirmarArgumentoDeGit(diretorio, "Diretório no git");
   try {
     // Sem -r, `git ls-tree` de um diretório devolve só o próprio diretório, e a
-    // comparação dos snapshots da base nunca roda.
-    const saida = execFileSync("git", ["ls-tree", "-r", "--name-only", ref, diretorio], {
+    // comparação dos snapshots da base nunca roda. `--end-of-options` impede que ref ou
+    // diretório que comece com "-" vire opção do git.
+    const saida = execFileSync("git", ["ls-tree", "-r", "--name-only", "--end-of-options", ref, diretorio], {
       encoding: "utf8",
       stdio: ["ignore", "pipe", "pipe"],
     });

@@ -49,7 +49,7 @@ Resumo para retomar o trabalho do Sistema Eventos numa conversa nova.
 
 ## Onde paramos
 1. **Sincronização de turmas: feita em 28/10.**
-   - Conexão pelo Session pooler: `aws-1-sa-east-1.pooler.supabase.com:5432`, usuário `postgres.rpnyvqinqdvqwripqlxj`. O host `db.…supabase.co` só tem IPv6 e não conecta daqui.
+   - Conexão pelo Session pooler: `<POOLER_HOST>:5432`, usuário `postgres.<PROJECT_REF>`. O host `db.<PROJECT_REF>.supabase.co` só tem IPv6 e não conecta daqui.
    - Resultado: 893 turmas lidas, 850 eventos, 43 ignoradas, nenhum conflito de código, nenhum polo faltando. Vagas em 53 eventos (ASM e Confronto, 1.005 vagas).
    - Corrigido: turmas de controle do IAM Control (edição CANCELADA, SEM_TURMA, INADIMPLENTE ou JURIDICO, data 31/12/2999) são ignoradas; em turma remarcada, o código fica com a turma ativa.
    - A sincronização leva cerca de 2min30s (uma transação por turma).
