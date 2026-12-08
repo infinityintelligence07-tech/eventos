@@ -20,7 +20,7 @@ describe.skipIf(!TEST_DATABASE_URL)("leitura no papel app_eventos_leitura", () =
   });
 
   it("lê coluna concedida em core.polo e recebe 42501 em core.usuario.telefone", async () => {
-    const leitura = comoLeitura(banco.db);
+    const leitura = banco.db;
     const polos = await leitura.select({ id: polo.id }).from(polo);
     expect(Array.isArray(polos)).toBe(true);
 
