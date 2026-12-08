@@ -31,9 +31,10 @@ export type ResumoColaboradores = {
   /** Nomes de campos devolvidos em `campos`. Nunca valores. */
   campos: string[];
   ignorados: ColaboradorIgnorado[];
-  falhas: { iamControlUserId: number; erro: string }[];
-  /** Segunda 40P01 ou 55P03. Só o índice na lista lida e o SQLSTATE. */
-  falhasDeTrava: { indice: number; codigo: string }[];
+  /** 23505 leva só o código e a constraint. Os outros levam a mensagem já sanitizada por `mensagemDeErro`. */
+  falhas: ({ iamControlUserId: number } & ({ erro: string } | { codigo: "23505"; constraint: string }))[];
+  /** Segunda 40P01 ou 55P03. O id é o `id` da lista do IAM (`iamControlUserId`). */
+  falhasDeTrava: { iamControlUserId: number; codigo: string }[];
   /** 22023 (parâmetro inválido). Fora de `falhas`, para o log não levar a mensagem do banco. */
   parametrosInvalidos: number;
 };
@@ -55,6 +56,19 @@ function resumoVazio(lidos: number): ResumoColaboradores {
     falhasDeTrava: [],
     parametrosInvalidos: 0,
   };
+}
+
+/** Nome da constraint na cadeia do erro do pg. Sem `message` e sem `detail`. */
+function constraintDoErro(cause: unknown): string {
+  const vistos = new Set<unknown>();
+  let atual: unknown = cause;
+  while (atual && typeof atual === "object" && !vistos.has(atual)) {
+    vistos.add(atual);
+    const nome = (atual as { constraint?: unknown }).constraint;
+    if (typeof nome === "string" && nome.length > 0) return nome;
+    atual = atual instanceof Error ? atual.cause : (atual as { cause?: unknown }).cause;
+  }
+  return "desconhecida";
 }
 
 function contar(resumo: ResumoColaboradores, linha: LinhaDaSincronizacao): void {
@@ -92,7 +106,7 @@ export async function sincronizarColaboradores(deps: DependenciasColaboradores):
   const resumo = resumoVazio(resposta.colaboradores.length);
   const campos = new Set<string>();
 
-  for (const [indice, colaborador] of resposta.colaboradores.entries()) {
+  for (const colaborador of resposta.colaboradores) {
     const convertido = planoDoColaborador(colaborador);
     if (!convertido.ok) {
       resumo.ignorados.push({ iamControlUserId: convertido.iamControlUserId, motivo: convertido.motivo });
@@ -105,13 +119,17 @@ export async function sincronizarColaboradores(deps: DependenciasColaboradores):
       for (const campo of linha.campos) campos.add(campo);
       if (convertido.plano.escalavel) resumo.escalaveis += 1;
     } catch (cause: unknown) {
-      // A segunda 40P01/55P03 não para a rodada. A trilha leva o índice e o código; o alerta sai no fim.
+      // A segunda 40P01/55P03 não para a rodada. A trilha leva o id do IAM e o código; o alerta sai no fim.
       if (cause instanceof TentativaEsgotadaError) {
-        resumo.falhasDeTrava.push({ indice, codigo: cause.codigo });
+        resumo.falhasDeTrava.push({ iamControlUserId: colaborador.id, codigo: cause.codigo });
         continue;
       }
       // 22023 é parâmetro inválido. 42501 é permissão: não misturar, e a mensagem do 22023 pode carregar o valor.
-      // 23505 (unique) não ganha nova tentativa: entra em `falhas` com a mensagem do banco e a rodada segue sem lançar.
+      // 23505 não ganha nova tentativa. `falhas` e o log levam o código e a constraint, nunca message nem detail.
+      if (sqlstate(cause) === "23505") {
+        resumo.falhas.push({ iamControlUserId: colaborador.id, codigo: "23505", constraint: constraintDoErro(cause) });
+        continue;
+      }
       if (sqlstate(cause) === "22023") {
         resumo.parametrosInvalidos += 1;
         continue;

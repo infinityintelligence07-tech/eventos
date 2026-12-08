@@ -141,7 +141,7 @@ describe("sincronizarColaboradores", () => {
       throw erroComCodigo("55P03", "canceling statement due to lock timeout: ana@exemplo.test");
     };
     const resumo55 = await rodar([colaborador({ id: 1, email: "ana@exemplo.test" })], duas);
-    expect(resumo55.falhasDeTrava).toEqual([{ indice: 0, codigo: "55P03" }]);
+    expect(resumo55.falhasDeTrava).toEqual([{ iamControlUserId: 1, codigo: "55P03" }]);
     expect(JSON.stringify(resumo55.falhasDeTrava)).not.toContain("ana@exemplo.test");
     expect(() => concluirRodadaDeColaboradores(resumo55)).toThrow(/1 falha/);
   });
@@ -162,32 +162,62 @@ describe("sincronizarColaboradores", () => {
     const resumo = await rodar(lista, repo);
     expect(chamadas).toEqual(["um@exemplo.test", "meio@exemplo.test", "meio@exemplo.test", "tres@exemplo.test"]);
     expect(resumo.criados).toBe(2);
-    expect(resumo.falhasDeTrava).toEqual([{ indice: 1, codigo: "40P01" }]);
+    expect(resumo.falhasDeTrava).toEqual([{ iamControlUserId: 2, codigo: "40P01" }]);
+    const info = vi.spyOn(logger, "info").mockImplementation(() => undefined);
+    const warn = vi.spyOn(logger, "warn").mockImplementation(() => undefined);
     const error = vi.spyOn(logger, "error").mockImplementation(() => undefined);
     expect(() => concluirRodadaDeColaboradores(resumo)).toThrow(/1 falha\(s\) de trava/);
-    const texto = JSON.stringify({ trilha: resumo.falhasDeTrava, log: error.mock.calls, mensagem: "sincronização de colaboradores terminou com 1 falha(s) de trava" });
+    const texto = JSON.stringify([...info.mock.calls, ...warn.mock.calls, ...error.mock.calls]);
     expect(texto).not.toContain("meio@exemplo.test");
     expect(texto).not.toContain("Nome Do Meio");
     expect(texto).not.toContain("11911112222");
     expect(texto).toContain("40P01");
+    expect(texto).toContain("2");
+    info.mockRestore();
+    warn.mockRestore();
     error.mockRestore();
   });
 
-  it("23505 não ganha nova tentativa e a rodada não lança", async () => {
-    // Comportamento atual, diferente da trava: uma tentativa só, a mensagem do banco vai para `falhas`
-    // e a rodada termina sem erro. O pg-boss marca o job como sucesso.
+  it("23505 grava só o código e a constraint, sem mensagem nem detalhe", async () => {
+    // Uma tentativa só. A rodada não lança: o pg-boss marca sucesso. Message e detail ficam de fora.
+    const info = vi.spyOn(logger, "info").mockImplementation(() => undefined);
+    const warn = vi.spyOn(logger, "warn").mockImplementation(() => undefined);
+    const error = vi.spyOn(logger, "error").mockImplementation(() => undefined);
     let vezes = 0;
     const repo = repositorio({});
     repo.salvarColaborador = async () => {
       vezes += 1;
-      throw erroComCodigo("23505", "duplicate key");
+      const causa = Object.assign(new Error("duplicate key value violates unique constraint fulano.teste@exemplo.invalid"), {
+        code: "23505",
+        detail: "Key (email)=(fulano.teste@exemplo.invalid) already exists.",
+        constraint: "usuario_email_unique",
+      });
+      const externo = new Error("Failed query: insert fulano.teste@exemplo.invalid");
+      externo.cause = causa;
+      throw externo;
     };
     const resumo = await rodar([colaborador({ id: 1, email: "ana@exemplo.test" })], repo);
     expect(vezes).toBe(1);
-    expect(resumo.falhas).toEqual([{ iamControlUserId: 1, erro: "falha no banco: duplicate key" }]);
+    expect(resumo.falhas).toEqual([{ iamControlUserId: 1, codigo: "23505", constraint: "usuario_email_unique" }]);
     expect(resumo.falhasDeTrava).toEqual([]);
-    expect(resumo.semMudanca).toBe(0);
     expect(() => concluirRodadaDeColaboradores(resumo)).not.toThrow();
+    const texto = JSON.stringify({ falhas: resumo.falhas, log: [...info.mock.calls, ...warn.mock.calls, ...error.mock.calls] });
+    expect(texto).not.toContain("fulano.teste@exemplo.invalid");
+    expect(texto).toContain("23505");
+    expect(texto).toContain("usuario_email_unique");
+    info.mockRestore();
+    warn.mockRestore();
+    error.mockRestore();
+  });
+
+  it("23505 sem constraint grava desconhecida", async () => {
+    const repo = repositorio({});
+    repo.salvarColaborador = async () => {
+      throw erroComCodigo("23505", "duplicate key fulano.teste@exemplo.invalid");
+    };
+    const resumo = await rodar([colaborador({ id: 4, email: "ana@exemplo.test" })], repo);
+    expect(resumo.falhas).toEqual([{ iamControlUserId: 4, codigo: "23505", constraint: "desconhecida" }]);
+    expect(JSON.stringify(resumo.falhas)).not.toContain("fulano.teste@exemplo.invalid");
   });
 
   it("resultado desconhecido derrubado pelo repositório vira falha, não sucesso", async () => {
@@ -199,7 +229,8 @@ describe("sincronizarColaboradores", () => {
     const resumo = await rodar([colaborador({ id: 1, email: "ana@exemplo.test" })], repo);
     expect(resumo.criados).toBe(0);
     expect(resumo.falhas).toHaveLength(1);
-    expect(resumo.falhas[0]?.erro).toMatch(/fora da lista/);
+    const falha = resumo.falhas[0];
+    expect(falha && "erro" in falha ? falha.erro : "").toMatch(/fora da lista/);
     expect(resumo.parametrosInvalidos).toBe(0);
   });
 });
