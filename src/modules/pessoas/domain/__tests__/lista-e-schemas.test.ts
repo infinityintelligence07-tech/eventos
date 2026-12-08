@@ -113,6 +113,9 @@ describe("schemas da ficha", () => {
     expect(patchDosBooleanosSchema.parse({ possuiCamiseta: { antes: false, depois: true } })).toEqual({
       possuiCamiseta: { antes: false, depois: true },
     });
+    expect(patchDosBooleanosSchema.safeParse({ possuiCamiseta: { antes: true, depois: null } }).success).toBe(false);
+    expect(patchDosBooleanosSchema.safeParse({ possuiCamiseta: { antes: false, depois: "null" } }).success).toBe(false);
+    expect(patchDosBooleanosSchema.safeParse({ temCnpj: { antes: null, depois: null } }).success).toBe(true);
   });
 
   it("funções: ignora caixas desmarcadas, nível padrão habilitado, recusa repetida", () => {

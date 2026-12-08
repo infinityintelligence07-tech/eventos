@@ -1,6 +1,8 @@
 // Resultado das server actions (docs/07 §2.5). Sem dependência de servidor: importável em componente de cliente.
 
-export type ResultadoAcao = { ok: true; mensagem?: string } | { ok: false; erro: string; campos?: Record<string, string[]> };
+export type ResultadoAcao =
+  | { ok: true; mensagem?: string }
+  | { ok: false; erro: string; codigo?: "CONFLITO"; campos?: Record<string, string[]> };
 export type FalhaDaAcao = Extract<ResultadoAcao, { ok: false }>;
 
 /** Estado inicial para useActionState: nenhuma ação rodou ainda (sem mensagem, não mostra toast). */

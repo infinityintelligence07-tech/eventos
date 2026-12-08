@@ -4,16 +4,16 @@ import { revalidatePath } from "next/cache";
 
 import { identidadeDaSessao } from "@/app/(time)/_servidor/usuario-atual";
 import { logger } from "@/core/logging";
-import { mensagemDoErro } from "@/fluxos/_base";
+import { ConflitoDeVersaoError, mensagemDoErro } from "@/fluxos/_base";
 import { salvarMeuCadastro, type SituacaoDaLocalizacao, staffDaIdentidade } from "@/fluxos/pessoas";
-import { meuCadastroSchema } from "@/modules/pessoas";
+import { MENSAGEM_CONFLITO_DO_CADASTRO, meuCadastroSchema } from "@/modules/pessoas";
 
 // "Meu cadastro" (docs/10). Fora do (time): não pede perfil do Eventos, só que o usuário logado seja staff. Quem é
 // sai da sessão a cada envio; nenhum id vem do formulário.
 
 export type ResultadoDoMeuCadastro =
   | { ok: true; localizacao: SituacaoDaLocalizacao }
-  | { ok: false; mensagem: string; erros?: Record<string, string> }
+  | { ok: false; mensagem: string; codigo?: "CONFLITO"; erros?: Record<string, string> }
   | null;
 
 const CAMPOS = ["poloCodigo", "sexo", "camisetaModelo", "camisetaTamanho", "cep", "logradouro", "numero", "bairro", "cidade", "uf", "temCarro", "lugares", "consumoKmL"] as const;
@@ -26,10 +26,12 @@ function patchDosBooleanos(form: FormData): Record<string, { antes: string; depo
     const antes = form.get(`${campo}[antes]`);
     const depois = form.get(`${campo}[depois]`);
     if (antes === null && depois === null) continue;
-    if (typeof antes !== "string" || typeof depois !== "string") {
+    if (typeof antes !== "string") {
       patch[campo] = { antes: "", depois: "" };
       continue;
     }
+    // Sem rádio marcado: continua não informado. Não envia `depois` nulo.
+    if (typeof depois !== "string" || depois === "") continue;
     if (antes === depois) continue;
     patch[campo] = { antes, depois };
   }
@@ -58,6 +60,9 @@ export async function salvarMeuCadastroAcao(_anterior: ResultadoDoMeuCadastro, f
     revalidatePath("/meu-cadastro");
     return { ok: true, localizacao };
   } catch (erro: unknown) {
+    if (erro instanceof ConflitoDeVersaoError) {
+      return { ok: false, codigo: "CONFLITO", mensagem: MENSAGEM_CONFLITO_DO_CADASTRO };
+    }
     logger.error({ componente: "meu-cadastro", erro: erro instanceof Error ? erro.name : "desconhecido" }, "falha ao salvar o cadastro do staff");
     return { ok: false, mensagem: mensagemDoErro(erro) };
   }

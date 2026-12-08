@@ -2,6 +2,8 @@ import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { MENSAGEM_CONFLITO_DO_CADASTRO } from "@/modules/pessoas";
+
 import { salvarMeuCadastroAcao } from "./acoes";
 import PaginaMeuCadastro from "./page";
 
@@ -132,42 +134,31 @@ describe("Meu cadastro", () => {
     expect(html).not.toContain('role="alert"');
   });
 
-  it("os campos confirmados pelo time têm rótulo e o texto de quem confirma", async () => {
-    const html = await htmlDaPagina();
-    expect(html).toContain("<h2>Dados que o time confirma</h2>");
-    expect(html).not.toContain("<h2>Confirmado pelo time</h2>");
-    expect(valorDo(html, "cadastro-possui-camiseta")).toBe("Sim confirmado pelo time");
-    expect(valorDo(html, "cadastro-fez-confronto")).toBe("Não confirmado pelo time");
-    expect(valorDo(html, "cadastro-tem-cnpj")).toBe("Aguardando confirmação do time");
-    expect(valorDo(html, "cadastro-tem-cnpj")).not.toContain("confirmado pelo time");
-    expect(html).toContain('aria-labelledby="cadastro-possui-camiseta"');
-  });
-
-  it("campo do time vazio aguarda confirmação, sem o sufixo", async () => {
+  it("camiseta, Confronto e CNPJ são rádios Sim/Não; nulo mostra não informado e nenhum marcado", async () => {
     cena.cadastro.mockResolvedValue(
       cadastro({
-        perfil: { ...ficha().perfil, possuiCamiseta: null, fezConfronto: undefined, temCnpj: null },
+        perfil: { ...ficha().perfil, possuiCamiseta: null, fezConfronto: null, temCnpj: null },
       }),
     );
     const html = await htmlDaPagina();
-    for (const id of ["cadastro-possui-camiseta", "cadastro-fez-confronto", "cadastro-tem-cnpj"]) {
-      expect(valorDo(html, id)).toBe("Aguardando confirmação do time");
-      expect(valorDo(html, id)).not.toContain("confirmado pelo time");
-    }
-    expect(valorDo(html, "cadastro-nome-social")).toBe("Ana");
-    expect(valorDo(html, "cadastro-telefone")).toBe("(19) 99999-0000");
+    expect(html).toContain("<legend>Camiseta</legend>");
+    expect(html).toContain("<legend>Confronto e CNPJ</legend>");
+    expect(html).toContain("Já tem a camiseta do staff?");
+    expect(html).toContain("Fez o Confronto?");
+    expect(html).toContain("Tem CNPJ?");
+    expect(html).toContain("não informado");
+    expect(html).not.toContain("Dados que o time confirma");
+    expect(html).not.toContain("confirmado pelo time");
+    expect(html).not.toMatch(/type="radio"[^>]*value="null"/);
+    expect(html).not.toMatch(/name="possuiCamiseta\[depois\]"[^>]*checked/);
+    expect(html).toContain('name="possuiCamiseta[antes]" value="null"');
   });
 
-  it("campo do time preenchido mostra sim ou não confirmado pelo time", async () => {
-    cena.cadastro.mockResolvedValue(
-      cadastro({
-        perfil: { ...ficha().perfil, possuiCamiseta: true, fezConfronto: false, temCnpj: true },
-      }),
-    );
+  it("valor já respondido marca Sim ou Não e não oferece voltar a não informado", async () => {
     const html = await htmlDaPagina();
-    expect(valorDo(html, "cadastro-possui-camiseta")).toBe("Sim confirmado pelo time");
-    expect(valorDo(html, "cadastro-fez-confronto")).toBe("Não confirmado pelo time");
-    expect(valorDo(html, "cadastro-tem-cnpj")).toBe("Sim confirmado pelo time");
+    expect(html).toContain('name="possuiCamiseta[depois]" checked="" value="true"');
+    expect(html).toContain('name="fezConfronto[depois]" checked="" value="false"');
+    expect(html).not.toMatch(/type="radio"[^>]*value="null"/);
   });
 
   it("G1 gravado reaparece selecionado", async () => {
@@ -197,7 +188,7 @@ describe("Meu cadastro", () => {
     expect(html).toContain('name="fezConfronto[antes]" value="false"');
     expect(html).toContain('name="temCnpj[antes]" value="null"');
 
-    const { ConflitoDeVersaoError, MENSAGEM_CONFLITO } = await import("@/fluxos/_base");
+    const { ConflitoDeVersaoError } = await import("@/fluxos/_base");
     cena.salvar.mockRejectedValue(new ConflitoDeVersaoError("o cadastro mudou"));
     const form = new FormData();
     for (const [chave, valor] of Object.entries({
@@ -217,7 +208,7 @@ describe("Meu cadastro", () => {
     }
     form.append("funcoes", FUNCAO);
     const resultado = await salvarMeuCadastroAcao(null, form);
-    expect(resultado).toEqual({ ok: false, mensagem: MENSAGEM_CONFLITO });
+    expect(resultado).toEqual({ ok: false, codigo: "CONFLITO", mensagem: MENSAGEM_CONFLITO_DO_CADASTRO });
     expect(resultado && !resultado.ok ? resultado.mensagem : "").not.toMatch(/0193a3f0|antes|depois/);
     expect(cena.salvar).toHaveBeenCalledWith(
       expect.objectContaining({ possuiCamiseta: { antes: false, depois: true } }),

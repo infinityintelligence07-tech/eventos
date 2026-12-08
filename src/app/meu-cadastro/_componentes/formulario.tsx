@@ -47,6 +47,32 @@ const MODELOS_DE_CAMISETA = [
 ];
 const TAMANHOS_DE_CAMISETA = ["PP", "P", "M", "G", "GG", "XG", "G1"].map((tamanho) => ({ valor: tamanho, rotulo: tamanho }));
 
+function GrupoSimNao({ nome, rotulo, valor, ajuda }: { nome: string; rotulo: string; valor: boolean | null; ajuda: string }) {
+  return (
+    <fieldset aria-describedby={`${nome}-ajuda`}>
+      <legend>{rotulo}</legend>
+      {valor === null && <p className="cadastro-ajuda">não informado</p>}
+      <input type="hidden" name={`${nome}[antes]`} value={codigoDoBooleano(valor)} />
+      <div className="cadastro-opcoes">
+        {(
+          [
+            ["true", "Sim"],
+            ["false", "Não"],
+          ] as const
+        ).map(([opcao, texto]) => (
+          <label key={opcao} className="cadastro-opcao">
+            <input type="radio" name={`${nome}[depois]`} value={opcao} defaultChecked={valor === (opcao === "true")} />
+            {texto}
+          </label>
+        ))}
+      </div>
+      <p id={`${nome}-ajuda`} className="cadastro-ajuda">
+        {ajuda}
+      </p>
+    </fieldset>
+  );
+}
+
 function Erro({ erros, campo }: { erros?: Record<string, string>; campo: string }) {
   return erros?.[campo] ? (
     <span className="cadastro-erro" role="alert">
@@ -70,8 +96,10 @@ export function FormularioDoMeuCadastro({ valores, opcoes }: { valores: ValoresD
     for (const campo of BOOLEANOS) {
       const antes = form.elements.namedItem(`${campo}[antes]`);
       const depois = form.elements.namedItem(`${campo}[depois]`);
-      const marcado = depois instanceof RadioNodeList ? depois.value : depois instanceof HTMLInputElement ? depois.value : "";
-      if (antes instanceof HTMLInputElement && antes.value === marcado) {
+      const marcado = depois instanceof RadioNodeList ? depois.value : "";
+      const semResposta = marcado === "";
+      const igual = antes instanceof HTMLInputElement && (semResposta ? antes.value === "null" : antes.value === marcado);
+      if (igual && antes instanceof HTMLInputElement) {
         antes.disabled = true;
         religar.push(antes);
         for (const radio of form.querySelectorAll<HTMLInputElement>(`input[name="${campo}[depois]"]`)) {
@@ -143,6 +171,10 @@ export function FormularioDoMeuCadastro({ valores, opcoes }: { valores: ValoresD
           </div>
           <Erro erros={erros} campo="sexo" />
         </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Camiseta</legend>
         <div className="cadastro-duas-colunas">
           <div className="login-campo">
             <label htmlFor="cadastro-camiseta-modelo">Modelo da camiseta</label>
@@ -173,35 +205,13 @@ export function FormularioDoMeuCadastro({ valores, opcoes }: { valores: ValoresD
             <Erro erros={erros} campo="camisetaTamanho" />
           </div>
         </div>
-        {(
-          [
-            ["possuiCamiseta", "Já tem a camiseta do staff", valores.possuiCamiseta],
-            ["fezConfronto", "Fez o Confronto", valores.fezConfronto],
-            ["temCnpj", "Tem CNPJ", valores.temCnpj],
-          ] as const
-        ).map(([nome, rotulo, valor]) => {
-          const atual = codigoDoBooleano(valor);
-          return (
-            <div key={nome} className="login-campo">
-              <span>{rotulo}</span>
-              <input type="hidden" name={`${nome}[antes]`} value={atual} />
-              <div className="cadastro-opcoes">
-                {(
-                  [
-                    ["true", "Sim"],
-                    ["false", "Não"],
-                    ["null", "—"],
-                  ] as const
-                ).map(([opcao, texto]) => (
-                  <label key={opcao} className="cadastro-opcao">
-                    <input type="radio" name={`${nome}[depois]`} value={opcao} defaultChecked={atual === opcao} />
-                    {texto}
-                  </label>
-                ))}
-              </div>
-            </div>
-          );
-        })}
+        <GrupoSimNao nome="possuiCamiseta" rotulo="Já tem a camiseta do staff?" valor={valores.possuiCamiseta} ajuda="O time também pode corrigir esta informação." />
+      </fieldset>
+
+      <fieldset>
+        <legend>Confronto e CNPJ</legend>
+        <GrupoSimNao nome="fezConfronto" rotulo="Fez o Confronto?" valor={valores.fezConfronto} ajuda="O time também pode corrigir esta informação." />
+        <GrupoSimNao nome="temCnpj" rotulo="Tem CNPJ?" valor={valores.temCnpj} ajuda="Só diga se tem. Não digite o número aqui." />
       </fieldset>
 
       <fieldset>

@@ -38,6 +38,10 @@ export function corpoVazio(patch: object): boolean {
   return Object.keys(patch).length === 0;
 }
 
+/** Texto do 409 nestes três campos (spec de UI, ADR 0015 em revisão). Sem valores. */
+export const MENSAGEM_CONFLITO_DO_CADASTRO =
+  "Outra pessoa alterou o seu cadastro enquanto você editava, então nada foi salvo. Atualizamos a tela com os dados mais recentes e mantivemos o que você digitou. Confira e salve de novo.";
+
 /** Nomes dos campos em que `antes` e `depois` diferem. Campo fora dos três booleanos é recusado. */
 export function alteracoesEfetivas(patch: Partial<Record<CampoBooleano, AlteracaoDeBooleano>>): AlteracaoEfetiva[] {
   const desconhecidos = Object.keys(patch).filter((campo) => !CONHECIDOS.has(campo));

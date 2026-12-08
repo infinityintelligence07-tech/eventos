@@ -67,9 +67,6 @@ export default async function PaginaMeuCadastro() {
           nomeCompleto: ficha.nomeCompleto,
           email: ficha.email,
           telefone: ficha.telefone,
-          possuiCamiseta: ficha.perfil.possuiCamiseta,
-          fezConfronto: ficha.perfil.fezConfronto,
-          temCnpj: ficha.perfil.temCnpj,
         }}
       />
       <FormularioDoMeuCadastro

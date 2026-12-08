@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import type { ModeloDeCamiseta, NivelNaFuncao, Sexo, TamanhoDeCamiseta } from "./cadastro";
-import { CAMPOS_BOOLEANOS, corpoVazio } from "./patch-booleano";
+import { type AlteracaoDeBooleano, alteracoesEfetivas, CampoDesconhecidoError, corpoVazio } from "./patch-booleano";
 
 // Schemas das server actions da ficha (docs/07 §6.5). Campo vazio chega ausente (lerFormulario) e vira null.
 
@@ -29,23 +29,43 @@ const valorDeBooleano = z.union([
   z.enum(["true", "false", "null"]).transform((valor) => (valor === "true" ? true : valor === "false" ? false : null)),
 ]);
 
-/** Um campo do PATCH: o valor que a tela mostrou e o valor novo. */
-export const alteracaoDeBooleanoSchema = z.strictObject({
-  antes: valorDeBooleano,
-  depois: valorDeBooleano,
-});
+/** Um campo do PATCH: o valor que a tela mostrou e o valor novo. Booleano não volta a nulo (422). */
+export const alteracaoDeBooleanoSchema = z
+  .strictObject({
+    antes: valorDeBooleano,
+    depois: valorDeBooleano,
+  })
+  .superRefine((dados, contexto) => {
+    if (typeof dados.antes === "boolean" && dados.depois === null) {
+      contexto.addIssue({ code: "custom", path: ["depois"], message: "Não dá para voltar a não informado." });
+    }
+  });
 
 /**
- * Corpo do PATCH dos três booleanos (ADR 0015, em revisão). Campo desconhecido e corpo vazio são recusados.
- * Embutido na ficha e no Meu cadastro; omitir um campo significa não mexer nele.
+ * Corpo do PATCH dos três booleanos (ADR 0015, em revisão). Campo desconhecido (via `alteracoesEfetivas`)
+ * e corpo vazio são recusados. Omitir um campo significa não mexer nele.
  */
 export const patchDosBooleanosSchema = z
-  .strictObject({
+  .looseObject({
     possuiCamiseta: alteracaoDeBooleanoSchema.optional(),
     fezConfronto: alteracaoDeBooleanoSchema.optional(),
     temCnpj: alteracaoDeBooleanoSchema.optional(),
   })
-  .refine((dados) => !corpoVazio(dados) && CAMPOS_BOOLEANOS.some((campo) => dados[campo] !== undefined), { message: "Informe ao menos um campo." });
+  .superRefine((dados, contexto) => {
+    if (corpoVazio(dados)) {
+      contexto.addIssue({ code: "custom", message: "Informe ao menos um campo." });
+      return;
+    }
+    try {
+      alteracoesEfetivas(dados as Partial<Record<"possuiCamiseta" | "fezConfronto" | "temCnpj", AlteracaoDeBooleano>>);
+    } catch (erro) {
+      if (erro instanceof CampoDesconhecidoError) {
+        contexto.addIssue({ code: "custom", message: "Campo desconhecido." });
+        return;
+      }
+      throw erro;
+    }
+  });
 
 export const salvarPerfilDoStaffSchema = z.strictObject({
   pessoaId: z.uuid(),

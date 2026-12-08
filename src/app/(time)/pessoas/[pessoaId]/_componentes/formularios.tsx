@@ -51,11 +51,11 @@ const SIM_NAO: OpcaoDoCampo[] = [
 
 const BOOLEANOS = ["possuiCamiseta", "fezConfronto", "temCnpj"] as const;
 
-const OPCOES_DO_PATCH: OpcaoDoCampo[] = [
-  { valor: "true", rotulo: "Sim" },
-  { valor: "false", rotulo: "Não" },
-  { valor: "null", rotulo: "—" },
-];
+const AJUDA_DO_BOOLEANO = {
+  possuiCamiseta: "O time também pode corrigir esta informação.",
+  fezConfronto: "O time também pode corrigir esta informação.",
+  temCnpj: "Só diga se tem. Não digite o número aqui.",
+} as const;
 
 function codigoDoBooleano(valor: boolean | null): "true" | "false" | "null" {
   if (valor === true) return "true";
@@ -257,10 +257,17 @@ export function FormularioDePerfil({
     for (const campo of BOOLEANOS) {
       const antes = form.elements.namedItem(`${campo}[antes]`);
       const depois = form.elements.namedItem(`${campo}[depois]`);
-      if (antes instanceof HTMLInputElement && depois instanceof HTMLInputElement && antes.value === depois.value) {
+      const marcado = depois instanceof RadioNodeList ? depois.value : "";
+      const igual = antes instanceof HTMLInputElement && (marcado === "" ? antes.value === "null" : antes.value === marcado);
+      if (igual && antes instanceof HTMLInputElement) {
         antes.disabled = true;
-        depois.disabled = true;
-        religar.push(antes, depois);
+        religar.push(antes);
+        if (depois instanceof RadioNodeList) {
+          for (const radio of depois) {
+            radio.disabled = true;
+            religar.push(radio);
+          }
+        }
       }
     }
     aoEnviar(evento);
@@ -286,15 +293,23 @@ export function FormularioDePerfil({
         </div>
         {(
           [
-            ["possuiCamiseta", "Já tem a camiseta do staff", perfil.possuiCamiseta],
-            ["fezConfronto", "Fez o Confronto", perfil.fezConfronto],
-            ["temCnpj", "Tem CNPJ", perfil.temCnpj],
+            ["possuiCamiseta", "Já tem a camiseta do staff?", perfil.possuiCamiseta],
+            ["fezConfronto", "Fez o Confronto?", perfil.fezConfronto],
+            ["temCnpj", "Tem CNPJ?", perfil.temCnpj],
           ] as const
         ).map(([nome, rotulo, valor]) => (
-          <div key={nome}>
+          <fieldset key={nome} aria-describedby={`${nome}-ajuda`}>
+            <legend className="text-[14px] font-medium text-[var(--ds-label)]">{rotulo}</legend>
+            {valor === null && <p className="text-[12px] text-[var(--ds-label-2)]">não informado</p>}
             <input type="hidden" name={`${nome}[antes]`} value={codigoDoBooleano(valor)} />
-            <CampoDeSelecao nome={`${nome}[depois]`} rotulo={rotulo} opcoes={OPCOES_DO_PATCH} valorInicial={codigoDoBooleano(valor)} />
-          </div>
+            <div className="flex flex-wrap gap-4">
+              <CaixaDeMarcar type="radio" name={`${nome}[depois]`} value="true" rotulo="Sim" defaultChecked={valor === true} disabled={somenteLeitura} />
+              <CaixaDeMarcar type="radio" name={`${nome}[depois]`} value="false" rotulo="Não" defaultChecked={valor === false} disabled={somenteLeitura} />
+            </div>
+            <p id={`${nome}-ajuda`} className="text-[12px] text-[var(--ds-label-2)]">
+              {AJUDA_DO_BOOLEANO[nome]}
+            </p>
+          </fieldset>
         ))}
         {!estado.ok && (
           <p role="alert" className="text-[14px] text-[var(--ds-red-deep)]">

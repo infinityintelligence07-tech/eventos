@@ -73,6 +73,7 @@ export {
   codificarBooleano,
   ConflitoDeCadastroError,
   corpoVazio,
+  MENSAGEM_CONFLITO_DO_CADASTRO,
   NadaAlteradoError,
 } from "./domain/patch-booleano";
 export { definirFuncoes, type RepositorioPerfil, salvarCoordenadas, salvarPerfilDoStaff, salvarVeiculo } from "./service/perfil";

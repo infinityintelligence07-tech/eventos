@@ -3,7 +3,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { MENSAGEM_ACESSO_NEGADO } from "@/core/autorizacao";
-import { ConflitoDeVersaoError, MENSAGEM_CONFLITO } from "@/fluxos/_base";
+import { ConflitoDeVersaoError } from "@/fluxos/_base";
+import { MENSAGEM_CONFLITO_DO_CADASTRO } from "@/modules/pessoas";
 import { ProvedorDeToast } from "@/app/(time)/_componentes/ui/toast";
 
 import { FormularioDePerfil } from "./_componentes/formularios";
@@ -71,7 +72,10 @@ describe("ficha da pessoa", () => {
     expect(html).toContain('name="possuiCamiseta[antes]" value="true"');
     expect(html).toContain('name="fezConfronto[antes]" value="false"');
     expect(html).toContain('name="temCnpj[antes]" value="null"');
-    expect(html).toContain('name="possuiCamiseta[depois]"');
+    expect(html).toContain("não informado");
+    expect(html).toContain("Já tem a camiseta do staff?");
+    expect(html).not.toMatch(/type="radio"[^>]*value="null"/);
+    expect(html).toContain('name="possuiCamiseta[depois]" checked="" value="true"');
   });
 
   it("sem pessoas.editar a ação é recusada e não grava", async () => {
@@ -93,7 +97,7 @@ describe("ficha da pessoa", () => {
     form.set("possuiCamiseta[antes]", "false");
     form.set("possuiCamiseta[depois]", "true");
     const resultado = await salvarPerfilAcao({ ok: true }, form);
-    expect(resultado).toEqual({ ok: false, erro: MENSAGEM_CONFLITO });
+    expect(resultado).toEqual({ ok: false, codigo: "CONFLITO", erro: MENSAGEM_CONFLITO_DO_CADASTRO });
     expect(!resultado.ok ? resultado.erro : "").not.toMatch(/0193a3f0|antes|depois/);
   });
 });
