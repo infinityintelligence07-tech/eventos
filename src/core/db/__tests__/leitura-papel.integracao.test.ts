@@ -20,6 +20,7 @@ describe.skipIf(MOTIVO !== "")(MOTIVO || "login de app_eventos_leitura", () => {
     if (!TEST_DATABASE_URL || !SENHA) return;
     banco = await criarBancoDeTeste();
     await darLogin(TEST_DATABASE_URL, SENHA);
+    await tirarSomenteLeitura(TEST_DATABASE_URL);
     pool = new Pool({ connectionString: urlDeLeitura(urlDoBanco(banco), SENHA), max: 2, application_name: "eventos-teste-leitura" });
     pool.on("error", () => undefined);
   }, 60_000);
@@ -65,6 +66,17 @@ function urlDeLeitura(base: string, senha: string): string {
   url.password = senha;
   if (url.hostname !== host) throw new Error("a URL de leitura mudou de host");
   return url.toString();
+}
+
+
+async function tirarSomenteLeitura(urlAdmin: string): Promise<void> {
+  const admin = new Client({ connectionString: urlAdmin });
+  await admin.connect();
+  try {
+    await admin.query("ALTER ROLE app_eventos_leitura RESET default_transaction_read_only");
+  } finally {
+    await admin.end();
+  }
 }
 
 async function darLogin(urlAdmin: string, senha: string): Promise<void> {
