@@ -1,11 +1,35 @@
-# Atualiza actions pinadas por SHA e dependências npm. O CI recusa `uses:` sem SHA de 40 caracteres.
+# Atualiza actions pinadas por SHA, dependências npm e imagens Docker pinadas por digest.
+# O CI recusa `uses:` sem SHA de 40 caracteres. Patch e minor saem num grupo por
+# ecossistema; major continua em PR individual. O major do Next fica ignorado.
 version: 2
 updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+    groups:
+      patch-e-minor:
+        patterns:
+          - "*"
+        update-types:
+          - patch
+          - minor
   - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      patch-e-minor:
+        patterns:
+          - "*"
+        update-types:
+          - patch
+          - minor
+    ignore:
+      - dependency-name: next
+        update-types:
+          - version-update:semver-major
+  - package-ecosystem: docker
     directory: /
     schedule:
       interval: weekly
