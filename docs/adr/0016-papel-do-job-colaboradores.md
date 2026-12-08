@@ -28,13 +28,14 @@
 7. **Local e exceção.** A função mora no schema `eventos` (regra 4 do ADR 0001). A **exceção à regra 3 do ADR 0001 continua**, agora para os grants por coluna **do dono da função** em `core` (e as policies dele). Esses grants ficam fora do journal do GH, no padrão do 0014 e do 0015. O Dados decide a forma (migration do Eventos para o que é do schema `eventos`; proposta SQL do GH para `core`); nada é aplicado sem o OK do usuário.
 8. **Índice no GH (J4).** Propor ao GH um índice único funcional `lower(btrim(email))` em `core.usuario` (mudança no GH, regra 3). PENDENTE.
 9. **Portas.** O worker fica na **5432** (modo sessão), por causa do LISTEN do pg-boss. A `DATABASE_URL` de leitura (`app_eventos_leitura`) vai para a **6543** (modo transação); o DevOps conferiu que o pool geral não usa prepared statements com nome, SET de sessão, LISTEN nem temp table.
+   **Nota (2026-12-08):** a parte da `DATABASE_URL` desta decisão (a `DATABASE_URL` de leitura vai para a 6543) foi **substituída pelo ADR 0017**, que decide apagar a `DATABASE_URL` em produção. O worker na 5432 continua.
 10. **Dono do `pgboss_eventos`** (opção (a) do DevOps, mantida; o parecer não a contradiz). O schema passa a ser do `app_eventos_worker`; o código não muda e o `migrate: true` do pg-boss continua funcionando. O `postgres` mantém acesso até a Fase 6 (rotação do `postgres`), para permitir rollback.
 11. **Ordem de rollout** (etapas com os nomes do runbook `eventos-troca-papel-banco.md`; o arquivo no box está na v3.4 de 13:05, com a ordem da v3.3 preservada):
    1. **2a** (#70 com as envs): envs antes do merge, depois merge do #70 (ciclo 2). Primeira etapa, independente dos grants e da 2W.
    2. **Migration de grants** do Dados, aplicada com o OK do usuário: A (`pgboss_eventos` com o dono `app_eventos_worker`, o `postgres` mantendo acesso), B (`core` e `eventos` do job de colaboradores, com a função `eventos.sincronizar_colaborador` e o dono dedicado) e C (`idle_in_transaction_session_timeout` de 60 s em `app_eventos` e `app_eventos_worker`); depois, o **redeploy obrigatório** (1.1). **Pré-condições deste passo:** o Dados escreve o SQL; a Segurança faz a revisão separada desse SQL; o Gerente leva ao usuário a pergunta única (exceção à regra 3 do ADR 0001, aplicar no iam-pessoas e uso de `pessoa.email`/`usuario.email` para login ou recuperação no GH/IAM).
    3. **#72** (o PR do job de colaboradores: `worker.db`, chamada da função, ajuste do teste L6), mergeado com deploy verde.
    4. **2W** (`WORKER_DATABASE_URL` = `app_eventos_worker`, 5432, só no serviço worker).
-   5. **2b** (`DATABASE_URL` para o papel definitivo, na web e no worker, e remoção de `PERMITIR_POSTGRES_ATE_2B`).
+   5. **2b** (apagar a `DATABASE_URL` da web e do worker depois do deploy do PR da ADR 0017 e da 2W (ADR 0017); inclui a remoção de `PERMITIR_POSTGRES_ATE_2B`).
    6. **2T** (Fase 2T: troca de dono da trilha de auditoria).
    7. **Fase 6** (rotação da senha do `postgres`).
    **Motivo da ordem:** se o worker conectar como `app_eventos_worker` antes dos grants, ele cai com 42501; por isso a 2W vem depois da migration de grants e do #72. O VERIFICAR da migration (passo 2) inclui: escrita direta do worker em `core` dá 42501; e-mail diferente para `iam_control_user_id` vinculado dá `CONFLITO_DE_VINCULO` sem mudar `usuario_id`; usuário inativo com perfil continua inativo. Registro de aplicação: quem, quando e sha256.
@@ -70,7 +71,7 @@ Caminho no código: `avisos-do-dia-job.ts:3,25` → `avisos-do-dia.ts:17-30` →
 ## Consequências
 - (+) Fecha o J1: com a credencial do worker, a escrita direta em `core` dá 42501 e a função recusa religar vínculo. A regra vale para qualquer código que rode com a credencial, não depende da disciplina do repositório.
 - (+) Garante no banco a regra do 0015 (R3), a reativação (R4), o e-mail sem variante de caixa (R1) e a trilha (R5, probatória por ser gravada dentro da função).
-- (+) Sem papel nem pool novos (12 de 15 vagas); menos idas por colaborador; destrava a troca da `DATABASE_URL` da web para `app_eventos_leitura` na 6543.
+- (+) Sem papel nem pool novos (12 de 15 vagas); menos idas por colaborador; destrava a remoção da `DATABASE_URL` da web e do worker na 2b (ADR 0017).
 - (−) Mais drift: a função e os grants do dono ficam fora do journal do GH (exceção à regra 3 do ADR 0001, como 0014 e 0015); a baseline do GH-System segue PENDENTE.
 - (−) O dono dedicado evita somar à dívida C6 para esta função, mas o C6 (papel dono dedicado das demais tabelas) **continua como dívida**. O worker (`app_eventos_worker`) vira dono de um schema (`pgboss_eventos`).
 - (−) Limite conhecido da trilha: o dono da tabela de trilha pode desligar o trigger de só-inclusão (BAIXO, CDG-20). Alerta: contar `SYNC_CONFLITO_DE_VINCULO` e criações de `core.usuario` fora do padrão numa rodada.
@@ -84,5 +85,4 @@ Caminho no código: `avisos-do-dia-job.ts:3,25` → `avisos-do-dia.ts:17-30` →
 - **PENDENTE (Dados):** catálogo de produção para os grants do `avisos-do-dia`, o dono e o acesso ao `pgboss_eventos`, NOT NULL sem default em `core.usuario/pessoa` e timeouts do papel.
 
 ## Perguntas para o gerente
-1. O runbook no box está na **v3.4 (13:05)**, e não na v3.3 citada no pedido. A tabela de ordem ("ordem do Dados, v3.3") lista 0=2a, 1=migration de grants, 1.1=redeploy, 2=código (PR do job de colaboradores), 3=2W, 5=2b, 6=Fase 2T, 7=Fase 6: bate com a sequência pedida, mas o runbook não usa o rótulo **#72** (chama de "PR do job de colaboradores"). Confirma que o #72 é esse PR?
-2. A 2b do runbook está "suspenso até a decisão do papel definitivo" (v3.4: `primeiroProblema` recusa `DATABASE_URL` igual à `_LEITURA`, `urls.ts:155-165`). Qual é o papel e a porta definitivos da `DATABASE_URL` na 2b?
+Nenhuma pergunta em aberto. As duas perguntas anteriores foram respondidas pelo Gerente de Projetos em 2026-12-08: a versão do runbook e o #72 (que é o PR do job de colaboradores) estão confirmados, e a 2b foi decidida no ADR 0017.
