@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -250,7 +250,14 @@ function colaboradorFalso(): ColaboradorRecebido {
 }
 
 function binario(nome: string): string {
-  for (const pasta of ["/usr/lib/postgresql/17/bin", "/usr/lib/postgresql/16/bin", "/usr/bin"]) {
+  const pastas = ["/usr/bin", "/usr/local/bin"];
+  try {
+    const versoes = readdirSync("/usr/lib/postgresql").sort().reverse();
+    for (const versao of versoes) pastas.unshift(`/usr/lib/postgresql/${versao}/bin`);
+  } catch {
+    // Instalação sem o layout do pacote Debian.
+  }
+  for (const pasta of pastas) {
     const caminho = path.join(pasta, nome);
     if (existsSync(caminho)) return caminho;
   }
