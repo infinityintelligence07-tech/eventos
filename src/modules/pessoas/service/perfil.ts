@@ -2,7 +2,7 @@ import { camposAlterados } from "../domain/auditoria";
 import { FuncaoInvalidaError, PessoaNaoEncontradaError } from "../domain/cadastro";
 import type { DefinirFuncoes, SalvarCoordenadas, SalvarPerfilDoStaff, SalvarVeiculo } from "../domain/schemas";
 
-/** Tudo roda no executor recebido (a transação do fluxo). `travarStaff` trava a linha de pessoa_evento. */
+/** Tudo roda no executor recebido (a transação do fluxo). `travarStaff` trava pessoa e depois pessoa_evento. */
 export type RepositorioPerfil = {
   /** Nome do staff (com pessoa_evento); nulo se não for staff. */
   travarStaff(pessoaId: string): Promise<{ nome: string } | null>;

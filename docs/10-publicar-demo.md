@@ -66,7 +66,11 @@ Peças:
 2. **Sincronização** (`src/jobs/sincronizar-colaboradores.ts`): no worker a cada 30 minutos (`15,45 6-23 * * *`) ou à
    mão com `npm run sync:colaboradores`. Cada colaborador é uma chamada a `eventos.sincronizar_colaborador` pelo
    `worker.db` (papel `app_eventos_worker`). O job não grava `core.*` nem `pessoa_*`. Não dá perfil do Eventos; perfil
-   e função dados à mão não são retirados. A função está na migration `0031`; o dono e os grants em `core` estão em
+   e função dados à mão não são retirados. Travas: pessoa e depois pessoa_evento, a mesma ordem do salvar do Meu cadastro.
+   40P01 (deadlock) e 55P03 (lock_timeout) refazem a transação daquele colaborador uma vez; qualquer outro erro, nenhuma.
+   Login ativo cujo e-mail saiu do IAM não é desativado. O relatório (contagem e ids) precisa ler `core.usuario`, e o
+   worker não tem esse SELECT: falta uma função que devolva só ids.
+   `eventos.sincronizar_colaborador` está na migration `0031`; o dono e os grants em `core` estão em
    `docs/gh-proposta-worker-core.sql` e ainda não foram aplicados no iam-pessoas.
 3. **Login com senha** (`src/app/login/acoes.ts`): o Eventos manda e-mail e senha para `POST /api/auth/login` do IAM
    Control (servidor a servidor), descarta o token dele e guarda só o e-mail num cookie httpOnly assinado
@@ -116,6 +120,8 @@ não é do time cai direto aqui depois do login (a tela "Sem acesso" leva para c
   número, quem já tem localização a mantém; quem não tem recebe o ponto do CEP.
 - **Carro:** lugares para passageiros e consumo.
 - O histórico (`registro_acao`, ação `CADASTRO_REVISADO`) guarda só os nomes dos campos que mudaram.
+- **Travas:** `core.pessoa` e depois `eventos.pessoa_evento`, a mesma ordem de `eventos.sincronizar_colaborador`.
+  40P01 e 55P03 refazem o salvar inteiro uma vez.
 
 A localização não precisa de configuração (nenhuma chave ou variável).
 

@@ -1,10 +1,16 @@
+import { executarComUmaNovaTentativa, sqlstate, TentativaEsgotadaError } from "@/core/db/nova-tentativa";
 import type { IamControlClient } from "@/core/integrations/iam-control";
 import { type ColaboradorIgnorado, type LinhaDaSincronizacao, planoDoColaborador, type RepositorioColaboradores } from "@/modules/pessoas";
 
 import { mensagemDeErro } from "./sincronizar-turmas";
 
+export { sqlstate };
+
 // Colaboradores do IAM Control -> eventos.sincronizar_colaborador (C-mínima). Acesso de time é só manual.
 // Uma chamada por colaborador, na transação do repositório. O relógio é o now() do servidor.
+// Travas: pessoa → pessoa_evento, sempre (a função trava nessa ordem; o salvar do Meu cadastro também).
+// Achado 9 (GDT-14): login ativo cujo e-mail saiu do IAM fica para ação manual. O worker não tem SELECT
+// em core.usuario (só core.polo), então o relatório de ids não roda daqui sem uma função que devolva só ids.
 
 export type DependenciasColaboradores = {
   iamControl: Pick<IamControlClient, "listarColaboradores">;
@@ -46,19 +52,6 @@ function resumoVazio(lidos: number): ResumoColaboradores {
     falhas: [],
     parametrosInvalidos: 0,
   };
-}
-
-/** Primeiro SQLSTATE da cadeia (o Drizzle guarda o do Postgres na causa). Não lê a mensagem. */
-export function sqlstate(cause: unknown): string | undefined {
-  const vistos = new Set<unknown>();
-  let atual: unknown = cause;
-  while (atual && typeof atual === "object" && !vistos.has(atual)) {
-    vistos.add(atual);
-    const codigo = (atual as { code?: unknown }).code;
-    if (typeof codigo === "string" && /^[0-9A-Z]{5}$/.test(codigo)) return codigo;
-    atual = atual instanceof Error ? atual.cause : (atual as { cause?: unknown }).cause;
-  }
-  return undefined;
 }
 
 function contar(resumo: ResumoColaboradores, linha: LinhaDaSincronizacao): void {
@@ -103,11 +96,13 @@ export async function sincronizarColaboradores(deps: DependenciasColaboradores):
       continue;
     }
     try {
-      const linha = await deps.colaboradores.salvarColaborador(convertido.plano);
+      // A transação do repositório é refeita por inteiro se o banco devolver 40P01 ou 55P03.
+      const linha = await executarComUmaNovaTentativa(() => deps.colaboradores.salvarColaborador(convertido.plano));
       contar(resumo, linha);
       for (const campo of linha.campos) campos.add(campo);
       if (convertido.plano.escalavel) resumo.escalaveis += 1;
     } catch (cause: unknown) {
+      if (cause instanceof TentativaEsgotadaError) throw cause;
       // 22023 é parâmetro inválido. 42501 é permissão: não misturar, e a mensagem do 22023 pode carregar o valor.
       if (sqlstate(cause) === "22023") {
         resumo.parametrosInvalidos += 1;

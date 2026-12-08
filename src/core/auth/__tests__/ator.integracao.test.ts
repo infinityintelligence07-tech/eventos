@@ -39,11 +39,18 @@ describe.skipIf(!TEST_DATABASE_URL)("ator no banco", () => {
     await banco?.encerrar();
   });
 
-  it("e-mail do Google comparado sem diferenciar maiúsculas", async () => {
+  it("e-mail do Google comparado sem diferenciar maiúsculas nem espaços, e apagado não entra", async () => {
     expect(await resolverAtorPorEmail(" lider@exemplo.TEST ", banco.db)).toMatchObject({
       situacao: "OK",
       ator: { usuarioId: lider, nome: "Líder (teste)", email: "Lider@Exemplo.test", perfis: ["EVENTOS_LIDER"], origem: "SESSAO" },
     });
+    const comEspaco = await usuario("  com.espaco@exemplo.test  ", { nome: "Com Espaco", perfis: [["EVENTOS_TIME", "GLOBAL"]] });
+    expect(await resolverAtorPorEmail("com.espaco@exemplo.test", banco.db)).toMatchObject({
+      situacao: "OK",
+      ator: { usuarioId: comEspaco },
+    });
+    await banco.sql(`update core.usuario set deleted_at = now() where email = '  com.espaco@exemplo.test  '`);
+    expect(await resolverAtorPorEmail("com.espaco@exemplo.test", banco.db)).toEqual({ situacao: "SEM_CADASTRO" });
   });
 
   it("sem perfil GLOBAL do Eventos → SEM_PERFIL; inativo ou desconhecido → SEM_CADASTRO", async () => {

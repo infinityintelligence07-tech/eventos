@@ -123,6 +123,45 @@ describe("sincronizarColaboradores", () => {
     expect(sqlstate(erroComCodigo("42501", "permission denied"))).toBe("42501");
   });
 
+  it("40P01 e 55P03 refazem a chamada uma vez; a segunda sobe sem o e-mail", async () => {
+    let vezes = 0;
+    const uma = repositorio({});
+    uma.salvarColaborador = async (plano) => {
+      uma.planos.push(plano);
+      vezes += 1;
+      if (vezes === 1) throw erroComCodigo("40P01", "deadlock detected: ana@exemplo.test");
+      return linha("SEM_MUDANCA");
+    };
+    const resumo = await rodar([colaborador({ id: 1, email: "ana@exemplo.test" })], uma);
+    expect(resumo.semMudanca).toBe(1);
+    expect(uma.planos).toHaveLength(2);
+
+    const duas = repositorio({});
+    duas.salvarColaborador = async () => {
+      throw erroComCodigo("55P03", "canceling statement due to lock timeout: ana@exemplo.test");
+    };
+    await expect(rodar([colaborador({ id: 1, email: "ana@exemplo.test" })], duas)).rejects.toThrow(/55P03/);
+    await expect(rodar([colaborador({ id: 1, email: "ana@exemplo.test" })], duas)).rejects.toThrow(/não foi possível concluir/);
+    try {
+      await rodar([colaborador({ id: 1, email: "ana@exemplo.test" })], duas);
+    } catch (erro: unknown) {
+      expect(erro instanceof Error ? erro.message : "").not.toContain("ana@exemplo.test");
+    }
+  });
+
+  it("23505 não ganha nova tentativa", async () => {
+    let vezes = 0;
+    const repo = repositorio({});
+    repo.salvarColaborador = async () => {
+      vezes += 1;
+      throw erroComCodigo("23505", "duplicate key");
+    };
+    const resumo = await rodar([colaborador({ id: 1, email: "ana@exemplo.test" })], repo);
+    expect(vezes).toBe(1);
+    expect(resumo.falhas).toHaveLength(1);
+    expect(resumo.semMudanca).toBe(0);
+  });
+
   it("resultado desconhecido derrubado pelo repositório vira falha, não sucesso", async () => {
     const repo: RepositorioColaboradores = {
       salvarColaborador: async () => {

@@ -200,7 +200,8 @@ migration em silêncio. Detalhe: [docs/runbook-migrations.md](docs/runbook-migra
 - Papéis (`0005_papeis-do-app`, doc 09 §6): `app_eventos` (escrita mínima das ações do time, pool `DATABASE_URL_ESCRITA`),
   `app_eventos_leitura` (só `SELECT`, pool `DATABASE_URL`), `app_eventos_copia` (só as tabelas copiadas pelo `banco:local`)
   e `app_eventos_worker` (jobs; porta 5432). A sincronização de colaboradores não escreve em `core.*` nem em `pessoa_*`:
-  chama `eventos.sincronizar_colaborador` pelo `worker.db` (migration `0031`). O dono e os grants em `core` estão na
+  chama `eventos.sincronizar_colaborador` pelo `worker.db` (migration `0031`). Travas: pessoa e depois pessoa_evento.
+  O dono e os grants em `core` estão na
   proposta `docs/gh-proposta-worker-core.sql` (lado GH, ainda sem aplicar no iam-pessoas). Nascem sem `LOGIN` e sem senha (ação manual no `iam-pessoas`).
   **Tabela nova em `eventos` precisa, na própria migration, do `GRANT` e das políticas** dos papéis (não há privilégio padrão).
 - O acesso ao `core` é do GH: proposta em `docs/gh-proposta-papeis-do-eventos.sql`, aplicada depois da 0005.
