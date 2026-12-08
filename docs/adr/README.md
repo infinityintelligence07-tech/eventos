@@ -26,6 +26,7 @@ Tratamento de dado pessoal desta onda: [RIPD (rascunho)](../ripd-onda-0.md).
 | [0013](0013-funcoes-habilitadas-por-tipo.md) | `eventos.tipo_evento.funcoes_habilitadas` (`text[]`) diz quais funções cada tipo tem; no seed, todas as funções ativas em todo tipo ativo e `TREINADOR` só no ASM; o time define as vagas de Treinador. |
 | [0014](0014-leitura-do-proprio-dado-pessoal.md) | Nascimento e foto da própria pessoa saem da função `core.meu_nascimento_e_foto()` (`SECURITY DEFINER`, identidade por `app.usuario_id`, `EXECUTE` só para `app_eventos_leitura`); aceito e aplicado no iam-pessoas em 08/12/2026. O CPF fica para o PR-16. |
 | [0015](0015-meu-cadastro-editavel-pelo-staff.md) | O staff edita o próprio cadastro no Meu cadastro: os quatro campos de contato em `core.pessoa` (GH), pela função `core.editar_meu_contato`, e os três booleanos em `eventos.pessoa_evento`, com PATCH e 409 em conflito. O IAM Control só atualiza o campo que o staff nunca editou. Aceito pelo Gerente; aplicar no GH PENDENTE (OK do usuário e revisão do GH). |
+| [0016](0016-papel-do-job-colaboradores.md) | O job de colaboradores passa para `worker.db` (`WORKER_DATABASE_URL`), e `app_eventos_worker` ganha grants por coluna para escrever em `core.usuario` e `core.pessoa` (opção A). A leitura da web vai para a 6543; o worker fica na 5432. Aceito pelo Gerente; aplicar os grants PENDENTE (OK do usuário para a exceção à regra 3 do 0001 e revisão da Segurança sobre a credencial única). |
 
 ## Ordem entre os ADRs
 
