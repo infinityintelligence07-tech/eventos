@@ -39,11 +39,11 @@ export async function executarSincronizacaoCom(filtros: { aPartirDe?: string; at
     },
     filtros,
   );
-  registrarResumo(resumo);
+  registrarResumoDeTurmas(resumo);
   return resumo;
 }
 
-function registrarResumo(resumo: ResumoSincronizacao): void {
+export function registrarResumoDeTurmas(resumo: ResumoSincronizacao): void {
   const { ignoradas, codigosEmConflito, avisosDeVagas, falhas, ...contagens } = resumo;
   logger.info(
     { componente: "sincronizar-turmas", ...contagens, ignoradas: ignoradas.length, conflitos: codigosEmConflito.length },

@@ -1,9 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { logger } from "@/core/logging";
 import type { RepositorioVagas } from "@/modules/escala";
 import type { EventoDaTurma, LocalDaTurma, RepositorioSincronizacao } from "@/modules/eventos";
 import { turmaDeExemplo } from "@/test/turmas";
 
+import { registrarResumoDeTurmas } from "../sincronizar-turmas-job";
 import { hojeEmSaoPaulo, sincronizarTurmas } from "../sincronizar-turmas";
 
 const tipos = new Map([
@@ -76,7 +78,7 @@ describe("sincronizar turmas", () => {
       ],
       codigosEmConflito: [{ iamControlTurmaId: 502, codigo: "CONF_AM_61" }],
       polosNaoEncontrados: ["AM"],
-      falhas: [{ iamControlTurmaId: 999, erro: "falhou no banco" }],
+      falhas: [{ iamControlTurmaId: 999, codigo: "desconhecido", constraint: "desconhecida" }],
     });
     expect(resumo.vagas.NAO_ENCONTRADO).toBe(2);
     expect(salvos[0]?.nome).toBe("Confronto · ed. 60 · Manaus");
@@ -114,10 +116,41 @@ describe("sincronizar turmas", () => {
     const resumo = await sincronizarTurmas(deps);
 
     expect(resumo.falhas).toEqual([
-      { iamControlTurmaId: 501, erro: "falhou no local" },
-      { iamControlTurmaId: 502, erro: "falhou no local" },
+      { iamControlTurmaId: 501, codigo: "desconhecido", constraint: "desconhecida" },
+      { iamControlTurmaId: 502, codigo: "desconhecido", constraint: "desconhecida" },
     ]);
     expect(resumo).toMatchObject({ criados: 1, locais: { criados: 0, vinculados: 1, atualizados: 0 } });
+  });
+
+  it("falha de turma grava código, constraint, tabela e coluna, sem a mensagem", async () => {
+    const { deps } = dependencias([turmaDeExemplo({ id: 880 })]);
+    vi.mocked(deps.eventos.salvarEventoDaTurma).mockImplementation(async () => {
+      const causa = Object.assign(new Error("permission denied for fulano.teste@exemplo.invalid"), {
+        code: "42501",
+        detail: "Failing row contains (fulano.teste@exemplo.invalid).",
+        hint: "Grant to fulano.teste@exemplo.invalid",
+        where: "PL/pgSQL fulano.teste@exemplo.invalid",
+        table: "evento",
+        column: "nome",
+        constraint: "evento_nome_check",
+      });
+      const externo = new Error("Failed query: fulano.teste@exemplo.invalid");
+      externo.cause = causa;
+      throw externo;
+    });
+    const niveis = ["debug", "error", "fatal", "info", "warn"] as const;
+    const espias = niveis.map((nivel) => vi.spyOn(logger, nivel).mockImplementation(() => undefined));
+    const resumo = await sincronizarTurmas(deps);
+    expect(resumo.falhas).toEqual([
+      { iamControlTurmaId: 880, codigo: "42501", constraint: "evento_nome_check", table: "evento", column: "nome" },
+    ]);
+    registrarResumoDeTurmas(resumo);
+    const texto = JSON.stringify({ falhas: resumo.falhas, log: espias.flatMap((espia) => espia.mock.calls) });
+    expect(texto).not.toContain("fulano.teste@exemplo.invalid");
+    expect(texto).toContain("42501");
+    expect(texto).toContain("evento");
+    expect(texto).toContain("nome");
+    for (const espia of espias) espia.mockRestore();
   });
 
   it("hoje é a data de São Paulo, não a de UTC", () => {
@@ -151,7 +184,8 @@ describe("sincronizar turmas", () => {
     vi.mocked(deps.eventos.removerEventosDeTurmasDeControle).mockRejectedValueOnce(new Error("sem permissão"));
     const resumo = await sincronizarTurmas(deps);
     expect(resumo.criados).toBe(1);
-    expect(resumo.falhas).toEqual([{ iamControlTurmaId: 0, erro: "eventos de turmas de controle: sem permissão" }]);
+    expect(resumo.falhas).toEqual([{ iamControlTurmaId: 0, codigo: "desconhecido", constraint: "desconhecida" }]);
+    expect(JSON.stringify(resumo.falhas)).not.toContain("sem permissão");
     expect(resumo.eventosDeControle).toEqual({ removidos: 0, comTrabalho: [] });
   });
 });

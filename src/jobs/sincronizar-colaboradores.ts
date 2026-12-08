@@ -2,6 +2,8 @@ import { executarComUmaNovaTentativa, sqlstate, TentativaEsgotadaError } from "@
 import type { IamControlClient } from "@/core/integrations/iam-control";
 import { type ColaboradorIgnorado, type LinhaDaSincronizacao, planoDoColaborador, type RepositorioColaboradores } from "@/modules/pessoas";
 
+import { falhaDoErro } from "./falha-do-erro";
+
 export { sqlstate };
 
 // Colaboradores do IAM Control -> eventos.sincronizar_colaborador (C-mínima). Acesso de time é só manual.
@@ -54,32 +56,6 @@ function resumoVazio(lidos: number): ResumoColaboradores {
     falhasDeTrava: [],
     parametrosInvalidos: 0,
   };
-}
-
-/** Campo curto do pg na cadeia do erro. Não lê message, detail, hint, where nem stack. */
-function campoDoPg(cause: unknown, campo: "constraint" | "table" | "column"): string | undefined {
-  const vistos = new Set<unknown>();
-  let atual: unknown = cause;
-  while (atual && typeof atual === "object" && !vistos.has(atual)) {
-    vistos.add(atual);
-    const valor = (atual as Record<string, unknown>)[campo];
-    if (typeof valor === "string" && valor.length > 0) return valor;
-    atual = atual instanceof Error ? atual.cause : (atual as { cause?: unknown }).cause;
-  }
-  return undefined;
-}
-
-function falhaDoErro(iamControlUserId: number, cause: unknown): ResumoColaboradores["falhas"][number] {
-  const falha: ResumoColaboradores["falhas"][number] = {
-    iamControlUserId,
-    codigo: sqlstate(cause) ?? "desconhecido",
-    constraint: campoDoPg(cause, "constraint") ?? "desconhecida",
-  };
-  const table = campoDoPg(cause, "table");
-  const column = campoDoPg(cause, "column");
-  if (table) falha.table = table;
-  if (column) falha.column = column;
-  return falha;
 }
 
 function contar(resumo: ResumoColaboradores, linha: LinhaDaSincronizacao): void {
@@ -141,7 +117,7 @@ export async function sincronizarColaboradores(deps: DependenciasColaboradores):
         resumo.parametrosInvalidos += 1;
         continue;
       }
-      resumo.falhas.push(falhaDoErro(colaborador.id, cause));
+      resumo.falhas.push({ iamControlUserId: colaborador.id, ...falhaDoErro(cause) });
     }
   }
 
