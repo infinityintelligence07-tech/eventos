@@ -9,6 +9,15 @@
 --      (fase6-revoke-postgres-worker.sql devolve a participação a admin/sem inherit/sem set).
 --   C) Grants de eventos.* dos jobs do worker: conferidos no ensaio (todos os jobs como app_eventos_worker, 0 x 42501).
 -- Roda como postgres (MIGRATION_DATABASE_URL), numa transação do migrator. Idempotente.
+-- GDT-14 (Segurança, 13:16) e gerente 13:19, nesta versão:
+--   função: SET lock_timeout = '5s' e SET statement_timeout = '15s' (achados 1 e 6); R4 bloqueia reativação para QUALQUER
+--   perfil em core.usuario_perfil (achado 2, decisão do gerente); whitelist de funções = códigos de colaborador.ts:21-30
+--   do PR #72 (achado 3); trava de 50 desativações por hora (achado 3); EMAIL_EM_USO_APAGADO em vez de 23505 (achado 8);
+--   correlation_id do job via GUC local eventos.correlation_id (UUID validado), sem mudar a assinatura; policy de INSERT
+--   do worker na trilha sem entidade PESSOA (achado 7); marcador [[0031-participacao: ...]] antes do GRANT B.1 (achado 5).
+-- ORDEM DE TRAVAS da função: trava consultiva do e-mail normalizado -> core.usuario -> core.pessoa ->
+--   eventos.pessoa_evento (a mesma do Meu cadastro, core.editar_meu_contato: pessoa antes de pessoa_evento). Quem chamar a
+--   função DEPOIS de travar pessoa_evento (ex.: travarStaff) pode gerar deadlock 40P01 (achado 1, teste do Dev no PR #72).
 -- Rollback: 0031_sincronizar-colaborador-e-papel-do-worker.down.sql. Locks: ALTER OWNER pega AccessExclusive por
 -- objeto de pgboss_eventos (milissegundos cada); lock_timeout 5s: se o worker segurar uma tabela, tudo desfaz.
 SET LOCAL lock_timeout = '5s';--> statement-breakpoint
@@ -43,6 +52,9 @@ GRANT UPDATE (iam_control_user_id, atualizado_em) ON eventos.pessoa_evento TO ev
 GRANT INSERT (pessoa_id, funcao_id) ON eventos.pessoa_funcao TO eventos_sync_colaborador_dono;--> statement-breakpoint
 GRANT SELECT (id, codigo, ativo, cargo_do_evento) ON eventos.funcao TO eventos_sync_colaborador_dono;--> statement-breakpoint
 GRANT INSERT (entidade, entidade_id, acao, origem, dados) ON eventos.registro_acao TO eventos_sync_colaborador_dono;--> statement-breakpoint
+-- Trava de volume (GDT-14, achado 3): o dono lê só as colunas da contagem de desativações da última hora, e só as linhas
+-- SISTEMA/PESSOA (policy eventos_sync_colaborador_select abaixo). Sem UPDATE/DELETE.
+GRANT SELECT (entidade, acao, origem, dados, criado_em) ON eventos.registro_acao TO eventos_sync_colaborador_dono;--> statement-breakpoint
 DO $$
 DECLARE p record;
 BEGIN
@@ -59,7 +71,9 @@ BEGIN
     -- Trilha (R5): só inclusão de SISTEMA sobre PESSOA. "Sem autor humano" já vem do check registro_acao_autoria
     -- (SISTEMA => usuario_id e acesso_sdc_id nulos); a policy não cita essas colunas para não prender o .down da 0016.
     ('registro_acao', 'eventos_sync_colaborador_insert', 'INSERT',
-       'WITH CHECK (origem = ''SISTEMA'' AND entidade = ''PESSOA'')')
+       'WITH CHECK (origem = ''SISTEMA'' AND entidade = ''PESSOA'')'),
+    ('registro_acao', 'eventos_sync_colaborador_select', 'SELECT',
+       'USING (origem = ''SISTEMA'' AND entidade = ''PESSOA'')')
   ) AS v(tabela, nome, comando, expressao)
   LOOP
     IF NOT EXISTS (SELECT 1 FROM pg_catalog.pg_policies WHERE schemaname = 'eventos' AND tablename = p.tabela AND policyname = p.nome) THEN
@@ -93,6 +107,8 @@ LANGUAGE plpgsql
 VOLATILE
 SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp
+SET lock_timeout = '5s'
+SET statement_timeout = '15s'
 AS $fn$
 DECLARE
   v_email    text := pg_catalog.lower(pg_catalog.btrim(p_email));
@@ -123,7 +139,19 @@ DECLARE
   v_novo_nc  text;
   v_novo_em  text;
   v_novo_tel text;
+  v_corr     text;
+  v_desat_h  integer;
 BEGIN
+  -- Correlation id do job (GDT-14, auditoria): lido do GUC local da transação eventos.correlation_id, que o job define com
+  -- set_config('eventos.correlation_id', <job.id>, true). A assinatura NÃO muda. Só entra na trilha se for um UUID válido;
+  -- qualquer outro valor é ignorado (não vai para a trilha e não gera erro).
+  v_corr := pg_catalog.current_setting('eventos.correlation_id', true);
+  IF v_corr IS NULL OR v_corr OPERATOR(pg_catalog.!~) '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' THEN
+    v_corr := NULL;
+  ELSE
+    v_corr := pg_catalog.lower(v_corr);
+  END IF;
+
   -- Parâmetros (mensagens sem o valor recebido: LGPD).
   IF p_iam_control_user_id IS NULL OR p_iam_control_user_id <= 0 THEN
     RAISE EXCEPTION 'iam_control_user_id inválido' USING ERRCODE = '22023';
@@ -137,6 +165,14 @@ BEGIN
   END IF;
   IF v_tel IS NOT NULL AND pg_catalog.length(v_tel) > 40 THEN
     RAISE EXCEPTION 'telefone longo demais' USING ERRCODE = '22023';
+  END IF;
+  -- Whitelist de funções (GDT-14, achado 3): só os códigos de eventos.funcao que o mapeamento do job produz
+  -- (colaborador.ts:21-30 do PR #72, igual em e7921b4 e no head 545b55d). Qualquer outro código aborta a chamada.
+  IF p_funcoes IS NOT NULL AND EXISTS (
+       SELECT 1 FROM pg_catalog.unnest(p_funcoes) AS f(codigo)
+        WHERE f.codigo IS NULL
+           OR f.codigo OPERATOR(pg_catalog.<>) ALL (ARRAY['STAFF','DJ','FOTOGRAFO','SOCIAL_MEDIA','LIDER_EVENTO','LIDER','PALESTRANTE']::text[])) THEN
+    RAISE EXCEPTION 'função fora da lista permitida para a sincronização' USING ERRCODE = '22023';
   END IF;
   IF p_ativo IS NULL OR p_escalavel IS NULL THEN
     RAISE EXCEPTION 'ativo e escalavel são obrigatórios' USING ERRCODE = '22023';
@@ -155,6 +191,10 @@ BEGIN
    ORDER BY u.id
    LIMIT 1
      FOR UPDATE;
+
+  -- J7: a policy de SELECT do dono em core.pessoa só mostra pessoas do Eventos (com pessoa_evento) ou ligadas ao login
+  -- desta chamada. O login é informado à policy por um GUC local da transação, escrito só aqui (a função é a dona).
+  PERFORM pg_catalog.set_config('eventos.sync_usuario_id', COALESCE(v_u_id::text, ''), true);
 
   IF v_u_id IS NULL AND NOT p_ativo THEN
     RETURN QUERY SELECT 'IGNORADO_INATIVO'::text, NULL::uuid, NULL::uuid, ARRAY[]::text[];
@@ -211,40 +251,79 @@ BEGIN
   IF v_conflito THEN
     -- Exceção decidida pelo gerente (12:27): o lado seguro é tirar o acesso. Só a desativação, nada mais.
     IF NOT p_ativo AND v_u_id IS NOT NULL AND v_u_ativo THEN
+      -- Trava de volume (GDT-14, achado 3): no máximo 50 desativações de login por hora (janela móvel), contadas na
+      -- trilha SINCRONIZACAO_DESATIVADO e nas de conflito com desativação. Trava consultiva global para serializar a
+      -- contagem entre chamadas simultâneas (sempre depois da trava do e-mail: sem ciclo). Passou do limite: 54000 e
+      -- a transação da chamada desfaz.
+      PERFORM pg_catalog.pg_advisory_xact_lock(
+        pg_catalog.hashtextextended('eventos.sincronizar_colaborador:volume-desativacao', 0));
+      SELECT pg_catalog.count(*) INTO v_desat_h
+        FROM eventos.registro_acao r
+       WHERE r.entidade OPERATOR(pg_catalog.=) 'PESSOA'
+         AND r.criado_em OPERATOR(pg_catalog.>) pg_catalog.now() - interval '1 hour'
+         AND r.origem OPERATOR(pg_catalog.=) 'SISTEMA'
+         AND (r.acao OPERATOR(pg_catalog.=) 'SINCRONIZACAO_DESATIVADO'
+              OR (r.acao OPERATOR(pg_catalog.=) 'SINCRONIZACAO_CONFLITO_DE_VINCULO'
+                  AND r.dados OPERATOR(pg_catalog.->) 'campos' OPERATOR(pg_catalog.@>) '["usuario.ativo"]'::jsonb));
+      IF v_desat_h OPERATOR(pg_catalog.>=) 50 THEN
+        RAISE EXCEPTION 'limite de 50 desativações por hora atingido; nada foi desativado nesta chamada'
+          USING ERRCODE = '54000';
+      END IF;
       UPDATE core.usuario u SET ativo = false, atualizado_em = v_agora WHERE u.id OPERATOR(pg_catalog.=) v_u_id;
       v_campos := ARRAY['usuario.ativo']::text[];
     END IF;
     INSERT INTO eventos.registro_acao (entidade, entidade_id, acao, origem, dados)
     VALUES ('PESSOA', COALESCE(v_p_id, v_u_id), 'SINCRONIZACAO_CONFLITO_DE_VINCULO', 'SISTEMA',
-            pg_catalog.jsonb_build_object('funcao', 'eventos.sincronizar_colaborador',
+            pg_catalog.jsonb_strip_nulls(pg_catalog.jsonb_build_object('funcao', 'eventos.sincronizar_colaborador',
                                           'alvo', CASE WHEN v_p_id IS NULL THEN 'usuario' ELSE 'pessoa' END,
                                           'usuario_id', v_u_id, 'campos', pg_catalog.to_jsonb(v_campos),
-                                          'session_user', pg_catalog.session_user()::text));
+                                          'session_user', pg_catalog.session_user()::text,
+                                          'correlation_id', v_corr)));
     RETURN QUERY SELECT 'CONFLITO_DE_VINCULO'::text, v_u_id, v_p_id, v_campos;
     RETURN;
   END IF;
 
-  -- 5) R4: não reativa quem tem perfil do Eventos (EVENTOS_*, qualquer escopo). Só a trilha.
+  -- 5) R4 (decisão do gerente, 13:19, GDT-14 achado 2): não reativa quem tem QUALQUER perfil em core.usuario_perfil
+  --    (do Eventos ou do GH), em qualquer escopo. Reativar passa a ser ação manual. Só a trilha.
   IF v_u_id IS NOT NULL AND NOT v_u_ativo AND p_ativo AND EXISTS (
         SELECT 1 FROM core.usuario_perfil up
-          JOIN core.perfil pf ON pf.id OPERATOR(pg_catalog.=) up.perfil_id
-         WHERE up.usuario_id OPERATOR(pg_catalog.=) v_u_id
-           AND pf.codigo OPERATOR(pg_catalog.~~) 'EVENTOS\_%') THEN
+         WHERE up.usuario_id OPERATOR(pg_catalog.=) v_u_id) THEN
     INSERT INTO eventos.registro_acao (entidade, entidade_id, acao, origem, dados)
     VALUES ('PESSOA', COALESCE(v_p_id, v_u_id), 'SINCRONIZACAO_REATIVACAO_BLOQUEADA', 'SISTEMA',
-            pg_catalog.jsonb_build_object('funcao', 'eventos.sincronizar_colaborador',
+            pg_catalog.jsonb_strip_nulls(pg_catalog.jsonb_build_object('funcao', 'eventos.sincronizar_colaborador',
                                           'alvo', CASE WHEN v_p_id IS NULL THEN 'usuario' ELSE 'pessoa' END,
                                           'usuario_id', v_u_id, 'campos', '[]'::jsonb,
-                                          'session_user', pg_catalog.session_user()::text));
+                                          'session_user', pg_catalog.session_user()::text,
+                                          'correlation_id', v_corr)));
     RETURN QUERY SELECT 'REATIVACAO_BLOQUEADA'::text, v_u_id, v_p_id, ARRAY[]::text[];
     RETURN;
   END IF;
 
   -- 6) Login: cria só com o e-mail normalizado (R1) ou atualiza telefone/ativo.
   IF v_u_id IS NULL THEN
-    INSERT INTO core.usuario (email, telefone, ativo, criado_em, atualizado_em)
-    VALUES (v_email, v_tel, true, v_agora, v_agora)
-    RETURNING id INTO v_u_id;
+    BEGIN
+      INSERT INTO core.usuario (email, telefone, ativo, criado_em, atualizado_em)
+      VALUES (v_email, v_tel, true, v_agora, v_agora)
+      RETURNING id INTO v_u_id;
+    EXCEPTION WHEN unique_violation OR insufficient_privilege THEN
+      -- GDT-14, achado 8: existe um usuário APAGADO com o mesmo e-mail cru (usuario_email_unique vale para apagados), e a
+      -- busca acima só vê não apagados. Sem religar: resultado tratado + trilha, em vez de 23505 repetido a cada ciclo.
+      -- P9 (13:50): a policy de INSERT do dono em core.usuario (gh-proposta-worker-core.sql) recusa com 42501 (violação de
+      -- RLS) o e-mail que tem variante (lower(btrim)) em outra linha, se essa linha for visível ao dono. A busca do passo 2
+      -- já achou os não apagados; sobra a variante de um APAGADO. Nesse INSERT, 42501 só pode vir dessa policy (o dono tem
+      -- INSERT nas colunas da lista): mesmo tratamento do achado 8, EMAIL_EM_USO_APAGADO com trilha, em vez de erro repetido.
+      INSERT INTO eventos.registro_acao (entidade, entidade_id, acao, origem, dados)
+      VALUES ('PESSOA', '00000000-0000-0000-0000-000000000000'::uuid, 'SINCRONIZACAO_EMAIL_EM_USO_APAGADO', 'SISTEMA',
+              pg_catalog.jsonb_strip_nulls(pg_catalog.jsonb_build_object('funcao', 'eventos.sincronizar_colaborador',
+                                            'alvo', 'nenhum', 'iam_control_user_id', p_iam_control_user_id,
+                                            'campos', '[]'::jsonb, 'session_user', pg_catalog.session_user()::text,
+                                            'correlation_id', v_corr)));
+    END;
+    IF v_u_id IS NULL THEN
+      RETURN QUERY SELECT 'EMAIL_EM_USO_APAGADO'::text, NULL::uuid, NULL::uuid, ARRAY[]::text[];
+      RETURN;
+    END IF;
+    PERFORM pg_catalog.set_config('eventos.sync_usuario_id', v_u_id::text, true);
     v_u_criado := true;
     v_campos := v_campos OPERATOR(pg_catalog.||) ARRAY['usuario.email', 'usuario.ativo']::text[];
     IF v_tel IS NOT NULL THEN v_campos := v_campos OPERATOR(pg_catalog.||) 'usuario.telefone'::text; END IF;
@@ -254,6 +333,24 @@ BEGIN
       v_campos := v_campos OPERATOR(pg_catalog.||) 'usuario.telefone'::text;
     END IF;
     IF v_u_ativo AND NOT p_ativo THEN
+    -- Trava de volume (GDT-14, achado 3): no máximo 50 desativações de login por hora (janela móvel), contadas na
+    -- trilha SINCRONIZACAO_DESATIVADO e nas de conflito com desativação. Trava consultiva global para serializar a
+    -- contagem entre chamadas simultâneas (sempre depois da trava do e-mail: sem ciclo). Passou do limite: 54000 e
+    -- a transação da chamada desfaz.
+    PERFORM pg_catalog.pg_advisory_xact_lock(
+      pg_catalog.hashtextextended('eventos.sincronizar_colaborador:volume-desativacao', 0));
+    SELECT pg_catalog.count(*) INTO v_desat_h
+      FROM eventos.registro_acao r
+     WHERE r.entidade OPERATOR(pg_catalog.=) 'PESSOA'
+       AND r.criado_em OPERATOR(pg_catalog.>) pg_catalog.now() - interval '1 hour'
+       AND r.origem OPERATOR(pg_catalog.=) 'SISTEMA'
+       AND (r.acao OPERATOR(pg_catalog.=) 'SINCRONIZACAO_DESATIVADO'
+            OR (r.acao OPERATOR(pg_catalog.=) 'SINCRONIZACAO_CONFLITO_DE_VINCULO'
+                AND r.dados OPERATOR(pg_catalog.->) 'campos' OPERATOR(pg_catalog.@>) '["usuario.ativo"]'::jsonb));
+    IF v_desat_h OPERATOR(pg_catalog.>=) 50 THEN
+      RAISE EXCEPTION 'limite de 50 desativações por hora atingido; nada foi desativado nesta chamada'
+        USING ERRCODE = '54000';
+    END IF;
       UPDATE core.usuario u SET ativo = false, atualizado_em = v_agora WHERE u.id OPERATOR(pg_catalog.=) v_u_id;
       v_campos := v_campos OPERATOR(pg_catalog.||) 'usuario.ativo'::text;
       v_desativou := true;
@@ -328,10 +425,11 @@ BEGIN
   IF v_res OPERATOR(pg_catalog.<>) 'SEM_MUDANCA' THEN
     INSERT INTO eventos.registro_acao (entidade, entidade_id, acao, origem, dados)
     VALUES ('PESSOA', COALESCE(v_p_id, v_u_id), 'SINCRONIZACAO_' OPERATOR(pg_catalog.||) v_res, 'SISTEMA',
-            pg_catalog.jsonb_build_object('funcao', 'eventos.sincronizar_colaborador',
+            pg_catalog.jsonb_strip_nulls(pg_catalog.jsonb_build_object('funcao', 'eventos.sincronizar_colaborador',
                                           'alvo', CASE WHEN v_p_id IS NULL THEN 'usuario' ELSE 'pessoa' END,
                                           'usuario_id', v_u_id, 'campos', pg_catalog.to_jsonb(v_campos),
-                                          'session_user', pg_catalog.session_user()::text));
+                                          'session_user', pg_catalog.session_user()::text,
+                                          'correlation_id', v_corr)));
   END IF;
 
   RETURN QUERY SELECT v_res, v_u_id, v_p_id, v_campos;
@@ -354,6 +452,64 @@ BEGIN
 END $$;
 --> statement-breakpoint
 GRANT EXECUTE ON FUNCTION eventos.sincronizar_colaborador(bigint, text, text, text, boolean, boolean, text[]) TO app_eventos_worker;--> statement-breakpoint
+-- A.4b) Achado 9 (GDT-14; Dev no #72, 13:41): relatório de logins ativos cujo e-mail não está mais na lista de ativos do
+-- IAM Control (offboarding quando o e-mail muda no IAM). Só LEITURA: devolve SOMENTE ids (uuid); não desativa nada.
+-- Dono: o mesmo eventos_sync_colaborador_dono da sincronização. Já tem SELECT (id, email, ativo, deleted_at) em
+-- core.usuario e policy de SELECT (deleted_at IS NULL); um papel novo só duplicaria esses grants sem ganho.
+-- Array: NULL ou vazio -> 22023 (um array vazio faria "NOT IN ()" devolver TODOS os logins ativos: proibido).
+-- Elemento NULL ou em branco no array -> 22023 (lista do IAM incompleta/errada não pode virar relatório).
+-- Limite: 5000 e-mails por chamada (22023 acima). Motivo: o job manda a lista inteira de colaboradores ativos do IAM
+-- numa chamada; 5000 dá folga de ordem de grandeza sobre o tamanho atual e limita memória/CPU de um worker abusivo.
+-- Comparação: lower(btrim()) dos dois lados (R1). Logins apagados e inativos ficam fora.
+CREATE OR REPLACE FUNCTION eventos.logins_ativos_fora_do_iam(p_emails text[])
+RETURNS TABLE (usuario_id uuid)
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+SET lock_timeout = '5s'
+SET statement_timeout = '15s'
+AS $lf$
+DECLARE
+  v_lista text[];
+BEGIN
+  IF p_emails IS NULL OR pg_catalog.cardinality(p_emails) IS NULL OR pg_catalog.cardinality(p_emails) = 0 THEN
+    RAISE EXCEPTION 'lista de e-mails do IAM vazia ou nula' USING ERRCODE = '22023';
+  END IF;
+  IF pg_catalog.cardinality(p_emails) > 5000 THEN
+    RAISE EXCEPTION 'lista de e-mails do IAM acima do limite de 5000' USING ERRCODE = '22023';
+  END IF;
+  IF EXISTS (SELECT 1 FROM pg_catalog.unnest(p_emails) AS e(email)
+              WHERE e.email IS NULL OR pg_catalog.btrim(e.email) OPERATOR(pg_catalog.=) '') THEN
+    RAISE EXCEPTION 'lista de e-mails do IAM com item nulo ou em branco' USING ERRCODE = '22023';
+  END IF;
+  SELECT pg_catalog.array_agg(DISTINCT pg_catalog.lower(pg_catalog.btrim(e.email))) INTO v_lista
+    FROM pg_catalog.unnest(p_emails) AS e(email);
+  RETURN QUERY
+    SELECT u.id
+      FROM core.usuario u
+     WHERE u.ativo
+       AND u.deleted_at IS NULL
+       AND pg_catalog.lower(pg_catalog.btrim(u.email)) OPERATOR(pg_catalog.<>) ALL (v_lista)
+     ORDER BY u.id;
+END
+$lf$;
+--> statement-breakpoint
+COMMENT ON FUNCTION eventos.logins_ativos_fora_do_iam(text[]) IS
+  'Achado 9 (GDT-14): ids (uuid) de logins ativos e não apagados cujo lower(btrim(email)) não está na lista de e-mails ativos do IAM Control. Só leitura, não desativa. NULL/vazio/item em branco/>5000 = 22023. EXECUTE só app_eventos_worker.';
+--> statement-breakpoint
+REVOKE ALL ON FUNCTION eventos.logins_ativos_fora_do_iam(text[]) FROM PUBLIC;--> statement-breakpoint
+DO $$
+DECLARE r text;
+BEGIN
+  FOREACH r IN ARRAY ARRAY['anon','authenticated','service_role','app_eventos','app_eventos_leitura','app_eventos_copia'] LOOP
+    IF EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = r) THEN
+      EXECUTE format('REVOKE ALL ON FUNCTION eventos.logins_ativos_fora_do_iam(text[]) FROM %I', r);
+    END IF;
+  END LOOP;
+END $$;
+--> statement-breakpoint
+GRANT EXECUTE ON FUNCTION eventos.logins_ativos_fora_do_iam(text[]) TO app_eventos_worker;--> statement-breakpoint
 -- A.5) Dono = eventos_sync_colaborador_dono (a ACL acima acompanha a troca) e fim da participação temporária.
 DO $$
 BEGIN
@@ -362,11 +518,52 @@ BEGIN
      <> 'eventos_sync_colaborador_dono'::regrole THEN
     ALTER FUNCTION eventos.sincronizar_colaborador(bigint, text, text, text, boolean, boolean, text[]) OWNER TO eventos_sync_colaborador_dono;
   END IF;
+  IF (SELECT p.proowner FROM pg_catalog.pg_proc p
+       WHERE p.oid = 'eventos.logins_ativos_fora_do_iam(text[])'::regprocedure)
+     <> 'eventos_sync_colaborador_dono'::regrole THEN
+    ALTER FUNCTION eventos.logins_ativos_fora_do_iam(text[]) OWNER TO eventos_sync_colaborador_dono;
+  END IF;
   REVOKE CREATE ON SCHEMA eventos FROM eventos_sync_colaborador_dono;
   REVOKE eventos_sync_colaborador_dono FROM CURRENT_USER;
 END $$;
 --> statement-breakpoint
--- B) pgboss_eventos, opção (a).
+-- Achado 7 (GDT-14): a trilha SINCRONIZACAO_* só pode nascer da função. O worker (e o app) inseriam direto em
+-- eventos.registro_acao linhas com entidade PESSOA e origem SISTEMA (policy WITH CHECK (true)). Restringe a policy de
+-- INSERT do worker: entidade <> 'PESSOA'. Os jobs do worker gravam EVENTO/VAGA (sincronizar-turmas, vagas). O app_eventos
+-- continua como está: o Meu cadastro ainda grava PESSOA pelo app (parecer: mesma restrição quando esse caminho for pela
+-- função do GH). Rollback: 0031.down devolve WITH CHECK (true).
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_catalog.pg_policies WHERE schemaname = 'eventos' AND tablename = 'registro_acao'
+              AND policyname = 'app_eventos_worker_historico_insert') THEN
+    ALTER POLICY app_eventos_worker_historico_insert ON eventos.registro_acao WITH CHECK (entidade <> 'PESSOA');
+  END IF;
+END $$;
+--> statement-breakpoint
+-- B) pgboss_eventos, opção (a). A 0031 é a ÚNICA dona do GRANT da participação postgres -> worker e do seu marcador
+--    (GDT-14, achado 5 / C3; gerente 13:19). A seção A da fase0-grants-proposta só confere.
+-- B.0) Marcador do estado ANTERIOR da participação (linha de grantor postgres) no COMMENT ON ROLE app_eventos_worker:
+--    [[0031-participacao: antes=ausente]] ou [[0031-participacao: antes=presente;admin=..;inherit=..;set=..]].
+--    Convive com [[fase6-participacao: ...]] no mesmo comentário: cada script só acrescenta/remove o seu marcador.
+--    Só grava se ainda não houver o seu marcador (reaplicar não sobrescreve).
+DO $$
+DECLARE v_atual text; v_linha text;
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = 'postgres') AND current_user <> 'app_eventos_worker' THEN
+    SELECT pg_catalog.shobj_description(r.oid, 'pg_authid') INTO v_atual FROM pg_catalog.pg_roles r WHERE r.rolname = 'app_eventos_worker';
+    IF v_atual IS NULL OR pg_catalog.strpos(v_atual, '[[0031-participacao:') = 0 THEN
+      SELECT CASE WHEN count(*) = 0 THEN 'antes=ausente'
+                  ELSE 'antes=presente;admin=' || bool_and(m.admin_option)::text || ';inherit=' || bool_and(m.inherit_option)::text
+                       || ';set=' || bool_and(m.set_option)::text END
+        INTO v_linha
+        FROM pg_catalog.pg_auth_members m
+       WHERE m.roleid = 'app_eventos_worker'::regrole AND m.member = 'postgres'::regrole AND m.grantor = 'postgres'::regrole;
+      EXECUTE format('COMMENT ON ROLE app_eventos_worker IS %L',
+                     CASE WHEN v_atual IS NULL OR v_atual = '' THEN '' ELSE v_atual || ' ' END || '[[0031-participacao: ' || v_linha || ']]');
+    END IF;
+  END IF;
+END $$;
+--> statement-breakpoint
 -- B.1) postgres passa a herdar o worker (e pode SET ROLE para ele): exigido pelo ALTER OWNER e pelo rollback da 2W.
 --      Hoje (08/12, pg_auth_members): app_eventos_worker -> postgres admin=true inherit=false set=false (grantor
 --      supabase_admin). Este GRANT cria uma segunda linha, grantor = postgres. A Fase 6 revoga só ela.

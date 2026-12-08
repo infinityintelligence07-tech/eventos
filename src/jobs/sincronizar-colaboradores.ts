@@ -9,8 +9,7 @@ export { sqlstate };
 // Colaboradores do IAM Control -> eventos.sincronizar_colaborador (C-mínima). Acesso de time é só manual.
 // Uma chamada por colaborador, na transação do repositório. O relógio é o now() do servidor.
 // Travas: pessoa → pessoa_evento, sempre (a função trava nessa ordem; o salvar do Meu cadastro também).
-// Achado 9 (GDT-14): login ativo cujo e-mail saiu do IAM fica para ação manual. O worker não tem SELECT
-// em core.usuario (só core.polo), então o relatório de ids não roda daqui sem uma função que devolva só ids.
+// Achado 9 (GDT-14): eventos.logins_ativos_fora_do_iam(text[]) só lista ids. Ninguém é desativado daqui.
 
 export type DependenciasColaboradores = {
   iamControl: Pick<IamControlClient, "listarColaboradores">;
@@ -26,6 +25,10 @@ export type ResumoColaboradores = {
   inativosIgnorados: number;
   conflitosDeVinculo: number;
   reativacoesBloqueadas: number;
+  /** E-mail do IAM já usado por um login apagado. Só a contagem. */
+  emailsEmUsoApagado: number;
+  /** Ids (uuid) devolvidos por eventos.logins_ativos_fora_do_iam. Sem e-mail. */
+  loginsForaDoIam: string[];
   /** Vem do plano, não do retorno da função. */
   escalaveis: number;
   /** Nomes de campos devolvidos em `campos`. Nunca valores. */
@@ -49,6 +52,8 @@ function resumoVazio(lidos: number): ResumoColaboradores {
     inativosIgnorados: 0,
     conflitosDeVinculo: 0,
     reativacoesBloqueadas: 0,
+    emailsEmUsoApagado: 0,
+    loginsForaDoIam: [],
     escalaveis: 0,
     campos: [],
     ignorados: [],
@@ -80,6 +85,9 @@ function contar(resumo: ResumoColaboradores, linha: LinhaDaSincronizacao): void 
       break;
     case "REATIVACAO_BLOQUEADA":
       resumo.reativacoesBloqueadas += 1;
+      break;
+    case "EMAIL_EM_USO_APAGADO":
+      resumo.emailsEmUsoApagado += 1;
       break;
     default: {
       const desconhecida: never = linha.resultado;
@@ -122,5 +130,17 @@ export async function sincronizarColaboradores(deps: DependenciasColaboradores):
   }
 
   resumo.campos = [...campos].sort();
+  const emailsAtivos = resposta.colaboradores.filter((item) => item.ativo && item.email.trim()).map((item) => item.email);
+  if (emailsAtivos.length > 0) {
+    try {
+      resumo.loginsForaDoIam = await deps.colaboradores.listarLoginsAtivosForaDoIam(emailsAtivos);
+    } catch (cause: unknown) {
+      if (sqlstate(cause) === "22023") {
+        resumo.parametrosInvalidos += 1;
+      } else {
+        resumo.falhas.push({ iamControlUserId: 0, ...falhaDoErro(cause) });
+      }
+    }
+  }
   return resumo;
 }

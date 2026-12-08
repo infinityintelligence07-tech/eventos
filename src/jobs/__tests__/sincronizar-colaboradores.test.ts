@@ -35,6 +35,9 @@ function repositorio(porEmail: Record<string, LinhaDaSincronizacao | Error>): Re
       if (resposta instanceof Error) throw resposta;
       return resposta;
     },
+    async listarLoginsAtivosForaDoIam() {
+      return [];
+    },
   };
 }
 
@@ -95,6 +98,25 @@ describe("sincronizarColaboradores", () => {
     expect(resumo.ignorados).toEqual([{ iamControlUserId: 8, motivo: "EMAIL_INVALIDO" }]);
     expect(repo.planos).toHaveLength(7);
     expect(repo.planos[0]).not.toHaveProperty("agora");
+  });
+
+  it("EMAIL_EM_USO_APAGADO entra na contagem e não vira falha nem leva o e-mail", async () => {
+    const repo = repositorio({ "apagado@exemplo.test": linha("EMAIL_EM_USO_APAGADO" as AcaoDoColaborador) });
+    const resumo = await rodar([colaborador({ id: 11, email: "apagado@exemplo.test", nome: "Conta Apagada" })], repo);
+    expect(resumo.emailsEmUsoApagado).toBe(1);
+    expect(resumo.falhas).toEqual([]);
+    expect(resumo.criados).toBe(0);
+    const info = vi.spyOn(logger, "info").mockImplementation(() => undefined);
+    const warn = vi.spyOn(logger, "warn").mockImplementation(() => undefined);
+    const error = vi.spyOn(logger, "error").mockImplementation(() => undefined);
+    concluirRodadaDeColaboradores(resumo);
+    const texto = JSON.stringify([...info.mock.calls, ...warn.mock.calls, ...error.mock.calls, resumo]);
+    expect(texto).not.toContain("apagado@exemplo.test");
+    expect(texto).not.toContain("Conta Apagada");
+    expect(texto).toContain("1");
+    info.mockRestore();
+    warn.mockRestore();
+    error.mockRestore();
   });
 
   it("conflito com campos={ativo} entra no resumo e não vira desativado", async () => {
@@ -259,6 +281,7 @@ describe("sincronizarColaboradores", () => {
       salvarColaborador: async () => {
         throw new Error("Resultado de eventos.sincronizar_colaborador fora da lista.");
       },
+      listarLoginsAtivosForaDoIam: async () => [],
     };
     const resumo = await rodar([colaborador({ id: 1, email: "ana@exemplo.test" })], repo);
     expect(resumo.criados).toBe(0);
@@ -286,6 +309,8 @@ describe("registrarResumoDeColaboradores", () => {
       inativosIgnorados: 0,
       conflitosDeVinculo: 3,
       reativacoesBloqueadas: 1,
+      emailsEmUsoApagado: 0,
+      loginsForaDoIam: [],
       escalaveis: 0,
       campos: ["ativo"],
       ignorados: [],

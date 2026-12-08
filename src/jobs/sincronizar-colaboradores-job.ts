@@ -26,7 +26,7 @@ const COMPONENTE = "sincronizar-colaboradores";
 
 /** Contagens e nomes de campos. Conflito e bloqueio: só tipo e contagem, sem e-mail, nome, telefone ou id do IAM. */
 export function registrarResumoDeColaboradores(resumo: ResumoColaboradores): void {
-  const { ignorados, falhas, falhasDeTrava, ...contagens } = resumo;
+  const { ignorados, falhas, falhasDeTrava, loginsForaDoIam, ...contagens } = resumo;
   logger.info(
     { componente: COMPONENTE, ...contagens, ignorados: ignorados.length, falhas: falhas.length, falhasDeTrava: falhasDeTrava.length },
     "colaboradores sincronizados",
@@ -45,6 +45,7 @@ export function registrarResumoDeColaboradores(resumo: ResumoColaboradores): voi
     logger.error({ componente: COMPONENTE, contagem: falhasDeTrava.length, falhasDeTrava }, "falha de trava na sincronização de colaboradores");
   }
   if (falhas.length) logger.error({ componente: COMPONENTE, falhas }, "colaboradores com falha");
+  logger.info({ componente: COMPONENTE, contagem: loginsForaDoIam.length, ids: loginsForaDoIam }, "logins ativos fora da lista do IAM");
 }
 
 /**

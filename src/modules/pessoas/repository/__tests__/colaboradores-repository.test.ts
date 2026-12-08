@@ -42,6 +42,10 @@ describe("eventos.sincronizar_colaborador", () => {
     expect(FONTE).not.toMatch(/salvarColaborador\(plano,\s*agora\)/);
   });
 
+  it("a lista fechada inclui EMAIL_EM_USO_APAGADO", () => {
+    expect(RESULTADOS_DA_SINCRONIZACAO).toContain("EMAIL_EM_USO_APAGADO");
+  });
+
   it.each(RESULTADOS_DA_SINCRONIZACAO)("mapeia %s", async (resultado) => {
     const repositorio = criarRepositorioColaboradores(
       bancoQueDevolve({ resultado, usuario_id: "11111111-1111-1111-1111-111111111111", pessoa_id: null, campos: ["usuario.telefone"] }),
