@@ -75,8 +75,27 @@ Drift registrado:
 | (i) `GRANT` de coluna | Reprovado, porque a policy `eventos_select` expõe nascimento e foto de terceiros, ferindo o ADR 0007. |
 | (iii) Função com parâmetro `usuario_id` | Mesma segurança e uma ida a menos, mas facilita vazamento por id errado. Fica como saída do C3. |
 
+## Condições da Segurança
+
+A Segurança aprovou com condições, sem veto, com 2 achados MÉDIOS no consumo.
+
+**S1.** O `set_config('app.usuario_id', $1, true)` usa sempre `is_local = true` literal, e um teste proíbe `false`.
+
+**S2.** Um teste de integração mostra que, depois do `COMMIT`, a mesma conexão sem o setting devolve 0 linhas.
+
+**S3.** O `$1` é `core.usuario.id` resolvido a partir da sessão (`staffDaIdentidade`), tipado como `UsuarioIdDaSessao`, e nunca vem de rota, query, body, header ou cookie. Isso reforça o C1.
+
+**S4.** A foto só vai para `<img src>` depois de passar pela allowlist de `https` e do host, e por ora é exibida só ao titular.
+
+**S5.** Nascimento e foto entram no redator de logs, e nenhum log imprime o setting nem esses dados.
+
+**S6.** A aplicação no GH é registrada fora do journal do GH, com quem, quando e o sha256 do arquivo aplicado.
+
+**S7.** O caminho de produção é o `apply_migration` do conector Supabase, e a seção VERIFICAR roda logo em seguida.
+
 ## Consequências
 
 - Rollback: seção DESFAZER de `docs/gh-proposta-meu-nascimento-e-foto.sql` (`DROP FUNCTION`, sem perda de dado).
 - Não há registro em `acesso_dado_pessoal`, porque o acesso é do próprio titular.
 - Dívida: C6 e a baseline do GH.
+- S1, S2, S3 e S5 são testes ou código do Dev no PR de consumo. S6 e S7 são do Dados na aplicação.
