@@ -11,11 +11,13 @@
 //   TESTE_HOST_PERMITIDO  host canônico fora do loopback (o Postgres de teste no Easypanel). Sem ela, só
 //                         127.0.0.1, localhost e [::1].
 //   TESTE_SEM_COPIA       1 = só estrutura e semente fictícia, sem origem.
-import { exigirOrigem, hostExplicito, registroDeCopia, semCopiaPedida } from "@/core/db/copia-segura";
+import { exigirOrigem, hostExplicito, limparAmbienteDoPostgres, registroDeCopia, semCopiaPedida } from "@/core/db/copia-segura";
 
 import { semSegredo } from "./banco-local/copiar-producao";
 import { montarBanco } from "./banco-local/montar";
 import { gravarRegistroDaCopia, quemDoProcesso } from "./banco-local/registro-da-copia";
+
+limparAmbienteDoPostgres(process.env);
 
 const NOME_DO_BANCO = "eventos_teste";
 

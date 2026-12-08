@@ -31,7 +31,7 @@ entrada mostra "O banco de teste não está pronto" e ninguém entra.
 |---|---|---|
 | 1. Modo | `EVENTOS_MODO=teste`, sem `EVENTOS_ESCRITA=producao` e sem `DATABASE_URL_ESCRITA` | Ligar o teste no serviço da produção, que tem essas duas variáveis |
 | 2. Banco próprio | Cada URL sem desvio (`host`, `hostaddr`, `options`) e com host de **loopback** (`127.0.0.1`, `::1`, `localhost` e `localhost.`) ou **nome interno que começa por letra ASCII**, sem ponto e sem `:`. Não são loopback: IPv4-mapped (`::ffff:127.0.0.1`), zona (`::1%eth0`), host vazio e um nome que só parece `localhost` em Unicode. FQDN, IP em qualquer grafia (decimal, hex, octal, `0x` maiúsculo) e IPv6 recusam, inclusive o Supabase com um ponto final no host | Apontar o teste para o `iam-pessoas`, para um IP do pooler (também escrito só com dígitos ou em `::ffff:`) ou para outro domínio |
-| 3. Marcador | o banco tem `eventos.ambiente = 'teste'` gravado no catálogo (lido de `pg_db_role_setting`, não da sessão) e o papel não tem o marcador de produção | Usar um banco que não foi montado pelo `banco:teste` |
+| 3. Marcador | o banco tem `eventos.ambiente = 'teste'` no catálogo `pg_db_role_setting` (`setrole = 0`, `setdatabase` = oid daquele banco), não em `current_setting`. O `banco:teste` lê o mesmo catálogo, no banco `postgres` do servidor e no banco de destino. O papel não tem o marcador de produção | Usar um banco que não foi montado pelo `banco:teste`, ou um servidor sem a prova de que é de teste |
 
 O marcador `teste` também fecha os outros modos: um banco marcado como teste nunca é aceito como produção nem como local.
 
@@ -45,17 +45,66 @@ No projeto do Eventos, crie um serviço **Postgres** (por exemplo `eventos-teste
 - o **host interno** (o nome que os outros serviços do projeto usam, mostrado em "Internal Connection");
 - uma **porta externa** temporária (Expose), só para o passo 2. Pode fechar depois.
 
+### 1.1 Marcador do servidor (DevOps, uma vez)
+
+O `banco:teste` não cria nem apaga nada enquanto o banco de manutenção `postgres` não tiver
+`eventos.ambiente=teste` no catálogo. Quem roda é alguém autorizado, com a role de superusuário do Postgres de
+**teste** (em geral a role citada em `POSTGRES_USER`; nunca registre o valor). Sem superusuário, o dono do banco
+`postgres` precisa antes de `GRANT SET ON PARAMETER eventos.ambiente TO <role>` (PG 15+). Em PG 16+ um parâmetro
+custom ainda não carregado é `SUSET`: sem superusuário nem esse `GRANT`, o `ALTER` falha com
+`permission denied to set parameter`. Não rode isto em produção.
+
+Pré-checagem, só leitura, conectado em `postgres`:
+
+```bash
+psql -U "$POSTGRES_USER" -d postgres
+```
+
+```sql
+SELECT current_database(), current_user, inet_server_addr(), current_setting('server_version');
+SELECT rolsuper FROM pg_roles WHERE rolname = current_user;
+SELECT d.datname, coalesce(r.rolname, '(todas)') AS role, s.setconfig
+  FROM pg_db_role_setting s
+  JOIN pg_database d ON d.oid = s.setdatabase
+  LEFT JOIN pg_roles r ON r.oid = s.setrole
+ WHERE d.datname = 'postgres';
+```
+
+Aplicar (idempotente) e conferir. O esperado é `setrole = 0` e `setconfig` com `eventos.ambiente=teste`. A cópia lê
+esse catálogo pela conexão administrativa, não pela role do app.
+
+```sql
+ALTER DATABASE postgres SET eventos.ambiente = 'teste';
+SELECT s.setrole, s.setconfig
+  FROM pg_db_role_setting s
+  JOIN pg_database d ON d.oid = s.setdatabase
+ WHERE d.datname = 'postgres';
+```
+
+Numa sessão nova, `SHOW eventos.ambiente` deve devolver `teste`. O `ALTER` não reinicia o serviço nem mexe em dados.
+Rollback, sem restart: `ALTER DATABASE postgres RESET eventos.ambiente;`. A query do catálogo não pode mais mostrar
+`eventos.ambiente`. Registre quem rodou, a data e a hora (BRT) e a saída da query. Se um restore recriar o cluster, o
+marcador some (só acompanha `pg_dump --create` ou `pg_dumpall`): confira e reaplique.
+
+O `banco:local` grava `ALTER DATABASE postgres SET eventos.ambiente = 'local'` ao criar o cluster. Cluster antigo sem
+isso, ou banco de destino antigo sem marcador, o comando aborta e a mensagem traz os `ALTER DATABASE`. Também dá para
+apagar a pasta `.banco-local/` ou o banco de destino à mão.
+
 ### 2. Montar o banco (da sua máquina)
 
-No `.env` do repositório, acrescente. `ORIGEM_DATABASE_URL` é obrigatória e usa o papel `app_eventos_copia`. O comando
-não lê `DATABASE_URL`.
+Só depois do marcador do servidor. No `.env`, `ORIGEM_DATABASE_URL` é obrigatória, com usuário e porta explícitos, no
+papel `app_eventos_copia`. O comando não lê `DATABASE_URL`. A URL do destino também precisa de usuário e porta;
+`PGUSER` e `PGPORT` não completam o que faltar.
 
 ```
-TESTE_DATABASE_URL=postgresql://postgres:<senha do Postgres de teste>@<IP do servidor>:<porta externa>/postgres
+TESTE_DATABASE_URL=postgresql://postgres:<senha do Postgres de teste>@<host do Postgres de teste>:<porta>/postgres
 TESTE_SENHA_DO_APP=<uma senha nova, só letras e números, 16 ou mais>
 ORIGEM_DATABASE_URL=postgresql://app_eventos_copia:<senha da cópia>@<host da origem>:<porta>/<banco>
-TESTE_HOST_PERMITIDO=<IP do servidor ou o host interno, só o host, sem usuário nem senha>
+TESTE_HOST_PERMITIDO=<host do Postgres de teste, só o host, sem usuário nem senha>
 ```
+
+`<host do Postgres de teste>` é o host interno, ou um IP, somente se o passo 1.1 já marcou o banco `postgres`. Sem
+esse marcador o comando aborta, mesmo em `127.0.0.1` e mesmo que `eventos_teste` ainda não exista.
 
 `TESTE_HOST_PERMITIDO` é o único host fora do loopback que o destino aceita. Sem ela, o destino tem de ser `127.0.0.1`,
 `localhost` ou `[::1]`. Maiúsculas e um ponto final no fim do host são o mesmo host. IP em decimal, octal ou
@@ -68,11 +117,17 @@ Host que, já em minúsculas e sem ponto final, termina em `.supabase.co`, `.sup
 de produção `rpnyvqinqdvqwripqlxj`. A recusa acontece mesmo quando `TESTE_HOST_PERMITIDO` repete esse host. A origem da
 cópia pode ser esse projeto; o destino, não.
 
-Se o banco de destino já existe, o comando conecta nele e lê `current_setting('eventos.ambiente', true)` antes de
-qualquer `DROP`, `CREATE` ou escrita. Só segue com `local` ou `teste`. Valor ausente, vazio ou outro (`producao`, por
-exemplo) aborta e não apaga nada. A mensagem não leva host nem senha. Se o banco ainda não existe, a allowlist basta:
-o banco novo recebe `ALTER DATABASE ... SET eventos.ambiente` (`teste` neste comando, `local` no `banco:local`), e a
-execução seguinte confere esse marcador antes de apagar.
+Antes de qualquer `CREATE`, `DROP` ou `ALTER ROLE`, o comando conecta no banco `postgres` e lê
+`eventos.ambiente` em `pg_db_role_setting` (`setrole = 0`, `setdatabase` = oid de `postgres`). Sem `local` ou `teste`,
+aborta, também quando `eventos_teste` ainda não existe. Em seguida recusa o servidor se `pg_roles` tiver
+`supabase_admin`, `supabase_auth_admin`, `authenticator` ou `pgbouncer`.
+
+O banco de destino, se já existe, é lido do mesmo catálogo (não de `current_setting`, que `PGOPTIONS` ou
+`ALTER ROLE ... SET` falsificam). Sem `local` ou `teste`, aborta e não apaga nada. A mensagem traz os `ALTER DATABASE`
+do servidor e do banco. O banco novo recebe `ALTER DATABASE ... SET eventos.ambiente` (`teste` aqui, `local` no
+`banco:local`). Imediatamente antes do `DROP` e do `RENAME`, a mesma conexão administrativa relê o oid e o marcador.
+Se o oid mudou ou o marcador sumiu, o comando aborta e só apaga o `eventos_teste_novo` que ele mesmo criou nesta
+execução. O `eventos_teste_novo` que já existia também só é apagado se o catálogo dele estiver em `local` ou `teste`.
 
 ```bash
 npm run banco:teste

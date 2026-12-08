@@ -39,8 +39,9 @@ npm run banco:teste           # monta o banco do ambiente de teste publicado ("E
   e não usa a `DATABASE_URL` do app. Texto livre, endereço (rua, número, complemento, bairro, CEP, coordenada) e
   identificador de pessoa saem mascarados; o calendário (datas, código, status, cidade e UF) vem como está. O destino
   tem de ser loopback (no `banco:teste`, também o host de `TESTE_HOST_PERMITIDO`) e não pode ser o mesmo banco da origem.
-  Supabase e o projeto de produção são recusados mesmo nesse host explícito. Banco que já existe só é apagado se
-  `eventos.ambiente` for `local` ou `teste`. Cada cópia grava uma linha em `.banco-local/copias.log`
+  Supabase e o projeto de produção são recusados mesmo nesse host explícito. Antes de qualquer escrita, o banco
+  `postgres` do servidor precisa ter `eventos.ambiente` em `local` ou `teste` no catálogo. Banco de destino que já
+  existe só é apagado se o catálogo dele também estiver em `local` ou `teste`. Cada cópia grava uma linha em `.banco-local/copias.log`
   (quem, quando, host, porta e banco sem senha, linhas por tabela). A pasta `.banco-local/` e o banco `eventos_teste`
   não passam de 30 dias. Aplica todas as migrations do repositório (inclusive as que ainda não foram à produção),
   grava o marcador `eventos.ambiente = 'local'` no banco e semeia ~60 pessoas fictícias (`@exemplo.test`, telefones

@@ -19,11 +19,16 @@ import {
   decisaoDaColuna,
   destinoPermitido,
   DIAS_DE_RETENCAO,
+  exigirNomeDeBanco,
   exigirOrigem,
   hostExplicito,
+  hostParaComparar,
+  limparAmbienteDoPostgres,
   linhasDentroDaRetencao,
   listaDoSelect,
   mascararLinha,
+  MENSAGEM_DO_MARCADOR,
+  MENSAGEM_DO_SERVIDOR,
   mesmoBanco,
   origemComparavel,
   pontoPublico,
@@ -122,10 +127,10 @@ describe("allowlist do destino", () => {
     expect(destinoPermitido(url("203.0.113.10"), hostExplicito("203.0.113.10")).host).toBe("203.0.113.10");
   });
 
-  it("porta omitida vale 5432 e entra na comparação", () => {
-    const comPorta = origemComparavel(url("127.0.0.1", "eventos_teste", "5432"));
-    const semPorta = origemComparavel(url("127.0.0.1", "eventos_teste", ""));
-    expect(mesmoBanco(comPorta, semPorta)).toBe(true);
+  it("recusa URL sem usuário ou sem porta, para PGUSER e PGPORT não completarem a guarda", () => {
+    expect(() => destinoPermitido(`postgresql://127.0.0.1:5432/eventos_teste`, null)).toThrow(/usuário e porta/);
+    expect(() => destinoPermitido(`postgresql://papel:${SENHA}@127.0.0.1/eventos_teste`, null)).toThrow(/usuário e porta/);
+    expect(() => origemComparavel(`postgresql://papel:${SENHA}@127.0.0.1/origem_ficticia`)).toThrow(/usuário e porta/);
   });
 
   it.each([
@@ -159,7 +164,7 @@ describe("allowlist do destino", () => {
   });
 
   it("recusa host vazio", () => {
-    expect(() => destinoPermitido(`postgresql://papel:${SENHA}@/eventos_teste`, null)).toThrow(/inválida|vazio/);
+    expect(() => destinoPermitido(`postgresql://papel:${SENHA}@/eventos_teste`, null)).toThrow(/inválida|vazio|usuário e porta/);
     try {
       destinoPermitido(`postgresql://papel:${SENHA}@/eventos_teste`, null);
     } catch (erro) {
@@ -250,21 +255,31 @@ describe("marcador eventos.ambiente antes de apagar", () => {
     expect(decidirMarcadorDoDestino(true, valor)).toBe("seguir");
   });
 
-  it("a leitura do marcador acontece antes do primeiro DROP", () => {
-    const fonte = readFileSync(path.resolve(import.meta.dirname, "../../../../scripts/banco-local/montar.ts"), "utf8");
-    const corpo = fonte.slice(fonte.indexOf("export async function montarBanco"));
-    const checagem = corpo.indexOf("await exigirMarcadorSeExistir");
-    const drop = corpo.indexOf("DROP DATABASE");
-    expect(checagem).toBeGreaterThan(-1);
-    expect(drop).toBeGreaterThan(checagem);
-    expect(corpo).toContain("ALTER DATABASE ${emMontagem} SET eventos.ambiente");
+  it("a mensagem do servidor sem marcador traz os ALTER DATABASE do runbook", () => {
+    expect(MENSAGEM_DO_SERVIDOR).toContain("ALTER DATABASE postgres SET eventos.ambiente = 'teste'");
+    expect(MENSAGEM_DO_SERVIDOR).toContain("ALTER DATABASE postgres SET eventos.ambiente = 'local'");
+    expect(MENSAGEM_DO_MARCADOR).toContain("ALTER DATABASE eventos_teste SET eventos.ambiente = 'teste'");
+    expect(MENSAGEM_DO_MARCADOR).toContain("ALTER DATABASE eventos_local SET eventos.ambiente = 'local'");
+    expect(MENSAGEM_DO_SERVIDOR).not.toMatch(/postgresql:\/\//);
+  });
+
+  it("o marcador do servidor é lido no catálogo, antes de criar, e revalidado antes do DROP", () => {
+    const montar = readFileSync(path.resolve(import.meta.dirname, "../../../../scripts/banco-local/montar.ts"), "utf8");
+    const guarda = readFileSync(path.resolve(import.meta.dirname, "../../../../scripts/banco-local/guarda-do-servidor.ts"), "utf8");
+    const corpo = montar.slice(montar.indexOf("export async function montarBanco"));
+    expect(corpo.indexOf("await exigirMarcadorDoServidor")).toBeLessThan(corpo.indexOf("CREATE DATABASE %I"));
+    expect(corpo.indexOf("await revalidarDestino")).toBeLessThan(corpo.indexOf('DROP DATABASE IF EXISTS %I WITH (FORCE)", [nome]'));
+    expect(corpo).not.toContain("current_setting");
+    expect(guarda).toContain("pg_db_role_setting");
+    expect(guarda).toContain("setrole = 0");
+    expect(guarda).not.toMatch(/current_setting\(/);
   });
 });
 
 describe("origem igual ao destino", () => {
   it("recusa o mesmo host, porta e banco já normalizados, mesmo com senha, caixa e ponto final diferentes", () => {
     const origem = `postgresql://app_eventos_copia:${SENHA}@LOCALHOST.:5432/Eventos_Teste`;
-    const destino = `postgresql://postgres:outra-ficticia@localhost/eventos_teste`;
+    const destino = `postgresql://postgres:outra-ficticia@localhost:5432/eventos_teste`;
     expect(() => afirmarCopiaPermitida({ urlDestino: destino, hostPermitido: null, urlOrigem: origem })).toThrow(/mesmo banco/);
     try {
       afirmarCopiaPermitida({ urlDestino: destino, hostPermitido: null, urlOrigem: origem });
@@ -274,6 +289,16 @@ describe("origem igual ao destino", () => {
       expect(mensagem).not.toContain("outra-ficticia");
       expect(mensagem).not.toContain("Eventos_Teste");
     }
+  });
+
+  it("localhost, 127.0.0.1 e ::1 com a mesma porta e o mesmo banco são o mesmo destino", () => {
+    const origem = `postgresql://app_eventos_copia:${SENHA}@localhost:5432/eventos_teste`;
+    const v4 = `postgresql://postgres:${SENHA}@127.0.0.1:5432/eventos_teste`;
+    const v6 = `postgresql://postgres:${SENHA}@[::1]:5432/eventos_teste`;
+    expect(hostParaComparar("localhost")).toBe(hostParaComparar("127.0.0.1"));
+    expect(hostParaComparar("::1")).toBe("loopback");
+    expect(() => afirmarCopiaPermitida({ urlDestino: v4, hostPermitido: null, urlOrigem: origem })).toThrow(/mesmo banco/);
+    expect(() => afirmarCopiaPermitida({ urlDestino: v6, hostPermitido: null, urlOrigem: origem })).toThrow(/mesmo banco/);
   });
 
   it("aceita o mesmo servidor quando o banco é outro", () => {
@@ -453,6 +478,26 @@ describe("registro da cópia", () => {
   });
 });
 
+describe("ambiente do processo e nome do banco", () => {
+  it("apaga PGOPTIONS, PGUSER e PGPORT e preserva PG_BIN", () => {
+    const env = { NODE_ENV: "test", PGOPTIONS: "-c eventos.ambiente=teste", PGUSER: "postgres.ref", PGPORT: "6543", PG_BIN: "/bin", DATABASE_URL: "fica" } as NodeJS.ProcessEnv;
+    limparAmbienteDoPostgres(env);
+    expect(env.PGOPTIONS).toBeUndefined();
+    expect(env.PGUSER).toBeUndefined();
+    expect(env.PGPORT).toBeUndefined();
+    expect(env.PG_BIN).toBe("/bin");
+    expect(env.DATABASE_URL).toBe("fica");
+  });
+
+  it("recusa nome de banco fora da allowlist", () => {
+    expect(exigirNomeDeBanco("eventos_teste")).toBe("eventos_teste");
+    expect(exigirNomeDeBanco("eventos_teste_novo")).toBe("eventos_teste_novo");
+    for (const nome of ["Eventos", "eventos-teste", "eventos_teste;drop", "", "a".repeat(64)]) {
+      expect(() => exigirNomeDeBanco(nome)).toThrow(/allowlist/);
+    }
+  });
+});
+
 describe("os scripts não caem na DATABASE_URL", () => {
   const raiz = path.resolve(import.meta.dirname, "../../../..");
   const fonte = (arquivo: string) => readFileSync(path.join(raiz, arquivo), "utf8");
@@ -464,6 +509,9 @@ describe("os scripts não caem na DATABASE_URL", () => {
     }
     expect(fonte("scripts/banco-teste.ts")).toContain("TESTE_SEM_COPIA");
     expect(fonte("scripts/banco-teste.ts")).toContain("TESTE_HOST_PERMITIDO");
+    expect(fonte("scripts/banco-teste.ts")).toContain("limparAmbienteDoPostgres");
+    expect(fonte("scripts/banco-local/index.ts")).toContain("limparAmbienteDoPostgres");
     expect(fonte("scripts/banco-teste.ts")).not.toContain("HOSTS_DA_PRODUCAO");
+    expect(fonte("scripts/banco-local/copiar-producao.ts")).not.toContain("console.warn");
   });
 });

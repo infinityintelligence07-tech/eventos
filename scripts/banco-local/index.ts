@@ -4,13 +4,15 @@
 // Não usa a DATABASE_URL do app. Nada é escrito na origem.
 // O banco novo é montado à parte e só toma o lugar do anterior quando fica pronto: se a leitura da origem falhar
 // (senha, rede), o banco local que já existia continua como estava.
-import { exigirOrigem, registroDeCopia } from "@/core/db/copia-segura";
+import { exigirOrigem, limparAmbienteDoPostgres, registroDeCopia } from "@/core/db/copia-segura";
 import { lerCredenciaisLocais, urlLocalParaExibir } from "@/test/credenciais-locais";
 
 import { semSegredo } from "./copiar-producao";
 import { montarBanco } from "./montar";
 import { garantirPostgres, NOME_BANCO, urlAdmin } from "./postgres";
 import { gravarRegistroDaCopia, quemDoProcesso } from "./registro-da-copia";
+
+limparAmbienteDoPostgres(process.env);
 
 let urlOrigem: string;
 try {

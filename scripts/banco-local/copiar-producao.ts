@@ -70,14 +70,10 @@ export async function lerProducao(urlOrigem: string, colunasLocais: Map<string, 
     const somenteLeitura = (await ler("SHOW transaction_read_only")).rows[0]?.transaction_read_only;
     if (somenteLeitura !== "on") throw new Error("A conexão de origem não ficou somente leitura. Abortado.");
 
-    // O certo é ler com o papel app_eventos_copia (só SELECT nas tabelas copiadas, doc 09 §6). Outro papel ainda
-    // funciona (compatibilidade), mas com mais privilégio do que a cópia precisa.
+    // Antes de qualquer SELECT nas tabelas copiadas. Outro papel tem mais privilégio do que a cópia precisa.
     const papel = (await ler("SELECT current_user AS papel")).rows[0]?.papel as string | undefined;
     if (papel !== PAPEL_DA_COPIA) {
-      console.warn(
-        `  AVISO: a origem não usa o papel ${PAPEL_DA_COPIA} (usa ${papel === "postgres" ? "postgres, dono do banco" : "outro papel"}). ` +
-          `A origem precisa ser o ${PAPEL_DA_COPIA} em ORIGEM_DATABASE_URL; a leitura segue em transação somente leitura.`,
-      );
+      throw new Error("Recusado: a origem não está no papel app_eventos_copia. Nenhum dado foi lido.");
     }
 
     const copia: Copia = [];

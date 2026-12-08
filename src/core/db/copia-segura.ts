@@ -18,7 +18,22 @@ const MENSAGEM_DE_HOST_EXPLICITO = "TESTE_HOST_PERMITIDO recusado: informe só o
 const MENSAGEM_DE_PRODUCAO = "Destino recusado: host ou usuário de produção (Supabase) não pode ser o destino, nem via TESTE_HOST_PERMITIDO.";
 const MENSAGEM_DE_MESMO_BANCO = "Recusado: a origem e o destino são o mesmo banco (host, porta e nome já normalizados).";
 export const MENSAGEM_DO_MARCADOR =
-  "Recusado: eventos.ambiente do destino precisa ser 'local' ou 'teste' antes de qualquer alteração. Nada foi apagado.";
+  "Recusado: o banco de destino não tem eventos.ambiente em 'local' ou 'teste' no catálogo (pg_db_role_setting, setrole = 0). Nada foi apagado. " +
+  "Para marcar o banco antigo: ALTER DATABASE eventos_teste SET eventos.ambiente = 'teste'; ou ALTER DATABASE eventos_local SET eventos.ambiente = 'local';. " +
+  "Ou apague esse banco à mão e rode de novo. " +
+  "O servidor também precisa de ALTER DATABASE postgres SET eventos.ambiente = 'teste'; (Postgres de teste) ou 'local' (cluster local).";
+
+export const MENSAGEM_DO_SERVIDOR =
+  "Recusado: o banco postgres deste servidor não tem eventos.ambiente em 'local' ou 'teste' no catálogo (pg_db_role_setting, setrole = 0). Nada foi criado nem apagado. " +
+  "Postgres de teste (uma vez, no banco de manutenção): ALTER DATABASE postgres SET eventos.ambiente = 'teste';. " +
+  "Cluster local antigo: ALTER DATABASE postgres SET eventos.ambiente = 'local';. " +
+  "Banco de destino antigo sem marcador: ALTER DATABASE eventos_teste SET eventos.ambiente = 'teste'; ou ALTER DATABASE eventos_local SET eventos.ambiente = 'local';. " +
+  "Ou apague o banco de destino à mão. Um restore do cluster perde o marcador do postgres: confira de novo e reaplique.";
+
+export const MENSAGEM_DE_PAPEL_SUPABASE =
+  "Recusado: o servidor tem papel de Supabase (supabase_admin, supabase_auth_admin, authenticator ou pgbouncer). Nada foi alterado.";
+
+export const PAPEIS_DE_SUPABASE = ["supabase_admin", "supabase_auth_admin", "authenticator", "pgbouncer"] as const;
 
 /** Ref do projeto de produção. Entra na recusa do destino; a mensagem de erro não o repete. */
 const REF_DA_PRODUCAO = "rpnyvqinqdvqwripqlxj";
@@ -200,11 +215,52 @@ export function identificaProducao(host: string, usuario: string): boolean {
   return /(^|\.)supabase\.[a-z0-9-]+$/.test(hostLimpo);
 }
 
-/** Banco ausente: a allowlist basta. Banco presente: só 'local' ou 'teste'. */
+/** Banco de destino ausente: ainda não há o que apagar. Banco presente: só 'local' ou 'teste' no catálogo. */
 export function decidirMarcadorDoDestino(existe: boolean, valor: string | null | undefined): "seguir" | "recusar" {
   if (!existe) return "seguir";
   if (valor === "local" || valor === "teste") return "seguir";
   return "recusar";
+}
+
+/** Marcador gravado no catálogo. Ausência nunca serve para o banco postgres do servidor. */
+export function marcadorGravadoAceito(valor: string | null | undefined): boolean {
+  return valor === "local" || valor === "teste";
+}
+
+const NOME_DE_BANCO = /^[a-z_][a-z0-9_]{0,62}$/;
+
+/** Nome que pode ir para format('%I'). Recusa aspas, ponto e tamanho acima do identificador do Postgres. */
+export function exigirNomeDeBanco(nome: string): string {
+  if (!NOME_DE_BANCO.test(nome)) throw new Error("Recusado: nome de banco fora da allowlist (letras minúsculas, dígitos e _).");
+  return nome;
+}
+
+/** localhost, 127.0.0.1 e ::1 são o mesmo servidor na comparação da URL. */
+export function hostParaComparar(host: string): string {
+  const limpo = hostJaNormalizado(host);
+  if (limpo === "localhost" || limpo === "127.0.0.1" || limpo === "::1") return "loopback";
+  return limpo;
+}
+
+/** A URL que o driver abre tem de trazer usuário e porta. PGUSER e PGPORT não completam o que falta. */
+export function urlComUsuarioEPortaExplicitos(url: string): boolean {
+  try {
+    const lida = new URL(url);
+    return lida.username.length > 0 && lida.port.length > 0;
+  } catch {
+    return false;
+  }
+}
+
+/** Tira PGOPTIONS, PGUSER, PGPORT e o resto de PG*, menos PG_BIN (caminho dos binários locais). */
+export function limparAmbienteDoPostgres(env: NodeJS.ProcessEnv): void {
+  for (const chave of Object.keys(env)) {
+    if (chave.startsWith("PG") && chave !== "PG_BIN") delete env[chave];
+  }
+}
+
+export function mesmoClusterEBanco(a: { identificador: string; banco: string }, b: { identificador: string; banco: string }): boolean {
+  return a.identificador.length > 0 && a.identificador === b.identificador && a.banco.toLowerCase() === b.banco.toLowerCase();
 }
 
 function hostExplicitoValido(host: string): boolean {
@@ -225,6 +281,9 @@ export function hostExplicito(valor: string | undefined): string | null {
 }
 
 function conexaoOuRecusa(url: string, mensagem: string): ConexaoSemDesvio {
+  if (!urlComUsuarioEPortaExplicitos(url)) {
+    throw new Error("Recusado: a URL precisa trazer usuário e porta explícitos. Nada foi alterado.");
+  }
   const conexao = conexaoSemDesvio(url);
   if (!conexao || conexao.host.length === 0 || conexao.banco.length === 0) throw new Error(mensagem);
   return { ...conexao, banco: conexao.banco.toLowerCase() };
@@ -248,7 +307,7 @@ export function origemComparavel(url: string): ConexaoSemDesvio {
 }
 
 export function mesmoBanco(a: ConexaoSemDesvio, b: ConexaoSemDesvio): boolean {
-  return a.host === b.host && a.porta === b.porta && a.banco.toLowerCase() === b.banco.toLowerCase();
+  return hostParaComparar(a.host) === hostParaComparar(b.host) && a.porta === b.porta && a.banco.toLowerCase() === b.banco.toLowerCase();
 }
 
 export function afirmarCopiaPermitida(args: { urlDestino: string; hostPermitido: string | null; urlOrigem: string | null }): ConexaoSemDesvio {
