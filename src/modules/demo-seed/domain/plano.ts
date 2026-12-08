@@ -201,10 +201,13 @@ export function montarPlano(entrada: {
   const cotaPorEscala = escalas.length === 0 ? 0 : Math.ceil(COTA_DE_CONVOCACOES / escalas.length);
   const ocupados = new Set(entrada.paresOcupados.map((par) => `${par.escalaId}:${par.pessoaId}`));
   const convocacoes: ConvocacaoPlano[] = [];
+  let restantes = COTA_DE_CONVOCACOES;
   for (const alvo of escalas) {
-    const cota = Math.min(Math.max(alvo.vagas, 0), cotaPorEscala);
+    const cota = Math.min(Math.max(alvo.vagas, 0), cotaPorEscala, restantes);
     const pessoas = ordenarPessoas(alvo.escalaId, entrada.pessoas).filter((pessoaId) => !ocupados.has(`${alvo.escalaId}:${pessoaId}`));
-    pessoas.slice(0, cota).forEach((pessoaId, indice) => {
+    const escolhidas = pessoas.slice(0, cota);
+    restantes -= escolhidas.length;
+    escolhidas.forEach((pessoaId, indice) => {
       const k = indice + 1;
       const status = statusDaConvocacao(alvo.fase, k);
       const base = new Date(Math.min(entrada.agora.getTime(), alvo.inicio.getTime()));

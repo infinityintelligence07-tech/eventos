@@ -68,6 +68,8 @@ describe("premissa e auditoria", () => {
     expect(deveRegistrarAuditoria(3)).toBe(true);
     expect(APROVACAO_DO_USUARIO).toContain("nao existe dado real, o que tem hoje é tudo inventado tambem");
     expect(APROVACAO_DO_USUARIO).toContain("Nem a SDC nem o GH usam essa base de verdade hoje");
+    expect(APROVACAO_DO_USUARIO).toContain("Não vieram do sync");
+    expect(APROVACAO_DO_USUARIO).toContain("Autorizo o GRANT só de contagem em core e sensivel junto com a 0030, com .down");
   });
 });
 
@@ -138,6 +140,18 @@ describe("plano", () => {
       agora: AGORA,
     });
     expect(plano.convocacoes.some((c) => c.escalaId === alvos[0]!.escalaId && c.pessoaId === pessoas[0])).toBe(false);
+    const muitas = Array.from({ length: 7 }, (_, i) => ({
+      eventoId: `11000000-0000-7000-8000-${String(i + 1).padStart(12, "0")}`,
+      escalaId: `21000000-0000-7000-8000-${String(i + 1).padStart(12, "0")}`,
+      inicio: new Date(AGORA.getTime() + 3 * 24 * 60 * 60 * 1000),
+      fim: new Date(AGORA.getTime() + 4 * 24 * 60 * 60 * 1000),
+      rk: i + 1,
+      fase: "FUTURO" as const,
+      vagas: 100,
+    }));
+    const gente = Array.from({ length: 40 }, (_, i) => `01000000-0000-7000-8000-${String(i + 1).padStart(12, "0")}`);
+    const cheio = montarPlano({ alvos: muitas, eventosLivres: [], paresOcupados: [], pessoas: gente, hoteis: [], modeloId: null, agora: AGORA });
+    expect(cheio.convocacoes).toHaveLength(240);
     const porQuarto = new Map<string, number>();
     for (const ocupante of plano.ocupantes) porQuarto.set(ocupante.quartoId, (porQuarto.get(ocupante.quartoId) ?? 0) + 1);
     expect(Math.max(...porQuarto.values())).toBeLessThanOrEqual(2);

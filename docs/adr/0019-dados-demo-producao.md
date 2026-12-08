@@ -20,7 +20,7 @@
 
 1. **Alvo:** produção, o Supabase `iam-pessoas` (ref `<PROJECT_REF>`), que serve `eventos.iamcontrol.com.br`. A ref esperada vem do ambiente do operador (`SEED_REF_ESPERADA`), não do código.
 2. **Enriquecimento:** só INSERT nas camadas operacionais de eventos existentes.
-   - Alvos: eventos com escala, com início entre −180 e +28 dias, não cancelados, cujo `status_escala` já combina com a data (passado: APROVADA/COMUNICADA; atual/futuro: ≠ SEM_ESCALA).
+   - Alvos: eventos com escala, com início entre −180 e +28 dias, não cancelados, cujo `status_escala` já combina com a data (passado: APROVADA/COMUNICADA; atual/futuro: ≠ SEM_ESCALA). Nenhuma convocação em evento `SEM_ESCALA`. A cota por escala é `min(vagas, ceil(240 / nº de escalas alvo))` e o total do seed para em 240 convocações.
    - **Nenhum UPDATE** em evento.
 3. **Nada em `core.*`**, pessoa_evento, evento ou escala. As pessoas existentes são reusadas (segundo o gerente). O objetivo do R7, de o sync não tocar linhas demo, é provado pelo teste do sync, e a Segurança revisa.
    - 9 tabelas, ~542 linhas (PoC): convocacao, pedido_sdc, trecho_voo, voo_previsto, hospedagem, quarto, quarto_ocupante, trilha_escala, mensagem.
@@ -33,7 +33,7 @@
    - SELECT/INSERT nas 9; DELETE só de linha do manifesto, pela política; INSERT em registro_acao.
    - LOGIN só na janela, dado pelo DevOps.
 6. **Guardas:** `demo:semear --alvo=producao` + ref digitada igual a `SEED_REF_ESPERADA`. A URL é a direta (`db.<PROJECT_REF>.supabase.co`, papel `app_eventos_seed`) ou o pooler (`aws-*.pooler.supabase.com`, usuário `app_eventos_seed.<PROJECT_REF>`). Comentário do papel `eventos.ambiente=producao` (docs/10:34-37). Sem `--alvo`, só loopback e o marcador `local` ou `teste` no catálogo do banco.
-   - Decisão do usuário, citada na auditoria: "nao existe dado real, o que tem hoje é tudo inventado tambem" e "Nem a SDC nem o GH usam essa base de verdade hoje". Opção A: enriquecer as pessoas e os eventos existentes. A pré-checagem chama `eventos.seed_precheck()` (0030) e aborta se `pessoas_com_iam` for maior que zero. Esse inteiro conta `eventos.pessoa_evento.iam_control_user_id`.
+   - Decisão do usuário, citada na auditoria: "nao existe dado real, o que tem hoje é tudo inventado tambem", "Nem a SDC nem o GH usam essa base de verdade hoje" e "Não vieram do sync". Opção A: enriquecer as pessoas e os eventos existentes. A pré-checagem chama `eventos.seed_precheck()` (0030) e aborta se `pessoas_com_iam` for maior que zero. Esse inteiro conta `eventos.pessoa_evento.iam_control_user_id`. O gate continua falhando fechado.
    - Uma transação, `lock_timeout` 5 s. Qualquer falha aborta.
 7. **Snapshot cifrado antes de rodar:** `pg_dump --data-only` das tabelas afetadas, direto para o `age` (gratuito), com sha256 à parte.
    - A chave privada fica com o dono, fora do repo e do box.
@@ -55,7 +55,7 @@
     - M2 = down da 0030 (contract): remove políticas, tabela e papel; recusa se houver item vivo.
     - **M2 é obrigatória antes do go-live**, depois de `demo:limpar` verificado e do PR que remove os filtros.
 13. **Rolagem das datas** = limpar + semear de novo, com datas relativas ao novo agora. A idempotência (`ON CONFLICT DO NOTHING`) vale para o mesmo conjunto de alvos; a janela anda com `now()`.
-14. **Bytes da 0030 neste PR:** SQL `0308caeb321f3dcc62b20af0525d9f182a9c18fa1f8497f2ba967dcf2a87315c`, down `641dbfa6b6004c3a3c03b677b4ce16fef417f8869b3a044c3fe8d3148a31e7e1`. O GRANT de coluna em `core` e `sensivel` que a função precisa fica fora desta migration (arquivo do GH, que não entra neste repositório).
+14. **Bytes da 0030 neste PR:** SQL `0308caeb321f3dcc62b20af0525d9f182a9c18fa1f8497f2ba967dcf2a87315c`, down `641dbfa6b6004c3a3c03b677b4ce16fef417f8869b3a044c3fe8d3148a31e7e1`. Decisão do usuário: "Autorizo o GRANT só de contagem em core e sensivel junto com a 0030, com .down". O arquivo do GH é aplicado pelo DevOps na janela, fora deste repositório. O setup só de teste fica em `src/test/fixtures/precheck-do-seed.sql`.
 
 ## Alternativas
 

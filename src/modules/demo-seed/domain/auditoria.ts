@@ -5,9 +5,9 @@ export const OPERADOR = "DevOps agent";
 export const ACAO_EXECUTADO = "SEED_DEMO_EXECUTADO";
 export const ACAO_LIMPO = "SEED_DEMO_LIMPO";
 
-/** Citação literal da decisão do usuário, registrada pelo gerente. Opção A. */
+/** Citações literais das decisões do usuário. O gate de pessoas_com_iam continua falhando fechado. */
 export const APROVACAO_DO_USUARIO =
-  'Decisão do usuário: "nao existe dado real, o que tem hoje é tudo inventado tambem" e "Nem a SDC nem o GH usam essa base de verdade hoje". Opção A: enriquecer as pessoas e os eventos existentes.';
+  'Decisão do usuário: "nao existe dado real, o que tem hoje é tudo inventado tambem" e "Nem a SDC nem o GH usam essa base de verdade hoje". "Não vieram do sync". "Autorizo o GRANT só de contagem em core e sensivel junto com a 0030, com .down". Opção A: enriquecer as pessoas e os eventos existentes. O gate aborta se pessoas_com_iam > 0.';
 
 export type ContextoDaAuditoria = {
   sessionUser: string;
