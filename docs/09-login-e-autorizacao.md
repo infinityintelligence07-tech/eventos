@@ -887,7 +887,9 @@ time nem o banco).
   são próprias (`criarRepositorioDaSdc`), escolhem coluna por coluna e não reaproveitam os objetos das telas do time.
   **Não sai:** telefone, e-mail, documento, endereço, função, escala, custos, histórico, motivo de cancelamento, quem
   do time pediu ou aprovou, observação da aprovação, nem ids internos (o pedido é identificado pela referência `SDC-…`;
-  o evento ganha uma chave "e1, e2…" que só vale dentro da resposta). O teste "não vaza dado"
+  o evento ganha uma chave "e1, e2…" que só vale dentro da resposta). **ADR 0007 (proposto) reverte este parágrafo em
+  parte:** nome completo, CPF, data de nascimento, telefone e cidade de origem passam a sair, só de quem tem pedido de
+  voo não cancelado, com log de leitura. E-mail, rua, PIX e o restante desta seção continuam de fora. A migration da PR-16 leva o próximo número livre na fila serial na hora do PR, no repo do Eventos, e não entra no `iam-pessoas` sem confirmação explícita. O teste "não vaza dado"
   (`src/fluxos/sdc/__tests__/sdc.integracao.test.ts`) grava esses dados ao lado dos pedidos, confere que nenhum aparece
   no que a SDC recebe, que não há nenhum uuid, e fecha a **lista de campos** (campo novo quebra o teste).
 - **Campos que mudaram no que ela recebe (rodada 6, lista fechada atualizada de propósito):** `dataSolicitacao` e

@@ -5,7 +5,7 @@ logística (carona, voo, hotel) e custos. Fase atual: backend e banco.
 
 - Banco: Supabase `iam-pessoas` (sa-east-1), compartilhado com o GH (repo GH-System).
   Este repo só cria migrations do schema `eventos`; `core` e `sensivel` são lidos (ver `src/core/db/schema/core.ts`).
-- Decisões: [docs/adr/0001-banco-pessoas-gh-eventos.md](docs/adr/0001-banco-pessoas-gh-eventos.md)
+- Decisões: [docs/adr/0001-banco-pessoas-gh-eventos.md](docs/adr/0001-banco-pessoas-gh-eventos.md). Onda 0 (propostas): [docs/adr/README.md](docs/adr/README.md)
 - Requisitos: [docs/01-requisitos-e-viabilidade.md](docs/01-requisitos-e-viabilidade.md)
 - Regras de custo: [docs/03-regras-de-custo.md](docs/03-regras-de-custo.md)
 
@@ -175,7 +175,13 @@ No `npm run dev:local` não precisa de nada disso: os arquivos vão para `.banco
 ```bash
 npm run db:migrate            # aplica as migrations do schema eventos
 npm run db:generate           # gera migration a partir de src/core/db/schema/eventos
+npm run journal:verificar     # compara o journal do HEAD com o da main (guarda do CI)
 ```
+
+Um PR de migration usa o próximo número livre do journal da main. Depois de cada merge na main,
+o PR que ainda tiver migration se rebaseia e roda `npm run db:generate` de novo. O CI recusa uma
+entrada nova cujo `when` seja menor ou igual ao da main — o drizzle-orm 0.45.4 pularia essa
+migration em silêncio. Detalhe: [docs/runbook-migrations.md](docs/runbook-migrations.md).
 
 - **Trava:** `db:migrate` (e `drizzle-kit push/drop/up/studio`) recusa rodar quando o host da `DATABASE_URL` não é
   `localhost`/`127.0.0.1`/`[::1]`, antes de conectar. Para migrar um banco remoto de propósito:
