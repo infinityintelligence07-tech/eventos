@@ -4,11 +4,14 @@
 #
 # Recusa (exit 1, fail-closed) se, em algum workflow de .github/workflows:
 #   - o job docker-pr referencia secrets., faz login em registry (docker/login-action ou `docker login`),
-#     tem push: true, --push, permissão de escrita (ou permissions ausente) ou passo de deploy;
+#     tem `push` que não seja o literal false, `docker push` / `--push`, outputs type=registry ou push=true,
+#     permissão de escrita (ou permissions ausente) ou passo de deploy;
 #   - o job docker-pr pode rodar com o evento diferente de pull_request;
 #   - o workflow tem o gatilho pull_request_target;
 #   - um job de push (id docker, ou qualquer job que publique/faça login/deploy) ou o job deploy pode rodar
-#     em pull_request. O if precisa excluir esse evento quando o workflow escuta pull_request.
+#     em pull_request. O if precisa excluir esse evento quando o workflow escuta pull_request;
+#   - um workflow com gatilho workflow_run tem job de push ou deploy cujo if não exige
+#     github.event.workflow_run.event == 'push' em cada ramo (com &&; || interno é dúvida e recusa).
 # Também recusa YAML ilegível, chave repetida, yq que não seja o mikefarah v4, ou jq ausente.
 set -euo pipefail
 
@@ -133,6 +136,35 @@ if_permite_pull_request() {
   return 1
 }
 
+# 0 se, num workflow_run, cada || de topo ou não é esse evento, ou exige
+# github.event.workflow_run.event == 'push' sem || interno. Na dúvida, recusa.
+if_exige_push_no_workflow_run() {
+  local expr parte linha valor n so_outro
+  expr="$(normalizar_if "$1")"
+  while IFS= read -r parte || [ -n "${parte:-}" ]; do
+    parte="$(trim "$parte")"
+    if printf '%s' "$parte" | grep -q '||'; then
+      return 1
+    fi
+    n=0
+    so_outro=1
+    while IFS= read -r linha || [ -n "${linha:-}" ]; do
+      [ -z "${linha:-}" ] && continue
+      valor=$(printf '%s\n' "$linha" | sed -E "s/.*['\"]([^'\"]*)['\"][[:space:]]*$/\\1/")
+      n=$((n + 1))
+      if [ "$valor" = "workflow_run" ]; then so_outro=0; fi
+    done < <(printf '%s\n' "$parte" | grep -oE "github\.event_name[[:space:]]*==[[:space:]]*['\"][^'\"]*['\"]" || true)
+    if [ "$n" -gt 0 ] && [ "$so_outro" -eq 1 ]; then
+      continue
+    fi
+    if printf '%s' "$parte" | grep -Eq "github\.event\.workflow_run\.event[[:space:]]*==[[:space:]]*['\"]push['\"]"; then
+      continue
+    fi
+    return 1
+  done < <(dividir_ou "$expr")
+  return 0
+}
+
 # 0 se cada || exige event_name == pull_request (não roda em push, workflow_dispatch, etc.).
 if_so_em_pull_request() {
   local expr parte algum=0 tem_pr outro n linha valor
@@ -179,6 +211,7 @@ while IFS= read -r arquivo; do
   fi
 
   tem_pr=0
+  tem_workflow_run=0
   linhas_job=()
   while IFS= read -r linha || [ -n "${linha:-}" ]; do
     [ -z "${linha:-}" ] && continue
@@ -187,6 +220,7 @@ while IFS= read -r arquivo; do
       gatilho)
         nome=$(printf '%s' "$linha" | jq -r '.nome')
         if [ "$nome" = "pull_request" ]; then tem_pr=1; fi
+        if [ "$nome" = "workflow_run" ]; then tem_workflow_run=1; fi
         ;;
       violacao)
         echo "$arquivo: $(printf '%s' "$linha" | jq -r '.mensagem')" >&2
@@ -221,6 +255,10 @@ while IFS= read -r arquivo; do
           echo "$arquivo: job $id pode rodar em pull_request. O if precisa excluir esse evento." >&2
           falhou=$((falhou + 1))
         fi
+        if [ "$tem_workflow_run" -eq 1 ] && ! if_exige_push_no_workflow_run "$cond"; then
+          echo "$arquivo: job $id faz push ou deploy em workflow_run sem exigir github.event.workflow_run.event == 'push' (com &&, fora de ||). Recusado (fail-closed)." >&2
+          falhou=$((falhou + 1))
+        fi
         ;;
       *)
         echo "$arquivo: classe de job desconhecida ($classe). Recusado (fail-closed)." >&2
@@ -235,7 +273,7 @@ if [ "$arquivos" -eq 0 ]; then
   exit 1
 fi
 if [ "$falhou" -ne 0 ]; then
-  echo "Build de PR recusado: docker-pr não pode ter push, segredo, login, escrita nem deploy; push e deploy não rodam em pull_request; pull_request_target é proibido." >&2
+  echo "Build de PR recusado: docker-pr só pode ter push literal false, sem segredo, login, registry, escrita nem deploy; push e deploy não rodam em pull_request; workflow_run de push ou deploy exige event == 'push'; pull_request_target é proibido." >&2
   exit 1
 fi
-echo "Checagem do build de PR: nenhuma violação (sem pull_request_target; docker-pr sem push, segredo, login, escrita nem deploy; jobs de push e deploy fora de pull_request)."
+echo "Checagem do build de PR: nenhuma violação (sem pull_request_target; docker-pr com push literal false, sem segredo, login, registry, escrita nem deploy; jobs de push e deploy fora de pull_request; workflow_run exige event == 'push')."

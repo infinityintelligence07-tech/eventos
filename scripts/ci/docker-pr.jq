@@ -20,15 +20,36 @@ def gatilhos:
 def textos:
   [.. | strings] | join("\n");
 
-def push_verdadeiro:
+# Todo `push` do job só é seguro se for o literal false (booleano) ou a string "false".
+# true, expressão ${{ ... }} e qualquer outro valor são violação (fail-closed).
+def push_literal_false:
+  . == false or ((type == "string") and (ascii_downcase == "false"));
+
+def push_nao_literal_false:
   [ .. | objects
     | select(has("push"))
     | .push
-    | select(. == true or ((type == "string") and ((ascii_downcase) == "true")))
+    | select(push_literal_false | not)
   ] | length > 0;
 
 def traco_push:
   textos | test("--push([^[:alnum:]]|$)");
+
+# `docker push` e `docker buildx ... --push` publicam imagem mesmo sem a chave push.
+def docker_push_comando:
+  (textos | test("docker[[:space:]]+push([^[:alnum:]_]|\n|$)"))
+  or (textos | test("docker[[:space:]]+buildx[[:space:]]+.*--push"));
+
+# outputs: type=registry ou push=true (build-push-action) publica no registry.
+def outputs_registry_ou_push:
+  [ .. | objects
+    | select(has("outputs"))
+    | .outputs
+    | if type == "string" then .
+      elif (type == "object" or type == "array") then (.. | strings)
+      else empty end
+    | select(test("type=registry") or test("push=true"))
+  ] | length > 0;
 
 def login_registry:
   (textos | test("docker/login-action")) or (textos | test("docker[[:space:]]+login"));
@@ -61,14 +82,15 @@ def condicao_de:
 def violacoes_docker_pr:
   (if tem_secrets then ["referencia a secrets."] else [] end)
   + (if login_registry then ["login em registry (docker/login-action ou docker login)"] else [] end)
-  + (if push_verdadeiro then ["push: true"] else [] end)
-  + (if traco_push then ["--push"] else [] end)
+  + (if push_nao_literal_false then ["push que não é o literal false"] else [] end)
+  + (if (traco_push or docker_push_comando) then ["docker push ou --push"] else [] end)
+  + (if outputs_registry_ou_push then ["outputs com type=registry ou push=true"] else [] end)
   + (if permissao_escrita then ["permissão de escrita ou permissions ausente"] else [] end)
   + (if passo_deploy then ["passo de deploy"] else [] end)
   + (if (.if != null and (.if | type) != "string") then ["if que não é texto"] else [] end);
 
 def conteudo_push_ou_deploy:
-  push_verdadeiro or traco_push or login_registry or passo_deploy;
+  push_nao_literal_false or traco_push or docker_push_comando or outputs_registry_ou_push or login_registry or passo_deploy;
 
 (gatilhos[] | {tipo: "gatilho", nome: .}),
 
