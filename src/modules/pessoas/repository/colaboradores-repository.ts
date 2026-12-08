@@ -20,10 +20,13 @@ async function uma<T extends Record<string, unknown>>(executor: Executor, consul
   return (await executor.execute<T>(consulta)).rows[0] as T | undefined;
 }
 
+// Ordem das travas: usuario → pessoa → pessoa_evento. FOR NO KEY UPDATE basta: o UPDATE do job não altera
+// coluna de chave (o e-mail único de usuario fica; só telefone, ativo e atualizado_em; pessoa regrava o mesmo
+// usuario_id). pessoa_funcao e registro_acao.usuario_id pedem KEY SHARE, compatível com esta trava.
 async function salvarUsuario(tx: Executor, plano: PlanoDoColaborador, agora: Date) {
   const existente = await uma<{ id: string; ativo: boolean }>(
     tx,
-    sql`select id, ativo from core.usuario where lower(trim(email)) = ${plano.email} and deleted_at is null for update`,
+    sql`select id, ativo from core.usuario where lower(trim(email)) = ${plano.email} and deleted_at is null for no key update`,
   );
   if (!existente) {
     if (!plano.ativo) return null;
@@ -50,7 +53,7 @@ async function salvarPessoa(tx: Executor, plano: PlanoDoColaborador, usuarioId: 
                 or p.usuario_id = ${usuarioId})
          order by (exists (select 1 from eventos.pessoa_evento pe where pe.pessoa_id = p.id and pe.iam_control_user_id = ${plano.iamControlUserId})) desc
          limit 1
-         for update`,
+         for no key update`,
   );
   if (existente) {
     await tx.execute(sql`

@@ -11,6 +11,7 @@
 - **J6 (BAIXO): um papel NOLOGIN com `SET ROLE` não isola.** O `app_eventos_worker` é NOINHERIT, mas qualquer código do processo executa `SET ROLE`, então um papel "do job" concedido ao login do worker não impede uso por outro job, RCE ou injeção. `session_user` não muda com `SET ROLE`, por isso a checagem de boot por `session_user` continua válida, mas não distingue jobs. Só uma fronteira no banco (função) reduz o risco do processo.
 - O ADR 0015 aceitou que o sync atualize todo campo nunca editado pelo staff, vazio ou preenchido, e nunca toque no campo com `*_editado_em`.
 - O job não usa advisory lock (só `policy: exclusive` do pg-boss e `FOR UPDATE`). O pg-boss 12 abre conexão fixa de LISTEN. Os advisory locks do repo e do pg-boss são `xact`.
+- As travas de `core.usuario` e `core.pessoa` no repositório legado são `FOR NO KEY UPDATE`: a chave não muda e o `FOR KEY SHARE` de `pessoa_funcao` e `registro_acao.usuario_id` passa.
 - O `avisos-do-dia-job.ts` também roda com `worker.db` (seção 12).
 
 ## Decisão
