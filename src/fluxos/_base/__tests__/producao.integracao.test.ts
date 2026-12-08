@@ -17,10 +17,18 @@ const credenciais = lerCredenciaisLocais();
 
 export const MENSAGEM_APP_EVENTOS_SEM_LOGIN = "app_eventos sem LOGIN no ambiente de teste; pulando";
 
+export type DecisaoDoLoginDoApp = "seguir" | "pular" | "falhar";
+
 /** `false` em rolcanlogin, ou 28P01 ao conectar. Outro código de erro não é este caso. */
 export function motivoParaPularLoginDoApp(entrada: { rolcanlogin: boolean | null; codigo: string | null }): string | null {
   if (entrada.rolcanlogin === false || entrada.codigo === "28P01") return MENSAGEM_APP_EVENTOS_SEM_LOGIN;
   return null;
+}
+
+/** Fora do CI, sem LOGIN ou 28P01 pula. No CI (`ci: true`) o mesmo caso falha: a guarda não pode ser pulada. */
+export function decisaoDoLoginDoApp(entrada: { rolcanlogin: boolean | null; codigo: string | null; ci: boolean }): DecisaoDoLoginDoApp {
+  if (!motivoParaPularLoginDoApp(entrada)) return "seguir";
+  return entrada.ci ? "falhar" : "pular";
 }
 
 function codigoDoErro(erro: unknown): string | null {
@@ -40,9 +48,20 @@ describe("login do app_eventos no teste de produção", () => {
     expect(motivoParaPularLoginDoApp({ rolcanlogin: true, codigo: "28000" })).toBeNull();
     expect(motivoParaPularLoginDoApp({ rolcanlogin: true, codigo: null })).toBeNull();
   });
+
+  it("no CI, sem LOGIN ou 28P01 falha em vez de pular", () => {
+    expect(decisaoDoLoginDoApp({ rolcanlogin: false, codigo: null, ci: true })).toBe("falhar");
+    expect(decisaoDoLoginDoApp({ rolcanlogin: true, codigo: "28P01", ci: true })).toBe("falhar");
+    expect(decisaoDoLoginDoApp({ rolcanlogin: false, codigo: null, ci: false })).toBe("pular");
+    expect(decisaoDoLoginDoApp({ rolcanlogin: true, codigo: "28P01", ci: false })).toBe("pular");
+    expect(decisaoDoLoginDoApp({ rolcanlogin: true, codigo: null, ci: true })).toBe("seguir");
+    expect(decisaoDoLoginDoApp({ rolcanlogin: true, codigo: "23505", ci: true })).toBe("seguir");
+  });
 });
 
-describe.skipIf(!TEST_DATABASE_URL || !credenciais)("guarda do modo PRODUCAO no banco", () => {
+const emCi = process.env.CI === "true";
+
+describe.skipIf(!TEST_DATABASE_URL || (!credenciais && !emCi))("guarda do modo PRODUCAO no banco", () => {
   let banco: BancoDeTeste;
   let nome: string;
   let semLogin = "";
@@ -51,7 +70,10 @@ describe.skipIf(!TEST_DATABASE_URL || !credenciais)("guarda do modo PRODUCAO no 
   const sessao = { usuarioId: "u", pessoaId: null, origem: "SESSAO" as const };
 
   function exigeLogin(ctx: { skip: (nota?: string) => void }) {
-    if (semLogin) ctx.skip(semLogin);
+    if (!semLogin) return;
+    const decisao = decisaoDoLoginDoApp({ rolcanlogin: false, codigo: null, ci: emCi });
+    if (decisao === "falhar") throw new Error(semLogin);
+    ctx.skip(semLogin);
   }
 
   const conectar = (url: string): Db => {
@@ -76,9 +98,9 @@ describe.skipIf(!TEST_DATABASE_URL || !credenciais)("guarda do modo PRODUCAO no 
     banco = await criarBancoDeTeste();
     nome = ((await banco.sql("select current_database() as nome")) as [{ nome: string }])[0].nome;
     const papel = ((await banco.sql(`select rolcanlogin from pg_roles where rolname = 'app_eventos'`)) as [{ rolcanlogin: boolean }])[0];
-    const semPermissao = motivoParaPularLoginDoApp({ rolcanlogin: papel?.rolcanlogin ?? null, codigo: null });
-    if (semPermissao) {
-      semLogin = semPermissao;
+    const decisaoPapel = decisaoDoLoginDoApp({ rolcanlogin: papel?.rolcanlogin ?? null, codigo: null, ci: emCi });
+    if (decisaoPapel !== "seguir") {
+      semLogin = MENSAGEM_APP_EVENTOS_SEM_LOGIN;
       return;
     }
     try {
@@ -90,9 +112,9 @@ describe.skipIf(!TEST_DATABASE_URL || !credenciais)("guarda do modo PRODUCAO no 
       conexoes.papelPelaUrl = conectar(papelPelaUrl.toString());
       await conexoes.papelPelaUrl.execute(sql`select 1`);
     } catch (erro: unknown) {
-      const semSenha = motivoParaPularLoginDoApp({ rolcanlogin: true, codigo: codigoDoErro(erro) });
-      if (!semSenha) throw erro;
-      semLogin = semSenha;
+      const decisaoSenha = decisaoDoLoginDoApp({ rolcanlogin: true, codigo: codigoDoErro(erro), ci: emCi });
+      if (decisaoSenha === "seguir") throw erro;
+      semLogin = MENSAGEM_APP_EVENTOS_SEM_LOGIN;
     }
   }, 60_000);
 

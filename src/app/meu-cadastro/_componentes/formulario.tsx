@@ -3,7 +3,7 @@
 import { type FormEvent, startTransition, useActionState, useEffect, useRef, useState } from "react";
 
 import { CaixaDeMarcar } from "@/app/(time)/_componentes/ui/campo";
-import { atualizarAntesNoFormulario, descritoDoGrupo, textoNoCadastroAgora } from "@/app/(time)/_componentes/ui/grupo-sim-nao";
+import { descritoDoGrupo, textoNoCadastroAgora } from "@/app/(time)/_componentes/ui/grupo-sim-nao";
 import { Seletor } from "@/app/(time)/_componentes/ui/seletor";
 
 import { type ResultadoDoMeuCadastro, salvarMeuCadastroAcao } from "../acoes";
@@ -56,6 +56,7 @@ export function GrupoSimNao({
   ajuda,
   erro,
   nota,
+  antes = valor,
 }: {
   nome: string;
   rotulo: string;
@@ -63,15 +64,16 @@ export function GrupoSimNao({
   ajuda: string;
   erro?: string;
   nota?: boolean | null;
+  antes?: boolean | null;
 }) {
-  const estado = [valor === null ? "não informado" : null, nota !== undefined ? textoNoCadastroAgora(nota) : null].filter((texto) => texto !== null).join(" ");
+  const estado = nota !== undefined ? textoNoCadastroAgora(nota) : valor === null ? "não informado" : "";
   return (
     <fieldset aria-describedby={descritoDoGrupo(nome, erro !== undefined)} aria-invalid={erro ? true : undefined}>
       <legend>{rotulo}</legend>
       <p id={`${nome}-estado`} className="cadastro-ajuda" hidden={estado === "" ? true : undefined}>
         {estado}
       </p>
-      <input type="hidden" name={`${nome}[antes]`} defaultValue={codigoDoBooleano(valor)} />
+      <input type="hidden" name={`${nome}[antes]`} value={codigoDoBooleano(antes)} />
       <div className="cadastro-opcoes">
         {(
           [
@@ -107,16 +109,34 @@ export function FormularioDoMeuCadastro({ valores, opcoes }: { valores: ValoresD
   const formRef = useRef<HTMLFormElement>(null);
   const alertaRef = useRef<HTMLParagraphElement>(null);
   const [notas, setNotas] = useState<Partial<Record<"possuiCamiseta" | "fezConfronto" | "temCnpj", boolean | null>>>({});
+  const [antes, setAntes] = useState({
+    possuiCamiseta: valores.possuiCamiseta,
+    fezConfronto: valores.fezConfronto,
+    temCnpj: valores.temCnpj,
+  });
   const [temCarro, setTemCarro] = useState(valores.veiculo ? "SIM" : "NAO");
   const [endereco, setEndereco] = useState({ cep: valores.cep ?? "", logradouro: "", bairro: "", cidade: valores.cidade ?? "", uf: valores.uf ?? "" });
   const erros = resultado && !resultado.ok ? resultado.erros : undefined;
   const habilitadas = new Set(valores.funcoes.filter((funcao) => funcao.nivel === "HABILITADO").map((funcao) => funcao.funcaoId));
 
+  const antesVisto = useRef(antes);
+  antesVisto.current = antes;
+
   useEffect(() => {
-    if (!resultado || resultado.ok || resultado.codigo !== "CONFLITO" || !resultado.atuais || !formRef.current) return;
-    const mudados = atualizarAntesNoFormulario(formRef.current, resultado.atuais);
-    if (mudados.length > 0) {
-      setNotas(Object.fromEntries(mudados.map((campo) => [campo, resultado.atuais?.[campo] ?? null])));
+    if (!resultado || resultado.ok || resultado.codigo !== "CONFLITO" || !resultado.atuais) return;
+    const atuais = resultado.atuais;
+    const anterior = antesVisto.current;
+    const notasNovas: Partial<Record<(typeof BOOLEANOS)[number], boolean | null>> = {};
+    let mudou = false;
+    for (const campo of BOOLEANOS) {
+      if (atuais[campo] !== anterior[campo]) {
+        mudou = true;
+        notasNovas[campo] = atuais[campo];
+      }
+    }
+    if (mudou) {
+      setAntes({ ...anterior, ...atuais });
+      setNotas((notasAtuais) => ({ ...notasAtuais, ...notasNovas }));
     }
     alertaRef.current?.focus();
   }, [resultado]);
@@ -242,6 +262,7 @@ export function FormularioDoMeuCadastro({ valores, opcoes }: { valores: ValoresD
           nome="possuiCamiseta"
           rotulo="Já tem a camiseta do staff?"
           valor={valores.possuiCamiseta}
+          antes={antes.possuiCamiseta}
           ajuda="O time também pode corrigir esta informação."
           erro={erros?.possuiCamiseta}
           nota={"possuiCamiseta" in notas ? notas.possuiCamiseta : undefined}
@@ -254,11 +275,20 @@ export function FormularioDoMeuCadastro({ valores, opcoes }: { valores: ValoresD
           nome="fezConfronto"
           rotulo="Fez o Confronto?"
           valor={valores.fezConfronto}
+          antes={antes.fezConfronto}
           ajuda="O time também pode corrigir esta informação."
           erro={erros?.fezConfronto}
           nota={"fezConfronto" in notas ? notas.fezConfronto : undefined}
         />
-        <GrupoSimNao nome="temCnpj" rotulo="Tem CNPJ?" valor={valores.temCnpj} ajuda="Só diga se tem. Não digite o número aqui." erro={erros?.temCnpj} nota={"temCnpj" in notas ? notas.temCnpj : undefined} />
+        <GrupoSimNao
+          nome="temCnpj"
+          rotulo="Tem CNPJ?"
+          valor={valores.temCnpj}
+          antes={antes.temCnpj}
+          ajuda="Só diga se tem. Não digite o número aqui."
+          erro={erros?.temCnpj}
+          nota={"temCnpj" in notas ? notas.temCnpj : undefined}
+        />
       </fieldset>
 
       <fieldset>

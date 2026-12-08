@@ -44,7 +44,7 @@ Titulares: pessoas escaladas em evento (staff). No 0007, só quem tem pedido de 
 | Rastro da leitura desfeito por `ROLLBACK` | Log de aplicação commitado antes da chamada, sem CPF; pgaudit no papel, se o DevOps ligar a extensão. A tabela interna sozinha não basta |
 | Planilha com fórmula ou dado pessoal | CSV RFC 4180, XLS só `String`/`Number`, lista fechada, hash do arquivo, `Cache-Control: no-store` |
 | Quem exporta além do necessário | **PENDENTE** (decisão do usuário ainda não tomada): só a líder, ou os dois perfis. As colunas da exportação também estão **PENDENTE** (decisão do usuário ainda não tomada). Nada disso foi decidido aqui |
-| Staff e time se sobrescrevem em camiseta, Confronto ou CNPJ | Compare-and-set por valor (`IS NOT DISTINCT FROM`). 0 linhas desfaz a transação inteira, inclusive o `registro_acao`. O 409 devolve só o sim ou não atual desses três campos a quem já pode vê-los: o titular, ou quem tem `pessoas.editar`. A trilha continua sem o valor e sem o `antes`. O titular não volta um sim/não para "não informado"; o time corrige pela ficha |
+| Staff e time se sobrescrevem em camiseta, Confronto ou CNPJ | Compare-and-set por valor (`IS NOT DISTINCT FROM`). 0 linhas desfaz a transação inteira, inclusive o `registro_acao`. O 409 devolve só o sim ou não atual desses três campos a quem já pode vê-los: o titular, ou quem tem `pessoas.editar`. A trilha continua sem o valor e sem o `antes`. Depois de respondido, o sim/não não volta a 'não informado'. |
 
 ## Retenção
 

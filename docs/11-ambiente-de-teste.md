@@ -106,7 +106,7 @@ alguém numa escala e confira que salvou; entre como Staff e veja o "Meu cadastr
 
 ## Teste da guarda de produção
 
-`src/fluxos/_base/__tests__/producao.integracao.test.ts` entra de verdade com o papel `app_eventos` (a senha vem de `.banco-local/`, gerada pelo `banco:local`). A migration `0005` cria esse papel **sem** `LOGIN`. Se `pg_roles.rolcanlogin` é falso, ou se a conexão devolve `28P01` (senha recusada), o teste pula com a mensagem `app_eventos sem LOGIN no ambiente de teste; pulando`. Outro erro da conexão continua falhando o teste. No CI não há esse arquivo de senha, então a suíte nem chega a conectar.
+`src/fluxos/_base/__tests__/producao.integracao.test.ts` entra de verdade com o papel `app_eventos` (a senha vem de `.banco-local/`, gerada pelo `banco:local`). A migration `0005` cria esse papel **sem** `LOGIN`. Fora do CI, se `pg_roles.rolcanlogin` é falso, ou se a conexão devolve `28P01` (senha recusada), o teste pula com a mensagem `app_eventos sem LOGIN no ambiente de teste; pulando`. No CI (`CI=true`) o mesmo caso falha o teste: a guarda de produção não pode ser pulada. Outro erro da conexão continua falhando o teste. Sem `TEST_DATABASE_URL` a suíte não roda. Sem o arquivo de senha e fora do CI, a suíte também não conecta.
 
 ## O que este ambiente não é
 

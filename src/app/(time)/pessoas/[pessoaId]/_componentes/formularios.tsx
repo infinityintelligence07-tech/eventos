@@ -16,7 +16,7 @@ import {
   type OpcaoDoCampo,
   useAcao,
 } from "@/app/(time)/_componentes/ui";
-import { atualizarAntesNoFormulario, descritoDoGrupo, textoNoCadastroAgora } from "@/app/(time)/_componentes/ui/grupo-sim-nao";
+import { descritoDoGrupo, textoNoCadastroAgora } from "@/app/(time)/_componentes/ui/grupo-sim-nao";
 
 import { definirFuncoesAcao, salvarCoordenadasAcao, salvarPerfilAcao, salvarVeiculoAcao } from "../acoes";
 
@@ -72,6 +72,7 @@ export function FieldsetDoBooleano({
   somenteLeitura,
   erro,
   nota,
+  antes = valor,
 }: {
   nome: string;
   rotulo: string;
@@ -80,15 +81,16 @@ export function FieldsetDoBooleano({
   somenteLeitura: boolean;
   erro?: string;
   nota?: boolean | null;
+  antes?: boolean | null;
 }) {
-  const estado = [valor === null ? "não informado" : null, nota !== undefined ? textoNoCadastroAgora(nota) : null].filter((texto) => texto !== null).join(" ");
+  const estado = nota !== undefined ? textoNoCadastroAgora(nota) : valor === null ? "não informado" : "";
   return (
     <fieldset aria-describedby={descritoDoGrupo(nome, erro !== undefined)} aria-invalid={erro ? true : undefined}>
       <legend className="text-[14px] font-medium text-[var(--ds-label)]">{rotulo}</legend>
       <p id={`${nome}-estado`} className="text-[12px] text-[var(--ds-label-2)]" hidden={estado === "" ? true : undefined}>
         {estado}
       </p>
-      <input type="hidden" name={`${nome}[antes]`} defaultValue={codigoDoBooleano(valor)} />
+      <input type="hidden" name={`${nome}[antes]`} value={codigoDoBooleano(antes)} />
       <div className="flex flex-wrap gap-4">
         <CaixaDeMarcar type="radio" name={`${nome}[depois]`} value="true" rotulo="Sim" defaultChecked={valor === true} disabled={somenteLeitura} />
         <CaixaDeMarcar type="radio" name={`${nome}[depois]`} value="false" rotulo="Não" defaultChecked={valor === false} disabled={somenteLeitura} />
@@ -295,12 +297,30 @@ export function FormularioDePerfil({
   const formRef = useRef<HTMLFormElement>(null);
   const alertaRef = useRef<HTMLParagraphElement>(null);
   const [notas, setNotas] = useState<Partial<Record<(typeof BOOLEANOS)[number], boolean | null>>>({});
+  const [antes, setAntes] = useState({
+    possuiCamiseta: perfil.possuiCamiseta,
+    fezConfronto: perfil.fezConfronto,
+    temCnpj: perfil.temCnpj,
+  });
+
+  const antesVisto = useRef(antes);
+  antesVisto.current = antes;
 
   useEffect(() => {
-    if (estado.ok || estado.codigo !== "CONFLITO" || !estado.atuais || !formRef.current) return;
-    const mudados = atualizarAntesNoFormulario(formRef.current, estado.atuais);
-    if (mudados.length > 0) {
-      setNotas(Object.fromEntries(mudados.map((campo) => [campo, estado.atuais?.[campo] ?? null])));
+    if (estado.ok || estado.codigo !== "CONFLITO" || !estado.atuais) return;
+    const atuais = estado.atuais;
+    const anterior = antesVisto.current;
+    const notasNovas: Partial<Record<(typeof BOOLEANOS)[number], boolean | null>> = {};
+    let mudou = false;
+    for (const campo of BOOLEANOS) {
+      if (atuais[campo] !== anterior[campo]) {
+        mudou = true;
+        notasNovas[campo] = atuais[campo];
+      }
+    }
+    if (mudou) {
+      setAntes({ ...anterior, ...atuais });
+      setNotas((notasAtuais) => ({ ...notasAtuais, ...notasNovas }));
     }
     alertaRef.current?.focus();
   }, [estado]);
@@ -357,6 +377,7 @@ export function FormularioDePerfil({
             nome={nome}
             rotulo={rotulo}
             valor={valor}
+            antes={antes[nome]}
             ajuda={AJUDA_DO_BOOLEANO[nome]}
             somenteLeitura={somenteLeitura}
             erro={campos?.[nome]?.[0] ?? campos?.[`${nome}.depois`]?.[0]}
