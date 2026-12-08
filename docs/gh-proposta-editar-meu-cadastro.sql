@@ -51,6 +51,20 @@
 --   Não é o dono de core.pessoa nem de eventos.pessoa_evento e não é membro de nenhum papel de app. Um papel por função:
 --   NÃO é o papel do dono de eventos.sincronizar_colaborador (0016), que precisa de INSERT/UPDATE em core.usuario e de trilha.
 --   Atributos proibidos do papel (SUPERUSER, BYPASSRLS, LOGIN, herança) e membership fazem a pré-checagem abortar.
+-- QUEM APLICA (achado do Dados, 08/12/2026; P2 do parecer da Segurança sobre o PR #71): assuma que quem aplica NÃO é superusuário
+--   (no Supabase o postgres não é superusuário). Regras deste arquivo:
+--   - Todos os atributos do papel dedicado são fixados no CREATE ROLE (NOLOGIN NOINHERIT NOSUPERUSER NOBYPASSRLS NOCREATEDB
+--     NOCREATEROLE NOREPLICATION). Se o papel já existe, o ALTER ROLE reafirma só NOLOGIN NOINHERIT: um não superusuário não pode
+--     alterar SUPERUSER, e não pode alterar BYPASSRLS/CREATEDB/REPLICATION sem ter o próprio atributo. Os demais atributos são
+--     conferidos pela pré-checagem e pelo V1c.
+--   - PG16+: quem cria um papel com CREATEROLE recebe automaticamente ADMIN OPTION sobre ele (concedida pelo bootstrap superuser), com
+--     SET FALSE e INHERIT FALSE. Essa membership administrativa do criador é ESPERADA: a pré-checagem e o V1c a aceitam. Ela permite
+--     conceder ou revogar membership do papel e (com a opção SET) trocar o dono; não herda privilégios nem permite SET ROLE.
+--   - Para a função nascer do dono dedicado, o passo 2b concede a quem aplica a opção SET (temporária), os passos 3 a 5 rodam com
+--     SET ROLE no dono, e o passo 6 REVOGA a opção SET. No fim, a única membership do dono é a ADMIN do criador, com inherit=false e set=false.
+--   - O dono dedicado ganha CREATE nos schemas core e eventos só durante esta transação (o PG exige CREATE no schema para criar a função);
+--     é revogado no passo 6.
+--   Pré-requisito de quem aplica: CREATEROLE, dono dos schemas core e eventos (ou CREATE neles) e dono das 3 tabelas (policies).
 -- ACOPLAMENTO (M10): esta é a primeira função do core que lê um objeto do Eventos (eventos.pessoa_evento). plpgsql liga
 --   tarde: renomear essa tabela quebra em tempo de execução (42P01). Teste de contrato no Eventos: a função existe e roda
 --   com um seed. A função entra na baseline do GH-System com esse acoplamento declarado.
@@ -82,11 +96,18 @@ BEGIN
              AND (rolsuper OR rolbypassrls OR rolcanlogin OR rolinherit OR rolcreatedb OR rolcreaterole OR rolreplication)) THEN
     RAISE EXCEPTION 'Pré-checagem falhou: o papel gh_dono_editar_meu_contato existe com atributo proibido (precisa ser NOLOGIN, NOINHERIT, sem SUPERUSER, sem BYPASSRLS)';
   END IF;
-  IF EXISTS (SELECT 1 FROM pg_catalog.pg_auth_members m JOIN pg_catalog.pg_roles r ON r.oid = m.member
-              WHERE r.rolname = 'gh_dono_editar_meu_contato')
-     OR EXISTS (SELECT 1 FROM pg_catalog.pg_auth_members m JOIN pg_catalog.pg_roles r ON r.oid = m.roleid
-                 WHERE r.rolname = 'gh_dono_editar_meu_contato') THEN
-    RAISE EXCEPTION 'Pré-checagem falhou: o papel gh_dono_editar_meu_contato participa de membership (deve ser isolado)';
+  -- Membership do dono dedicado (P2): no PG16+, quando um não superusuário com CREATEROLE cria um papel, o bootstrap superuser concede
+  --   sozinho "GRANT dono TO criador WITH ADMIN TRUE, SET FALSE, INHERIT FALSE". Essa membership administrativa do criador é ESPERADA e não
+  --   conta: ela só permite conceder ou revogar membership do papel; não herda privilégios nem permite SET ROLE (set=false).
+  --   Aborta: o dono membro de outro papel; outro papel membro do dono; e qualquer membership com inherit_option = true (inclusive a de
+  --   quem aplica). Uma membership com set_option = true de quem aplica é tolerada aqui só porque o passo 6 a revoga se foi este arquivo
+  --   que a concedeu; o V1c exige set=false e inherit=false no fim.
+  IF EXISTS (SELECT 1 FROM pg_catalog.pg_auth_members m
+               JOIN pg_catalog.pg_roles dono   ON dono.oid = m.roleid
+               JOIN pg_catalog.pg_roles membro ON membro.oid = m.member
+              WHERE (dono.rolname = 'gh_dono_editar_meu_contato' OR membro.rolname = 'gh_dono_editar_meu_contato')
+                AND NOT (dono.rolname = 'gh_dono_editar_meu_contato' AND membro.rolname = current_user AND NOT m.inherit_option)) THEN
+    RAISE EXCEPTION 'Pré-checagem falhou: o papel gh_dono_editar_meu_contato participa de membership inesperada (deve ser isolado)';
   END IF;
   -- A validação de nome usa [[:alpha:]]: o locale do banco precisa classificar letras Unicode.
   IF NOT (E'\u00e9' ~ '[[:alpha:]]' AND E'\u674e' ~ '[[:alpha:]]') THEN
@@ -94,14 +115,43 @@ BEGIN
   END IF;
 END $$;
 
--- 2) Dono dedicado da função (E10). Criação idempotente; os atributos são reafirmados.
+-- 2) Dono dedicado da função (E10). Criação idempotente pelo CREATE ROLE com todos os atributos.
 DO $$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = 'gh_dono_editar_meu_contato') THEN
     CREATE ROLE gh_dono_editar_meu_contato NOLOGIN NOINHERIT NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION;
   END IF;
 END $$;
-ALTER ROLE gh_dono_editar_meu_contato NOLOGIN NOINHERIT NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION;
+-- Reafirma só NOLOGIN NOINHERIT (P2). Os outros atributos (NOSUPERUSER, NOBYPASSRLS, NOCREATEDB, NOCREATEROLE, NOREPLICATION) NÃO entram
+-- aqui: um não superusuário não pode alterá-los. Eles vêm do CREATE ROLE e são conferidos pela pré-checagem (acima) e pelo V1c.
+-- Só quando quem aplica pode alterar o papel (superusuário, ou CREATEROLE com ADMIN OPTION sobre ele); senão o papel já foi conferido
+-- pela pré-checagem e nada é alterado.
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = current_user AND rolsuper)
+     OR pg_catalog.pg_has_role(current_user, 'gh_dono_editar_meu_contato', 'MEMBER WITH ADMIN OPTION') THEN
+    EXECUTE 'ALTER ROLE gh_dono_editar_meu_contato NOLOGIN NOINHERIT';
+  END IF;
+END $$;
+
+-- 2b) Quem aplica passa a poder SET ROLE no dono dedicado, SÓ DURANTE ESTA TRANSAÇÃO (o passo 6 revoga a opção SET).
+--   Só quem tem ADMIN OPTION sobre o dono consegue conceder a opção SET. Superusuário não precisa.
+--   Se o papel dedicado foi criado por OUTRO papel e quem aplica não tem ADMIN OPTION, aborta com mensagem clara (nada é alterado).
+SELECT pg_catalog.set_config('gh.set_concedido_0015', 'false', true);   -- marca só desta transação: o passo 2b concedeu a opção SET?
+DO $$
+BEGIN
+  IF NOT pg_catalog.pg_has_role(current_user, 'gh_dono_editar_meu_contato', 'SET') THEN
+    IF EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = current_user AND rolsuper)
+       OR pg_catalog.pg_has_role(current_user, 'gh_dono_editar_meu_contato', 'MEMBER WITH ADMIN OPTION') THEN
+      EXECUTE 'GRANT gh_dono_editar_meu_contato TO CURRENT_USER WITH SET TRUE, INHERIT FALSE';
+      PERFORM pg_catalog.set_config('gh.set_concedido_0015', 'true', true);
+    ELSE
+      RAISE EXCEPTION 'Pré-condição falhou: % não tem ADMIN OPTION sobre gh_dono_editar_meu_contato (papel criado por outro papel); peça a um superusuário: GRANT gh_dono_editar_meu_contato TO % WITH SET TRUE, INHERIT FALSE', current_user, current_user;
+    END IF;
+  END IF;
+END $$;
+-- CREATE nos schemas só durante esta transação: o PG exige CREATE no schema para criar a função e trocar o dono dela.
+GRANT CREATE ON SCHEMA core, eventos TO gh_dono_editar_meu_contato;
 
 GRANT USAGE ON SCHEMA core, eventos TO gh_dono_editar_meu_contato;
 -- Leitura: colunas usadas pela identidade e pela comparação valor a valor.
@@ -134,6 +184,9 @@ BEGIN
 END $$;
 
 -- 3) Função: altera só a pessoa ligada a app.usuario_id (setting de transação gravado pelo app).
+-- Criada JÁ como o dono dedicado (SET ROLE): assim não é preciso ALTER FUNCTION ... OWNER TO, e reaplicar (CREATE OR REPLACE)
+-- funciona para quem aplica sem ser superusuário. Os passos 3 a 5 rodam como gh_dono_editar_meu_contato.
+SET LOCAL ROLE gh_dono_editar_meu_contato;
 CREATE OR REPLACE FUNCTION core.editar_meu_contato(
   p_alterar             text[],
   p_nome_completo       text DEFAULT NULL,
@@ -211,17 +264,18 @@ BEGIN
   n_em  := NULLIF(pg_catalog.lower(pg_catalog.btrim(coalesce(p_email, ''))), '');
   n_tel := NULLIF(pg_catalog.btrim(coalesce(p_telefone, '')), '');
 
-  -- Nome (M2/M8): sem controle, sem invisível/bidi (U+200B-200F, U+2028-202E, U+2066-2069, U+FEFF), com ao menos uma letra
+  -- Nome (M2/M8, P1): sem controle, sem invisível/bidi (U+0080-009F, U+00AD, U+034F, U+115F, U+1160, U+180E, U+200B-200F, U+2028-202E,
+  -- U+2060-2064, U+2066-2069, U+3164, U+FEFF, U+FFA0, U+FFF9-FFFB), com ao menos uma letra
   -- (NBSP e U+3000 não são letra, então "em branco" cai aqui), até 200 caracteres e 800 bytes.
   IF 'nome_completo' = ANY (p_alterar)
      AND (n_nc = '' OR pg_catalog.length(n_nc) > 200 OR pg_catalog.octet_length(n_nc) > 800
-          OR n_nc ~ '[[:cntrl:]]' OR n_nc ~ '[\u0080-\u009F\u200B-\u200F\u2028-\u202E\u2066-\u2069\uFEFF]'
+          OR n_nc ~ '[[:cntrl:]]' OR n_nc ~ '[\u0080-\u009F\u00AD\u034F\u115F\u1160\u180E\u200B-\u200F\u2028-\u202E\u2060-\u2064\u2066-\u2069\u3164\uFEFF\uFFA0\uFFF9-\uFFFB]'
           OR n_nc !~ '[[:alpha:]]') THEN
     RAISE EXCEPTION 'nome completo inválido' USING ERRCODE = '22023';
   END IF;
   IF 'nome_social' = ANY (p_alterar) AND n_ns IS NOT NULL
      AND (pg_catalog.length(n_ns) > 200 OR pg_catalog.octet_length(n_ns) > 800
-          OR n_ns ~ '[[:cntrl:]]' OR n_ns ~ '[\u0080-\u009F\u200B-\u200F\u2028-\u202E\u2066-\u2069\uFEFF]'
+          OR n_ns ~ '[[:cntrl:]]' OR n_ns ~ '[\u0080-\u009F\u00AD\u034F\u115F\u1160\u180E\u200B-\u200F\u2028-\u202E\u2060-\u2064\u2066-\u2069\u3164\uFEFF\uFFA0\uFFF9-\uFFFB]'
           OR n_ns !~ '[[:alpha:]]') THEN
     RAISE EXCEPTION 'nome social inválido' USING ERRCODE = '22023';
   END IF;
@@ -261,8 +315,7 @@ $$;
 COMMENT ON FUNCTION core.editar_meu_contato(text[], text, text, text, text, text, text, text, text) IS
   'Meu cadastro do Eventos: o staff altera o próprio contato (nome completo, nome social, e-mail de contato, telefone) na pessoa do usuário em app.usuario_id. Não toca core.usuario. A identidade vem de um GUC (app.usuario_id) que o chamador grava e que pode ser forjado: a função protege contra escrita acidental em outra pessoa, não contra código malicioso nem injeção de SQL com o papel app_eventos. ADR 0015.';
 
--- 4) Dono da função = dono dedicado (E10), NÃO o dono de core.pessoa.
-ALTER FUNCTION core.editar_meu_contato(text[], text, text, text, text, text, text, text, text) OWNER TO gh_dono_editar_meu_contato;
+-- 4) (removido) ALTER FUNCTION ... OWNER TO: desnecessário, porque a função já nasce do dono dedicado (passo 3).
 
 -- 5) Grant mínimo: EXECUTE só para o papel de escrita do Eventos. Supabase concede EXECUTE por default privileges: revogar.
 REVOKE ALL ON FUNCTION core.editar_meu_contato(text[], text, text, text, text, text, text, text, text) FROM PUBLIC;
@@ -276,6 +329,18 @@ BEGIN
   END LOOP;
 END $$;
 GRANT EXECUTE ON FUNCTION core.editar_meu_contato(text[], text, text, text, text, text, text, text, text) TO app_eventos;
+
+-- 6) Volta a quem aplica e tira do dono dedicado o CREATE nos schemas (concedido só durante esta transação, passo 2b).
+--    O USAGE continua (a função precisa dele para ler e gravar).
+RESET ROLE;
+REVOKE CREATE ON SCHEMA core, eventos FROM gh_dono_editar_meu_contato;
+-- Revoga a opção SET que o passo 2b concedeu (só se foi este arquivo que concedeu). Fica só a membership ADMIN do criador.
+DO $$
+BEGIN
+  IF pg_catalog.current_setting('gh.set_concedido_0015', true) = 'true' THEN
+    EXECUTE 'REVOKE gh_dono_editar_meu_contato FROM CURRENT_USER GRANTED BY CURRENT_USER';   -- só a concessão feita por quem aplica; a ADMIN automática (bootstrap) fica
+  END IF;
+END $$;
 
 COMMIT;
 
@@ -316,13 +381,38 @@ SELECT count(*) = 2
  WHERE p.oid = 'core.editar_meu_contato(text[], text, text, text, text, text, text, text, text)'::regprocedure
    AND a.privilege_type = 'EXECUTE';
 
--- V1c) Dono dedicado (E10): atributos e isolamento.
-SELECT r.rolname, r.rolcanlogin, r.rolinherit, r.rolsuper, r.rolbypassrls, r.rolcreatedb, r.rolcreaterole,
-       (SELECT count(*) FROM pg_catalog.pg_auth_members m WHERE m.roleid = r.oid OR m.member = r.oid) AS memberships,
+-- V1c) Dono dedicado (E10): atributos e isolamento. Lista TODAS as memberships do dono (como papel e como membro), com admin, inherit e set (P3).
+SELECT r.rolname, r.rolcanlogin, r.rolinherit, r.rolsuper, r.rolbypassrls, r.rolcreatedb, r.rolcreaterole, r.rolreplication,
        (SELECT count(*) FROM pg_catalog.pg_class c WHERE c.relowner = r.oid)                          AS objetos_dono
   FROM pg_catalog.pg_roles r WHERE r.rolname = 'gh_dono_editar_meu_contato';
--- Esperado: 1 linha; canlogin, inherit, super, bypassrls, createdb, createrole = false; memberships = 0; objetos_dono = 0
+-- Esperado: 1 linha; canlogin, inherit, super, bypassrls, createdb, createrole, replication = false; objetos_dono = 0.
 -- (dono só da função; se aparecer objeto, justificar no registro). Não pode ser o dono de eventos.sincronizar_colaborador (0016).
+
+SELECT dono.rolname   AS papel,
+       membro.rolname AS membro,
+       pg_catalog.pg_get_userbyid(m.grantor) AS concedido_por,
+       m.admin_option, m.inherit_option, m.set_option
+  FROM pg_catalog.pg_auth_members m
+  JOIN pg_catalog.pg_roles dono   ON dono.oid = m.roleid
+  JOIN pg_catalog.pg_roles membro ON membro.oid = m.member
+ WHERE dono.rolname = 'gh_dono_editar_meu_contato' OR membro.rolname = 'gh_dono_editar_meu_contato'
+ ORDER BY 1, 2, 3;
+-- Esperado (P3): inherit_option = false e set_option = false em TODAS as linhas.
+--   Não superusuário com CREATEROLE aplicou: 1 linha, membro = quem aplicou, admin_option = true, inherit = false, set = false
+--     (membership administrativa automática do criador, PG16+; concedida pelo bootstrap superuser). É esperada: permite conceder ou revogar
+--     membership do papel e trocar o dono, mas não herda privilégios nem faz SET ROLE.
+--   Superusuário aplicou: 0 linhas.
+--   Qualquer outra linha, ou inherit/set = true: NÃO aceitar (justificativa registrada, se houver).
+
+-- V1d) ASSERÇÃO (P3): nenhuma membership do dono dedicado com inherit_option ou set_option verdadeiros, e o dono não é membro de ninguém.
+SELECT NOT EXISTS (
+         SELECT 1 FROM pg_catalog.pg_auth_members m
+          WHERE (m.roleid = 'gh_dono_editar_meu_contato'::regrole::oid OR m.member = 'gh_dono_editar_meu_contato'::regrole::oid)
+            AND (m.inherit_option OR m.set_option))
+   AND NOT EXISTS (
+         SELECT 1 FROM pg_catalog.pg_auth_members m
+          WHERE m.member = 'gh_dono_editar_meu_contato'::regrole::oid) AS dono_isolado   -- true
+;
 
 -- V2) EXECUTE só para app_eventos.
 SELECT r.rolname,

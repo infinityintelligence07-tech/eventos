@@ -33,12 +33,12 @@ Fatos do repositório (`main` 22cbe1b):
 - Recebe `p_alterar text[]` (só os campos mudados), os valores novos e os `p_antes_*`: o valor **cru** que a tela leu do banco. Trava a linha, compara valor a valor e devolve `CONFLITO` sem gravar (e sem o valor atual) se algum `antes` divergir; senão grava só os campos que de fato mudaram.
 - **Devolve o alvo real** (M4): `(resultado, campos, alvo_pessoa_id, alvo_usuario_id)`. O app grava `registro_acao.entidade_id` com `alvo_pessoa_id` e **falha, desfazendo a transação**, se divergir da pessoa esperada da sessão.
 - Validação dentro da função (M2/M8), com mensagens que nunca trazem o valor:
-  - nome completo e nome social: sem caractere de controle, sem invisível ou bidi (U+0080–009F, U+200B–200F, U+2028–202E, U+2066–2069, U+FEFF), ao menos uma letra (`[[:alpha:]]`; NBSP e U+3000 não contam) e até 200 caracteres;
+  - nome completo e nome social: sem caractere de controle, sem invisível ou bidi (U+0080–009F, U+00AD, U+034F, U+115F, U+1160, U+180E, U+200B–200F, U+2028–202E, U+2060–2064, U+2066–2069, U+3164, U+FEFF, U+FFA0, U+FFF9–FFFB; P1 do parecer da Segurança sobre o PR #71), ao menos uma letra (`[[:alpha:]]`; NBSP e U+3000 não contam) e até 200 caracteres;
   - nome completo vazio, só com espaços ou invisíveis, ou sem letra é **recusado** (22023); nome social vazio vira `NULL`;
   - e-mail: ASCII, sem `..`, sem ponto no fim da parte local, sem começar por `=`, `+`, `-` ou `@`, TLD alfabético, até 254;
   - telefone: E.164 (`^\+[1-9][0-9]{7,14}$`).
   - A pré-checagem do APLICAR barra um banco cujo locale não classifica letras Unicode.
-- `EXECUTE` só para `app_eventos` (papel de escrita); `REVOKE` de `PUBLIC`, `anon`, `authenticated`, `service_role`, `app_eventos_leitura`, `app_eventos_worker`, `app_eventos_copia`. Nenhum `GRANT UPDATE` de coluna e nenhuma policy nova. O V1b **assere** que a ACL é exatamente {dono, `app_eventos`} e o V3 olha também `anon`, `authenticated`, `service_role` e `PUBLIC` (M9).
+- `EXECUTE` só para `app_eventos` (papel de escrita); `REVOKE` de `PUBLIC`, `anon`, `authenticated`, `service_role`, `app_eventos_leitura`, `app_eventos_worker`, `app_eventos_copia`. Nenhum papel do **app** (`app_eventos` e os demais) ganha `GRANT UPDATE` de coluna nem policy nova. O **dono dedicado** da função (E10) é outra coisa: ele recebe grants por coluna e 5 policies, só para ele (E10). O V1b **assere** que a ACL é exatamente {dono, `app_eventos`} e o V3 olha também `anon`, `authenticated`, `service_role` e `PUBLIC` (M9).
 - Não toca `core.usuario` (login). Uma função para os quatro campos de contato: a regra "uma função por dado" do 0014 é para leitura de dado sensível (nascimento, foto, CPF); estes quatro já são legíveis pelo Eventos e mudam juntos no mesmo formulário.
 - **Limite assumido (M6), nas mesmas palavras do comentário do SQL:** A identidade vem de um GUC (app.usuario_id) que o chamador grava e que pode ser forjado: a função protege contra escrita acidental em outra pessoa, não contra código malicioso nem injeção de SQL com o papel app_eventos.
 
@@ -51,6 +51,9 @@ Por que aí: a marca só interessa ao Eventos, então pela regra 4 do 0001 ela m
 **Onde mora a regra do sync.** A regra do Gerente de Projetos (resposta à pergunta 1, que esclarece a decisão de 12:04), "o IAM Control **atualiza todo campo que o staff nunca editou, vazio ou preenchido, e nunca toca no campo editado**" (inclusive o que o staff esvaziou de propósito; valor nulo do IAM não apaga o que já está gravado), passa a morar **dentro da função `eventos.sincronizar_colaborador`** (ADR 0016, opção C-mínima, regra **R3**), e não mais no `UPDATE` do repositório. O repositório só chama a função, uma vez por colaborador. O SQL abaixo é **ilustração da lógica** que a função executa; o SQL real é do Dados, no 0016.
 
 ```sql
+-- ILUSTRAÇÃO da lógica das marcas (R3). NÃO COPIAR: o SQL real é o da função eventos.sincronizar_colaborador (Dados, 0016).
+-- usuario_id NÃO aparece aqui: o vínculo é tratado pela R2 do 0016 (se a pessoa já tem usuario_id diferente do usuário
+-- do e-mail, a função não religa e devolve CONFLITO_DE_VINCULO). Copiar "usuario_id = ..." reabriria o J1.
 update core.pessoa p set
   nome_completo = case when pe.nome_completo_editado_em is null
                        then coalesce(${plano.nome}, p.nome_completo) else p.nome_completo end,
@@ -58,7 +61,7 @@ update core.pessoa p set
                        then coalesce(${plano.email}, p.email) else p.email end,
   telefone      = case when pe.telefone_editado_em is null
                        then coalesce(${plano.telefone}, p.telefone) else p.telefone end,
-  usuario_id = ${usuarioId}, ativo = ${plano.ativo}, atualizado_em = ${agora}
+  ativo = ${plano.ativo}, atualizado_em = ${agora}
   from (select ${pessoaId}::uuid as pessoa_id) alvo
   left join eventos.pessoa_evento pe on pe.pessoa_id = alvo.pessoa_id
  where p.id = alvo.pessoa_id
@@ -131,7 +134,11 @@ A SoD-3 compara `core.pessoa.email` da pessoa da solicitação com o e-mail do a
   - Grants por coluna, só o necessário: `USAGE` em `core` e `eventos`; `SELECT` em `core.pessoa` (`id, usuario_id, nome_completo, nome_social, email, telefone, ativo, deleted_at`) e em `core.usuario` (`id, ativo, deleted_at`); `UPDATE` nas 4 colunas de contato e em `atualizado_em` de `core.pessoa`; `SELECT` e `UPDATE` em `eventos.pessoa_evento (pessoa_id)` só porque `SELECT ... FOR UPDATE` exige `UPDATE`. Ele **não** lê `core.usuario.email` e **não** grava as marcas.
   - Policies, uma por comando usado, só `TO` o dono: `SELECT` e `UPDATE` em `core.pessoa`, `SELECT` em `core.usuario`, `SELECT` e `UPDATE` (trava) em `eventos.pessoa_evento` (5 policies). O recorte "só a própria linha" continua na função (`WHERE u.id = v_usuario`), não na RLS.
   - **Um papel por função.** O 0016 (Decisão 2) só diz "um papel dedicado, nome a definir pelo Dados" e não define um papel compartilhado; o dono da `eventos.sincronizar_colaborador` precisa de `INSERT`/`UPDATE` em `core.usuario` e da trilha, que esta função não usa. Compartilhar somaria privilégios a quem não precisa deles. O papel NOLOGIN não gasta vaga no pooler.
-  - O SQL proposto cria o papel, os grants e as policies, e troca o dono da função. A pré-checagem aborta se o papel já existir com atributo proibido (`BYPASSRLS`, `LOGIN`, `INHERIT`…) ou com membership. O `.down.sql` remove a função, as 5 policies e o papel.
+  - **Passo do SQL (P2 do parecer da Segurança sobre o PR #71; assume que quem aplica NÃO é superusuário).** Todos os atributos do papel dedicado são fixados no **`CREATE ROLE`** (`NOLOGIN NOINHERIT NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION`). Se o papel já existe, o **`ALTER ROLE` reafirma só `NOLOGIN NOINHERIT`**: um não superusuário não pode alterar `SUPERUSER`, nem `BYPASSRLS`/`CREATEDB`/`REPLICATION` sem ter o próprio atributo. Os demais atributos são conferidos pela pré-checagem e pelo V1c. Esse `ALTER ROLE` só roda se quem aplica puder alterar o papel (superusuário, ou `CREATEROLE` com `ADMIN OPTION` sobre ele); senão é pulado, sem erro. O SQL cria os grants e as policies, e a função **nasce** do dono dedicado (`SET ROLE` nele durante a criação), sem `ALTER FUNCTION ... OWNER TO`. Se o papel já existe limpo, não é recriado.
+  - **Membership administrativa automática do criador (P2/P3).** No PG16+, quando um não superusuário com `CREATEROLE` cria um papel, o bootstrap superuser concede sozinho `GRANT dono TO criador WITH ADMIN TRUE, SET FALSE, INHERIT FALSE`. A pré-checagem de membership e o V1c aceitam essa linha como **esperada**. Justificativa: ela é consequência do próprio `CREATE ROLE`, não dá privilégio sobre dado e não permite `SET ROLE`. Para a função nascer do dono, o passo 2b concede a quem aplica a opção `SET` **só durante a transação**, e o passo 6 a revoga (`REVOKE ... GRANTED BY CURRENT_USER`, que não mexe na ADMIN automática).
+  - **O que o ADMIN do criador permite (P3):** conceder ou revogar membership do papel a outros papéis e, depois de se dar a opção `SET`, trocar o dono de objetos e assumir o papel (`SET ROLE`), passando a ler e alterar o contato de todas as pessoas pelas policies `USING (true)` do dono. **Não** herda privilégios (`inherit=false`) nem faz `SET ROLE` diretamente (`set=false`). Quem tem `CREATEROLE` já é um papel administrativo; os logins reais de `app_eventos`, `app_eventos_leitura` e `app_eventos_worker` não conseguem `SET ROLE` para o dono (testado pela Segurança). O **V1c** lista todas as memberships do dono com `admin`, `inherit` e `set`, e exige `inherit=false` e `set=false` em todas; o **V1d** assere isso.
+  - **Quem aplica:** um não superusuário com `CREATEROLE`, dono dos schemas `core` e `eventos` e das 3 tabelas. O dono dedicado recebe `CREATE` nos schemas só durante a transação (o PG exige para criar a função), revogado no passo 6. Se o papel dedicado foi criado por **outro** papel e quem aplica não tem `ADMIN OPTION` sobre ele, o SQL aborta com mensagem clara.
+  - O `.down.sql` remove a função (com `SET ROLE` no dono dedicado), as 5 policies e o papel; a opção `SET` temporária, se concedida, é revogada antes do `COMMIT`. Sem `DROP OWNED BY`.
   - Sem a policy, a função falha fechada (`SEM_PESSOA`) e não grava em silêncio (testado).
 
 ### Exceção às regras 3, 4 e 6 do ADR 0001
@@ -176,7 +183,7 @@ A pergunta foi ao usuário. Resposta do Gerente de Projetos (pergunta 5, 08/12/2
 - (−) O HMAC é dado pseudonimizado: pede aviso no RIPD e, para eliminação do titular, a aposentadoria da versão da chave.
 - (−) O nome completo editável muda o dado que a SDC usa como nome civil (ADR 0007): a SDC deve ler com a marca e o time ver "informado pelo staff".
 - (−) Sem a troca de papel do CDG-20, a garantia desta função não vale (V9).
-- Rollback: `.down.sql` (`DROP FUNCTION`, sem perda de dado), depois de desligar a flag. As colunas de marca ficam (contract só em outro ADR).
+- Rollback: `.down.sql` remove a função, as 5 policies do dono dedicado e o papel do dono dedicado (sem perda de dado), depois de desligar a flag. As colunas de marca ficam (contract só em outro ADR).
 
 ## Condições do parecer da Segurança (08/12/2026) e onde cada uma está
 
@@ -197,6 +204,11 @@ A pergunta foi ao usuário. Resposta do Gerente de Projetos (pergunta 5, 08/12/2
 | M14 BAIXO | Texto da tela: "sem os valores em claro" (Handoff para UI/UX). |
 | E10 (Gerente, 08/12/2026) | Dono dedicado da função: papel próprio `NOLOGIN`, `NOINHERIT`, sem `BYPASSRLS`, grants por coluna, 5 policies só dele (E10; SQL: passo 2, V1c, V3b, V3c, V5b; `.down`). |
 
+## Risco residual: large objects (`lo_create`)
+
+- **BAIXO residual.** A Segurança mostrou (parecer sobre o PR #71, resposta 2b) que, mesmo depois de `BEGIN READ WRITE`, o papel `app_eventos_leitura` consegue executar `lo_create(0)` e o objeto fica persistente, com dono `app_eventos_leitura`. É escrita de armazenamento fora das tabelas do app, sem leitura de dado do app. Não é criado por esta ADR.
+- **Decisão no backlog:** avaliar `REVOKE EXECUTE ON FUNCTION lo_create(oid) FROM PUBLIC`, conferindo antes o impacto no GH. Não é condição desta ADR.
+
 ## Handoffs
 
 - **Privacidade/RIPD** (não edito o RIPD): registrar que (a) o HMAC e qualquer máscara são **dado pessoal pseudonimizado** (LGPD art. 12 e art. 13 §4º); (b) o **nome completo editável** muda o dado usado pela SDC; (c) base legal e finalidade da trilha; (d) a eliminação do titular se faz aposentando a versão da chave, sem tocar a trilha imutável; (e) retenção da `registro_acao` **PENDENTE** com o usuário (hoje só a sugestão de `docs/09` §578-580, pendente em §775): a tela não promete prazo.
@@ -213,3 +225,8 @@ A pergunta foi ao usuário. Resposta do Gerente de Projetos (pergunta 5, 08/12/2
 - Dono dedicado (E10): nome definitivo do papel (Dados) e revisão do SQL do dono, dos grants e das policies (Dados e Segurança).
 - Baseline do GH-System incorporar a função (com o acoplamento declarado).
 - Decisão do upload de foto (usuário).
+
+## Histórico
+
+- 2026-12-08: o `CREATE ROLE` com os atributos substituiu o `ALTER ROLE`, aplicável como não superusuário com `CREATEROLE`, por achado do Dados em 2026-12-08.
+- 2026-12-08 (13:13, retrabalho ciclo 1 do PR #71, parecer da Segurança P1 a P7): invisíveis do nome ampliados (P1); `ALTER ROLE` só com `NOLOGIN NOINHERIT` e membership ADMIN automática do criador aceita como esperada (P2); V1c com admin/inherit/set e exigência de `inherit=false` e `set=false` (P3); ilustração do sync sem `usuario_id` (P4); frases de policies e rollback corrigidas (P5); large objects (`lo_create`) como risco BAIXO residual, decisão no backlog.
