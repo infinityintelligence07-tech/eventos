@@ -15,12 +15,11 @@ import { nomeDaPessoa } from "./sql";
 export function criarRepositorioPerfil(executor: Executor): RepositorioPerfil {
   return {
     async travarStaff(pessoaId) {
-      // pessoa → pessoa_evento, sempre (GDT-14 C1). A função sincronizar_colaborador trava na mesma ordem.
-      // core.editar_meu_contato (proposta do GH) também: pessoa primeiro. Inverter fecha em 40P01.
-      const [linha] = await executor.select({ nome: nomeDaPessoa }).from(pessoa).where(eq(pessoa.id, pessoaId)).for("update");
-      if (!linha) return null;
+      // MUTAÇÃO DESCARTÁVEL: pessoa_evento antes de pessoa. O C1 (b) tem de fechar em 40P01.
       const [travada] = await executor.select({ pessoaId: pessoaEvento.pessoaId }).from(pessoaEvento).where(eq(pessoaEvento.pessoaId, pessoaId)).for("update");
       if (!travada) return null;
+      const [linha] = await executor.select({ nome: nomeDaPessoa }).from(pessoa).where(eq(pessoa.id, pessoaId)).for("update");
+      if (!linha) return null;
       return linha;
     },
 
