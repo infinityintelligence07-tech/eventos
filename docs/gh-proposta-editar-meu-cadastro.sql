@@ -12,6 +12,9 @@
 --      recuperação de senha ou notificação (se for, o e-mail de contato deixa de ser editável);
 --   3) OK explícito do usuário. Via apply_migration do conector Supabase (nome sugerido eventos_editar_meu_contato,
 --      arquivo -aplicar-conector extraído pelo Dados), seguida da seção VERIFICAR e do registro de aplicação (quem, quando, sha256).
+--   Logo depois de aplicar, rode o VERIFICAR. Se o V1c/V1d acusar set=true numa membership do dono dedicado, rode
+--   REVOKE gh_dono_editar_meu_contato FROM <papel> GRANTED BY <papel> como o mesmo papel e rode o VERIFICAR de novo.
+--   Registre quem aplicou, quando e o sha256 do arquivo aplicado (pergunta 1 do parecer v2 da Segurança).
 -- Testes: SÓ em banco descartável local (porta configurável, ex.: 55499), seed sintético. NUNCA na 55432 do usuário
 --   nem em banco remoto. Roteiro: /workspace/briefings/editar-meu-cadastro-testes-local.sh.
 -- =====================================================================================
@@ -444,7 +447,7 @@ SELECT n.nspname || '.' || c.relname AS tabela, a.attname AS coluna, x.privilege
  WHERE x.grantee = 'gh_dono_editar_meu_contato'::regrole::oid
    AND (n.nspname, c.relname) IN (('core','pessoa'),('core','usuario'),('eventos','pessoa_evento'))
  ORDER BY 1, 2, 3;
--- Esperado, exatamente 13 linhas:
+-- Esperado, exatamente 18 linhas:
 --   core.pessoa: SELECT em id, usuario_id, nome_completo, nome_social, email, telefone, ativo, deleted_at (8);
 --                UPDATE em nome_completo, nome_social, email, telefone, atualizado_em (5) -> core.pessoa = 13.
 --   core.usuario: SELECT em id, ativo, deleted_at (3). eventos.pessoa_evento: SELECT e UPDATE em pessoa_id (2).

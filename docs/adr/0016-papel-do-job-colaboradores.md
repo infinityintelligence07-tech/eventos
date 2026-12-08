@@ -16,11 +16,17 @@
 ## Decisão
 1. **Opção C-mínima.** A sincronização grava em `core.usuario`/`core.pessoa` **só** pela função `eventos.sincronizar_colaborador(...)`, `SECURITY DEFINER`, `search_path = pg_catalog, pg_temp`, chamada uma vez por colaborador dentro da transação que o repositório já abre. O job não é reescrito: muda a chamada do repositório. Menos idas que hoje (uma função no lugar de ~6 comandos).
 2. **Dono da função:** um papel dedicado `NOLOGIN`, `NOINHERIT`, **sem BYPASSRLS** (nome a definir pelo Dados), com grants por coluna e policies próprias só nas colunas e tabelas que a função usa (evita somar à dívida C6 do dono `postgres`). As policies do dono precisam existir em **todas** as tabelas lidas, inclusive `eventos.pessoa_evento`: no protótipo da Segurança, sem policy de SELECT para o dono, a checagem de vínculo não viu a linha (RLS) e a função devolveu OK.
-   - **J7 (BAIXO, parecer da Segurança sobre a opção C): policies `USING (true)` ampliam a leitura de `core` pelo worker.** A policy de leitura do Eventos em `core.pessoa` limita às pessoas ligadas ao Eventos; uma policy `USING (true)` para o dono abriria todo o quadro do IAM. Tratamento proposto (recomendação do Arquiteto, a confirmar pelo Dados e pela Segurança na revisão separada do SQL do 0016):
-     - **colunas:** o dono recebe só as colunas usadas pela função (já é o desenho acima);
-     - **alcance de linhas na leitura:** a policy de `SELECT` do dono em `core.pessoa`/`core.usuario` **não** deve se limitar às pessoas do Eventos, porque o job precisa achar pelo e-mail (`lower(btrim(email))`, R1) pessoas do IAM que ainda não têm perfil do Eventos, detectar conflito de vínculo (R2) e criar pessoas novas. O filtro "só pessoas do Eventos" quebraria a criação e a checagem de conflito. Mitigação: o dono é `NOLOGIN` e ninguém com login de app faz `SET ROLE` nele; a função devolve só o resultado por colaborador, sem listar pessoas;
-     - **INSERT:** a policy de `INSERT` fica `WITH CHECK (true)`, porque o job cria pessoas novas.
-     - Se o Dados mostrar que a função consegue trabalhar com um filtro mais estreito, o filtro entra no SQL do Dados, sem mudar esta decisão.
+   - **J7 (BAIXO, parecer da Segurança sobre a opção C): policies `USING (true)` ampliam a leitura de `core` pelo worker. Decisão (fecha a recomendação anterior), conforme a "Resposta J7" do parecer v2 da Segurança (08/12/2026):**
+     - **SELECT `USING (true)`** em `core.pessoa`, `core.usuario` e `eventos.pessoa_evento`: **ACEITO**, com as condições a a d do parecer, copiadas fielmente:
+       - (a) grants de coluna só no que a função lê, sem `data_nascimento`, foto, telefone nem outro dado que o job não use;
+       - (b) `EXECUTE` só do `app_eventos_worker`, com `REVOKE` de PUBLIC, anon, authenticated, service_role e dos outros papéis do Eventos, e a ACL assertada no VERIFICAR (padrão V1b);
+       - (c) V1c/V1d iguais aos do 0015 para o dono do 0016;
+       - (d) o resultado da função não deve revelar dado de quem está fora do Eventos além do status (o oráculo "existe usuário com este e-mail" é aceito: quem chama já conhece o e-mail).
+     - **INSERT:** `WITH CHECK` com o filtro mínimo:
+       - em `core.usuario`: `WITH CHECK (email = pg_catalog.lower(pg_catalog.btrim(email)) AND deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM core.usuario u WHERE pg_catalog.lower(pg_catalog.btrim(u.email)) = pg_catalog.lower(pg_catalog.btrim(core.usuario.email))))` (e-mail normalizado, `deleted_at` nulo e sem variante existente), mais GRANT de INSERT só nas colunas que a função preenche;
+       - em `core.pessoa`: `WITH CHECK (deleted_at IS NULL)`, mais GRANT de INSERT só nas colunas usadas.
+     - **UPDATE:** só com `USING (deleted_at IS NULL) WITH CHECK (deleted_at IS NULL)`, GRANT por coluna (só `core.usuario(ativo, atualizado_em)` e as colunas de `core.pessoa` que a R3 grava), e **nunca** UPDATE em `core.usuario.email` (R1).
+     - O SQL é do Dados e passa pela revisão separada da Segurança, que usa esta decisão como critério.
 3. **O que o `app_eventos_worker` passa a precisar para este job:** `EXECUTE` na função (com `REVOKE` de `PUBLIC`) e nada mais. Os grants por coluna do worker em `core.usuario`/`core.pessoa` **saem da decisão**. O worker fica **sem** INSERT/UPDATE em `core` (a escrita direta dá 42501; o VERIFICAR confere). Mantém o que já tinha para turmas e avisos (0009, 0025) e `INSERT` em `registro_acao` (0009), sem UPDATE/DELETE na trilha.
 4. **Regras fixas dentro da função, por colaborador:**
    - **R1** `core.usuario` é achado por `lower(btrim(email))`; se não existe, é criado só com o e-mail normalizado; **nunca** altera `core.usuario.email`; recusa criar variante de caixa de e-mail já existente (J4).
@@ -91,3 +97,7 @@ Caminho no código: `avisos-do-dia-job.ts:3,25` → `avisos-do-dia.ts:17-30` →
 
 ## Perguntas para o gerente
 Nenhuma pergunta em aberto. As duas perguntas anteriores foram respondidas pelo Gerente de Projetos em 2026-12-08: a versão do runbook e o #72 (que é o PR do job de colaboradores) estão confirmados, e a 2b foi decidida no ADR 0017.
+
+## Histórico
+
+- 2026-12-08 13:48, fechamento do parecer v2 da Segurança
