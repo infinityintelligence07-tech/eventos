@@ -26,15 +26,22 @@ O texto está em [`docs/gh-proposta-meu-nascimento-e-foto.sql`](../gh-proposta-m
 
 ### Condições obrigatórias
 
-**C1.** `set_config('app.usuario_id', …, true)` existe em um único módulo do servidor, que recebe o usuário verificado do token ou cookie. `test/architecture-boundaries.spec.ts` (ou equivalente) falha se a string aparecer fora dele.
+**C1.** `set_config('app.usuario_id', …, true)` existe em um único módulo do servidor, que recebe o `core.usuario.id` resolvido a partir da sessão (`staffDaIdentidade`). Teste de fronteira no lint ou no vitest, a criar no PR de consumo, falha se a string aparecer fora dele. Num só lugar, os seis itens mínimos desse teste:
+
+1. `set_config` num módulo único (C1);
+2. `is_local` true literal (S1);
+3. mesma transação explícita com os dois comandos (C2);
+4. `$1` vindo só da sessão (S3);
+5. logs redigidos (S5);
+6. teste de integração mostrando que, depois do `COMMIT`, a mesma conexão devolve 0 linhas (S2).
 
 **C2.** `set_config` e o `select` rodam na mesma transação explícita, com `is_local = true` (o pooler está em modo transação). O arquivo `docs/gh-proposta-meu-nascimento-e-foto.sql` prevê os dois comandos nessa mesma transação (`BEGIN`, `set_config`, `SELECT` da função, `COMMIT`). Não juntar num único statement com `LATERAL` ou subconsulta: a ordem de avaliação não é garantida.
 
-**C3.** O ramo do `Promise.all` em `carregarMeuCadastro` passa a ter `BEGIN`, `set_config`, `select` e `COMMIT`. Medir no local com a latência simulada (cerca de 115 ms por ida). Se esse ramo virar o caminho crítico, o Dev pode trocar para a variante com parâmetro `usuario_id`, mantendo C1 aplicado ao parâmetro; isso não exige novo gate.
+**C3.** O ramo do `Promise.all` em `carregarMeuCadastro` passa a ter `BEGIN`, `set_config`, `select` e `COMMIT`. Medir no local com a latência simulada (cerca de 115 ms por ida). Se esse ramo virar o caminho crítico, o Dev pode trocar para a variante com parâmetro `usuario_id`, mantendo C1 aplicado ao parâmetro; isso exige revisão da Segurança antes do merge.
 
 **C4.** Fail-closed: se a função não existir ou devolver 0 linhas, a tela mostra "indisponível" e não quebra. O Eventos pode subir antes do GH (expand/contract).
 
-**C5.** Testes, só no `eventos_local` 55432, além dos casos a até h do Dados. O arquivo `docs/gh-proposta-meu-nascimento-e-foto.sql` cobre 31 casos verificados no banco local 55432, incluindo sequestro de `search_path` e `FORCE RLS`:
+**C5.** Testes, só no `eventos_local` 55432, além dos casos a até h do Dados. Os 31 casos não estão no `.sql`: estão no script `nascimento-foto-testes-local.sh` do Dados, que fica fora deste repositório. O script sobe um cluster Postgres 17 próprio e descartável, na porta 55499, com seed 100% sintético, e nunca aponta para banco remoto. Os casos citados incluem sequestro de `search_path` e `FORCE RLS` fail-closed:
 
 - setting ausente, vazio e malformado dão 0 linhas;
 - pessoa ou usuário inativo ou com `deleted_at` dão 0 linhas;
@@ -85,7 +92,7 @@ A Segurança aprovou com condições, sem veto, com 2 achados MÉDIOS no consumo
 
 **S3.** O `$1` é `core.usuario.id` resolvido a partir da sessão (`staffDaIdentidade`), tipado como `UsuarioIdDaSessao`, e nunca vem de rota, query, body, header ou cookie. Isso reforça o C1.
 
-**S4.** A foto só vai para `<img src>` depois de passar pela allowlist de `https` e do host, e por ora é exibida só ao titular.
+**S4.** A foto só vai para `<img src>` depois de passar pela allowlist de `https` e do host, e por ora é exibida só ao titular, e img-src no CSP restrito a 'self' e ao host do Storage, quando a diretiva for introduzida (PR de consumo).
 
 **S5.** Nascimento e foto entram no redator de logs, e nenhum log imprime o setting nem esses dados.
 
@@ -97,7 +104,7 @@ A Segurança aprovou com condições, sem veto, com 2 achados MÉDIOS no consumo
 
 Registro: decisão do usuário (responsável pelo produto), 08/12/2026, 11:04 (UTC-3), no chat do agente Mourinho, repassada pelo Gerente de Projetos. Opção escolhida pelo usuário no cartão de pergunta (texto da opção): "Sim, pode aplicar no iam-pessoas".
 
-A função foi aplicada às 11:05 (UTC-3) pelo agente Dados, com o `apply_migration` do conector Supabase. O nome é `eventos_meu_nascimento_e_foto`, e a versão em `supabase_migrations` é `20261208140501` (UTC).
+A função foi aplicada às 11:05 (UTC-3) pelo Guardião das Tabelas (agente Dados/DBA), com o `apply_migration` do conector Supabase. O nome é `eventos_meu_nascimento_e_foto`, e a versão em `supabase_migrations` é `20261208140501` (UTC).
 
 O arquivo aplicado foi a seção APLICAR, extraída para o conector. O sha256 dele é `1cf4fb3db05a53ade1fcbeaf3b0ba73d324baab23d52c1c49e16a143beb48538`. O rollback é `docs/gh-proposta-meu-nascimento-e-foto.down.sql`.
 
@@ -113,4 +120,4 @@ A função existe só em produção. A baseline do GH-System precisa incorporá-
 - Não há registro em `acesso_dado_pessoal`, porque o acesso é do próprio titular.
 - Dívida: C6 e a baseline do GH.
 - Baseline do GH-System deve incorporar `core.meu_nascimento_e_foto()` (hoje só em produção).
-- S1, S2, S3 e S5 são testes ou código do Dev no PR de consumo. S6 e S7 são do Dados na aplicação.
+- S1, S2, S3, S4 e S5 são testes ou código do Dev no PR de consumo. S6 e S7 são do Dados na aplicação.
