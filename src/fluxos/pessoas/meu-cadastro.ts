@@ -52,7 +52,8 @@ export async function carregarMeuCadastro(pessoaId: string, agora: Date): Promis
   const banco = await bancoParaLeitura();
   const consulta = criarConsultaPessoas(banco);
   const [ficha, opcoes, local] = await Promise.all([
-    consulta.ficha(pessoaId, agora),
+    // A lista de pessoas é quem mostra o último evento. Aqui a consulta não roda: a tela segue com as mesmas levas.
+    consulta.ficha(pessoaId, agora, { incluirUltimoEvento: false }),
     consulta.opcoes(),
     banco.execute<{ cep: string | null; cidade: string | null; uf: string | null; cadastro_revisado_em: Date | null }>(
       sql`select cep, cidade, uf, cadastro_revisado_em from eventos.pessoa_evento where pessoa_id = ${pessoaId}`,

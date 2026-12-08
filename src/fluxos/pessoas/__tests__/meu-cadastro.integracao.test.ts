@@ -2,9 +2,11 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import type { Db } from "@/core/db/database";
 import { RegraDeNegocioError } from "@/fluxos/_base";
+import { abrirEnquete, carregarEnquete } from "@/fluxos/disponibilidade";
 import { meuCadastroSchema } from "@/modules/pessoas";
 import { type BancoDeTeste, criarBancoDeTeste, desfazerFuncoesDa0021, TEST_DATABASE_URL } from "@/test/banco";
 
+import { carregarPessoa } from "../consultas";
 import { carregarMeuCadastro, salvarMeuCadastro, type StaffDaSessao, staffDaIdentidade } from "../meu-cadastro";
 
 const banco = vi.hoisted(() => ({ db: null as Db | null }));
@@ -71,7 +73,7 @@ describe.skipIf(!TEST_DATABASE_URL)("Meu cadastro no banco", () => {
     await teste.sql(`insert into core.polo (codigo, nome) values ('CPS', 'Campinas'), ('POA', 'Porto Alegre')`);
     const { id: usuarioId } = (await um(`insert into core.usuario (email) values ('ana@exemplo.test') returning id`)) as { id: string };
     const { id: pessoaId } = (await um(`insert into core.pessoa (usuario_id, nome_completo, email) values ($1, 'Ana Souza', 'ana@exemplo.test') returning id`, [usuarioId])) as { id: string };
-    await teste.sql(`insert into eventos.pessoa_evento (pessoa_id, fez_confronto, tem_cnpj) values ($1, true, false)`, [pessoaId]);
+    await teste.sql(`insert into eventos.pessoa_evento (pessoa_id, possui_camiseta, fez_confronto, tem_cnpj) values ($1, true, true, false)`, [pessoaId]);
     funcoes = Object.fromEntries(((await teste.sql(`select codigo, id from eventos.funcao`)) as { codigo: string; id: string }[]).map((linha) => [linha.codigo, linha.id]));
     // O time já habilitou STAFF.
     await teste.sql(`insert into eventos.pessoa_funcao (pessoa_id, funcao_id, nivel) values ($1, $2, 'HABILITADO')`, [pessoaId, funcoes.STAFF]);
@@ -87,7 +89,10 @@ describe.skipIf(!TEST_DATABASE_URL)("Meu cadastro no banco", () => {
     expect(staff).toMatchObject({ nome: "Ana Souza", email: "ana@exemplo.test" });
     expect(await staffDaIdentidade({ usuarioId: staff.usuarioId })).toEqual(staff);
     expect(await staffDaIdentidade({ email: "sem-staff@exemplo.test" })).toBeNull();
-    expect((await carregarMeuCadastro(staff.pessoaId, agora))?.pendencias).toEqual(expect.arrayContaining(["SEXO", "CAMISETA", "LOCALIZACAO"]));
+    const carregado = (await carregarMeuCadastro(staff.pessoaId, agora))!;
+    expect(carregado.pendencias).toEqual(expect.arrayContaining(["SEXO", "CAMISETA", "LOCALIZACAO"]));
+    expect(carregado.ficha).toMatchObject({ nomeCompleto: "Ana Souza", nomeSocial: null, email: "ana@exemplo.test", telefone: null });
+    expect(carregado.ficha.perfil).toMatchObject({ possuiCamiseta: true, fezConfronto: true, temCnpj: false });
     // Mesma consulta com o papel da produção (grants por coluna e RLS em core): o staff se acha.
     const comoLeitura = await teste.comoPapel(
       "app_eventos_leitura",
@@ -104,7 +109,7 @@ describe.skipIf(!TEST_DATABASE_URL)("Meu cadastro no banco", () => {
     expect(mapa.pedidos).toEqual(["endereco:100 Rua Barão de Jaguara"]);
 
     const gravado = await um(
-      `select pe.sexo, pe.camiseta_modelo, pe.camiseta_tamanho, pe.fez_confronto, pe.tem_cnpj, pe.cep, pe.cidade, pe.uf, pe.lat, pe.lng,
+      `select pe.sexo, pe.camiseta_modelo, pe.camiseta_tamanho, pe.possui_camiseta, pe.fez_confronto, pe.tem_cnpj, pe.cep, pe.cidade, pe.uf, pe.lat, pe.lng,
               pe.geocodificado_em is not null as geocodificado, pe.cadastro_revisado_em is not null as revisado, po.codigo as polo,
               v.lugares, v.consumo_km_l::text as consumo
          from eventos.pessoa_evento pe left join core.polo po on po.id = pe.polo_id left join eventos.pessoa_veiculo v on v.pessoa_id = pe.pessoa_id
@@ -112,7 +117,7 @@ describe.skipIf(!TEST_DATABASE_URL)("Meu cadastro no banco", () => {
       [staff.pessoaId],
     );
     expect(gravado).toEqual({
-      sexo: "F", camiseta_modelo: "BABY_LOOK", camiseta_tamanho: "M", fez_confronto: true, tem_cnpj: false, cep: "13015001", cidade: "Campinas", uf: "SP",
+      sexo: "F", camiseta_modelo: "BABY_LOOK", camiseta_tamanho: "M", possui_camiseta: true, fez_confronto: true, tem_cnpj: false, cep: "13015001", cidade: "Campinas", uf: "SP",
       lat: -22.905, lng: -47.061, geocodificado: true, revisado: true, polo: "CPS", lugares: 3, consumo: "11.5",
     });
     const funcoesGravadas = await teste.sql(
@@ -171,5 +176,55 @@ describe.skipIf(!TEST_DATABASE_URL)("Meu cadastro no banco", () => {
     expect(carregado.opcoes.funcoes.map((funcao) => funcao.codigo)).toContain("TRAINEE_LIDER");
     await expect(salvar({ funcoes: [funcoes.PAI_MAE] })).rejects.toBeInstanceOf(RegraDeNegocioError);
     expect(await teste.sql(`select f.codigo from eventos.pessoa_funcao pf join eventos.funcao f on f.id = pf.funcao_id where pf.pessoa_id = $1`, [staff.pessoaId])).toEqual([{ codigo: "STAFF" }]);
+  });
+
+  it("grava o tamanho G1 e a ficha volta com ele selecionável", async () => {
+    staff = (await staffDaIdentidade({ email: "ana@exemplo.test" }))!;
+    mapa.endereco = { lat: -22.905, lng: -47.061 };
+    await salvar({ camisetaTamanho: "G1" });
+    expect((await um(`select camiseta_tamanho from eventos.pessoa_evento where pessoa_id = $1`, [staff.pessoaId])).camiseta_tamanho).toBe("G1");
+    expect((await carregarMeuCadastro(staff.pessoaId, agora))?.ficha.perfil.camisetaTamanho).toBe("G1");
+  });
+
+  it("trocar o polo e salvar faz a enquete usar o polo novo, não o do vínculo", async () => {
+    staff = (await staffDaIdentidade({ email: "ana@exemplo.test" }))!;
+    const { id: poloCps } = (await um(`select id from core.polo where codigo = 'CPS'`)) as { id: string };
+    await teste.sql(`delete from core.vinculo where pessoa_id = $1`, [staff.pessoaId]);
+    await teste.sql(`insert into core.vinculo (pessoa_id, tipo, polo_id, data_inicio, status) values ($1, 'STAFF', $2, '2025-01-01', 'ATIVO')`, [staff.pessoaId, poloCps]);
+    await teste.sql(`update eventos.pessoa_evento set polo_id = null where pessoa_id = $1`, [staff.pessoaId]);
+
+    const { id: eventoId } = (await um(
+      `insert into eventos.evento (nome, codigo, inicio, fim, status) values ('Confronto polo', 'CONF_POLO', '2026-11-20T03:00:00Z', '2026-11-21T03:00:00Z', 'PLANEJADO') returning id`,
+    )) as { id: string };
+    const enqueteId = await abrirEnquete(
+      { titulo: "Polo", fechaEm: new Date("2026-11-18T02:59:00Z"), eventoIds: [eventoId] },
+      { usuarioId: staff.usuarioId, pessoaId: staff.pessoaId, origem: "SESSAO" },
+      agora,
+    );
+    const poloNaEnquete = async () => {
+      const enquete = await carregarEnquete(enqueteId, {}, agora);
+      return enquete?.linhas.find((linha) => linha.pessoa.pessoaId === staff.pessoaId)?.pessoa.poloCodigo ?? null;
+    };
+
+    expect(await poloNaEnquete()).toBe("CPS");
+    mapa.endereco = { lat: -30.03, lng: -51.23 };
+    await salvar({ poloCodigo: "POA" });
+    expect(await poloNaEnquete()).toBe("POA");
+    expect((await um(`select po.codigo from eventos.pessoa_evento pe join core.polo po on po.id = pe.polo_id where pe.pessoa_id = $1`, [staff.pessoaId])).codigo).toBe("POA");
+  });
+
+  it("não carrega o último evento; a ficha da pessoa, que usa a função, continua carregando", async () => {
+    staff = (await staffDaIdentidade({ email: "ana@exemplo.test" }))!;
+    const { id: eventoId } = (await um(
+      `insert into eventos.evento (nome, codigo, inicio, fim, status) values ('Último', 'ULTIMO_MEU', '2026-10-01T03:00:00Z', '2026-10-02T03:00:00Z', 'PLANEJADO') returning id`,
+    )) as { id: string };
+    const { id: escalaId } = (await um(
+      `insert into eventos.escala (evento_id, data, hora_inicio, hora_fim, quantidade_vagas, status) values ($1, '2026-10-01', '08:00', '18:00', 1, 'ABERTA') returning id`,
+      [eventoId],
+    )) as { id: string };
+    await teste.sql(`insert into eventos.convocacao (escala_id, pessoa_id, status) values ($1, $2, 'ACEITA')`, [escalaId, staff.pessoaId]);
+
+    expect((await carregarMeuCadastro(staff.pessoaId, agora))?.ficha.ultimoEvento).toBeNull();
+    expect((await carregarPessoa(staff.pessoaId, agora))?.ultimoEvento).toMatchObject({ codigo: "ULTIMO_MEU" });
   });
 });

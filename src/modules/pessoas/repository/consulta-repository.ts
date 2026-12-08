@@ -22,8 +22,8 @@ export type OpcoesDePessoas = { polos: { codigo: string; nome: string }[]; funco
 export type ConsultaPessoas = {
   /** Todo o staff (com pessoa_evento), ativo e inativo. */
   listarStaff(agora: Date): Promise<StaffNaLista[]>;
-  /** Nulo se não existe ou não é staff. */
-  ficha(pessoaId: string, agora: Date): Promise<FichaDaPessoa | null>;
+  /** Nulo se não existe ou não é staff. `incluirUltimoEvento: false` pula a consulta que a tela não mostra. */
+  ficha(pessoaId: string, agora: Date, opcoes?: { incluirUltimoEvento?: boolean }): Promise<FichaDaPessoa | null>;
   /** Mais recente primeiro; dentro do mesmo dia, na ordem de exibição das funções. `codigo` só serve para essa ordem. */
   historico(pessoaId: string): Promise<(ItemDoHistorico & { codigo: string | null })[]>;
   opcoes(): Promise<OpcoesDePessoas>;
@@ -158,7 +158,7 @@ export function criarConsultaPessoas(executor: Executor): ConsultaPessoas {
       return linhas.map((linha) => staffDaLinha(linha, funcoes, ultimos));
     },
 
-    async ficha(pessoaId, agora) {
+    async ficha(pessoaId, agora, opcoes) {
       const [linha] = await executor
         .select({
           ...COLUNAS_DO_STAFF,
@@ -173,7 +173,9 @@ export function criarConsultaPessoas(executor: Executor): ConsultaPessoas {
         .leftJoin(pessoaVeiculo, eq(pessoaVeiculo.pessoaId, pessoaEvento.pessoaId))
         .where(and(eq(pessoaEvento.pessoaId, pessoaId), isNull(pessoa.deletedAt)));
       if (!linha) return null;
-      const [funcoes, ultimos] = await Promise.all([funcoesDe([pessoaId]), ultimosEventos(agora, pessoaId)]);
+      // A leva seguinte continua só com as funções quando a tela não mostra o último evento.
+      const ultimoEvento = opcoes?.incluirUltimoEvento === false ? Promise.resolve(new Map<string, UltimoEvento>()) : ultimosEventos(agora, pessoaId);
+      const [funcoes, ultimos] = await Promise.all([funcoesDe([pessoaId]), ultimoEvento]);
       return {
         ...staffDaLinha(linha, funcoes, ultimos),
         nomeCompleto: linha.nomeCompleto,
