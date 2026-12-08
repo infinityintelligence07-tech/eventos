@@ -31,7 +31,7 @@
     "@supabase/ssr": "0.12.5",
     "@supabase/supabase-js": "2.112.4",
     "drizzle-orm": "^0.45.2",
-    "lucide-react": "^1.63.0",
+    "lucide-react": "^1.88.0",
     "next": "^15.5.29",
     "pg": "^8.23.0",
     "pg-boss": "^12.38.0",
