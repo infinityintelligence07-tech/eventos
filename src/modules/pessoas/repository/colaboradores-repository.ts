@@ -59,7 +59,7 @@ export function criarRepositorioColaboradores(db: Db): RepositorioColaboradores 
   return {
     async salvarColaborador(plano) {
       return db.transaction(async (tx) => {
-        // select resultado, usuario_id, pessoa_id, campos from eventos.sincronizar_colaborador($1,$2,$3,$4,$5,$6,$7::text[])
+        // O driver manda um array JS como texto simples; array[$n]::text[] chega como text[] de verdade.
         const linha = await uma<{ resultado: string | null; usuario_id: string | null; pessoa_id: string | null; campos: unknown }>(
           tx,
           sql`select resultado, usuario_id, pessoa_id, campos from eventos.sincronizar_colaborador(
@@ -69,7 +69,14 @@ export function criarRepositorioColaboradores(db: Db): RepositorioColaboradores 
                 ${plano.telefone},
                 ${plano.ativo},
                 ${plano.escalavel},
-                ${plano.funcoesDoEventos}::text[]
+                ${
+                  plano.funcoesDoEventos.length === 0
+                    ? sql`array[]::text[]`
+                    : sql`array[${sql.join(
+                        plano.funcoesDoEventos.map((codigo) => sql`${codigo}`),
+                        sql`, `,
+                      )}]::text[]`
+                }
               )`,
         );
         const resultado = linha?.resultado ?? "";
