@@ -201,9 +201,9 @@ describe("modo TESTE (ambiente de teste publicado, docs/11)", () => {
   });
 
   it.each<[string, Partial<AmbienteDeEscrita>, string]>([
-    ["banco no Supabase (onde está a produção), pelo pooler", { DATABASE_URL: "postgresql://app_eventos.ref:senha@aws-1-sa-east-1.pooler.supabase.com:6543/postgres" }, "MODO_TESTE"],
+    ["banco no Supabase (onde está a produção), pelo pooler", { DATABASE_URL: "postgresql://app_eventos.ref:senha@exemplo.pooler.supabase.com:6543/postgres" }, "MODO_TESTE"],
     ["banco no Supabase, conexão direta", { DATABASE_URL: "postgresql://postgres:senha@db.ref.supabase.co:5432/postgres" }, "MODO_TESTE"],
-    ["conexão de escrita da produção presente", { DATABASE_URL_ESCRITA: "postgresql://app_eventos.ref:senha@aws-1-sa-east-1.pooler.supabase.com:6543/postgres" }, "MODO_TESTE"],
+    ["conexão de escrita da produção presente", { DATABASE_URL_ESCRITA: "postgresql://app_eventos.ref:senha@exemplo.pooler.supabase.com:6543/postgres" }, "MODO_TESTE"],
     ["URL que desvia o servidor", { DATABASE_URL: "postgresql://app_eventos:senha@eventos-teste-db:5432/eventos_teste?host=db.ref.supabase.co" }, "MODO_TESTE"],
     ["URL que troca o papel ou injeta o marcador", { DATABASE_URL: "postgresql://app_eventos:senha@eventos-teste-db:5432/eventos_teste?options=-c%20eventos.ambiente%3Dteste" }, "MODO_TESTE"],
     ["escrita de produção pedida junto", { EVENTOS_ESCRITA: "producao" }, "MODO_PRODUCAO"],
