@@ -8,14 +8,23 @@ on:
   workflow_dispatch:
     inputs:
       etapa:
-        description: "snapshot cifra o banco; seed executa a janela (a 0030 já aplicada)"
+        description: "contagens só lê os números do gate; snapshot cifra o banco; seed executa a janela (a 0030 já aplicada)"
         type: choice
         options:
+          - contagens
           - snapshot
           - seed
         required: true
       pessoas_iam:
         description: "Contagem exata de pessoas_com_iam. Obrigatório na etapa seed. Sem default."
+        type: string
+        required: false
+      mensagens_enviadas:
+        description: "Contagem exata de mensagens_enviadas_fora_do_seed aceita como teste. Vazio = tem de ser 0."
+        type: string
+        required: false
+      registro_usuario:
+        description: "Contagem exata de registro_usuario_recente aceita como teste. Vazio = tem de ser 0."
         type: string
         required: false
       aprovacao:
@@ -47,11 +56,21 @@ jobs:
         if: inputs.etapa == 'seed'
         env:
           PESSOAS_IAM: ${{ inputs.pessoas_iam }}
+          MENSAGENS_ENVIADAS: ${{ inputs.mensagens_enviadas }}
+          REGISTRO_USUARIO: ${{ inputs.registro_usuario }}
           APROVACAO: ${{ inputs.aprovacao }}
         run: |
           set -euo pipefail
           if ! printf '%s' "${PESSOAS_IAM}" | grep -Eq '^(0|[1-9][0-9]*)$'; then
             echo "pessoas_iam precisa ser um inteiro >= 0, sem zero à esquerda." >&2
+            exit 1
+          fi
+          if [ -n "${MENSAGENS_ENVIADAS}" ] && ! printf '%s' "${MENSAGENS_ENVIADAS}" | grep -Eq '^(0|[1-9][0-9]*)$'; then
+            echo "mensagens_enviadas precisa ser vazio ou um inteiro >= 0, sem zero à esquerda." >&2
+            exit 1
+          fi
+          if [ -n "${REGISTRO_USUARIO}" ] && ! printf '%s' "${REGISTRO_USUARIO}" | grep -Eq '^(0|[1-9][0-9]*)$'; then
+            echo "registro_usuario precisa ser vazio ou um inteiro >= 0, sem zero à esquerda." >&2
             exit 1
           fi
           if [ -z "${APROVACAO}" ] || [ -z "${APROVACAO//[[:space:]]/}" ]; then
@@ -105,6 +124,37 @@ jobs:
           pg_dump --version | grep -Eq '^pg_dump \(PostgreSQL\) 17\.'
           age --version
           dpkg-query -W -f 'pacote ${Package} ${Version}\n' postgresql-client-17 age
+
+      - name: Contagens do gate (só leitura)
+        if: inputs.etapa == 'contagens'
+        env:
+          IAM_PESSOAS_ADMIN_URL: ${{ secrets.IAM_PESSOAS_ADMIN_URL }}
+        run: |
+          set -euo pipefail
+          # shellcheck source=scripts/janela-seed/entrar.sh
+          . scripts/janela-seed/entrar.sh
+          # O arquivo abre BEGIN READ ONLY e termina em ROLLBACK. Sai só número.
+          set +e
+          saida=$(psql_admin -qAtf scripts/janela-seed/contagens-admin.sql)
+          codigo=$?
+          set -e
+          if [ "${codigo}" -ne 0 ]; then
+            echo "não foi possível ler as contagens como admin." >&2
+            exit 1
+          fi
+          linha=$(printf '%s\n' "${saida}" | grep -E '^[0-9]+\|[0-9]+\|[0-9]+\|[0-9]+\|[0-9]+\|[0-9]+$' || true)
+          nlinhas=$(printf '%s\n' "${linha}" | grep -c '^[0-9]' || true)
+          if [ "${nlinhas}" -ne 1 ]; then
+            echo "as contagens do admin não vieram numa linha." >&2
+            exit 1
+          fi
+          IFS='|' read -r sensivel mensagens registro pessoas total notificacoes <<<"${linha}"
+          echo "sensivel=${sensivel} (tem de ser 0, sem exceção)"
+          echo "pessoas_com_iam=${pessoas} (vai no input pessoas_iam)"
+          echo "mensagens_enviadas_fora_do_seed=${mensagens} (vai no input mensagens_enviadas)"
+          echo "registro_usuario_recente=${registro} (vai no input registro_usuario)"
+          echo "notificacoes_em_convocacao_semeada=${notificacoes} (tem de ser 0)"
+          echo "pessoas_total=${total}"
 
       - name: Snapshot cifrado
         if: inputs.etapa == 'snapshot'
@@ -242,10 +292,15 @@ jobs:
         env:
           IAM_PESSOAS_ADMIN_URL: ${{ secrets.IAM_PESSOAS_ADMIN_URL }}
           PESSOAS_IAM: ${{ inputs.pessoas_iam }}
+          MENSAGENS_ENVIADAS: ${{ inputs.mensagens_enviadas }}
+          REGISTRO_USUARIO: ${{ inputs.registro_usuario }}
         run: |
           set -euo pipefail
           # shellcheck source=scripts/janela-seed/entrar.sh
           . scripts/janela-seed/entrar.sh
+          # Input vazio = aquele sinal tem de ser 0, como antes da opção B.
+          mensagens_aceitas="${MENSAGENS_ENVIADAS:-0}"
+          registro_aceito="${REGISTRO_USUARIO:-0}"
           set +e
           saida=$(psql_admin -qAtf scripts/janela-seed/contagens-admin.sql)
           codigo=$?
@@ -262,7 +317,7 @@ jobs:
           fi
           IFS='|' read -r sensivel mensagens registro pessoas total notificacoes <<<"${linha}"
           echo "antes sensivel=${sensivel} mensagens_enviadas_fora_do_seed=${mensagens} registro_usuario_recente=${registro} pessoas_com_iam=${pessoas} pessoas_total=${total} notificacoes_em_convocacao_semeada=${notificacoes}"
-          if [ "${pessoas}" != "${PESSOAS_IAM}" ] || [ "${sensivel}" != "0" ] || [ "${mensagens}" != "0" ] || [ "${registro}" != "0" ] || [ "${notificacoes}" != "0" ]; then
+          if [ "${pessoas}" != "${PESSOAS_IAM}" ] || [ "${sensivel}" != "0" ] || [ "${mensagens}" != "${mensagens_aceitas}" ] || [ "${registro}" != "${registro_aceito}" ] || [ "${notificacoes}" != "0" ]; then
             echo "contagens fora do combinado. O arquivo do GH não foi aplicado." >&2
             exit 1
           fi
@@ -430,6 +485,8 @@ jobs:
         env:
           IAM_PESSOAS_ADMIN_URL: ${{ secrets.IAM_PESSOAS_ADMIN_URL }}
           PESSOAS_IAM: ${{ inputs.pessoas_iam }}
+          MENSAGENS_ENVIADAS: ${{ inputs.mensagens_enviadas }}
+          REGISTRO_USUARIO: ${{ inputs.registro_usuario }}
           APROVACAO: ${{ inputs.aprovacao }}
         run: |
           set -euo pipefail
@@ -471,12 +528,21 @@ jobs:
           export SEED_REF_ESPERADA="${ref}"
           unset seed_url
           bruto="${RUNNER_TEMP}/semear.bruto"
+          # Opção B: cada flag só entra se o input veio. Sem ela, o seed exige 0 naquele sinal.
+          opcao_b=()
+          if [ -n "${MENSAGENS_ENVIADAS}" ]; then
+            opcao_b+=("--aceitar-mensagens-enviadas=${MENSAGENS_ENVIADAS}")
+          fi
+          if [ -n "${REGISTRO_USUARIO}" ]; then
+            opcao_b+=("--aceitar-registro-usuario=${REGISTRO_USUARIO}")
+          fi
           set +e
           npm run --silent demo:semear -- \
             --alvo=producao \
             --ref="${ref}" \
             --ator="${ator}" \
             --aceitar-pessoas-iam="${PESSOAS_IAM}" \
+            ${opcao_b[@]+"${opcao_b[@]}"} \
             --aprovacao="${APROVACAO}" \
             >"${bruto}" 2>&1
           codigo=$?
@@ -494,7 +560,7 @@ jobs:
               continue
             fi
             if printf '%s\n' "${linha}" | grep -Eq \
-              '^(  [a-z0-9_]+=[0-9]+|demo-seed recusado motivo=[a-z0-9-]+|guarda: [a-z0-9-]+|premissa: pessoas_com_iam contado=[0-9]+ aceitar_pessoas_iam=[0-9]+|premissa: sensivel tem [0-9]+ linha\(s\)|premissa: mensagens ENVIADAS fora do manifesto: [0-9]+|premissa: registro_acao de USUARIO recente: [0-9]+|premissa: notificacoes_em_convocacao_semeada=[0-9]+|premissa: eventos\.seed_precheck\(\) não devolveu linha|Defina SEED_DATABASE_URL\.|Defina SEED_REF_ESPERADA\.)$'; then
+              '^(  [a-z0-9_]+=[0-9]+|demo-seed recusado motivo=[a-z0-9-]+|guarda: [a-z0-9-]+|premissa: pessoas_com_iam contado=[0-9]+ aceitar_pessoas_iam=[0-9]+|premissa: mensagens_enviadas_fora_do_seed contado=[0-9]+ aceitar_mensagens_enviadas=[0-9]+|premissa: registro_usuario_recente contado=[0-9]+ aceitar_registro_usuario=[0-9]+|premissa: sensivel tem [0-9]+ linha\(s\)|premissa: mensagens ENVIADAS fora do manifesto: [0-9]+|premissa: registro_acao de USUARIO recente: [0-9]+|premissa: notificacoes_em_convocacao_semeada=[0-9]+|premissa: eventos\.seed_precheck\(\) não devolveu linha|Defina SEED_DATABASE_URL\.|Defina SEED_REF_ESPERADA\.)$'; then
               printf '%s\n' "${linha}" | tee -a "${RUNNER_TEMP}/semear.out"
             else
               suprimidas=$((suprimidas + 1))

@@ -29,7 +29,7 @@ Uma pessoa, no GitHub, aba Actions, workflow **Janela do seed de demonstração*
 
 Não há outro gatilho. Não dispare pela API nem por `gh workflow run`.
 
-Inputs: `etapa`, `pessoas_iam`, `aprovacao`. Os dois últimos aparecem na página do run.
+Inputs: `etapa`, `pessoas_iam`, `mensagens_enviadas`, `registro_usuario`, `aprovacao`. Todos aparecem na página do run. Os quatro últimos só valem na etapa `seed`.
 
 ## Antes de clicar
 
@@ -37,17 +37,30 @@ Inputs: `etapa`, `pessoas_iam`, `aprovacao`. Os dois últimos aparecem na págin
 2. O worker do Eventos está **parado no Easypanel**. Este workflow não mexe nele. A etapa seed falha se `pgboss_eventos.job` tiver linha `state = 'active'` ou se `pg_stat_activity` mostrar `app_eventos_worker`. A checagem se repete imediatamente antes do `demo:semear`.
 3. Para a etapa seed, o PR #113 já está na main (existe `npm run demo:semear`) e a migration `0030_seed-demo` v6 já foi aplicada. O job confere o sha256 do arquivo (`a37052ac2e99d1a046ea809388990b42ae3ca67ac4586d9407e80149e8c2c476`, o hash que o drizzle 0.45.4 grava em `drizzle.__drizzle_migrations_eventos`) e para se não houver exatamente uma linha.
 
+## Opção B: contagens de teste (09/12/2026)
+
+Em 09/12 o banco tinha 19 mensagens `ENVIADA` e 255 ações de `USUARIO` nos últimos 30 dias, de 5 usuários. O usuário confirmou que são testes dele e do time ("São testes"). O gate continua fechado e passa a aceitar esses dois sinais do mesmo jeito que `pessoas_com_iam`: pelo número exato, com o texto de `aprovacao`.
+
+- `mensagens_enviadas`: o inteiro exato de `mensagens_enviadas_fora_do_seed`. Vazio quer dizer que tem de ser 0.
+- `registro_usuario`: o inteiro exato de `registro_usuario_recente`. Vazio quer dizer que tem de ser 0.
+- Qualquer contagem diferente do input aborta, maior ou menor, no gate do admin e de novo dentro da transação do seed.
+- `sensivel` e `notificacoes_em_convocacao_semeada` não têm exceção: têm de ser 0.
+
+`registro_usuario_recente` anda sozinho: cada clique de alguém do time no painel soma uma linha, e cada ação que passa de 30 dias sai da conta. Por isso os números são lidos na etapa `contagens` logo antes da etapa `seed`, e **ninguém usa o painel entre uma e outra**. Se alguém usar, o seed aborta sem gravar nada, o job aplica o `.down` do arquivo do GH e fecha o login. Basta ler as contagens de novo e repetir a etapa `seed`.
+
 ## Sequência
 
+0. **Run workflow**, etapa `contagens`. Só lê (transação `READ ONLY`) e imprime os seis números. Anote `pessoas_com_iam`, `mensagens_enviadas_fora_do_seed` e `registro_usuario_recente`. Pode repetir quantas vezes quiser.
 1. **Run workflow**, etapa `snapshot`.
 2. O job faz `pg_dump --format=custom` só de `--schema=eventos` e `--schema=drizzle`, sem `--file`. O stdout passa por `tee` e `wc -c` (o dump não vai para disco) e entra no `age`. Se aparecer o arquivo `./-`, ou se o claro tiver menos de 4096 bytes, o job apaga a saída e falha. O caso do `--file=-` mede 0 bytes em claro e um `.age` de cerca de 200 bytes. O log imprime só o sha256 e o tamanho do `.age`. O artifact `iam-pessoas-snapshot` fica **1 dia**. A chave privada do age **não** está no repositório. Baixe o artifact no mesmo dia.
 3. Aplique a `0030` pelo migrator, ainda com o worker parado, se o hash ainda não estiver na tabela. Confira que o migrador não ficou com `SET` em `app_eventos_seed_precheck`.
 4. **Run workflow**, etapa `seed`:
    - `pessoas_iam`: o inteiro exato de `pessoas_com_iam`;
+   - `mensagens_enviadas` e `registro_usuario`: os inteiros exatos lidos na etapa `contagens` (opção B);
    - `aprovacao`: o texto da decisão.
-5. O job lê as seis contagens da 0030 v6 com `SELECT` só de leitura, como admin, **antes** do arquivo do GH. Não chama `eventos.seed_precheck()`: o papel `postgres` do Supabase não é superuser e a função erra sem o arquivo do GH. `pessoas_com_iam` tem de ser igual ao input. Os outros sinais, fora `pessoas_total`, têm de ser 0. Se não bater, o arquivo do GH não é aplicado e não há `.down`.
+5. O job lê as seis contagens da 0030 v6 com `SELECT` só de leitura, como admin, **antes** do arquivo do GH. Não chama `eventos.seed_precheck()`: o papel `postgres` do Supabase não é superuser e a função erra sem o arquivo do GH. `pessoas_com_iam` tem de ser igual ao input. `mensagens_enviadas_fora_do_seed` e `registro_usuario_recente` têm de ser iguais aos inputs da opção B, ou 0 quando o input veio vazio. `sensivel` e `notificacoes_em_convocacao_semeada` têm de ser 0. Se não bater, o arquivo do GH não é aplicado e não há `.down`.
 6. Se bater, aplica o arquivo do GH, grava o comentário do ator sem ecoar o comando, abre `LOGIN` por 45 minutos (relógio do banco), `CONNECTION LIMIT 1`, senha só como verificador SCRAM-SHA-256.
-7. Rechecagem de jobs `active` e de sessões `app_eventos_worker`. Aí `npm ci --ignore-scripts` (sem segredo) e `npm run --silent demo:semear`. A ref de `--ref` e de `SEED_REF_ESPERADA` sai do usuário `postgres.<ref>` da URL, mascarada. A saída impressa não traz UUID, e-mail, aprovação nem URL.
+7. Rechecagem de jobs `active` e de sessões `app_eventos_worker`. Aí `npm ci --ignore-scripts` (sem segredo) e `npm run --silent demo:semear`, com `--aceitar-mensagens-enviadas` e `--aceitar-registro-usuario` quando os inputs vieram. A ref de `--ref` e de `SEED_REF_ESPERADA` sai do usuário `postgres.<ref>` da URL, mascarada. A saída impressa não traz UUID, e-mail, aprovação nem URL.
 8. Depois do seed, o job relê `pessoas_com_iam`. Se for diferente do input, termina com `exit 1`. O log da auditoria é `acao`, `origem`, `criado_em`, `existe=true|false` e contagens.
 9. Um passo `if: always()` faz `NOLOGIN`, `PASSWORD NULL` e `COMMENT NULL`. Um passo `if: cancelled() || failure()` aplica o `.down` do arquivo do GH quando ele chegou a ser aplicado e o seed não terminou bem.
 10. Religue o worker no Easypanel. Isso continua fora do workflow.

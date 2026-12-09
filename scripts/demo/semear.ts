@@ -4,14 +4,24 @@ import { semearNoBanco, type ResultadoDoSeed } from "./aplicar-seed";
 import { lerPrecheck, RecusaDaPremissa } from "./precheck";
 import { conectar, exigirAtorDoPapel, type OpcoesDeConexao, registrarRecusa, semSegredo } from "./sessao";
 
-export type OpcoesDoSeed = OpcoesDeConexao & { atorUsuarioId: string; aceitarPessoasIam?: number; aprovacao?: string };
+export type OpcoesDoSeed = OpcoesDeConexao & {
+  atorUsuarioId: string;
+  aceitarPessoasIam?: number;
+  aprovacao?: string;
+  /** Opção B: contagens exatas de teste. Só valem junto de `aceitarPessoasIam`. */
+  aceitarMensagensEnviadas?: number;
+  aceitarRegistroUsuario?: number;
+};
 
 export async function semearDemo(opcoes: OpcoesDoSeed): Promise<ResultadoDoSeed> {
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(opcoes.atorUsuarioId)) {
     registrarRecusa("ator-invalido");
     throw new Error("ator ausente ou inválido: passe --ator com o core.usuario do dono");
   }
-  const aceite = aceiteDaExecucao(opcoes.alvo, opcoes.aceitarPessoasIam, opcoes.aprovacao);
+  const aceite = aceiteDaExecucao(opcoes.alvo, opcoes.aceitarPessoasIam, opcoes.aprovacao, {
+    mensagensEnviadas: opcoes.aceitarMensagensEnviadas,
+    registroUsuario: opcoes.aceitarRegistroUsuario,
+  });
   let sessao;
   try {
     sessao = await conectar(opcoes);
@@ -66,6 +76,8 @@ async function main(): Promise<number> {
       atorUsuarioId: argumento(argv, "--ator") ?? "",
       aceitarPessoasIam: aceite?.n,
       aprovacao: aceite?.aprovacao,
+      aceitarMensagensEnviadas: aceite?.mensagensEnviadas,
+      aceitarRegistroUsuario: aceite?.registroUsuario,
     });
     console.log(`execucao=${resultado.execucao} inseridos=${resultado.inseridos} auditoria=${resultado.auditoria ? "sim" : "nao"}`);
     for (const [tabela, n] of Object.entries(resultado.contagens).sort(([a], [b]) => a.localeCompare(b))) console.log(`  ${tabela}=${n}`);
