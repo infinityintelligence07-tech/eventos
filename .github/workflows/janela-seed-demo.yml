@@ -102,7 +102,22 @@ jobs:
           echo "deb [signed-by=/usr/share/keyrings/postgresql.gpg] https://apt.postgresql.org/pub/repos/apt ${codename}-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends postgresql-client-17
-          pg_dump --version | grep -Eq '^pg_dump \(PostgreSQL\) 17\.'
+          # O runner já traz outro cliente (no Ubuntu 26.04, o 18), e o pg_wrapper de /usr/bin escolhe o mais novo.
+          # Os binários da 17 entram na frente do PATH, neste passo e nos seguintes.
+          pg17=/usr/lib/postgresql/17/bin
+          if [ ! -x "${pg17}/pg_dump" ] || [ ! -x "${pg17}/psql" ]; then
+            echo "Não achei pg_dump e psql em ${pg17}." >&2
+            exit 1
+          fi
+          echo "${pg17}" >> "${GITHUB_PATH}"
+          export PATH="${pg17}:${PATH}"
+          for programa in pg_dump psql; do
+            versao=$("${programa}" --version)
+            if ! printf '%s\n' "${versao}" | grep -Eq "^${programa} \(PostgreSQL\) 17\."; then
+              echo "${programa} não é da versão 17: ${versao}" >&2
+              exit 1
+            fi
+          done
           age --version
           dpkg-query -W -f 'pacote ${Package} ${Version}\n' postgresql-client-17 age
 
