@@ -43,9 +43,12 @@ export function dadosDaExecucao(entrada: {
   precheck: unknown;
   contexto: ContextoDaAuditoria;
   /** Presente só com `--aceitar-pessoas-iam`. O texto é o da execução. */
-  aceite?: { n: number; aprovacao: string } | null;
+  aceite?: { n: number; aprovacao: string; mensagensEnviadas?: number; registroUsuario?: number } | null;
   /** Contagem lida dentro da transação, depois do LOCK. */
   pessoasComIam?: number;
+  /** Opção B: as duas contagens lidas dentro da transação, depois do LOCK. */
+  mensagensEnviadasForaDoSeed?: number;
+  registroUsuarioRecente?: number;
   /** O mesmo uuid do COMMENT ON ROLE. */
   ator?: string;
 }): Record<string, unknown> {
@@ -61,9 +64,19 @@ export function dadosDaExecucao(entrada: {
     ator: entrada.ator ?? null,
   };
   if (!entrada.aceite) return base;
+  const testes: Record<string, unknown> = {};
+  if (entrada.aceite.mensagensEnviadas !== undefined) {
+    testes.aceitar_mensagens_enviadas = entrada.aceite.mensagensEnviadas;
+    testes.mensagens_enviadas_fora_do_seed = entrada.mensagensEnviadasForaDoSeed ?? null;
+  }
+  if (entrada.aceite.registroUsuario !== undefined) {
+    testes.aceitar_registro_usuario = entrada.aceite.registroUsuario;
+    testes.registro_usuario_recente = entrada.registroUsuarioRecente ?? null;
+  }
   return {
     ...base,
     aceitar_pessoas_iam: entrada.aceite.n,
+    ...testes,
     aprovacao: `${APROVACAO_DO_USUARIO} ${entrada.aceite.aprovacao}`,
   };
 }

@@ -3,7 +3,7 @@ import path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { APROVACAO_DO_USUARIO, deveRegistrarAuditoria } from "../auditoria";
+import { APROVACAO_DO_USUARIO, dadosDaExecucao, deveRegistrarAuditoria } from "../auditoria";
 import { COMENTARIO_DE_PRODUCAO, comentarioConfere, conferirUrl, marcadorLocalConfere, sessaoDeProducaoConfere } from "../guarda";
 import { idDemo, namespaceConferido, uuidV5 } from "../ids";
 import { ESTADOS_DE_VOO, montarPlano } from "../plano";
@@ -85,6 +85,72 @@ describe("premissa e auditoria", () => {
     expect(() => interpretarAceite({ aceitar: "-1", aprovacao: "x" })).toThrow(/aceitar-pessoas-iam/);
     expect(() => interpretarAceite({ aceitar: "abc", aprovacao: "x" })).toThrow(/aceitar-pessoas-iam/);
     expect(() => interpretarAceite({ aceitar: "1.5", aprovacao: "x" })).toThrow(/aceitar-pessoas-iam/);
+  });
+
+  it("opção B: mensagem enviada e ação recente só passam com a contagem exata", () => {
+    const base = { sensivel: 0, mensagensEnviadasForaDoSeed: 19, registroAcaoUsuarioRecente: 255, pessoasComIam: 136, pessoasTotal: 158 };
+    const aprovacao = "texto da execução";
+    expect(desvioDaPremissa(base, { n: 136, aprovacao })).toMatch(/ENVIADAS fora do manifesto: 19/);
+    expect(desvioDaPremissa(base, { n: 136, aprovacao, mensagensEnviadas: 19 })).toMatch(/USUARIO recente: 255/);
+    expect(desvioDaPremissa(base, { n: 136, aprovacao, registroUsuario: 255 })).toMatch(/ENVIADAS fora do manifesto: 19/);
+    expect(desvioDaPremissa(base, { n: 136, aprovacao, mensagensEnviadas: 19, registroUsuario: 255 })).toBeNull();
+    expect(desvioDaPremissa(base, { n: 136, aprovacao, mensagensEnviadas: 18, registroUsuario: 255 })).toBe(
+      "mensagens_enviadas_fora_do_seed contado=19 aceitar_mensagens_enviadas=18",
+    );
+    expect(desvioDaPremissa(base, { n: 136, aprovacao, mensagensEnviadas: 20, registroUsuario: 255 })).toMatch(/contado=19 aceitar_mensagens_enviadas=20/);
+    expect(desvioDaPremissa(base, { n: 136, aprovacao, mensagensEnviadas: 19, registroUsuario: 254 })).toBe(
+      "registro_usuario_recente contado=255 aceitar_registro_usuario=254",
+    );
+    expect(desvioDaPremissa(base, { n: 136, aprovacao, mensagensEnviadas: 19, registroUsuario: 256 })).toMatch(/contado=255 aceitar_registro_usuario=256/);
+    // Zero aceito e zero contado passam; zero aceito com linha contada aborta.
+    expect(desvioDaPremissa({ ...base, mensagensEnviadasForaDoSeed: 0, registroAcaoUsuarioRecente: 0 }, { n: 136, aprovacao, mensagensEnviadas: 0, registroUsuario: 0 })).toBeNull();
+    expect(desvioDaPremissa(base, { n: 136, aprovacao, mensagensEnviadas: 0, registroUsuario: 255 })).toMatch(/aceitar_mensagens_enviadas=0/);
+    // sensivel não tem flag.
+    expect(desvioDaPremissa({ ...base, sensivel: 1 }, { n: 136, aprovacao, mensagensEnviadas: 19, registroUsuario: 255 })).toMatch(/sensivel/);
+  });
+
+  it("opção B: as flags exigem inteiro, --aceitar-pessoas-iam e --aprovacao, e não valem no alvo local", () => {
+    expect(interpretarAceite({ aceitar: "136", aprovacao: "ok", mensagensEnviadas: "19", registroUsuario: "255" })).toEqual({
+      n: 136,
+      aprovacao: "ok",
+      mensagensEnviadas: 19,
+      registroUsuario: 255,
+    });
+    expect(interpretarAceite({ aceitar: "136", aprovacao: "ok", mensagensEnviadas: "19" })).toEqual({ n: 136, aprovacao: "ok", mensagensEnviadas: 19 });
+    expect(Object.keys(interpretarAceite({ aceitar: "136", aprovacao: "ok" })!)).toEqual(["n", "aprovacao"]);
+    expect(() => interpretarAceite({ mensagensEnviadas: "19", aprovacao: "ok" })).toThrow(/exigem --aceitar-pessoas-iam/);
+    expect(() => interpretarAceite({ registroUsuario: "255", aprovacao: "ok" })).toThrow(/exigem --aceitar-pessoas-iam/);
+    expect(() => interpretarAceite({ aceitar: "136", mensagensEnviadas: "19" })).toThrow(/aprovacao/);
+    expect(() => interpretarAceite({ aceitar: "136", aprovacao: "ok", mensagensEnviadas: "-1" })).toThrow(/aceitar-mensagens-enviadas/);
+    expect(() => interpretarAceite({ aceitar: "136", aprovacao: "ok", mensagensEnviadas: "" })).toThrow(/aceitar-mensagens-enviadas/);
+    expect(() => interpretarAceite({ aceitar: "136", aprovacao: "ok", registroUsuario: "2.5" })).toThrow(/aceitar-registro-usuario/);
+    expect(() => interpretarAceite({ aceitar: "136", aprovacao: "ok", registroUsuario: "abc" })).toThrow(/aceitar-registro-usuario/);
+    expect(aceiteDaExecucao("local", 136, "texto", { mensagensEnviadas: 19, registroUsuario: 255 })).toBeNull();
+    expect(aceiteDaExecucao("producao", 136, "texto", { mensagensEnviadas: 19, registroUsuario: 255 })).toEqual({
+      n: 136,
+      aprovacao: "texto",
+      mensagensEnviadas: 19,
+      registroUsuario: 255,
+    });
+    expect(() => aceiteDaExecucao("producao", undefined, "texto", { registroUsuario: 255 })).toThrow(/exigem --aceitar-pessoas-iam/);
+    expect(() => aceiteDaExecucao("producao", 136, "texto", { registroUsuario: 1.5 })).toThrow(/aceitar-registro-usuario/);
+  });
+
+  it("opção B: a auditoria grava o N aceito e a contagem lida na transação", () => {
+    const contexto = { sessionUser: "app_eventos_seed", applicationName: "demo-seed", host: "h", refSha256: null };
+    const comum = { execucao: "e", contagens: {}, manifestoSha256: "", precheck: {}, contexto, pessoasComIam: 136, mensagensEnviadasForaDoSeed: 19, registroUsuarioRecente: 255 };
+    const semB = dadosDaExecucao({ ...comum, aceite: { n: 136, aprovacao: "ok" } });
+    expect(semB).not.toHaveProperty("aceitar_mensagens_enviadas");
+    expect(semB).not.toHaveProperty("aceitar_registro_usuario");
+    const comB = dadosDaExecucao({ ...comum, aceite: { n: 136, aprovacao: "são testes", mensagensEnviadas: 19, registroUsuario: 255 } });
+    expect(comB).toMatchObject({
+      aceitar_pessoas_iam: 136,
+      aceitar_mensagens_enviadas: 19,
+      mensagens_enviadas_fora_do_seed: 19,
+      aceitar_registro_usuario: 255,
+      registro_usuario_recente: 255,
+    });
+    expect(String(comB.aprovacao)).toContain("são testes");
   });
 
   it("não grava auditoria quando nada mudou", () => {

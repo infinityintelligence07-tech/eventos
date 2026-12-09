@@ -35,5 +35,6 @@ export {
   DIAS_DE_USUARIO_RECENTE,
   interpretarAceite,
   type AceiteDePessoasIam,
+  type AceiteDeTestes,
   type PremissaLida,
 } from "./domain/premissa";

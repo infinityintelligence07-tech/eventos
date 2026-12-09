@@ -347,6 +347,8 @@ export async function semearNoBanco(
             manifestoSha256: hash.rows[0]?.hash ?? "",
             aceite,
             pessoasComIam: leitura.pessoasComIam,
+            mensagensEnviadasForaDoSeed: leitura.mensagensEnviadasForaDoSeed,
+            registroUsuarioRecente: leitura.registroAcaoUsuarioRecente,
             ator: atorUsuarioId,
             precheck: {
               sensivel: precheck.sensivel,
