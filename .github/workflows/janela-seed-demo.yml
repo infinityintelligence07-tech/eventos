@@ -1,0 +1,661 @@
+# Workflow pontual da janela do seed de demonstração (PR #113, migration 0030).
+# Só workflow_dispatch, e o job só corre na main. Não para nem religa o worker.
+# O repositório é público: log, input e artifact ficam visíveis.
+# Sai num PR seguinte. O usuário apaga IAM_PESSOAS_ADMIN_URL e EVENTOS_DONO_EMAIL.
+name: Janela do seed de demonstração
+
+on:
+  workflow_dispatch:
+    inputs:
+      etapa:
+        description: "snapshot cifra o banco; seed executa a janela (a 0030 já aplicada)"
+        type: choice
+        options:
+          - snapshot
+          - seed
+        required: true
+      pessoas_iam:
+        description: "Contagem exata de pessoas_com_iam. Obrigatório na etapa seed. Sem default."
+        type: string
+        required: false
+      aprovacao:
+        description: "Texto de --aprovacao. Obrigatório na etapa seed. Sem default. Visível na UI do run."
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: janela-seed-demo
+  cancel-in-progress: false
+
+jobs:
+  janela:
+    if: github.ref == 'refs/heads/main'
+    environment: janela-seed-demo
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Validar entradas da etapa seed
+        if: inputs.etapa == 'seed'
+        env:
+          PESSOAS_IAM: ${{ inputs.pessoas_iam }}
+          APROVACAO: ${{ inputs.aprovacao }}
+        run: |
+          set -euo pipefail
+          if ! printf '%s' "${PESSOAS_IAM}" | grep -Eq '^(0|[1-9][0-9]*)$'; then
+            echo "pessoas_iam precisa ser um inteiro >= 0, sem zero à esquerda." >&2
+            exit 1
+          fi
+          if [ -z "${APROVACAO}" ] || [ -z "${APROVACAO//[[:space:]]/}" ]; then
+            echo "aprovacao é obrigatória na etapa seed." >&2
+            exit 1
+          fi
+          case "${APROVACAO}" in
+            *$'\n'*|*$'\r'*)
+              echo "aprovacao não pode ter quebra de linha." >&2
+              exit 1
+              ;;
+          esac
+          printf '%s\n' "::add-mask::${APROVACAO}"
+
+      - name: Conferir sha256 dos arquivos do GH
+        if: inputs.etapa == 'seed'
+        run: |
+          set -euo pipefail
+          up=331e8c4f65344356596b38519fd9c2e3f81b9d01725d3c7cf8db0b2d19b1c1c3
+          down=e38b8f5bd5bdcfb1bf01da5e8aabdae182fe806ce5334a5a13b92af671870a72
+          lido_up=$(sha256sum scripts/janela-seed/gh-proposta-precheck-do-seed.sql | awk '{print $1}')
+          lido_down=$(sha256sum scripts/janela-seed/gh-proposta-precheck-do-seed.down.sql | awk '{print $1}')
+          if [ "${lido_up}" != "${up}" ] || [ "${lido_down}" != "${down}" ]; then
+            echo "sha256 do arquivo do GH divergente do valor combinado." >&2
+            exit 1
+          fi
+          echo "sha256 do arquivo do GH confere."
+
+      - name: Instalar postgresql-client 17 e age
+        run: |
+          set -euo pipefail
+          export DEBIAN_FRONTEND=noninteractive
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ca-certificates curl gnupg age
+          codename=$(awk -F= '$1=="VERSION_CODENAME" {print $2}' /etc/os-release)
+          if [ -z "${codename}" ]; then
+            echo "Não achei VERSION_CODENAME." >&2
+            exit 1
+          fi
+          sudo install -d -m 0755 /usr/share/keyrings
+          curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc | sudo gpg --dearmor --yes -o /usr/share/keyrings/postgresql.gpg
+          sudo chmod 644 /usr/share/keyrings/postgresql.gpg
+          fingerprint=$(gpg --show-keys --with-colons /usr/share/keyrings/postgresql.gpg | awk -F: '/^fpr:/ {print $10; exit}')
+          if [ "${fingerprint}" != "B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8" ]; then
+            echo "Fingerprint da chave do PGDG divergente." >&2
+            exit 1
+          fi
+          echo "deb [signed-by=/usr/share/keyrings/postgresql.gpg] https://apt.postgresql.org/pub/repos/apt ${codename}-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends postgresql-client-17
+          pg_dump --version | grep -Eq '^pg_dump \(PostgreSQL\) 17\.'
+          age --version
+          dpkg-query -W -f 'pacote ${Package} ${Version}\n' postgresql-client-17 age
+
+      - name: Snapshot cifrado
+        if: inputs.etapa == 'snapshot'
+        env:
+          IAM_PESSOAS_ADMIN_URL: ${{ secrets.IAM_PESSOAS_ADMIN_URL }}
+        run: |
+          set -euo pipefail
+          # shellcheck source=scripts/janela-seed/entrar.sh
+          . scripts/janela-seed/entrar.sh
+          esperado=age10c8v793yksn9js38jlwspjmp0t26xf4385znzvy7awjs24cjn98ql0nxhs
+          recipient=$(tr -d '[:space:]' < scripts/janela-seed/age-recipient.txt)
+          if [ "${recipient}" != "${esperado}" ]; then
+            echo "destinatário age divergente do arquivo versionado." >&2
+            exit 1
+          fi
+          destino="${RUNNER_TEMP}/iam-pessoas.dump.age"
+          err="${RUNNER_TEMP}/pgdump.err"
+          bytes="${RUNNER_TEMP}/dump-bytes"
+          export TMPDIR="${RUNNER_TEMP}/pgdump-tmp"
+          mkdir -p "${TMPDIR}"
+          chmod 700 "${TMPDIR}"
+          rm -f "${destino}" "${err}" "${bytes}" ./-
+          : > "${err}"
+          # Sem --file. O hífen como nome de arquivo vira um dump em claro chamado ./- e o age cifra o stdin vazio.
+          if ! pg_dump --format=custom --schema=eventos --schema=drizzle --no-password 2>"${err}" \
+            | tee >(wc -c > "${bytes}") \
+            | age -r "${recipient}" -o "${destino}"; then
+            rm -f "${destino}" "${err}" "${bytes}" ./-
+            find "${TMPDIR}" -type f -delete
+            echo "pg_dump ou age falhou. Nenhum arquivo em claro foi mantido." >&2
+            exit 1
+          fi
+          wait || true
+          rm -f "${err}"
+          if ! test ! -e ./-; then
+            rm -f ./- "${destino}" "${bytes}"
+            echo "pg_dump criou o arquivo ./- em texto claro. A saída cifrada foi apagada." >&2
+            exit 1
+          fi
+          if find "${TMPDIR}" -type f | grep -q .; then
+            find "${TMPDIR}" -type f -delete
+            rm -f "${destino}" "${bytes}"
+            echo "pg_dump deixou arquivo temporário em claro. A saída cifrada foi apagada." >&2
+            exit 1
+          fi
+          claro=$(tr -d '[:space:]' < "${bytes}")
+          rm -f "${bytes}"
+          if ! printf '%s' "${claro}" | grep -Eq '^[0-9]+$' || [ "${claro}" -lt 4096 ]; then
+            rm -f "${destino}"
+            echo "o dump em claro tem ${claro:-0} bytes, abaixo do piso de 4096. O cifrado foi apagado." >&2
+            exit 1
+          fi
+          magic=$(head -c 5 "${destino}" || true)
+          if [ "${magic}" = "PGDMP" ]; then
+            rm -f "${destino}"
+            echo "a saída do snapshot não está cifrada." >&2
+            exit 1
+          fi
+          tamanho=$(stat -c '%s' "${destino}")
+          hash=$(sha256sum "${destino}" | awk '{print $1}')
+          echo "sha256=${hash}"
+          echo "tamanho_bytes=${tamanho}"
+
+      - name: Publicar snapshot cifrado
+        if: inputs.etapa == 'snapshot'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: iam-pessoas-snapshot
+          path: ${{ runner.temp }}/iam-pessoas.dump.age
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+
+      - name: Hash da migration 0030
+        if: inputs.etapa == 'seed'
+        env:
+          IAM_PESSOAS_ADMIN_URL: ${{ secrets.IAM_PESSOAS_ADMIN_URL }}
+        run: |
+          set -euo pipefail
+          # shellcheck source=scripts/janela-seed/entrar.sh
+          . scripts/janela-seed/entrar.sh
+          # sha256 do arquivo 0030_seed-demo.sql no head 7670808, o mesmo que o drizzle grava
+          # (readFileSync().toString() em drizzle-orm 0.45.4 migrator.ts).
+          esperado=a37052ac2e99d1a046ea809388990b42ae3ca67ac4586d9407e80149e8c2c476
+          n=$(psql_admin -qAt <<SQL
+          BEGIN READ ONLY;
+          SELECT count(*)::bigint FROM drizzle.__drizzle_migrations_eventos WHERE hash = '${esperado}';
+          ROLLBACK;
+          SQL
+          )
+          if [ "${n}" != "1" ]; then
+            echo "a 0030 v6 não está aplicada com o hash esperado (achei ${n})." >&2
+            exit 1
+          fi
+          echo "hash da 0030 confere."
+
+      - name: app_eventos não executa seed_precheck
+        if: inputs.etapa == 'seed'
+        env:
+          IAM_PESSOAS_ADMIN_URL: ${{ secrets.IAM_PESSOAS_ADMIN_URL }}
+        run: |
+          set -euo pipefail
+          # shellcheck source=scripts/janela-seed/entrar.sh
+          . scripts/janela-seed/entrar.sh
+          pode=$(psql_admin -Atqc "select has_function_privilege('app_eventos', 'eventos.seed_precheck()', 'EXECUTE')")
+          if [ "${pode}" != "f" ]; then
+            echo "EXECUTE de eventos.seed_precheck() para app_eventos não está revogado." >&2
+            exit 1
+          fi
+          echo "app_eventos não executa eventos.seed_precheck()."
+
+      - name: Nenhum job ativo no pg-boss
+        if: inputs.etapa == 'seed'
+        env:
+          IAM_PESSOAS_ADMIN_URL: ${{ secrets.IAM_PESSOAS_ADMIN_URL }}
+        run: |
+          set -euo pipefail
+          # shellcheck source=scripts/janela-seed/entrar.sh
+          . scripts/janela-seed/entrar.sh
+          # pgboss_eventos.job é a tabela pai (PARTITION BY LIST). Conta job_common e partições.
+          ativos=$(psql_admin -Atq <<'SQL'
+          BEGIN READ ONLY;
+          SELECT count(*)::bigint FROM pgboss_eventos.job WHERE state = 'active';
+          ROLLBACK;
+          SQL
+          )
+          if [ "${ativos}" != "0" ]; then
+            echo "pgboss_eventos.job tem ${ativos} job(s) active. A janela não segue." >&2
+            exit 1
+          fi
+          echo "pgboss_eventos.job: 0 jobs active."
+
+      - name: Contagens do admin antes do arquivo do GH
+        if: inputs.etapa == 'seed'
+        env:
+          IAM_PESSOAS_ADMIN_URL: ${{ secrets.IAM_PESSOAS_ADMIN_URL }}
+          PESSOAS_IAM: ${{ inputs.pessoas_iam }}
+        run: |
+          set -euo pipefail
+          # shellcheck source=scripts/janela-seed/entrar.sh
+          . scripts/janela-seed/entrar.sh
+          set +e
+          saida=$(psql_admin -qAtf scripts/janela-seed/contagens-admin.sql)
+          codigo=$?
+          set -e
+          if [ "${codigo}" -ne 0 ]; then
+            echo "não foi possível ler as contagens como admin." >&2
+            exit 1
+          fi
+          linha=$(printf '%s\n' "${saida}" | grep -E '^[0-9]+\|[0-9]+\|[0-9]+\|[0-9]+\|[0-9]+\|[0-9]+$' || true)
+          nlinhas=$(printf '%s\n' "${linha}" | grep -c '^[0-9]' || true)
+          if [ "${nlinhas}" -ne 1 ]; then
+            echo "as contagens do admin não vieram numa linha." >&2
+            exit 1
+          fi
+          IFS='|' read -r sensivel mensagens registro pessoas total notificacoes <<<"${linha}"
+          echo "antes sensivel=${sensivel} mensagens_enviadas_fora_do_seed=${mensagens} registro_usuario_recente=${registro} pessoas_com_iam=${pessoas} pessoas_total=${total} notificacoes_em_convocacao_semeada=${notificacoes}"
+          if [ "${pessoas}" != "${PESSOAS_IAM}" ] || [ "${sensivel}" != "0" ] || [ "${mensagens}" != "0" ] || [ "${registro}" != "0" ] || [ "${notificacoes}" != "0" ]; then
+            echo "contagens fora do combinado. O arquivo do GH não foi aplicado." >&2
+            exit 1
+          fi
+          printf '%s\n' "${linha}" > "${RUNNER_TEMP}/precheck-antes.txt"
+          echo "contagens do admin dentro do combinado."
+
+      - name: Aplicar arquivo do GH
+        if: inputs.etapa == 'seed'
+        env:
+          IAM_PESSOAS_ADMIN_URL: ${{ secrets.IAM_PESSOAS_ADMIN_URL }}
+        run: |
+          set -euo pipefail
+          # shellcheck source=scripts/janela-seed/entrar.sh
+          . scripts/janela-seed/entrar.sh
+          # O gate de contagens já passou, como admin, sem chamar seed_precheck().
+          log="${RUNNER_TEMP}/gh-aplicar.log"
+          set +e
+          psql_admin --single-transaction --echo-all \
+            -f scripts/janela-seed/gh-proposta-precheck-do-seed.sql \
+            >"${log}" 2>&1
+          codigo=$?
+          set -e
+          if grep -E -q 'postgres(ql)?://|PGPASSWORD=|password=' "${log}"; then
+            echo "O log do arquivo do GH contém URL ou senha. Artifact descartado." >&2
+            rm -f "${log}"
+            exit 1
+          fi
+          if [ "${codigo}" -ne 0 ]; then
+            echo "Falha ao aplicar o arquivo do GH. A transação foi desfeita." >&2
+            exit 1
+          fi
+          : > "${RUNNER_TEMP}/gh-aplicado"
+          echo "arquivo do GH aplicado."
+
+      - name: Gravar ator no papel
+        if: inputs.etapa == 'seed'
+        env:
+          IAM_PESSOAS_ADMIN_URL: ${{ secrets.IAM_PESSOAS_ADMIN_URL }}
+          DONO_EMAIL: ${{ secrets.EVENTOS_DONO_EMAIL }}
+        run: |
+          set -euo pipefail
+          # shellcheck source=scripts/janela-seed/entrar.sh
+          . scripts/janela-seed/entrar.sh
+          if [ -z "${DONO_EMAIL}" ]; then
+            echo "EVENTOS_DONO_EMAIL ausente." >&2
+            exit 1
+          fi
+          case "${DONO_EMAIL}" in
+            *$'\n'*|*$'\r'*)
+              echo "EVENTOS_DONO_EMAIL inválido." >&2
+              exit 1
+              ;;
+          esac
+          printf '%s\n' "::add-mask::${DONO_EMAIL}"
+          minusculas=$(printf '%s' "${DONO_EMAIL}" | tr '[:upper:]' '[:lower:]')
+          printf '%s\n' "::add-mask::${minusculas}"
+          if ! printf '%s' "${minusculas}" | grep -Eq '^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$'; then
+            echo "EVENTOS_DONO_EMAIL não tem formato de e-mail." >&2
+            exit 1
+          fi
+          err="${RUNNER_TEMP}/psql.err"
+          set +e
+          mapa=$(psql_admin -qAt -v "email=${minusculas}" <<'SQL' 2>"${err}"
+          SELECT id::text
+          FROM core.usuario
+          WHERE email IS NOT NULL
+            AND lower(btrim(email)) = lower(btrim(:'email'))
+            AND ativo IS TRUE
+            AND deleted_at IS NULL;
+          SQL
+          )
+          codigo=$?
+          set -e
+          rm -f "${err}"
+          if [ "${codigo}" -ne 0 ]; then
+            echo "não foi possível resolver o ator." >&2
+            exit 1
+          fi
+          n=$(printf '%s\n' "${mapa}" | grep -c '^[0-9a-fA-F]\{8\}-' || true)
+          if [ "${n}" -ne 1 ]; then
+            echo "core.usuario ativo para o e-mail do dono: ${n} linhas (esperado 1)." >&2
+            exit 1
+          fi
+          ator=$(printf '%s\n' "${mapa}" | tr '[:upper:]' '[:lower:]')
+          if ! printf '%s' "${ator}" | grep -Eq '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'; then
+            echo "o id resolvido não é um uuid." >&2
+            exit 1
+          fi
+          printf '%s\n' "::add-mask::${ator}"
+          printf '%s\n' "::add-mask::ator=${ator}"
+          umask 077
+          printf '%s' "${ator}" > "${RUNNER_TEMP}/ator"
+          set +e
+          psql_admin -q -v "comentario=ator=${ator}" -c "COMMENT ON ROLE app_eventos_seed IS :'comentario'" >/dev/null 2>"${err}"
+          codigo=$?
+          set -e
+          rm -f "${err}"
+          if [ "${codigo}" -ne 0 ]; then
+            echo "não foi possível gravar o comentário do papel." >&2
+            exit 1
+          fi
+          lido=$(psql_admin -qAtc "select pg_catalog.shobj_description(oid, 'pg_authid') from pg_catalog.pg_roles where rolname = 'app_eventos_seed'")
+          if [ "${lido}" != "ator=${ator}" ]; then
+            echo "comentário do papel não ficou no formato esperado." >&2
+            exit 1
+          fi
+          echo "comentário do papel gravado."
+
+      - name: Abrir login por 45 minutos
+        if: inputs.etapa == 'seed'
+        env:
+          IAM_PESSOAS_ADMIN_URL: ${{ secrets.IAM_PESSOAS_ADMIN_URL }}
+        run: |
+          set -euo pipefail
+          # shellcheck source=scripts/janela-seed/entrar.sh
+          . scripts/janela-seed/entrar.sh
+          umask 077
+          openssl rand -hex 32 | tr -d '\n' > "${RUNNER_TEMP}/seed-senha"
+          senha=$(cat "${RUNNER_TEMP}/seed-senha")
+          printf '%s\n' "::add-mask::${senha}"
+          unset senha
+          python3 scripts/janela-seed/scram.py "${RUNNER_TEMP}/seed-senha" "${RUNNER_TEMP}/verificador"
+          verificador=$(cat "${RUNNER_TEMP}/verificador")
+          printf '%s\n' "::add-mask::${verificador}"
+          ate=$(psql_admin -qAtc "select to_char(now() + interval '45 minutes', 'YYYY-MM-DD HH24:MI:SSOF')")
+          err="${RUNNER_TEMP}/psql.err"
+          set +e
+          psql_admin -q -v "verificador=${verificador}" -v "ate=${ate}" <<'SQL' >/dev/null 2>"${err}"
+          ALTER ROLE app_eventos_seed WITH LOGIN PASSWORD :'verificador' VALID UNTIL :'ate' CONNECTION LIMIT 1;
+          SQL
+          codigo=$?
+          set -e
+          rm -f "${err}"
+          if [ "${codigo}" -ne 0 ]; then
+            echo "não foi possível abrir o login do papel." >&2
+            exit 1
+          fi
+          gravado=$(psql_admin -qAtc "select rolpassword from pg_catalog.pg_authid where rolname = 'app_eventos_seed'")
+          if [ "${gravado}" != "${verificador}" ]; then
+            echo "o banco não guardou o verificador SCRAM-SHA-256." >&2
+            exit 1
+          fi
+          unset gravado verificador
+          rm -f "${RUNNER_TEMP}/verificador"
+          # pg_roles.rolpassword é sempre '********' a partir do PostgreSQL 16. A senha real está em pg_authid.
+          estado=$(psql_admin -Atqc "select r.rolcanlogin::text || '|' || r.rolconnlimit::text || '|' || (a.rolpassword is not null)::text || '|' || (r.rolvaliduntil is not null)::text from pg_catalog.pg_roles r join pg_catalog.pg_authid a on a.oid = r.oid where r.rolname = 'app_eventos_seed'")
+          if [ "${estado}" != "true|1|true|true" ]; then
+            echo "o login do papel não ficou como combinado." >&2
+            exit 1
+          fi
+          echo "login aberto por 45 minutos, connection limit 1."
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: inputs.etapa == 'seed'
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Instalar dependências
+        if: inputs.etapa == 'seed'
+        run: npm ci --ignore-scripts
+
+      - name: Semear demonstração
+        if: inputs.etapa == 'seed'
+        env:
+          IAM_PESSOAS_ADMIN_URL: ${{ secrets.IAM_PESSOAS_ADMIN_URL }}
+          PESSOAS_IAM: ${{ inputs.pessoas_iam }}
+          APROVACAO: ${{ inputs.aprovacao }}
+        run: |
+          set -euo pipefail
+          ator=$(cat "${RUNNER_TEMP}/ator")
+          if ! printf '%s' "${ator}" | grep -Eq '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'; then
+            echo "ator ausente ou inválido." >&2
+            exit 1
+          fi
+          printf '%s\n' "::add-mask::${ator}"
+          printf '%s\n' "::add-mask::ator=${ator}"
+          printf '%s\n' "::add-mask::${APROVACAO}"
+          senha=$(cat "${RUNNER_TEMP}/seed-senha")
+          printf '%s\n' "::add-mask::${senha}"
+          unset senha
+          if ! grep -q '"demo:semear"' package.json; then
+            echo "A main não tem o script demo:semear. O PR #113 precisa estar na main." >&2
+            exit 1
+          fi
+          umask 077
+          # shellcheck source=scripts/janela-seed/entrar.sh
+          . scripts/janela-seed/entrar.sh
+          ativos=$(psql_admin -qAtc "select count(*)::bigint from pgboss_eventos.job where state = 'active'")
+          if [ "${ativos}" != "0" ]; then
+            echo "pgboss_eventos.job tem job active na rechecagem." >&2
+            exit 1
+          fi
+          sessoes=$(psql_admin -qAtc "select count(*)::bigint from pg_stat_activity where usename = 'app_eventos_worker'")
+          if [ "${sessoes}" != "0" ]; then
+            echo "há sessão de app_eventos_worker." >&2
+            exit 1
+          fi
+          echo "rechecagem: 0 jobs active e 0 sessões do worker."
+          ref=$(cat "${RUNNER_TEMP}/ref")
+          printf '%s\n' "::add-mask::${ref}"
+          seed_url=$(python3 scripts/janela-seed/url-do-seed.py "${RUNNER_TEMP}/seed-senha" "${RUNNER_TEMP}/ref")
+          unset IAM_PESSOAS_ADMIN_URL
+          unset PGHOST PGPORT PGUSER PGPASSWORD PGDATABASE PGSSLMODE PGAPPNAME
+          export SEED_DATABASE_URL="${seed_url}"
+          export SEED_REF_ESPERADA="${ref}"
+          unset seed_url
+          bruto="${RUNNER_TEMP}/semear.bruto"
+          set +e
+          npm run --silent demo:semear -- \
+            --alvo=producao \
+            --ref="${ref}" \
+            --ator="${ator}" \
+            --aceitar-pessoas-iam="${PESSOAS_IAM}" \
+            --aprovacao="${APROVACAO}" \
+            >"${bruto}" 2>&1
+          codigo=$?
+          set -e
+          : > "${RUNNER_TEMP}/semear.out"
+          suprimidas=0
+          while IFS= read -r linha || [ -n "${linha}" ]; do
+            [ -z "${linha}" ] && continue
+            if printf '%s\n' "${linha}" | grep -F -q -e "${ator}" -e "${ref}" -e 'postgresql://' -e 'postgres://' -e 'PGPASSWORD=' -e 'password='; then
+              suprimidas=$((suprimidas + 1))
+              continue
+            fi
+            if printf '%s\n' "${linha}" | grep -Eq '^execucao=[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12} inseridos=[0-9]+ auditoria=(sim|nao)$'; then
+              printf '%s\n' "${linha#* }" | tee -a "${RUNNER_TEMP}/semear.out"
+              continue
+            fi
+            if printf '%s\n' "${linha}" | grep -Eq \
+              '^(  [a-z0-9_]+=[0-9]+|demo-seed recusado motivo=[a-z0-9-]+|guarda: [a-z0-9-]+|premissa: pessoas_com_iam contado=[0-9]+ aceitar_pessoas_iam=[0-9]+|premissa: sensivel tem [0-9]+ linha\(s\)|premissa: mensagens ENVIADAS fora do manifesto: [0-9]+|premissa: registro_acao de USUARIO recente: [0-9]+|premissa: notificacoes_em_convocacao_semeada=[0-9]+|premissa: eventos\.seed_precheck\(\) não devolveu linha|Defina SEED_DATABASE_URL\.|Defina SEED_REF_ESPERADA\.)$'; then
+              printf '%s\n' "${linha}" | tee -a "${RUNNER_TEMP}/semear.out"
+            else
+              suprimidas=$((suprimidas + 1))
+            fi
+          done < "${bruto}"
+          rm -f "${bruto}"
+          unset ref
+          if [ "${suprimidas}" -ne 0 ]; then
+            echo "linhas da saída do seed foram suprimidas." >&2
+          fi
+          exit "${codigo}"
+
+      - name: Contagens e auditoria
+        if: success() && inputs.etapa == 'seed'
+        env:
+          IAM_PESSOAS_ADMIN_URL: ${{ secrets.IAM_PESSOAS_ADMIN_URL }}
+          PESSOAS_IAM: ${{ inputs.pessoas_iam }}
+        run: |
+          set -euo pipefail
+          # shellcheck source=scripts/janela-seed/entrar.sh
+          . scripts/janela-seed/entrar.sh
+          if [ ! -f "${RUNNER_TEMP}/semear.out" ] || [ ! -f "${RUNNER_TEMP}/precheck-antes.txt" ]; then
+            echo "faltam as contagens de antes ou a saída do seed." >&2
+            exit 1
+          fi
+          echo "antes $(cat "${RUNNER_TEMP}/precheck-antes.txt")"
+          depois=$(psql_admin -qAtf scripts/janela-seed/contagens-admin.sql)
+          linha=$(printf '%s\n' "${depois}" | grep -E '^[0-9]+\|[0-9]+\|[0-9]+\|[0-9]+\|[0-9]+\|[0-9]+$' || true)
+          if [ -z "${linha}" ]; then
+            echo "as contagens de depois não vieram." >&2
+            exit 1
+          fi
+          IFS='|' read -r sensivel mensagens registro pessoas total notificacoes <<<"${linha}"
+          echo "depois sensivel=${sensivel} mensagens_enviadas_fora_do_seed=${mensagens} registro_usuario_recente=${registro} pessoas_com_iam=${pessoas} pessoas_total=${total} notificacoes_em_convocacao_semeada=${notificacoes}"
+          if [ "${pessoas}" != "${PESSOAS_IAM}" ]; then
+            echo "depois do seed, pessoas_com_iam não confere com o informado." >&2
+            exit 1
+          fi
+          echo "manifesto vivo:"
+          psql_admin -Atq <<'SQL'
+          BEGIN READ ONLY;
+          SELECT tabela || '=' || count(*)::bigint
+          FROM eventos.seed_item
+          WHERE removido_em IS NULL
+          GROUP BY tabela
+          ORDER BY tabela;
+          ROLLBACK;
+          SQL
+          echo "SEED_DEMO_EXECUTADO:"
+          cabecalho=$(psql_admin -qAt <<'SQL'
+          BEGIN READ ONLY;
+          SELECT acao || '|' || origem || '|' || criado_em::text
+          FROM eventos.registro_acao
+          WHERE acao = 'SEED_DEMO_EXECUTADO'
+          ORDER BY criado_em DESC
+          LIMIT 1;
+          ROLLBACK;
+          SQL
+          )
+          if [ -z "${cabecalho}" ]; then
+            echo "existe=false"
+          elif ! printf '%s\n' "${cabecalho}" | grep -Eq '^SEED_DEMO_EXECUTADO\|(USUARIO|SISTEMA)\|[0-9]{4}-'; then
+            echo "a linha de auditoria não veio no formato esperado." >&2
+            exit 1
+          else
+            echo "existe=true"
+            printf '%s\n' "${cabecalho}" | awk -F'|' '{print "acao="$1; print "origem="$2; print "criado_em="$3}'
+            echo "contagens:"
+            psql_admin -qAt <<'SQL'
+            BEGIN READ ONLY;
+            SELECT t.chave || '=' || t.valor
+            FROM (
+              SELECT dados->'contagens' AS contagens
+              FROM eventos.registro_acao
+              WHERE acao = 'SEED_DEMO_EXECUTADO'
+              ORDER BY criado_em DESC
+              LIMIT 1
+            ) s
+            CROSS JOIN LATERAL jsonb_each_text(coalesce(s.contagens, '{}'::jsonb)) AS t(chave, valor)
+            WHERE t.chave ~ '^[a-z0-9_]+$' AND t.valor ~ '^[0-9]+$'
+            ORDER BY t.chave;
+            ROLLBACK;
+          SQL
+          fi
+          if grep -q 'auditoria=sim' "${RUNNER_TEMP}/semear.out" && [ -z "${cabecalho}" ]; then
+            echo "o seed disse auditoria=sim e a linha não apareceu." >&2
+            exit 1
+          fi
+
+      - name: Fechar login do papel
+        if: always() && inputs.etapa == 'seed'
+        env:
+          IAM_PESSOAS_ADMIN_URL: ${{ secrets.IAM_PESSOAS_ADMIN_URL }}
+        run: |
+          set -euo pipefail
+          tinha_senha=0
+          if [ -f "${RUNNER_TEMP}/seed-senha" ]; then
+            tinha_senha=1
+          fi
+          rm -f "${RUNNER_TEMP}/seed-senha" "${RUNNER_TEMP}/verificador" "${RUNNER_TEMP}/ator" "${RUNNER_TEMP}/semear.bruto" "${RUNNER_TEMP}/psql.err"
+          if ! command -v psql >/dev/null 2>&1; then
+            if [ "${tinha_senha}" -eq 1 ]; then
+              echo "psql ausente com o login do papel possivelmente aberto." >&2
+              exit 1
+            fi
+            echo "psql ausente: o login não chegou a ser aberto por este job." >&2
+            exit 0
+          fi
+          # shellcheck source=scripts/janela-seed/entrar.sh
+          . scripts/janela-seed/entrar.sh
+          psql_admin <<'SQL'
+          ALTER ROLE app_eventos_seed NOLOGIN PASSWORD NULL;
+          COMMENT ON ROLE app_eventos_seed IS NULL;
+          SQL
+          estado=$(psql_admin -Atqc "select r.rolcanlogin::text || '|' || (a.rolpassword is null)::text || '|' || (pg_catalog.shobj_description(r.oid, 'pg_authid') is null)::text from pg_catalog.pg_roles r join pg_catalog.pg_authid a on a.oid = r.oid where r.rolname = 'app_eventos_seed'")
+          if [ "${estado}" != "false|true|true" ]; then
+            echo "app_eventos_seed não ficou sem login, sem senha e sem comentário." >&2
+            exit 1
+          fi
+          echo "app_eventos_seed sem login, sem senha e sem comentário."
+
+      - name: Reverter arquivo do GH se o seed não terminou
+        if: (cancelled() || failure()) && inputs.etapa == 'seed'
+        env:
+          IAM_PESSOAS_ADMIN_URL: ${{ secrets.IAM_PESSOAS_ADMIN_URL }}
+        run: |
+          set -euo pipefail
+          if [ ! -f "${RUNNER_TEMP}/gh-aplicado" ]; then
+            echo "arquivo do GH não chegou a ser aplicado."
+            exit 0
+          fi
+          if ! command -v psql >/dev/null 2>&1; then
+            echo "psql ausente: não deu para reverter o arquivo do GH." >&2
+            exit 1
+          fi
+          # shellcheck source=scripts/janela-seed/entrar.sh
+          . scripts/janela-seed/entrar.sh
+          down="${RUNNER_TEMP}/gh-down.log"
+          set +e
+          psql_admin --single-transaction --echo-all \
+            -f scripts/janela-seed/gh-proposta-precheck-do-seed.down.sql \
+            >"${down}" 2>&1
+          codigo=$?
+          set -e
+          if grep -E -q 'postgres(ql)?://|PGPASSWORD=|password=' "${down}"; then
+            rm -f "${down}"
+            echo "o .down registrou URL ou senha. Log descartado." >&2
+            exit 1
+          fi
+          rm -f "${down}"
+          if [ "${codigo}" -ne 0 ]; then
+            echo "o .down do arquivo do GH falhou." >&2
+            exit 1
+          fi
+          echo "arquivo do GH revertido."
+
+      - name: Publicar log do arquivo do GH
+        if: always() && inputs.etapa == 'seed'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gh-aplicar-log
+          path: ${{ runner.temp }}/gh-aplicar.log
+          retention-days: 1
+          if-no-files-found: ignore

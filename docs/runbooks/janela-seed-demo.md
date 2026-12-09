@@ -1,0 +1,76 @@
+# Runbook: janela do seed de demonstração
+
+Workflow pontual `.github/workflows/janela-seed-demo.yml`. Ele cifra um snapshot dos schemas `eventos` e `drizzle` do iam-pessoas e, numa segunda execução, aplica o arquivo de permissões do GH, grava o ator, abre o login de `app_eventos_seed` por 45 minutos e roda `demo:semear`. Não altera a migration `0030_seed-demo` e não para nem religa o worker.
+
+O repositório **eventos é público**. O log do run, os inputs do `workflow_dispatch` e os artifacts ficam visíveis para qualquer pessoa. O log não imprime e-mail, texto de aprovação, UUID do ator, senha, verificador nem host. Da auditoria saem só `acao`, `origem`, `criado_em`, um booleano de existência e contagens.
+
+Este workflow sai num PR seguinte. Nesse PR de remoção, o usuário apaga os dois segredos do environment `janela-seed-demo`: `IAM_PESSOAS_ADMIN_URL` e `EVENTOS_DONO_EMAIL`. Este repositório não apaga segredo.
+
+## Environment
+
+O job usa `environment: janela-seed-demo` e só então lê os segredos. O `if: github.ref == 'refs/heads/main'` continua no job.
+
+Criar, uma vez, na interface do GitHub:
+
+1. Repositório → **Settings** → **Environments** → **New environment**. Nome: `janela-seed-demo`.
+2. **Deployment branches and tags** → **Selected branches and tags** → **Add deployment branch rule** → nome da branch `main`. Não deixe "all branches".
+3. **Required reviewers** → adicionar a si mesmo → **Save protection rules**. Sem a aprovação desse reviewer o job não começa.
+4. **Environment secrets** → **Add secret**:
+   - `IAM_PESSOAS_ADMIN_URL`: URL do session pooler IPv4, porta **5432**, database `postgres`, usuário `postgres.<ref>`, host `aws-*.pooler.supabase.com`, `sslmode` `require`, `verify-ca` ou `verify-full`. Sem outro parâmetro na query. O `<ref>` tem de bater com o sha256 versionado em `scripts/janela-seed/ref.sha256`. O ref não está escrito no repositório.
+   - `EVENTOS_DONO_EMAIL`: o mesmo e-mail do `EVENTOS_DONO_EMAIL` do serviço web no Easypanel.
+5. Se esses nomes existirem em **Repository secrets**, apague-os de lá. Os dois valores ficam só no environment.
+6. No PR que remover o workflow, apague o environment (ou, no mínimo, os dois segredos).
+
+`IAM_PESSOAS_ADMIN_URL` entra só nos passos que falam com o banco como admin. `EVENTOS_DONO_EMAIL` entra só no passo que resolve o `core.usuario` do dono.
+
+## Quem dispara
+
+Uma pessoa, no GitHub, aba Actions, workflow **Janela do seed de demonstração**, botão **Run workflow**, branch **main**. O reviewer do environment aprova. Em outra branch o job é ignorado e não fala com o banco.
+
+Não há outro gatilho. Não dispare pela API nem por `gh workflow run`.
+
+Inputs: `etapa`, `pessoas_iam`, `aprovacao`. Os dois últimos aparecem na página do run.
+
+## Antes de clicar
+
+1. O environment e os dois segredos acima existem.
+2. O worker do Eventos está **parado no Easypanel**. Este workflow não mexe nele. A etapa seed falha se `pgboss_eventos.job` tiver linha `state = 'active'` ou se `pg_stat_activity` mostrar `app_eventos_worker`. A checagem se repete imediatamente antes do `demo:semear`.
+3. Para a etapa seed, o PR #113 já está na main (existe `npm run demo:semear`) e a migration `0030_seed-demo` v6 já foi aplicada. O job confere o sha256 do arquivo (`a37052ac2e99d1a046ea809388990b42ae3ca67ac4586d9407e80149e8c2c476`, o hash que o drizzle 0.45.4 grava em `drizzle.__drizzle_migrations_eventos`) e para se não houver exatamente uma linha.
+
+## Sequência
+
+1. **Run workflow**, etapa `snapshot`.
+2. O job faz `pg_dump --format=custom` só de `--schema=eventos` e `--schema=drizzle`, sem `--file`. O stdout passa por `tee` e `wc -c` (o dump não vai para disco) e entra no `age`. Se aparecer o arquivo `./-`, ou se o claro tiver menos de 4096 bytes, o job apaga a saída e falha. O caso do `--file=-` mede 0 bytes em claro e um `.age` de cerca de 200 bytes. O log imprime só o sha256 e o tamanho do `.age`. O artifact `iam-pessoas-snapshot` fica **1 dia**. A chave privada do age **não** está no repositório. Baixe o artifact no mesmo dia.
+3. Aplique a `0030` pelo migrator, ainda com o worker parado, se o hash ainda não estiver na tabela. Confira que o migrador não ficou com `SET` em `app_eventos_seed_precheck`.
+4. **Run workflow**, etapa `seed`:
+   - `pessoas_iam`: o inteiro exato de `pessoas_com_iam`;
+   - `aprovacao`: o texto da decisão.
+5. O job lê as seis contagens da 0030 v6 com `SELECT` só de leitura, como admin, **antes** do arquivo do GH. Não chama `eventos.seed_precheck()`: o papel `postgres` do Supabase não é superuser e a função erra sem o arquivo do GH. `pessoas_com_iam` tem de ser igual ao input. Os outros sinais, fora `pessoas_total`, têm de ser 0. Se não bater, o arquivo do GH não é aplicado e não há `.down`.
+6. Se bater, aplica o arquivo do GH, grava o comentário do ator sem ecoar o comando, abre `LOGIN` por 45 minutos (relógio do banco), `CONNECTION LIMIT 1`, senha só como verificador SCRAM-SHA-256.
+7. Rechecagem de jobs `active` e de sessões `app_eventos_worker`. Aí `npm ci --ignore-scripts` (sem segredo) e `npm run --silent demo:semear`. A ref de `--ref` e de `SEED_REF_ESPERADA` sai do usuário `postgres.<ref>` da URL, mascarada. A saída impressa não traz UUID, e-mail, aprovação nem URL.
+8. Depois do seed, o job relê `pessoas_com_iam`. Se for diferente do input, termina com `exit 1`. O log da auditoria é `acao`, `origem`, `criado_em`, `existe=true|false` e contagens.
+9. Um passo `if: always()` faz `NOLOGIN`, `PASSWORD NULL` e `COMMENT NULL`. Um passo `if: cancelled() || failure()` aplica o `.down` do arquivo do GH quando ele chegou a ser aplicado e o seed não terminou bem.
+10. Religue o worker no Easypanel. Isso continua fora do workflow.
+
+O `--echo-all` da DDL do arquivo do GH sobe como artifact `gh-aplicar-log`, retenção de **1 dia**.
+
+## Por que o gate não chama a função
+
+`eventos.seed_precheck()` é `SECURITY DEFINER` e erra se faltar a política de leitura em `core` e `sensivel`. O admin não é superuser, então o gate repete o `SELECT` de contagens da função, em transação `READ ONLY`, e só então aplica o arquivo do GH. Dentro da transação do `demo:semear` a função continua sendo chamada, como no #113.
+
+## Rollback
+
+- **Dados:** decriptar o artifact `.age` com a chave privada e restaurar com `pg_restore`. O workflow não restaura. O artifact some depois de um dia.
+- **Permissões do GH:** se o job falhar depois de aplicar o arquivo, o próprio passo de falha roda o `.down`. À mão: `psql -v ON_ERROR_STOP=1 --single-transaction --echo-all -f scripts/janela-seed/gh-proposta-precheck-do-seed.down.sql`, **antes** do `.down` da 0030.
+- **Login:** o passo final fecha o papel. Se o runner morrer antes dele:
+
+  `ALTER ROLE app_eventos_seed NOLOGIN PASSWORD NULL;`
+
+  `COMMENT ON ROLE app_eventos_seed IS NULL;`
+
+  e confira em `pg_authid` que `rolcanlogin` é falso, `rolpassword` é nulo e `shobj_description` é nulo. A partir do PostgreSQL 16, `pg_roles.rolpassword` é sempre `********`.
+- **Worker:** continuar parado até o login estar fechado.
+
+## Follow-up
+
+Não entrou neste PR, porque exigiria escrever em `eventos.registro_acao` ou alterar o script do #113: uma linha `SEED_DEMO_LOGIN_FECHADO` e o `github.run_id` dentro da auditoria. A policy da 0030 só aceita `SEED_DEMO_EXECUTADO` e `SEED_DEMO_LIMPO` para `app_eventos_seed`.
