@@ -22,8 +22,8 @@ set +a
 senha_admin=$(cat "$RUNNER_TEMP/senha-admin")
 printf '%s\n' "::add-mask::${senha_admin}"
 unset senha_admin
-rm -f "$RUNNER_TEMP/senha-admin"
-trap 'rm -f "$RUNNER_TEMP/pg.env"' EXIT
+rm -f "$RUNNER_TEMP/senha-admin" "$RUNNER_TEMP/pg.env"
+trap 'rm -f "$RUNNER_TEMP/pg.env" "$RUNNER_TEMP/senha-admin"' EXIT
 
 psql_admin() {
   psql -X --no-password -v ON_ERROR_STOP=1 "$@"

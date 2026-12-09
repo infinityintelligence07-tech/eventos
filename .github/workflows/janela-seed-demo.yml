@@ -1,6 +1,7 @@
 # Workflow pontual da janela do seed de demonstração (PR #113, migration 0030).
 # Só workflow_dispatch, e o job só corre na main. Não para nem religa o worker.
-# Sai num PR seguinte. O segredo IAM_PESSOAS_ADMIN_URL é apagado pelo usuário.
+# O repositório é público: log, input e artifact ficam visíveis.
+# Sai num PR seguinte. O usuário apaga IAM_PESSOAS_ADMIN_URL e EVENTOS_DONO_EMAIL.
 name: Janela do seed de demonstração
 
 on:
@@ -18,11 +19,7 @@ on:
         type: string
         required: false
       aprovacao:
-        description: "Texto de --aprovacao. Obrigatório na etapa seed. Sem default."
-        type: string
-        required: false
-      dono_email:
-        description: "E-mail do dono (EVENTOS_DONO_EMAIL). Visível na UI do run."
+        description: "Texto de --aprovacao. Obrigatório na etapa seed. Sem default. Visível na UI do run."
         type: string
         required: false
 
@@ -41,24 +38,6 @@ jobs:
     permissions:
       contents: read
     steps:
-      - name: Mascarar e-mail do dono
-        env:
-          DONO_EMAIL: ${{ inputs.dono_email }}
-        run: |
-          set -euo pipefail
-          if [ -z "${DONO_EMAIL}" ]; then
-            exit 0
-          fi
-          case "${DONO_EMAIL}" in
-            *$'\n'*|*$'\r'*)
-              echo "e-mail do dono inválido." >&2
-              exit 1
-              ;;
-          esac
-          printf '%s\n' "::add-mask::${DONO_EMAIL}"
-          minusculas=$(printf '%s' "${DONO_EMAIL}" | tr '[:upper:]' '[:lower:]')
-          printf '%s\n' "::add-mask::${minusculas}"
-
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -68,7 +47,6 @@ jobs:
         env:
           PESSOAS_IAM: ${{ inputs.pessoas_iam }}
           APROVACAO: ${{ inputs.aprovacao }}
-          DONO_EMAIL: ${{ inputs.dono_email }}
         run: |
           set -euo pipefail
           if ! printf '%s' "${PESSOAS_IAM}" | grep -Eq '^(0|[1-9][0-9]*)$'; then
@@ -85,10 +63,7 @@ jobs:
               exit 1
               ;;
           esac
-          if ! printf '%s' "${DONO_EMAIL}" | grep -Eq '^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$'; then
-            echo "informe o e-mail do dono no input dono_email." >&2
-            exit 1
-          fi
+          printf '%s\n' "::add-mask::${APROVACAO}"
 
       - name: Conferir sha256 dos arquivos do GH
         if: inputs.etapa == 'seed'
@@ -145,10 +120,34 @@ jobs:
             exit 1
           fi
           destino="${RUNNER_TEMP}/iam-pessoas.dump.age"
-          rm -f "${destino}"
-          if ! pg_dump --format=custom --no-password --file=- | age -r "${recipient}" -o "${destino}"; then
+          err="${RUNNER_TEMP}/pgdump.err"
+          export TMPDIR="${RUNNER_TEMP}/pgdump-tmp"
+          mkdir -p "${TMPDIR}"
+          chmod 700 "${TMPDIR}"
+          rm -f "${destino}" "${err}" ./-
+          : > "${err}"
+          # Sem --file: o formato custom vai para o stdout. --file=- abriria um arquivo chamado "-".
+          if ! pg_dump --format=custom --no-password 2>"${err}" | age -r "${recipient}" -o "${destino}"; then
+            rm -f "${destino}" "${err}"
+            find "${TMPDIR}" -type f -delete
+            echo "pg_dump ou age falhou." >&2
+            exit 1
+          fi
+          rm -f "${err}"
+          if [ -e ./- ]; then
+            rm -f ./-
+            echo "pg_dump gravou um arquivo solto." >&2
+            exit 1
+          fi
+          if find "${TMPDIR}" -type f | grep -q .; then
+            find "${TMPDIR}" -type f -delete
+            echo "pg_dump deixou arquivo temporário." >&2
+            exit 1
+          fi
+          magic=$(head -c 5 "${destino}" || true)
+          if [ "${magic}" = "PGDMP" ]; then
             rm -f "${destino}"
-            echo "pg_dump ou age falhou. Nenhum texto claro foi gravado." >&2
+            echo "a saída do snapshot não está cifrada." >&2
             exit 1
           fi
           tamanho=$(stat -c '%s' "${destino}")
@@ -156,7 +155,8 @@ jobs:
             echo "snapshot cifrado vazio." >&2
             exit 1
           fi
-          sha256sum "${destino}"
+          hash=$(sha256sum "${destino}" | awk '{print $1}')
+          echo "sha256=${hash}"
           echo "tamanho_bytes=${tamanho}"
 
       - name: Publicar snapshot cifrado
@@ -165,7 +165,7 @@ jobs:
         with:
           name: iam-pessoas-snapshot
           path: ${{ runner.temp }}/iam-pessoas.dump.age
-          retention-days: 7
+          retention-days: 1
           compression-level: 0
           if-no-files-found: error
 
@@ -222,13 +222,12 @@ jobs:
             >"${log}" 2>&1
           codigo=$?
           set -e
-          if grep -E -q 'postgres(ql)?://|PGPASSWORD=' "${log}"; then
+          if grep -E -q 'postgres(ql)?://|PGPASSWORD=|password=' "${log}"; then
             echo "O log do arquivo do GH contém URL ou senha. Artifact descartado." >&2
             rm -f "${log}"
             exit 1
           fi
           if [ "${codigo}" -ne 0 ]; then
-            tail -n 40 "${log}" >&2
             echo "Falha ao aplicar o arquivo do GH. A transação foi desfeita." >&2
             exit 1
           fi
@@ -253,11 +252,12 @@ jobs:
               >"${down}" 2>&1
             codigo_down=$?
             set -e
-            if grep -E -q 'postgres(ql)?://|PGPASSWORD=' "${down}"; then
-              echo "O log do .down contém URL ou senha e não será impresso." >&2
+            if grep -E -q 'postgres(ql)?://|PGPASSWORD=|password=' "${down}"; then
+              rm -f "${down}"
+              echo "O .down registrou URL ou senha. Log descartado." >&2
               exit 1
             fi
-            cat "${down}"
+            rm -f "${down}"
             if [ "${codigo_down}" -ne 0 ]; then
               echo "O .down falhou. O GRANT pode ter ficado." >&2
               exit 1
@@ -300,12 +300,31 @@ jobs:
         if: inputs.etapa == 'seed'
         env:
           IAM_PESSOAS_ADMIN_URL: ${{ secrets.IAM_PESSOAS_ADMIN_URL }}
-          DONO_EMAIL: ${{ inputs.dono_email }}
+          DONO_EMAIL: ${{ secrets.EVENTOS_DONO_EMAIL }}
         run: |
           set -euo pipefail
           # shellcheck source=scripts/janela-seed/entrar.sh
           . scripts/janela-seed/entrar.sh
-          mapa=$(psql_admin -Atq -v "email=${DONO_EMAIL}" <<'SQL'
+          if [ -z "${DONO_EMAIL}" ]; then
+            echo "EVENTOS_DONO_EMAIL ausente." >&2
+            exit 1
+          fi
+          case "${DONO_EMAIL}" in
+            *$'\n'*|*$'\r'*)
+              echo "EVENTOS_DONO_EMAIL inválido." >&2
+              exit 1
+              ;;
+          esac
+          printf '%s\n' "::add-mask::${DONO_EMAIL}"
+          minusculas=$(printf '%s' "${DONO_EMAIL}" | tr '[:upper:]' '[:lower:]')
+          printf '%s\n' "::add-mask::${minusculas}"
+          if ! printf '%s' "${minusculas}" | grep -Eq '^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$'; then
+            echo "EVENTOS_DONO_EMAIL não tem formato de e-mail." >&2
+            exit 1
+          fi
+          err="${RUNNER_TEMP}/psql.err"
+          set +e
+          mapa=$(psql_admin -qAt -v "email=${minusculas}" <<'SQL' 2>"${err}"
           SELECT id::text
           FROM core.usuario
           WHERE email IS NOT NULL
@@ -314,6 +333,13 @@ jobs:
             AND deleted_at IS NULL;
           SQL
           )
+          codigo=$?
+          set -e
+          rm -f "${err}"
+          if [ "${codigo}" -ne 0 ]; then
+            echo "não foi possível resolver o ator." >&2
+            exit 1
+          fi
           n=$(printf '%s\n' "${mapa}" | grep -c '^[0-9a-fA-F]\{8\}-' || true)
           if [ "${n}" -ne 1 ]; then
             echo "core.usuario ativo para o e-mail do dono: ${n} linhas (esperado 1)." >&2
@@ -324,15 +350,25 @@ jobs:
             echo "o id resolvido não é um uuid." >&2
             exit 1
           fi
+          printf '%s\n' "::add-mask::${ator}"
+          printf '%s\n' "::add-mask::ator=${ator}"
           umask 077
           printf '%s' "${ator}" > "${RUNNER_TEMP}/ator"
-          psql_admin -v "comentario=ator=${ator}" -c "COMMENT ON ROLE app_eventos_seed IS :'comentario'"
-          lido=$(psql_admin -Atqc "select pg_catalog.shobj_description(oid, 'pg_authid') from pg_catalog.pg_roles where rolname = 'app_eventos_seed'")
-          if [ "${lido}" != "ator=${ator}" ]; then
-            echo "comentário do papel não ficou no formato ator=<uuid>." >&2
+          set +e
+          psql_admin -q -v "comentario=ator=${ator}" -c "COMMENT ON ROLE app_eventos_seed IS :'comentario'" >/dev/null 2>"${err}"
+          codigo=$?
+          set -e
+          rm -f "${err}"
+          if [ "${codigo}" -ne 0 ]; then
+            echo "não foi possível gravar o comentário do papel." >&2
             exit 1
           fi
-          echo "comentário gravado ator=${ator}"
+          lido=$(psql_admin -qAtc "select pg_catalog.shobj_description(oid, 'pg_authid') from pg_catalog.pg_roles where rolname = 'app_eventos_seed'")
+          if [ "${lido}" != "ator=${ator}" ]; then
+            echo "comentário do papel não ficou no formato esperado." >&2
+            exit 1
+          fi
+          echo "comentário do papel gravado."
 
       - name: Abrir login por duas horas
         if: inputs.etapa == 'seed'
@@ -348,12 +384,22 @@ jobs:
           printf '%s\n' "::add-mask::${senha}"
           unset senha
           python3 scripts/janela-seed/scram.py "${RUNNER_TEMP}/seed-senha" "${RUNNER_TEMP}/verificador"
-          ate=$(psql_admin -Atqc "select to_char(now() + interval '2 hours', 'YYYY-MM-DD HH24:MI:SSOF')")
           verificador=$(cat "${RUNNER_TEMP}/verificador")
-          psql_admin -v "verificador=${verificador}" -v "ate=${ate}" <<'SQL'
+          printf '%s\n' "::add-mask::${verificador}"
+          ate=$(psql_admin -qAtc "select to_char(now() + interval '2 hours', 'YYYY-MM-DD HH24:MI:SSOF')")
+          err="${RUNNER_TEMP}/psql.err"
+          set +e
+          psql_admin -q -v "verificador=${verificador}" -v "ate=${ate}" <<'SQL' >/dev/null 2>"${err}"
           ALTER ROLE app_eventos_seed WITH LOGIN PASSWORD :'verificador' VALID UNTIL :'ate' CONNECTION LIMIT 1;
           SQL
-          gravado=$(psql_admin -Atqc "select rolpassword from pg_catalog.pg_authid where rolname = 'app_eventos_seed'")
+          codigo=$?
+          set -e
+          rm -f "${err}"
+          if [ "${codigo}" -ne 0 ]; then
+            echo "não foi possível abrir o login do papel." >&2
+            exit 1
+          fi
+          gravado=$(psql_admin -qAtc "select rolpassword from pg_catalog.pg_authid where rolname = 'app_eventos_seed'")
           if [ "${gravado}" != "${verificador}" ]; then
             echo "o banco não guardou o verificador SCRAM-SHA-256." >&2
             exit 1
@@ -391,6 +437,12 @@ jobs:
             echo "ator ausente ou inválido." >&2
             exit 1
           fi
+          printf '%s\n' "::add-mask::${ator}"
+          printf '%s\n' "::add-mask::ator=${ator}"
+          printf '%s\n' "::add-mask::${APROVACAO}"
+          senha=$(cat "${RUNNER_TEMP}/seed-senha")
+          printf '%s\n' "::add-mask::${senha}"
+          unset senha
           if ! grep -q '"demo:semear"' package.json; then
             echo "A main não tem o script demo:semear. O PR #113 precisa estar na main." >&2
             exit 1
@@ -402,23 +454,35 @@ jobs:
           export SEED_DATABASE_URL="${seed_url}"
           export SEED_REF_ESPERADA=rpnyvqinqdvqwripqlxj
           unset seed_url
+          bruto="${RUNNER_TEMP}/semear.bruto"
           set +e
-          npm run demo:semear -- \
+          npm run --silent demo:semear -- \
             --alvo=producao \
             --ref=rpnyvqinqdvqwripqlxj \
             --ator="${ator}" \
             --aceitar-pessoas-iam="${PESSOAS_IAM}" \
             --aprovacao="${APROVACAO}" \
-            >"${RUNNER_TEMP}/semear.out" 2>"${RUNNER_TEMP}/semear.err"
+            >"${bruto}" 2>&1
           codigo=$?
           set -e
-          if grep -E -q 'postgres(ql)?://|PGPASSWORD=' "${RUNNER_TEMP}/semear.out" "${RUNNER_TEMP}/semear.err"; then
-            echo "A saída do seed contém URL ou senha e não será impressa." >&2
-            exit 1
-          fi
-          cat "${RUNNER_TEMP}/semear.out"
-          if [ -s "${RUNNER_TEMP}/semear.err" ]; then
-            cat "${RUNNER_TEMP}/semear.err" >&2
+          : > "${RUNNER_TEMP}/semear.out"
+          suprimidas=0
+          while IFS= read -r linha || [ -n "${linha}" ]; do
+            [ -z "${linha}" ] && continue
+            if printf '%s\n' "${linha}" | grep -F -q -e "${ator}" -e 'postgresql://' -e 'postgres://' -e 'PGPASSWORD=' -e 'password='; then
+              suprimidas=$((suprimidas + 1))
+              continue
+            fi
+            if printf '%s\n' "${linha}" | grep -Eq \
+              '^(execucao=[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12} inseridos=[0-9]+ auditoria=(sim|nao)|  [a-z0-9_]+=[0-9]+|demo-seed recusado motivo=[a-z0-9-]+|guarda: [a-z0-9-]+|premissa: pessoas_com_iam contado=[0-9]+ aceitar_pessoas_iam=[0-9]+|premissa: sensivel tem [0-9]+ linha\(s\)|premissa: mensagens ENVIADAS fora do manifesto: [0-9]+|premissa: registro_acao de USUARIO recente: [0-9]+|premissa: notificacoes_em_convocacao_semeada=[0-9]+|premissa: eventos\.seed_precheck\(\) não devolveu linha|Defina SEED_DATABASE_URL\.|Defina SEED_REF_ESPERADA\.)$'; then
+              printf '%s\n' "${linha}" | tee -a "${RUNNER_TEMP}/semear.out"
+            else
+              suprimidas=$((suprimidas + 1))
+            fi
+          done < "${bruto}"
+          rm -f "${bruto}"
+          if [ "${suprimidas}" -ne 0 ]; then
+            echo "linhas da saída do seed foram suprimidas." >&2
           fi
           exit "${codigo}"
 
@@ -454,9 +518,9 @@ jobs:
           ROLLBACK;
           SQL
           echo "SEED_DEMO_EXECUTADO:"
-          linha_aud=$(psql_admin -Atq <<'SQL'
+          cabecalho=$(psql_admin -qAt <<'SQL'
           BEGIN READ ONLY;
-          SELECT acao || '|' || origem || '|' || usuario_id::text || '|' || criado_em::text || '|' || dados::text
+          SELECT id::text || '|' || acao || '|' || criado_em::text
           FROM eventos.registro_acao
           WHERE acao = 'SEED_DEMO_EXECUTADO'
           ORDER BY criado_em DESC
@@ -464,12 +528,30 @@ jobs:
           ROLLBACK;
           SQL
           )
-          if [ -n "${linha_aud}" ]; then
-            printf '%s\n' "${linha_aud}"
-          else
+          if [ -z "${cabecalho}" ]; then
             echo "sem linha SEED_DEMO_EXECUTADO."
+          elif ! printf '%s\n' "${cabecalho}" | grep -Eq '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\|SEED_DEMO_EXECUTADO\|'; then
+            echo "a linha de auditoria não veio no formato esperado." >&2
+            exit 1
+          else
+            printf '%s\n' "${cabecalho}" | awk -F'|' '{print "id="$1; print "acao="$2; print "criado_em="$3}'
+            psql_admin -qAt <<'SQL'
+            BEGIN READ ONLY;
+            SELECT t.chave || '=' || t.valor
+            FROM (
+              SELECT dados->'contagens' AS contagens
+              FROM eventos.registro_acao
+              WHERE acao = 'SEED_DEMO_EXECUTADO'
+              ORDER BY criado_em DESC
+              LIMIT 1
+            ) s
+            CROSS JOIN LATERAL jsonb_each_text(coalesce(s.contagens, '{}'::jsonb)) AS t(chave, valor)
+            WHERE t.chave ~ '^[a-z0-9_]+$' AND t.valor ~ '^[0-9]+$'
+            ORDER BY t.chave;
+            ROLLBACK;
+          SQL
           fi
-          if grep -q 'auditoria=sim' "${RUNNER_TEMP}/semear.out" && [ -z "${linha_aud}" ]; then
+          if grep -q 'auditoria=sim' "${RUNNER_TEMP}/semear.out" && [ -z "${cabecalho}" ]; then
             echo "o seed disse auditoria=sim e a linha não apareceu." >&2
             exit 1
           fi
@@ -484,7 +566,7 @@ jobs:
           if [ -f "${RUNNER_TEMP}/seed-senha" ]; then
             tinha_senha=1
           fi
-          rm -f "${RUNNER_TEMP}/seed-senha" "${RUNNER_TEMP}/verificador"
+          rm -f "${RUNNER_TEMP}/seed-senha" "${RUNNER_TEMP}/verificador" "${RUNNER_TEMP}/ator" "${RUNNER_TEMP}/semear.bruto" "${RUNNER_TEMP}/psql.err"
           if ! command -v psql >/dev/null 2>&1; then
             if [ "${tinha_senha}" -eq 1 ]; then
               echo "psql ausente com o login do papel possivelmente aberto." >&2
@@ -512,5 +594,5 @@ jobs:
         with:
           name: gh-aplicar-log
           path: ${{ runner.temp }}/gh-aplicar.log
-          retention-days: 7
+          retention-days: 1
           if-no-files-found: ignore
