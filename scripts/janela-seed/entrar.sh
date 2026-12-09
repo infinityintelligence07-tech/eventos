@@ -14,7 +14,16 @@ if [ -z "${RUNNER_TEMP:-}" ]; then
   exit 1
 fi
 
-python3 scripts/janela-seed/pg-env.py "$RUNNER_TEMP/pg.env" "$RUNNER_TEMP/senha-admin"
+python3 scripts/janela-seed/pg-env.py "$RUNNER_TEMP/pg.env" "$RUNNER_TEMP/senha-admin" "$RUNNER_TEMP/ref"
+ref_derivada=$(cat "$RUNNER_TEMP/ref")
+printf '%s\n' "::add-mask::${ref_derivada}"
+hash_lido=$(printf '%s' "$ref_derivada" | sha256sum | awk '{print $1}')
+hash_esperado=$(tr -d '[:space:]' < scripts/janela-seed/ref.sha256)
+if [ "$hash_lido" != "$hash_esperado" ]; then
+  echo "a ref derivada da URL admin não confere com o hash versionado." >&2
+  exit 1
+fi
+unset ref_derivada hash_lido hash_esperado
 set -a
 # shellcheck disable=SC1090,SC1091
 . "$RUNNER_TEMP/pg.env"

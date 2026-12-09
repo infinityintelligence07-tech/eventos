@@ -4,12 +4,11 @@
 from __future__ import annotations
 
 import os
+import re
 import shlex
 import sys
 import urllib.parse
 from pathlib import Path
-
-REF = "rpnyvqinqdvqwripqlxj"
 
 
 def falha(mensagem: str) -> None:
@@ -28,8 +27,8 @@ def gravar(destino: Path, conteudo: str) -> None:
 
 
 def main() -> None:
-    if len(sys.argv) != 3:
-        falha("uso: pg-env.py ARQUIVO_ENV ARQUIVO_SENHA")
+    if len(sys.argv) != 4:
+        falha("uso: pg-env.py ARQUIVO_ENV ARQUIVO_SENHA ARQUIVO_REF")
     url = os.environ.get("IAM_PESSOAS_ADMIN_URL", "")
     if not url:
         falha("IAM_PESSOAS_ADMIN_URL ausente")
@@ -45,8 +44,10 @@ def main() -> None:
     if partes.port != 5432:
         falha("a URL admin precisa usar a porta 5432")
     usuario = urllib.parse.unquote(partes.username or "")
-    if usuario not in (f"postgres.{REF}", "postgres"):
-        falha("usuário da URL admin não é postgres do pooler de sessão")
+    casou = re.fullmatch(r"postgres\.([a-z0-9]{20})", usuario)
+    if not casou:
+        falha("usuário da URL admin não é postgres.<ref> do pooler de sessão")
+    ref = casou.group(1)
     senha = urllib.parse.unquote(partes.password or "")
     if not senha or any(ord(c) < 32 for c in senha):
         falha("senha da URL admin ausente ou com caractere de controle")
@@ -70,6 +71,7 @@ def main() -> None:
     ]
     gravar(Path(sys.argv[1]), "\n".join(linhas) + "\n")
     gravar(Path(sys.argv[2]), senha)
+    gravar(Path(sys.argv[3]), ref)
 
 
 if __name__ == "__main__":

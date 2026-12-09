@@ -8,11 +8,10 @@ Erro vai para stderr, sem host, usuário ou senha.
 from __future__ import annotations
 
 import os
+import re
 import sys
 import urllib.parse
 from pathlib import Path
-
-REF = "rpnyvqinqdvqwripqlxj"
 
 
 def falha(mensagem: str) -> None:
@@ -21,10 +20,13 @@ def falha(mensagem: str) -> None:
 
 
 def main() -> None:
-    if len(sys.argv) != 2:
-        falha("uso: url-do-seed.py ARQUIVO_SENHA")
+    if len(sys.argv) != 3:
+        falha("uso: url-do-seed.py ARQUIVO_SENHA ARQUIVO_REF")
     url = os.environ.get("IAM_PESSOAS_ADMIN_URL", "")
     senha = Path(sys.argv[1]).read_text(encoding="utf-8")
+    ref = Path(sys.argv[2]).read_text(encoding="utf-8").strip()
+    if not re.fullmatch(r"[a-z0-9]{20}", ref):
+        falha("ref derivada inválida")
     if not url or not senha:
         falha("faltam a URL admin ou a senha do papel de seed")
     try:
@@ -41,7 +43,7 @@ def main() -> None:
     sslmode = (query.get("sslmode") or ["require"])[0]
     if sslmode not in ("require", "verify-ca", "verify-full"):
         falha("sslmode da URL admin não é aceito")
-    usuario = f"app_eventos_seed.{REF}"
+    usuario = f"app_eventos_seed.{ref}"
     nova = urllib.parse.urlunparse(
         (
             "postgresql",
