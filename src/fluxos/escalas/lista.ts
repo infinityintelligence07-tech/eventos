@@ -6,21 +6,26 @@ import {
   type EtapaDoEvento,
   etapasDoEventoDoQuadro,
   type EventoDaLista,
+  janelaDaLista,
+  LIMITES_DAS_DATAS_DA_LISTA,
   ordenarLinhasDaEscala,
+  PERIODO_PADRAO_DA_LISTA,
+  type PeriodoDaLista,
+  PERIODOS_DA_LISTA,
   pontosDeAtencao,
   type PontoDeAtencao,
   type StatusEscala,
 } from "@/modules/escala";
 import { eventoDeCasa } from "@/modules/logistica";
-import { dataEmSaoPaulo, type SituacaoNoCalendario, situacaoNoCalendario, somarDias, type StatusEvento } from "@/modules/eventos";
+import { dataEmSaoPaulo, type SituacaoNoCalendario, situacaoNoCalendario, type StatusEvento } from "@/modules/eventos";
 
 // Escalas (lista entre eventos) e a fila de aprovação da líder (docs/08 §6.1 e §6.3).
 
 export const SITUACOES_DA_LISTA = ["a-montar", "aguardando", "nao-aprovadas", "aprovadas", "comunicadas"] as const;
 export type SituacaoDaLista = (typeof SITUACOES_DA_LISTA)[number];
-export const PERIODOS_DA_LISTA = [30, 60, 90] as const;
+export { LIMITES_DAS_DATAS_DA_LISTA, PERIODO_PADRAO_DA_LISTA, PERIODOS_DA_LISTA };
 
-export type FiltrosDaLista = { situacao?: string; polo?: string; tipo?: string; periodo?: string; busca?: string; masterclass?: string };
+export type FiltrosDaLista = { situacao?: string; polo?: string; tipo?: string; periodo?: string; de?: string; ate?: string; busca?: string; masterclass?: string };
 
 /** A trilha em etapas do evento, resumida para a lista (docs/08 §6.1). Nulo: Masterclass, cancelado ou concluído. */
 export type TrilhaNaLista = {
@@ -44,7 +49,14 @@ export type ListaDeEscalas = {
     situacao: SituacaoDaLista | null;
     polo: string | null;
     tipo: string | null;
-    periodo: (typeof PERIODOS_DA_LISTA)[number];
+    periodo: PeriodoDaLista;
+    /** "datas": o intervalo "De"/"Até" vale no lugar do período. */
+    valendo: "datas" | "periodo";
+    /** As datas escolhidas (AAAA-MM-DD, São Paulo). Nulo: não preenchida. */
+    de: string | null;
+    ate: string | null;
+    /** "Até" antes de "De": a mensagem para a tela; a lista fica no período. */
+    erroDasDatas: string | null;
     busca: string;
     esconderMasterclasses: boolean;
   };
@@ -83,12 +95,14 @@ export async function listarEscalas(pedido: FiltrosDaLista, agora: Date): Promis
   const consulta = criarConsultaDaEscala(db);
   const trilhas = criarRepositorioTrilhas(db);
   const hoje = dataEmSaoPaulo(agora);
-  const periodo = PERIODOS_DA_LISTA.find((dias) => String(dias) === pedido.periodo) ?? 30;
+  const janela = janelaDaLista(pedido, hoje);
+  // As etapas vêm do quadro, que lê a partir de um dia: com datas, a partir do "De" (ou de tudo, se só há "Até").
+  const quadroDesde = janela.origem === "periodo" ? hoje : (janela.de ?? LIMITES_DAS_DATAS_DA_LISTA.min);
   // Tudo numa espera só, inclusive a contagem do que aguarda aprovação: é o que roda a cada troca de filtro ou busca.
   const [linhas, opcoes, quadro, prazos, aguardando] = await Promise.all([
-    consulta.eventosDaLista({ de: hoje, ate: somarDias(hoje, periodo) }),
+    consulta.eventosDaLista({ de: janela.de ?? undefined, ate: janela.ate ?? undefined }),
     consulta.opcoesDeFiltro(),
-    trilhas.quadro({ de: hoje }),
+    trilhas.quadro({ de: quadroDesde }),
     trilhas.prazos(),
     consulta.eventosDaLista({ statusEscala: ["AGUARDANDO_APROVACAO"] }),
   ]);
@@ -137,7 +151,18 @@ export async function listarEscalas(pedido: FiltrosDaLista, agora: Date): Promis
   return {
     eventos: situacao ? ativos.filter((linha) => situacaoDaLista(linha.statusEscala) === situacao) : filtrados,
     contagem,
-    filtros: { situacao, polo, tipo, periodo, busca, esconderMasterclasses },
+    filtros: {
+      situacao,
+      polo,
+      tipo,
+      periodo: janela.periodo,
+      valendo: janela.origem,
+      de: janela.datas.de,
+      ate: janela.datas.ate,
+      erroDasDatas: janela.erro,
+      busca,
+      esconderMasterclasses,
+    },
     opcoes,
     aguardandoAprovacao: aguardando.filter((linha) => linha.status !== "CANCELADO").length,
   };

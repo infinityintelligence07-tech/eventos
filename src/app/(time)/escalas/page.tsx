@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import Link from "next/link";
 
-import { type EventoNaLista, listarEscalas, PERIODOS_DA_LISTA } from "@/fluxos/escalas";
+import { type EventoNaLista, LIMITES_DAS_DATAS_DA_LISTA, type ListaDeEscalas, listarEscalas, PERIODO_PADRAO_DA_LISTA, PERIODOS_DA_LISTA } from "@/fluxos/escalas";
 
 import { AtalhosDeFiltro, BarraDeFiltros, BuscaDeFiltro, SeletorDeFiltro } from "../_componentes/ui/barra-de-filtros";
 import { BotaoLink } from "../_componentes/ui/botao-link";
@@ -11,10 +11,11 @@ import { CabecalhoDaPagina } from "../_componentes/ui/cabecalho";
 import { Cartao } from "../_componentes/ui/cartao";
 import { CARTAO_CLICAVEL, LINK_QUE_COBRE } from "../_componentes/ui/classes";
 import { EstadoVazio } from "../_componentes/ui/estados";
-import { dataCurta, nomeCurtoDoEvento as nomeCurto, periodo, quantidadeDe } from "../_componentes/ui/formatos";
+import { dataCompleta, dataCurta, nomeCurtoDoEvento as nomeCurto, periodo, quantidadeDe } from "../_componentes/ui/formatos";
 import { ChipDaEscala } from "../_componentes/ui/situacao";
 import { hrefDaEscalaDoEvento } from "../eventos/[eventoId]/_etapas/rotas";
 import { AlternarVisao } from "./_componentes/alternar-visao";
+import { FiltroDePeriodo } from "./_componentes/filtro-de-periodo";
 import { EtapaAtualNaLista, MiniTrilha } from "./_componentes/mini-trilha";
 import { COOKIE_DA_VISAO, visaoEscolhida } from "./_componentes/visao";
 import { CabecaDaTabela, CelulaDaTabela, ColunaDaTabela, LinhaDaTabela, Tabela } from "../_componentes/ui/tabela";
@@ -23,9 +24,23 @@ import { exigirAtor } from "@/app/(time)/_servidor/usuario-atual";
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Escalas" };
 
-type Parametros = { searchParams: Promise<{ situacao?: string; polo?: string; tipo?: string; periodo?: string; busca?: string; masterclass?: string }> };
+type Parametros = { searchParams: Promise<{ situacao?: string; polo?: string; tipo?: string; periodo?: string; de?: string; ate?: string; busca?: string; masterclass?: string }> };
 
-const FILTROS = ["situacao", "polo", "tipo", "periodo", "busca", "masterclass"];
+const FILTROS = ["situacao", "polo", "tipo", "periodo", "de", "ate", "busca", "masterclass"];
+
+/** A frase que diz o que está valendo: as datas escolhidas ou o período de 30, 60 ou 90 dias. */
+function oQueEstaValendo(filtros: ListaDeEscalas["filtros"]): string {
+  if (filtros.valendo === "periodo") return `Mostrando os eventos dos próximos ${filtros.periodo} dias.`;
+  const datas =
+    filtros.de && filtros.ate
+      ? filtros.de === filtros.ate
+        ? `do dia ${dataCompleta(filtros.de)}`
+        : `de ${dataCompleta(filtros.de)} até ${dataCompleta(filtros.ate)}`
+      : filtros.de
+        ? `a partir de ${dataCompleta(filtros.de)}`
+        : `até ${dataCompleta(filtros.ate!)}`;
+  return `Mostrando os eventos ${datas}. As datas valem no lugar do período de 30, 60 ou 90 dias.`;
+}
 
 function acaoDaLinha(statusEscala: string, status: string): string {
   if (status === "CANCELADO" || status === "CONCLUIDO") return "Ver";
@@ -133,7 +148,9 @@ export default async function PaginaEscalas({ searchParams }: Parametros) {
   const [lista, preferencias] = await Promise.all([listarEscalas(await searchParams, agora), cookies()]);
   const visao = visaoEscolhida(preferencias.get(COOKIE_DA_VISAO)?.value);
   const { contagem, filtros } = lista;
-  const algumFiltro = Boolean(filtros.situacao || filtros.polo || filtros.tipo || filtros.busca || !filtros.esconderMasterclasses);
+  const outroFiltro = Boolean(filtros.situacao || filtros.polo || filtros.tipo || filtros.busca || !filtros.esconderMasterclasses);
+  const comDatas = filtros.valendo === "datas";
+  const algumFiltro = outroFiltro || comDatas;
 
   return (
     <>
@@ -156,14 +173,18 @@ export default async function PaginaEscalas({ searchParams }: Parametros) {
             <BuscaDeFiltro rotulo="Buscar por código ou nome" placeholder="Buscar por código ou nome" />
             <SeletorDeFiltro nome="polo" rotulo="Polo" todos="Todos" valor={filtros.polo} opcoes={lista.opcoes.polos.map((polo) => ({ valor: polo.codigo, rotulo: polo.nome }))} />
             <SeletorDeFiltro nome="tipo" rotulo="Tipo" todos="Todos" valor={filtros.tipo} opcoes={lista.opcoes.tipos.map((tipo) => ({ valor: tipo.sigla, rotulo: tipo.nome }))} />
-            <SeletorDeFiltro
-              nome="periodo"
-              rotulo="Período"
-              todos="Próximos 30 dias"
-              valor={filtros.periodo === 30 ? null : String(filtros.periodo)}
-              opcoes={PERIODOS_DA_LISTA.filter((dias) => dias !== 30).map((dias) => ({ valor: String(dias), rotulo: `Próximos ${dias} dias` }))}
+            <FiltroDePeriodo
+              periodo={filtros.periodo}
+              valendo={filtros.valendo}
+              de={filtros.de}
+              ate={filtros.ate}
+              erro={filtros.erroDasDatas}
+              periodos={PERIODOS_DA_LISTA}
+              periodoPadrao={PERIODO_PADRAO_DA_LISTA}
+              limites={LIMITES_DAS_DATAS_DA_LISTA}
             />
           </BarraDeFiltros>
+          <p className="mb-4 text-[13px] text-[var(--ds-label-2)]">{oQueEstaValendo(filtros)}</p>
         </div>
         <div className="mb-4 shrink-0">
           <AlternarVisao visao={visao} />
@@ -195,7 +216,7 @@ export default async function PaginaEscalas({ searchParams }: Parametros) {
       {lista.eventos.length === 0 ? (
         <Cartao espacamento="nenhum">
           {algumFiltro ? (
-            <EstadoVazio titulo="Nenhuma escala com esses filtros." nivel="h2" acao={<BotaoLink href="/escalas" variante="texto">Limpar filtros</BotaoLink>} />
+            <EstadoVazio titulo={comDatas && !outroFiltro ? "Nenhum evento nessas datas." : "Nenhuma escala com esses filtros."} nivel="h2" acao={<BotaoLink href="/escalas" variante="texto">Limpar filtros</BotaoLink>} />
           ) : (
             <EstadoVazio
               titulo={`Nenhum evento nos próximos ${filtros.periodo} dias.`}
