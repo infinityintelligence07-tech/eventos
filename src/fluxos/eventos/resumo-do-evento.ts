@@ -57,7 +57,7 @@ export async function carregarResumoDoEvento(eventoId: string): Promise<ResumoDo
   );
   return {
     evento,
-    usaFila: usaFila(evento.tipoSigla),
+    usaFila: usaFila(evento.tipoSigla, evento.regraPedeFila),
     vagas,
     andamento: andamentoDoEvento(evento.statusEscala, vagas, evento.aprovadoEm ? diaEMes(evento.aprovadoEm) : null),
     proximoPasso: proximoPasso(evento.statusEscala),
