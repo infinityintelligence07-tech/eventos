@@ -545,6 +545,16 @@ jobs:
           export SEED_DATABASE_URL="${seed_url}"
           export SEED_REF_ESPERADA="${ref}"
           unset seed_url
+          # O pooler do Supabase usa certificado da CA própria (Supabase Root 2021 CA), que o Node não conhece.
+          # O pg trata sslmode=require como verify-full: sem a raiz, o seed para em SELF_SIGNED_CERT_IN_CHAIN.
+          ca="${GITHUB_WORKSPACE}/scripts/janela-seed/supabase-root-2021-ca.pem"
+          ca_esperado=700723581420dd1ac98fd7e9ac529f0ef210eadcaf87fc868a3ad7d114c2f3b7
+          ca_lido=$(sha256sum "${ca}" | awk '{print $1}')
+          if [ "${ca_lido}" != "${ca_esperado}" ]; then
+            echo "a raiz do Supabase versionada não confere com o sha256 esperado." >&2
+            exit 1
+          fi
+          export NODE_EXTRA_CA_CERTS="${ca}"
           bruto="${RUNNER_TEMP}/semear.bruto"
           # Opção B: cada flag só entra se o input veio. Sem ela, o seed exige 0 naquele sinal.
           opcao_b=()
@@ -567,10 +577,20 @@ jobs:
           set -e
           : > "${RUNNER_TEMP}/semear.out"
           suprimidas=0
+          # Da linha suprimida sai só o código do erro (SQLSTATE ou código do Node): maiúsculas, dígitos e _.
+          # A ref e o ator são minúsculos, então não cabem nesse formato.
+          codigo_da_linha() {
+            local achado
+            achado=$(printf '%s\n' "$1" | grep -Eo '\(SQLSTATE [A-Z0-9_]{1,40}\)$' || true)
+            if [ -n "${achado}" ]; then
+              echo "erro do seed ${achado}" >&2
+            fi
+          }
           while IFS= read -r linha || [ -n "${linha}" ]; do
             [ -z "${linha}" ] && continue
             if printf '%s\n' "${linha}" | grep -F -q -e "${ator}" -e "${ref}" -e 'postgresql://' -e 'postgres://' -e 'PGPASSWORD=' -e 'password='; then
               suprimidas=$((suprimidas + 1))
+              codigo_da_linha "${linha}"
               continue
             fi
             if printf '%s\n' "${linha}" | grep -Eq '^execucao=[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12} inseridos=[0-9]+ auditoria=(sim|nao)$'; then
@@ -582,6 +602,7 @@ jobs:
               printf '%s\n' "${linha}" | tee -a "${RUNNER_TEMP}/semear.out"
             else
               suprimidas=$((suprimidas + 1))
+              codigo_da_linha "${linha}"
             fi
           done < "${bruto}"
           rm -f "${bruto}"
