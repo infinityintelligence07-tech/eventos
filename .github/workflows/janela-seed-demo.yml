@@ -1,4 +1,4 @@
-# Workflow pontual da janela do seed de demonstração (PR #113, migration 0030).
+# Workflow pontual da janela do seed de demonstração (PR #113, migrations 0030 e 0031).
 # Só workflow_dispatch, e o job só corre na main. Não para nem religa o worker.
 # O repositório é público: log, input e artifact ficam visíveis.
 # Sai num PR seguinte. O usuário apaga IAM_PESSOAS_ADMIN_URL e EVENTOS_DONO_EMAIL.
@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       etapa:
-        description: "contagens só lê os números do gate; snapshot cifra o banco; seed executa a janela (a 0030 já aplicada)"
+        description: "contagens só lê os números do gate; snapshot cifra o banco; seed troca a demonstração: tira a anterior e grava a completa (0030 e 0031 já aplicadas)"
         type: choice
         options:
           - contagens
@@ -29,6 +29,14 @@ on:
         required: false
       aprovacao:
         description: "Texto de --aprovacao. Obrigatório na etapa seed. Sem default. Visível na UI do run."
+        type: string
+        required: false
+      hoje:
+        description: "Data de hoje da demonstração, AAAA-MM-DD (ex.: 2027-07-27). Vazio = a data real."
+        type: string
+        required: false
+      desde:
+        description: "Dia em que o histórico começa, AAAA-MM-DD (ex.: 2026-12-15). Vazio = seis meses antes de hoje."
         type: string
         required: false
 
@@ -59,8 +67,20 @@ jobs:
           MENSAGENS_ENVIADAS: ${{ inputs.mensagens_enviadas }}
           REGISTRO_USUARIO: ${{ inputs.registro_usuario }}
           APROVACAO: ${{ inputs.aprovacao }}
+          HOJE: ${{ inputs.hoje }}
+          DESDE: ${{ inputs.desde }}
         run: |
           set -euo pipefail
+          for data in "${HOJE}" "${DESDE}"; do
+            if [ -n "${data}" ] && ! printf '%s' "${data}" | grep -Eq '^20[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$'; then
+              echo "hoje e desde precisam ser vazios ou uma data AAAA-MM-DD." >&2
+              exit 1
+            fi
+          done
+          if [ -n "${HOJE}" ] && [ -n "${DESDE}" ] && [ ! "${DESDE}" \< "${HOJE}" ]; then
+            echo "desde precisa ser antes de hoje." >&2
+            exit 1
+          fi
           if ! printf '%s' "${PESSOAS_IAM}" | grep -Eq '^(0|[1-9][0-9]*)$'; then
             echo "pessoas_iam precisa ser um inteiro >= 0, sem zero à esquerda." >&2
             exit 1
@@ -265,6 +285,25 @@ jobs:
             exit 1
           fi
           echo "hash da 0030 confere."
+          # A 0031 (seed completo) tem de estar aplicada igual ao arquivo desta main: é ela que dá ao papel do seed
+          # o acesso a escala, hotel, carona, custos e disponibilidade.
+          arquivo_0031=src/core/db/migrations/0031_seed-demo-completo.sql
+          if [ ! -f "${arquivo_0031}" ]; then
+            echo "a main não tem a migration 0031." >&2
+            exit 1
+          fi
+          esperado_0031=$(sha256sum "${arquivo_0031}" | awk '{print $1}')
+          n=$(psql_admin -qAt <<SQL
+          BEGIN READ ONLY;
+          SELECT count(*)::bigint FROM drizzle.__drizzle_migrations_eventos WHERE hash = '${esperado_0031}';
+          ROLLBACK;
+          SQL
+          )
+          if [ "${n}" != "1" ]; then
+            echo "a 0031 não está aplicada com o hash do arquivo da main (achei ${n})." >&2
+            exit 1
+          fi
+          echo "hash da 0031 confere."
 
       - name: app_eventos não executa seed_precheck
         if: inputs.etapa == 'seed'
@@ -506,6 +545,8 @@ jobs:
           MENSAGENS_ENVIADAS: ${{ inputs.mensagens_enviadas }}
           REGISTRO_USUARIO: ${{ inputs.registro_usuario }}
           APROVACAO: ${{ inputs.aprovacao }}
+          HOJE: ${{ inputs.hoje }}
+          DESDE: ${{ inputs.desde }}
         run: |
           set -euo pipefail
           ator=$(cat "${RUNNER_TEMP}/ator")
@@ -564,13 +605,25 @@ jobs:
           if [ -n "${REGISTRO_USUARIO}" ]; then
             opcao_b+=("--aceitar-registro-usuario=${REGISTRO_USUARIO}")
           fi
+          # Datas da demonstração: só entram se o input veio. Já validadas no primeiro passo.
+          datas=()
+          if [ -n "${HOJE}" ]; then
+            datas+=("--hoje=${HOJE}")
+          fi
+          if [ -n "${DESDE}" ]; then
+            datas+=("--desde=${DESDE}")
+          fi
           set +e
+          # --trocar: na mesma conexão, tira a demonstração anterior (a limpeza do demo:limpar) e grava a completa.
+          # Se a limpeza parar num bloqueio, nada novo é gravado.
           npm run --silent demo:semear -- \
             --alvo=producao \
             --ref="${ref}" \
             --ator="${ator}" \
             --aceitar-pessoas-iam="${PESSOAS_IAM}" \
             ${opcao_b[@]+"${opcao_b[@]}"} \
+            ${datas[@]+"${datas[@]}"} \
+            --trocar \
             --aprovacao="${APROVACAO}" \
             >"${bruto}" 2>&1
           codigo=$?
@@ -598,7 +651,7 @@ jobs:
               continue
             fi
             if printf '%s\n' "${linha}" | grep -Eq \
-              '^(  [a-z0-9_]+=[0-9]+|demo-seed recusado motivo=[a-z0-9-]+|guarda: [a-z0-9-]+|premissa: pessoas_com_iam contado=[0-9]+ aceitar_pessoas_iam=[0-9]+|premissa: mensagens_enviadas_fora_do_seed contado=[0-9]+ aceitar_mensagens_enviadas=[0-9]+|premissa: registro_usuario_recente contado=[0-9]+ aceitar_registro_usuario=[0-9]+|premissa: sensivel tem [0-9]+ linha\(s\)|premissa: mensagens ENVIADAS fora do manifesto: [0-9]+|premissa: registro_acao de USUARIO recente: [0-9]+|premissa: notificacoes_em_convocacao_semeada=[0-9]+|premissa: eventos\.seed_precheck\(\) não devolveu linha|Defina SEED_DATABASE_URL\.|Defina SEED_REF_ESPERADA\.)$'; then
+              '^(  [a-z0-9_]+=[0-9]+|limpeza removidos=[0-9]+|demo-seed recusado motivo=[a-z0-9-]+|guarda: [a-z0-9-]+|premissa: pessoas_com_iam contado=[0-9]+ aceitar_pessoas_iam=[0-9]+|premissa: mensagens_enviadas_fora_do_seed contado=[0-9]+ aceitar_mensagens_enviadas=[0-9]+|premissa: registro_usuario_recente contado=[0-9]+ aceitar_registro_usuario=[0-9]+|premissa: sensivel tem [0-9]+ linha\(s\)|premissa: mensagens ENVIADAS fora do manifesto: [0-9]+|premissa: registro_acao de USUARIO recente: [0-9]+|premissa: notificacoes_em_convocacao_semeada=[0-9]+|premissa: eventos\.seed_precheck\(\) não devolveu linha|Defina SEED_DATABASE_URL\.|Defina SEED_REF_ESPERADA\.)$'; then
               printf '%s\n' "${linha}" | tee -a "${RUNNER_TEMP}/semear.out"
             else
               suprimidas=$((suprimidas + 1))

@@ -100,6 +100,7 @@ export {
   motivoDaTravaDaTrilha,
   type PendenciaDaTrilha,
   PRAZOS_PADRAO,
+  prazosConfigurados,
   type PrazosDasTrilhas,
   type ResponsavelDaEtapa,
   type SituacaoDaTrilha,

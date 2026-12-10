@@ -26,7 +26,25 @@ export {
   type MotivoDaGuarda,
 } from "./domain/guarda";
 export { idDemo, NAMESPACE_DEMO, namespaceConferido, PK2_VAZIO, uuidV5 } from "./domain/ids";
-export { ESTADOS_DE_VOO, montarPlano, type AlvoDoSeed, type FaseDoAlvo, type PlanoDoSeed } from "./domain/plano";
+export {
+  type Alteracao,
+  type ContextoDaCopyDaDemo,
+  type CopyDaDemo,
+  type CustoDaDemo,
+  diaEmSaoPaulo,
+  type EntradaDoPlano,
+  type EscalaExistente,
+  type EventoDaDemo,
+  type FuncaoDaDemo,
+  type Linha,
+  montarPlano,
+  type PedidoDeCusto,
+  type PessoaDaDemo,
+  PISO_DO_HISTORICO,
+  type PlanoDoSeed,
+  type PrazosDaDemo,
+  somarDias,
+} from "./domain/plano";
 export {
   aceiteDaExecucao,
   aceiteDosArgumentos,

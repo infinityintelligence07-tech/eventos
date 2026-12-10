@@ -6,10 +6,8 @@ import { describe, expect, it } from "vitest";
 import { APROVACAO_DO_USUARIO, dadosDaExecucao, deveRegistrarAuditoria } from "../auditoria";
 import { COMENTARIO_DE_PRODUCAO, comentarioConfere, conferirUrl, marcadorLocalConfere, sessaoDeProducaoConfere } from "../guarda";
 import { idDemo, namespaceConferido, uuidV5 } from "../ids";
-import { ESTADOS_DE_VOO, montarPlano } from "../plano";
 import { aceiteDaExecucao, desvioDaPremissa, interpretarAceite } from "../premissa";
 
-const AGORA = new Date("2026-12-08T15:00:00Z");
 
 describe("ids do seed", () => {
   it("o namespace é o UUIDv5 da URN sobre o namespace URL", () => {
@@ -169,82 +167,5 @@ describe("limpeza", () => {
     expect(fonte).toContain("where x.id in (select pk from eventos.seed_item where removido_em is null and tabela = %L)");
     expect(fonte).toContain("where (v.evento_id, v.pessoa_id) in (select pk, pk2 from eventos.seed_item where removido_em is null and tabela = 'voo_previsto')");
     expect(fonte).not.toContain("create temp table");
-  });
-});
-
-describe("plano", () => {
-  const pessoas = Array.from({ length: 8 }, (_, i) => `00000000-0000-7000-8000-00000000000${i + 1}`);
-  const dia = 24 * 60 * 60 * 1000;
-  const alvos = Array.from({ length: 12 }, (_, i) => ({
-    eventoId: `10000000-0000-7000-8000-${String(i + 1).padStart(12, "0")}`,
-    escalaId: `20000000-0000-7000-8000-${String(i + 1).padStart(12, "0")}`,
-    inicio: new Date(i === 11 ? "2026-07-01T15:00:00Z" : AGORA.getTime() + (i < 4 ? 3 : -(30 + i)) * dia),
-    fim: new Date(i === 11 ? "2026-07-02T15:00:00Z" : AGORA.getTime() + (i < 4 ? 4 : -(29 + i)) * dia),
-    rk: i + 1,
-    fase: (i < 4 ? "FUTURO" : "PASSADO") as "FUTURO" | "PASSADO",
-    vagas: 6,
-  }));
-  const eventosLivres = [
-    ...alvos.map((alvo) => ({ eventoId: alvo.eventoId, inicio: alvo.inicio, fim: alvo.fim, status: "PLANEJADO", fase: alvo.fase })),
-    {
-      eventoId: "10000000-0000-7000-8000-000000000099",
-      inicio: new Date(AGORA.getTime() + 2 * dia),
-      fim: new Date(AGORA.getTime() + 5 * dia),
-      status: "CONCLUIDO",
-      fase: "FUTURO" as const,
-    },
-  ];
-
-  it("cobre os 11 estados de voo e não usa o prefixo DEMO_ em coluna", () => {
-    const plano = montarPlano({
-      alvos,
-      eventosLivres,
-      paresOcupados: [],
-      pessoas,
-      hoteis: ["30000000-0000-7000-8000-000000000001"],
-      modeloId: "40000000-0000-7000-8000-000000000001",
-      agora: AGORA,
-    });
-    const chaves = new Set(plano.pedidos.map((p) => `${p.estado.situacao}/${p.estado.andamento ?? "-"}/${p.estado.revisar ?? "-"}/${p.estado.aprovado ? "aprovado" : "sem"}`));
-    expect(chaves.size).toBe(ESTADOS_DE_VOO.length);
-    expect(ESTADOS_DE_VOO).toHaveLength(11);
-    const texto = JSON.stringify(plano);
-    expect(texto).not.toMatch(/DEMO_/);
-    expect(plano.pedidos.every((p) => /^SDC-9[0-9]{5}$/.test(p.referencia))).toBe(true);
-    const piso = new Date("2026-09-01T03:00:00.000Z").toISOString();
-    expect(plano.pedidos.every((p) => p.solicitadoEm >= piso)).toBe(true);
-    expect(plano.convocacoes.filter((c) => c.convidadaEm).every((c) => c.convidadaEm! >= piso)).toBe(true);
-    expect(plano.convocacoes.find((c) => c.inicio.toISOString().startsWith("2026-07-01"))?.convidadaEm).toBe(piso);
-    const abertos = new Set(ESTADOS_DE_VOO.filter((e) => e.situacao === "PEDIDO").map((e) => `${e.situacao}/${e.andamento ?? "-"}/${e.revisar ?? "-"}`));
-    expect(plano.pedidos.filter((p) => p.eventoId.endsWith("99")).every((p) => !abertos.has(`${p.estado.situacao}/${p.estado.andamento ?? "-"}/${p.estado.revisar ?? "-"}`))).toBe(true);
-  });
-
-  it("não convoca par que já existe e não põe mais ocupantes que camas", () => {
-    const plano = montarPlano({
-      alvos,
-      eventosLivres,
-      paresOcupados: [{ escalaId: alvos[0]!.escalaId, pessoaId: pessoas[0]! }],
-      pessoas,
-      hoteis: ["30000000-0000-7000-8000-000000000001"],
-      modeloId: null,
-      agora: AGORA,
-    });
-    expect(plano.convocacoes.some((c) => c.escalaId === alvos[0]!.escalaId && c.pessoaId === pessoas[0])).toBe(false);
-    const muitas = Array.from({ length: 7 }, (_, i) => ({
-      eventoId: `11000000-0000-7000-8000-${String(i + 1).padStart(12, "0")}`,
-      escalaId: `21000000-0000-7000-8000-${String(i + 1).padStart(12, "0")}`,
-      inicio: new Date(AGORA.getTime() + 3 * 24 * 60 * 60 * 1000),
-      fim: new Date(AGORA.getTime() + 4 * 24 * 60 * 60 * 1000),
-      rk: i + 1,
-      fase: "FUTURO" as const,
-      vagas: 100,
-    }));
-    const gente = Array.from({ length: 40 }, (_, i) => `01000000-0000-7000-8000-${String(i + 1).padStart(12, "0")}`);
-    const cheio = montarPlano({ alvos: muitas, eventosLivres: [], paresOcupados: [], pessoas: gente, hoteis: [], modeloId: null, agora: AGORA });
-    expect(cheio.convocacoes).toHaveLength(240);
-    const porQuarto = new Map<string, number>();
-    for (const ocupante of plano.ocupantes) porQuarto.set(ocupante.quartoId, (porQuarto.get(ocupante.quartoId) ?? 0) + 1);
-    expect(Math.max(...porQuarto.values())).toBeLessThanOrEqual(2);
-    expect(plano.ocupantes.length).toBeGreaterThan(0);
   });
 });

@@ -29,13 +29,37 @@ Uma pessoa, no GitHub, aba Actions, workflow **Janela do seed de demonstração*
 
 Não há outro gatilho. Não dispare pela API nem por `gh workflow run`.
 
-Inputs: `etapa`, `pessoas_iam`, `mensagens_enviadas`, `registro_usuario`, `aprovacao`. Todos aparecem na página do run. Os quatro últimos só valem na etapa `seed`.
+Inputs: `etapa`, `pessoas_iam`, `mensagens_enviadas`, `registro_usuario`, `aprovacao`, `hoje`, `desde`. Todos aparecem na página do run. Fora `etapa`, só valem na etapa `seed`.
 
 ## Antes de clicar
 
 1. O environment e os dois segredos acima existem.
 2. O worker do Eventos está **parado no Easypanel**. Este workflow não mexe nele. A etapa seed falha se `pgboss_eventos.job` tiver linha `state = 'active'` ou se `pg_stat_activity` mostrar `app_eventos_worker`. A checagem se repete imediatamente antes do `demo:semear`.
 3. Para a etapa seed, o PR #113 já está na main (existe `npm run demo:semear`) e a migration `0030_seed-demo` v6 já foi aplicada. O job confere o sha256 do arquivo (`a37052ac2e99d1a046ea809388990b42ae3ca67ac4586d9407e80149e8c2c476`, o hash que o drizzle 0.45.4 grava em `drizzle.__drizzle_migrations_eventos`) e para se não houver exatamente uma linha.
+
+## Seed completo (v2, migration 0031, 10/12/2026)
+
+A primeira janela (10/12) gravou 147 linhas e não era o que o usuário queria: ele pediu o painel "como se o time inteiro já estivesse usando há 6 meses", visto de 27/07/2027, com histórico desde 15/12/2026. O seed v2 cria as vagas e a equipe de cada evento com as pessoas que já estão no banco e preenche o fluxo todo: trilhas, copies, voos, hotel, quartos, caronas, disponibilidade e custos. Detalhes na emenda do ADR 0019.
+
+A etapa `seed` agora **troca** a demonstração: o `demo:semear` roda com `--trocar`, que tira a demonstração anterior (a mesma limpeza do `demo:limpar --aplicar`, com os mesmos bloqueios) e grava a completa, na mesma conexão. Se a limpeza parar num bloqueio, nada novo é gravado. O log mostra `limpeza removidos=<n>` antes das contagens.
+
+Sequência desta janela, com o **worker ainda parado**:
+
+1. Etapa `snapshot` de novo (o snapshot anterior é de antes da primeira janela; este guarda o estado de agora). Baixe o artifact no mesmo dia.
+2. Merge do PR do seed completo na main. O deploy aplica a migration `0031_seed-demo-completo` no iam-pessoas. Espere o deploy terminar.
+3. Etapa `contagens`. Anote os três números.
+4. Etapa `seed`, com os mesmos inputs de antes e mais dois:
+   - `hoje`: `2027-07-27` (a data de hoje da demonstração);
+   - `desde`: `2026-12-15` (o dia em que o histórico começa).
+   Vazios, valem a data real e seis meses antes dela.
+5. O job confere o hash da 0030 (valor fixo) e o da 0031 (sha256 do arquivo da main contra `drizzle.__drizzle_migrations_eventos`) antes de abrir o login.
+6. Religue o worker no Easypanel.
+
+O que o seed v2 **não** grava: presença, avisos do sino e histórico de ações (`registro_acao`). As telas que leem esse histórico ficam sem as etapas antigas.
+
+O relógio do programa continua o real. Vistos de dezembro de 2026, os eventos de 2027 aparecem como futuros, com escala comunicada, voo emitido e custo pago em datas que ainda não chegaram. Mostrar "hoje = 27/07/2027" na tela exige uma data simulada no programa, que não faz parte deste seed.
+
+Para tirar tudo: `demo:limpar --aplicar` pelo mesmo caminho. A limpeza devolve o status da escala do evento e a confirmação das vagas ao que eram, só onde a linha ainda está como o seed deixou. Se o time agir sobre um item da demonstração (gera `registro_acao` naquela linha), a limpeza para no bloqueio e a volta é pelo snapshot.
 
 ## Opção B: contagens de teste (09/12/2026)
 
@@ -60,7 +84,7 @@ Em 09/12 o banco tinha 19 mensagens `ENVIADA` e 255 ações de `USUARIO` nos úl
    - `aprovacao`: o texto da decisão.
 5. O job lê as seis contagens da 0030 v6 com `SELECT` só de leitura, como admin, **antes** do arquivo do GH. Não chama `eventos.seed_precheck()`: o papel `postgres` do Supabase não é superuser e a função erra sem o arquivo do GH. `pessoas_com_iam` tem de ser igual ao input. `mensagens_enviadas_fora_do_seed` e `registro_usuario_recente` têm de ser iguais aos inputs da opção B, ou 0 quando o input veio vazio. `sensivel` e `notificacoes_em_convocacao_semeada` têm de ser 0. Se não bater, o arquivo do GH não é aplicado e não há `.down`.
 6. Se bater, aplica o arquivo do GH, grava o comentário do ator sem ecoar o comando, abre `LOGIN` por 45 minutos (relógio do banco), `CONNECTION LIMIT 1`, senha só como verificador SCRAM-SHA-256.
-7. Rechecagem de jobs `active` e de sessões `app_eventos_worker`. Aí `npm ci --ignore-scripts` (sem segredo) e `npm run --silent demo:semear`, com `--aceitar-mensagens-enviadas` e `--aceitar-registro-usuario` quando os inputs vieram. A ref de `--ref` e de `SEED_REF_ESPERADA` sai do usuário `postgres.<ref>` da URL, mascarada. A saída impressa não traz UUID, e-mail, aprovação nem URL.
+7. Rechecagem de jobs `active` e de sessões `app_eventos_worker`. Aí `npm ci --ignore-scripts` (sem segredo) e `npm run --silent demo:semear --trocar`, com `--aceitar-mensagens-enviadas`, `--aceitar-registro-usuario`, `--hoje` e `--desde` quando os inputs vieram. A ref de `--ref` e de `SEED_REF_ESPERADA` sai do usuário `postgres.<ref>` da URL, mascarada. A saída impressa não traz UUID, e-mail, aprovação nem URL.
 8. Depois do seed, o job relê `pessoas_com_iam`. Se for diferente do input, termina com `exit 1`. O log da auditoria é `acao`, `origem`, `criado_em`, `existe=true|false` e contagens.
 9. Um passo `if: always()` faz `NOLOGIN`, `PASSWORD NULL` e `COMMENT NULL`. Um passo `if: cancelled() || failure()` aplica o `.down` do arquivo do GH quando ele chegou a ser aplicado e o seed não terminou bem.
 10. Religue o worker no Easypanel. Isso continua fora do workflow.
