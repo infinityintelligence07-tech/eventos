@@ -129,7 +129,7 @@ jobs:
           set -euo pipefail
           # shellcheck source=scripts/janela-seed/entrar.sh
           . scripts/janela-seed/entrar.sh
-          esperado=age10c8v793yksn9js38jlwspjmp0t26xf4385znzvy7awjs24cjn98ql0nxhs
+          esperado=age1ect8sg33653mve2rm0pw9q0s9n2rfc2u9uw7cchfuq39uvu4ru7q6u4tlx
           recipient=$(tr -d '[:space:]' < scripts/janela-seed/age-recipient.txt)
           if [ "${recipient}" != "${esperado}" ]; then
             echo "destinatário age divergente do arquivo versionado." >&2

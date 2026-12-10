@@ -61,6 +61,8 @@ O `--echo-all` da DDL do arquivo do GH sobe como artifact `gh-aplicar-log`, rete
 ## Rollback
 
 - **Dados:** decriptar o artifact `.age` com a chave privada e restaurar com `pg_restore`. O workflow não restaura. O artifact some depois de um dia.
+  - A chave privada fica só com o dono do produto, fora do repositório. A chave pública em `scripts/janela-seed/age-recipient.txt` foi trocada em 10/12/2026 porque a privada da primeira não estava com ele; o snapshot de 10/12 feito com a chave antiga não abre e não vale como cópia.
+  - Gerar a chave com `age-keygen -pq=false`: o `age` do runner (1.2.1) não aceita a chave pós-quântica que o `age` 1.4 gera por padrão.
 - **Permissões do GH:** se o job falhar depois de aplicar o arquivo, o próprio passo de falha roda o `.down`. À mão: `psql -v ON_ERROR_STOP=1 --single-transaction --echo-all -f scripts/janela-seed/gh-proposta-precheck-do-seed.down.sql`, **antes** do `.down` da 0030.
 - **Login:** o passo final fecha o papel. Se o runner morrer antes dele:
 
