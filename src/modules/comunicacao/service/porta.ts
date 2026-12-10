@@ -37,6 +37,8 @@ export type PessoaDaEquipe = {
   horaInicio: string;
   horaFim: string;
   deslocamento: Deslocamento | null;
+  /** A convocação está no manifesto vivo do seed. O link do WhatsApp fica nulo. */
+  semeada?: boolean;
 };
 
 export type VooDaPessoa = TrechoDaCopy & { eventoId: string; pessoaId: string; sentido: "IDA" | "VOLTA" };

@@ -22,8 +22,10 @@ describe.skipIf(!TEST_DATABASE_URL)("migration 0016 (acesso da SDC e aprovação
   const um = async (texto: string, params: unknown[] = []) => ((await banco.sql(texto, params)) as Record<string, unknown>[])[0]!;
   const subir = () => banco.sql(readFileSync(path.join(MIGRATIONS, `${ARQUIVO}.sql`), "utf8").replaceAll("--> statement-breakpoint", ""));
   // A 0025 (avisos) guarda quem da agência leu cada aviso: depende de acesso_sdc e precisa descer antes.
+  // A política da 0030 cita acesso_sdc_id. Sem derrubá-la, o down da 0016 não solta a coluna.
   const descer = async () => {
     await banco.sql(readFileSync(path.join(MIGRATIONS, "0025_avisos.down.sql"), "utf8"));
+    await banco.sql("drop policy if exists app_eventos_seed_historico_insert on eventos.registro_acao");
     await banco.sql(readFileSync(path.join(MIGRATIONS, `${ARQUIVO}.down.sql`), "utf8"));
   };
   const novidades = async () => ({

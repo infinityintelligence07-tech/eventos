@@ -113,6 +113,7 @@ export function criarRepositorioComunicacao(executor: Executor): RepositorioComu
           horaInicio: escala.horaInicio,
           horaFim: escala.horaFim,
           deslocamento: convocacao.deslocamento,
+          semeada: sql<boolean>`exists (select 1 from eventos.seed_item s where s.tabela = 'convocacao' and s.pk = ${convocacao.id} and s.removido_em is null)`,
         })
         .from(convocacao)
         .innerJoin(escala, eq(escala.id, convocacao.escalaId))
