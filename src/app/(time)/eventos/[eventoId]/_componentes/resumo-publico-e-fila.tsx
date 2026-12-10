@@ -125,7 +125,7 @@ export function PublicoEFila({
             onBlur={salvarSeMudou}
             onKeyDown={salvarComEnter}
             erros={erros.pessoasNaFila}
-            ajuda="Usada para calcular as vagas de pai e mãe (1 a cada 15 pessoas)."
+            ajuda="Usada para calcular as vagas das funções que dependem da fila."
           />
         </div>
       )}

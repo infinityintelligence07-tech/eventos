@@ -236,7 +236,12 @@ export default async function PaginaEscalaDoEvento({ params, searchParams }: Par
               </Link>
             }
           >
-            Falta o número de pessoas na fila. Sem ele, as vagas de pai e mãe não são sugeridas.
+            Falta o número de pessoas na fila. Sem ele, não dá para sugerir as vagas de:{" "}
+            {resumo.pendencias
+              .filter((pendencia) => pendencia.motivo === "FALTA_FILA")
+              .map((pendencia) => pendencia.nomeDaFuncao)
+              .join(", ")}
+            .
           </Aviso>
         )}
         {mostraVagas && resumo.pendencias.some((pendencia) => pendencia.motivo === "FALTA_PUBLICO") && (
