@@ -71,6 +71,14 @@ O `--echo-all` da DDL do arquivo do GH sobe como artifact `gh-aplicar-log`, rete
 
 `eventos.seed_precheck()` é `SECURITY DEFINER` e erra se faltar a política de leitura em `core` e `sensivel`. O admin não é superuser, então o gate repete o `SELECT` de contagens da função, em transação `READ ONLY`, e só então aplica o arquivo do GH. Dentro da transação do `demo:semear` a função continua sendo chamada, como no #113.
 
+## Certificado do pooler
+
+O `demo:semear` fala com o pooler do Supabase pelo `pg` do Node, que trata `sslmode=require` como `verify-full`. O certificado do pooler é assinado pela **Supabase Root 2021 CA**, que o Node não conhece: sem ela o seed para em `SELF_SIGNED_CERT_IN_CHAIN` antes de autenticar (foi o que aconteceu no run 48575504444). O `psql` do admin não confere a cadeia com `sslmode=require`, por isso os outros passos passavam.
+
+A raiz está em `scripts/janela-seed/supabase-root-2021-ca.pem` (fingerprint SHA-256 `80:70:25:AD:50:D4:ED:21:9D:2C:9C:7D:29:9C:00:4F:82:4E:B0:0C:F7:F6:5A:FE:F6:07:D0:7B:72:E6:CA:FA`, validade até 26/04/2031). Ela foi lida da cadeia que o pooler apresenta em `aws-0` e `aws-1` de `sa-east-1`. O passo do seed confere o sha256 do arquivo e passa o caminho em `NODE_EXTRA_CA_CERTS`. Se a raiz estivesse errada, a conexão falharia; ela não afrouxa a verificação.
+
+Quando o seed falha, o log mostra só o código do erro (`erro do seed (SQLSTATE ...)`); a mensagem continua suprimida porque o repositório é público.
+
 ## Rollback
 
 - **Dados:** decriptar o artifact `.age` com a chave privada e restaurar com `pg_restore`. O workflow não restaura. O artifact some depois de um dia.
