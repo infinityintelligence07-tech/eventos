@@ -123,3 +123,22 @@ describe("função digitada em cada evento (Staff do Confronto)", () => {
     expect(() => compilarRegraVagas({ funcoes: [{ funcao: "STAFF", digitado: true, fixo: 3 }] })).toThrow(RegraVagasInvalidaError);
   });
 });
+
+describe("fila presumida", () => {
+  it("vazia, a fila vale metade do público, com fração subindo", async () => {
+    const { dadosParaVagas, filaPresumida } = await import("../vagas");
+    expect(filaPresumida(200)).toBe(100);
+    expect(filaPresumida(181)).toBe(91);
+    expect(filaPresumida(null)).toBeNull();
+    expect(dadosParaVagas({ expectativaPublico: 200, pessoasNaFila: null })).toEqual({ expectativa_publico: 200, pessoas_na_fila: 100 });
+  });
+
+  it("o número digitado no evento vale no lugar da metade", async () => {
+    const { calcularVagas, dadosParaVagas } = await import("../vagas");
+    expect(dadosParaVagas({ expectativaPublico: 200, pessoasNaFila: 60 }).pessoas_na_fila).toBe(60);
+    const regra = { funcoes: [{ funcao: "STAFF_LIDER", formula: "ceil(pessoas_na_fila / 25)" }] };
+    const resultado = calcularVagas(regra, dadosParaVagas({ expectativaPublico: 200, pessoasNaFila: null }));
+    expect(resultado.pendencias).toEqual([]);
+    expect(resultado.vagas.find((vaga) => vaga.funcao === "STAFF_LIDER")?.quantidade).toBe(4);
+  });
+});

@@ -20,6 +20,21 @@ export const VARIAVEIS_DO_EVENTO = ["expectativa_publico", "pessoas_na_fila"] as
 export type VariavelDoEvento = (typeof VARIAVEIS_DO_EVENTO)[number];
 export type DadosDoEvento = Partial<Record<VariavelDoEvento, number | null>>;
 
+/**
+ * Dados do evento para as fórmulas. A fila é metade do público (fração sobe) enquanto ninguém
+ * digita outro número no evento; sem público, continua sem fila e a função fica pendente.
+ */
+export function filaPresumida(expectativaPublico: number | null): number | null {
+  return expectativaPublico === null ? null : Math.ceil(expectativaPublico / 2);
+}
+
+export function dadosParaVagas(evento: { expectativaPublico: number | null; pessoasNaFila: number | null }): DadosDoEvento {
+  return {
+    expectativa_publico: evento.expectativaPublico,
+    pessoas_na_fila: evento.pessoasNaFila ?? filaPresumida(evento.expectativaPublico),
+  };
+}
+
 const CODIGO_DE_FUNCAO = /^[A-Z0-9_]{2,30}$/;
 const PREFIXO_ESCALADOS = "escalados_";
 

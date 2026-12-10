@@ -239,6 +239,7 @@ export default async function PaginaResumoDoEvento({ params }: { params: Promise
           pessoasNaFila={evento.pessoasNaFila}
           publicoOrigem={evento.publicoOrigem}
           usaFila={resumo.usaFila}
+          filaPresumida={resumo.filaPresumida}
           mostraTreinador={evento.funcoesHabilitadas.includes("TREINADOR")}
           vagasTreinador={evento.vagasTreinador}
           editavel={editavel}

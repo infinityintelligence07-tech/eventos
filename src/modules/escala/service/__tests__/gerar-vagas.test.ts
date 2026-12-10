@@ -28,14 +28,22 @@ const confronto: EventoParaVagas = {
 };
 
 describe("gerar vagas do evento", () => {
-  it("gera as vagas da regra e deixa a fila pendente", async () => {
-    const { repo, aplicar } = repositorio(confronto);
+  it("fila vazia vale metade do público: nada fica pendente", async () => {
+    const { repo } = repositorio(confronto);
     const resultado = await gerarVagasDoEvento(repo, "e1");
     expect(resultado.situacao).toBe("GERADA");
     if (resultado.situacao !== "GERADA") return;
-    expect(resultado.pendencias).toEqual([{ funcao: "PAI_MAE", variavel: "pessoas_na_fila" }]);
+    expect(resultado.pendencias).toEqual([]);
+    expect(resultado.plano.inserir).toContainEqual({ funcao: "PAI_MAE", quantidade: 10 });
+  });
+
+  it("sem público e sem fila, a fila fica pendente", async () => {
+    const { repo, aplicar } = repositorio({ ...confronto, expectativaPublico: null });
+    const resultado = await gerarVagasDoEvento(repo, "e1");
+    expect(resultado.situacao).toBe("GERADA");
+    if (resultado.situacao !== "GERADA") return;
+    expect(resultado.pendencias).toContainEqual({ funcao: "PAI_MAE", variavel: "pessoas_na_fila" });
     expect(aplicar).toHaveBeenCalledOnce();
-    expect(resultado.plano.inserir[0]).toEqual({ funcao: "LIDER", quantidade: 12 });
   });
 
   it("escala devolvida volta a receber vagas", async () => {

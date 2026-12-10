@@ -7,7 +7,7 @@ import { ordenarLinhasDaEscala } from "../domain/ordem-das-funcoes";
 import { escalaEditavel, eventoEncerrado } from "../domain/status-escala";
 import { motivoDaTravaDaTrilha, type TipoDaTrilha, trilhaDaPessoa, trilhaEditavel } from "../domain/trilha";
 import { contextoDasVagas, funcaoPermitidaNoTipo } from "../domain/funcoes-habilitadas";
-import { calcularVagas, RegraVagasInvalidaError } from "../domain/vagas";
+import { calcularVagas, dadosParaVagas, RegraVagasInvalidaError } from "../domain/vagas";
 import { recalcularStatusDoEvento } from "./aprovacao";
 import type { AoTrocarPrincipal, ConvocacaoTravada, EventoTravado, LinhaTravada, RepositorioMontagem } from "./portas";
 
@@ -174,7 +174,7 @@ async function exigirVagasConfirmadas(repo: RepositorioMontagem, evento: EventoT
   const linhas = ordenarLinhasDaEscala(await repo.linhasDoEvento(evento.id));
   const resumo = resumoDaMontagem(
     evento.regraVagas,
-    { expectativa_publico: evento.expectativaPublico, pessoas_na_fila: evento.pessoasNaFila },
+    dadosParaVagas(evento),
     linhas,
     (codigo) => linhas.find((linha) => linha.funcao === codigo)?.nomeDaFuncao ?? codigo,
     contextoDasVagas(evento),
