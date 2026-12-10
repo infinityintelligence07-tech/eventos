@@ -15,6 +15,11 @@ describe("público e fila do evento", () => {
     expect(usaFila(sigla)).toBe(esperado);
   });
 
+  it("tipo cuja regra de vagas pede a fila mostra e grava a fila", () => {
+    expect(usaFila("ASM", true)).toBe(true);
+    expect(dadosEditados("ASM", { pessoasNaFila: null, regraPedeFila: true }, { expectativaPublico: 200, pessoasNaFila: 90 })).toEqual({ expectativaPublico: 200, pessoasNaFila: 90 });
+  });
+
   it("fora do Confronto a fila não muda", () => {
     expect(dadosEditados("ASM", { pessoasNaFila: 12 }, { expectativaPublico: 300, pessoasNaFila: 90 })).toEqual({ expectativaPublico: 300, pessoasNaFila: 12 });
     expect(dadosEditados("CONF", { pessoasNaFila: 12 }, { expectativaPublico: 300, pessoasNaFila: null })).toEqual({ expectativaPublico: 300, pessoasNaFila: null });

@@ -30,6 +30,8 @@ export type EventoDoResumo = {
   /** META, INSCRITOS, MANUAL ou nulo (ainda não classificado). */
   publicoOrigem: string | null;
   pessoasNaFila: number | null;
+  /** A regra de vagas do tipo calcula alguma função pelas pessoas na fila. */
+  regraPedeFila: boolean;
   /** Códigos habilitados no tipo. Vazio quando o evento não tem tipo. */
   funcoesHabilitadas: string[];
   /** Nulo: Treinador não gera vaga. A tela só mostra o campo se o tipo contém TREINADOR. */
@@ -119,6 +121,7 @@ export function criarRepositorioEvento(executor: Executor) {
           expectativaPublico: evento.expectativaPublico,
           publicoOrigem: evento.publicoOrigem,
           pessoasNaFila: evento.pessoasNaFila,
+          regraPedeFila: sql<boolean>`coalesce(${tipoEvento.regraVagas}::text like '%pessoas_na_fila%', false)`,
           funcoesHabilitadas: tipoEvento.funcoesHabilitadas,
           vagasTreinador: evento.vagasTreinador,
           aprovadoEm: evento.aprovadoEm,
