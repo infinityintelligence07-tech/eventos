@@ -426,7 +426,10 @@ jobs:
           umask 077
           printf '%s' "${ator}" > "${RUNNER_TEMP}/ator"
           set +e
-          psql_admin -q -v "comentario=ator=${ator}" -c "COMMENT ON ROLE app_eventos_seed IS :'comentario'" >/dev/null 2>"${err}"
+          # Pela stdin: o psql não troca :'variavel' em comando passado com -c.
+          psql_admin -q -v "comentario=ator=${ator}" <<'SQL' >/dev/null 2>"${err}"
+          COMMENT ON ROLE app_eventos_seed IS :'comentario';
+          SQL
           codigo=$?
           set -e
           rm -f "${err}"
