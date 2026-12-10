@@ -241,3 +241,12 @@ export {
   type ItemDaEtapa,
   NOME_DA_ETAPA,
 } from "./domain/etapas";
+export {
+  ATE_ANTES_DE_DE,
+  type JanelaDaLista,
+  janelaDaLista,
+  LIMITES_DAS_DATAS_DA_LISTA,
+  PERIODO_PADRAO_DA_LISTA,
+  type PeriodoDaLista,
+  PERIODOS_DA_LISTA,
+} from "./domain/janela-da-lista";
