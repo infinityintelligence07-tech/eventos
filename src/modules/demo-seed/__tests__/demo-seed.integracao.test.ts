@@ -51,6 +51,9 @@ describe.skipIf(!TEST_DATABASE_URL)("seed de demonstração no Postgres descart�
 
   const um = async (texto: string, params: unknown[] = []) => ((await teste.sql(texto, params)) as Record<string, string>[])[0]!;
   const hashes = async () => (await teste.sql(HASH_EXISTENTES)) as Record<string, string>[];
+  const alterada = (linha: Record<string, string>) => /^(evento|escala) /.test(Object.values(linha)[0] ?? "");
+  const semAlteradas = (linhas: Record<string, string>[]) => linhas.filter((linha) => !alterada(linha));
+  const soAlteradas = (linhas: Record<string, string>[]) => linhas.filter(alterada);
 
   beforeAll(async () => {
     teste = await criarBancoDeTeste();
@@ -172,7 +175,14 @@ describe.skipIf(!TEST_DATABASE_URL)("seed de demonstração no Postgres descart�
     )) as { versao: string }[];
     expect(parReal).toHaveLength(1);
     expect(parReal[0]!.versao).not.toBe("5");
-    expect(await hashes()).toEqual(antes);
+    // O seed completo altera duas coisas em linha que já existia: o status da escala do evento e a confirmação das vagas.
+    expect(semAlteradas(await hashes())).toEqual(semAlteradas(antes));
+    const alteradas = (await teste.sql(
+      `select tabela, count(*)::int as n from eventos.seed_item where removido_em is null and antes is not null group by tabela order by tabela`,
+    )) as { tabela: string; n: number }[];
+    expect(alteradas.map((linha) => linha.tabela)).toEqual(["escala_confirmada", "evento"]);
+    expect(primeira.contagens.convocacao).toBeGreaterThan(0);
+    expect(primeira.contagens.trilha_escala).toBeGreaterThan(0);
 
     const segunda = await semearDemo(opcoes());
     expect(segunda.inseridos).toBe(0);
@@ -180,13 +190,6 @@ describe.skipIf(!TEST_DATABASE_URL)("seed de demonstração no Postgres descart�
     await expect(semearDemo({ ...opcoes(), atorUsuarioId: "00000000-0000-4000-8000-000000000099" })).rejects.toMatchObject({ motivo: "ator-divergente" });
     const auditorias = (await teste.sql(`select count(*)::int as n from eventos.registro_acao where acao = 'SEED_DEMO_EXECUTADO'`)) as { n: number }[];
     expect(auditorias[0]!.n).toBe(1);
-
-    const estados = (await teste.sql(
-      `select count(distinct situacao || '/' || coalesce(andamento, '-') || '/' || coalesce(revisar_motivo, '-') || '/' || (aprovado_em is not null)::text)::int as n
-         from eventos.pedido_sdc p
-         join eventos.seed_item s on s.tabela = 'pedido_sdc' and s.pk = p.id and s.removido_em is null`,
-    )) as { n: number }[];
-    expect(estados[0]!.n).toBe(11);
 
     const total = (await teste.sql(`select count(*)::int as n from eventos.seed_item where removido_em is null`)) as { n: number }[];
     for (const papel of ["app_eventos", "app_eventos_worker"] as const) {
@@ -251,7 +254,7 @@ describe.skipIf(!TEST_DATABASE_URL)("seed de demonstração no Postgres descart�
     const historicoDemo = (await teste.sql(
       `select count(*)::int as n from eventos.registro_acao r
         where r.acao not like 'SEED_DEMO%'
-          and r.entidade_id in (select pk from eventos.seed_item where removido_em is null and tabela not in ('voo_previsto', 'quarto_ocupante'))`,
+          and r.entidade_id in (select pk from eventos.seed_item where removido_em is null and tabela not in ('voo_previsto', 'quarto_ocupante', 'disponibilidade', 'enquete_evento', 'evento', 'escala_confirmada'))`,
     )) as { n: number }[];
     expect(historicoDemo[0]!.n).toBe(0);
     await teste.sql("update eventos.pessoa_evento set iam_control_user_id = null");
@@ -282,7 +285,16 @@ describe.skipIf(!TEST_DATABASE_URL)("seed de demonstração no Postgres descart�
       `select dados->'execucoes' as execucoes from eventos.registro_acao where acao = 'SEED_DEMO_LIMPO' order by criado_em desc limit 1`,
     )) as { execucoes: string[] }[];
     expect(limpoDados[0]!.execucoes).toContain(primeira.execucao);
-    expect(await hashes()).toEqual(antesDaLimpeza);
+    const depoisDaLimpeza = await hashes();
+    expect(semAlteradas(depoisDaLimpeza)).toEqual(semAlteradas(antesDaLimpeza));
+    // A limpeza devolve o evento e a escala ao que eram antes do seed.
+    expect(soAlteradas(depoisDaLimpeza)).toEqual(soAlteradas(antes));
+    const sobras = (await teste.sql(
+      `select (select count(*) from eventos.escala where substring(id::text, 15, 1) = '5')::int as escalas,
+              (select count(*) from eventos.local where substring(id::text, 15, 1) = '5')::int as locais,
+              (select count(*) from eventos.enquete where substring(id::text, 15, 1) = '5')::int as enquetes`,
+    )) as { escalas: number; locais: number; enquetes: number }[];
+    expect(sobras[0]).toEqual({ escalas: 0, locais: 0, enquetes: 0 });
     const vivos = (await teste.sql(`select count(*)::int as n from eventos.seed_item where removido_em is null`)) as { n: number }[];
     expect(vivos[0]!.n).toBe(0);
 

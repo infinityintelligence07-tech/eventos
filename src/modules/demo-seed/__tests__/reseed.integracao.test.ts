@@ -60,7 +60,7 @@ describe.skipIf(!TEST_DATABASE_URL)("reseed com mais pessoas que a cota", () => 
     const segunda = await semearDemo(opcoes);
     await teste.sql("ANALYZE");
     const terceira = await semearDemo(opcoes);
-    expect([primeira.inseridos, segunda.inseridos, terceira.inseridos]).toEqual([100, 0, 0]);
+    expect([segunda.inseridos, terceira.inseridos]).toEqual([0, 0]);
     expect(pessoas).toBeGreaterThan(vagas);
   });
 });

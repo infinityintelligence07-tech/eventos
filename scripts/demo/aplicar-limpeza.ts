@@ -16,13 +16,15 @@ export type RelatorioDeLimpeza = {
 
 const CONTAGENS = `select tabela, count(*)::int as n from eventos.seed_item where removido_em is null group by tabela`;
 
+// Itens cuja pk não é o id de uma linha do seed: chave natural (voo previsto, ocupante, disponibilidade) ou linha que já
+// existia e o seed só alterou (evento, escala_confirmada). O histórico dessas linhas não é do seed e não trava a limpeza.
 const BLOQUEIO_HISTORICO = `
 select count(*)::int as n from eventos.registro_acao r
  where r.acao not like 'SEED_DEMO%'
-   and r.entidade_id in (select pk from eventos.seed_item where removido_em is null and tabela not in ('voo_previsto', 'quarto_ocupante'))`;
+   and r.entidade_id in (select pk from eventos.seed_item where removido_em is null and tabela not in ('voo_previsto', 'quarto_ocupante', 'disponibilidade', 'enquete_evento', 'evento', 'escala_confirmada'))`;
 
-const BLOQUEIO_DEPENDENTE = `
-select (
+/** Linhas que não são do seed e dependem de linha do seed. Uma só já aborta a limpeza. */
+const DEPENDENTES = `
   (select count(*) from eventos.mensagem x
     where x.convocacao_id in (select pk from eventos.seed_item where removido_em is null and tabela = 'convocacao')
       and x.id not in (select pk from eventos.seed_item where removido_em is null and tabela = 'mensagem'))
@@ -32,7 +34,14 @@ select (
       where x.convocacao_id in (select pk from eventos.seed_item where removido_em is null and tabela = 'convocacao')
         and x.id not in (select pk from eventos.seed_item where removido_em is null and tabela = 'pedido_sdc'))
   + (select count(*) from eventos.solicitacao_custo x
-      where x.convocacao_id in (select pk from eventos.seed_item where removido_em is null and tabela = 'convocacao'))
+      where x.convocacao_id in (select pk from eventos.seed_item where removido_em is null and tabela = 'convocacao')
+        and x.id not in (select pk from eventos.seed_item where removido_em is null and tabela = 'solicitacao_custo'))
+  + (select count(*) from eventos.custo_item x
+      where x.solicitacao_id in (select pk from eventos.seed_item where removido_em is null and tabela = 'solicitacao_custo')
+        and x.id not in (select pk from eventos.seed_item where removido_em is null and tabela = 'custo_item'))
+  + (select count(*) from eventos.deslocamento x
+      where x.solicitacao_id in (select pk from eventos.seed_item where removido_em is null and tabela = 'solicitacao_custo')
+        and x.id not in (select pk from eventos.seed_item where removido_em is null and tabela = 'deslocamento'))
   + (select count(*) from eventos.quarto_ocupante x
       where (x.convocacao_id in (select pk from eventos.seed_item where removido_em is null and tabela = 'convocacao')
           or x.quarto_id in (select pk from eventos.seed_item where removido_em is null and tabela = 'quarto'))
@@ -40,37 +49,39 @@ select (
           select 1 from eventos.seed_item s
            where s.removido_em is null and s.tabela = 'quarto_ocupante' and s.pk = x.quarto_id and s.pk2 = x.pessoa_id))
   + (select count(*) from eventos.hospedagem x
-      where x.pedido_id in (select pk from eventos.seed_item where removido_em is null and tabela = 'pedido_sdc'))
-)::int as n`;
+      where (x.pedido_id in (select pk from eventos.seed_item where removido_em is null and tabela = 'pedido_sdc')
+          or x.local_id in (select pk from eventos.seed_item where removido_em is null and tabela = 'local'))
+        and x.id not in (select pk from eventos.seed_item where removido_em is null and tabela = 'hospedagem'))
+  + (select count(*) from eventos.convocacao x
+      where (x.escala_id in (select pk from eventos.seed_item where removido_em is null and tabela = 'escala')
+          or x.carona_id in (select pk from eventos.seed_item where removido_em is null and tabela = 'carona'))
+        and x.id not in (select pk from eventos.seed_item where removido_em is null and tabela = 'convocacao'))
+  + (select count(*) from eventos.disponibilidade x
+      where x.enquete_id in (select pk from eventos.seed_item where removido_em is null and tabela = 'enquete')
+        and not exists (
+          select 1 from eventos.seed_item s
+           where s.removido_em is null and s.tabela = 'disponibilidade' and s.pk = x.evento_id and s.pk2 = x.pessoa_id))`;
 
-/** Apaga só ids do manifesto, na ordem reversa, e aborta com 55000 se a contagem ou um bloqueio não fechar. */
+const BLOQUEIO_DEPENDENTE = `select (${DEPENDENTES})::int as n`;
+
+/**
+ * Apaga só o que está no manifesto, dos filhos para os pais, e aborta com 55000 se a contagem ou um bloqueio não fechar.
+ * No fim devolve o status da escala do evento e a confirmação das vagas ao que eram, só onde a linha ainda está como o
+ * seed deixou: o que alguém mudou depois fica como está.
+ */
 const APAGAR = `
 do $limpeza$
 declare n bigint; c bigint; t text;
-        ordem text[] := array['mensagem','trecho_voo','pedido_sdc','quarto','hospedagem','voo_previsto','trilha_escala','convocacao'];
+        ordem text[] := array['mensagem','trecho_voo','quarto_ocupante','quarto','hospedagem','pedido_sdc','voo_previsto','disponibilidade',
+                              'enquete_evento','enquete','custo_item','deslocamento','solicitacao_custo','trilha_escala','convocacao','carona','escala','local'];
 begin
   select count(*) into n from eventos.registro_acao r
    where r.acao not like 'SEED_DEMO%'
-     and r.entidade_id in (select pk from eventos.seed_item where removido_em is null and tabela not in ('voo_previsto','quarto_ocupante'));
+     and r.entidade_id in (select pk from eventos.seed_item where removido_em is null and tabela not in ('voo_previsto','quarto_ocupante','disponibilidade','enquete_evento','evento','escala_confirmada'));
   if n > 0 then
     raise exception 'limpeza abortada: % linha(s) de registro_acao apontam para linhas do manifesto', n using errcode = '55000';
   end if;
-  select count(*) into n from eventos.mensagem x
-   where x.convocacao_id in (select pk from eventos.seed_item where removido_em is null and tabela = 'convocacao')
-     and x.id not in (select pk from eventos.seed_item where removido_em is null and tabela = 'mensagem');
-  select n + count(*) into n from eventos.presenca x
-   where x.convocacao_id in (select pk from eventos.seed_item where removido_em is null and tabela = 'convocacao');
-  select n + count(*) into n from eventos.pedido_sdc x
-   where x.convocacao_id in (select pk from eventos.seed_item where removido_em is null and tabela = 'convocacao')
-     and x.id not in (select pk from eventos.seed_item where removido_em is null and tabela = 'pedido_sdc');
-  select n + count(*) into n from eventos.solicitacao_custo x
-   where x.convocacao_id in (select pk from eventos.seed_item where removido_em is null and tabela = 'convocacao');
-  select n + count(*) into n from eventos.quarto_ocupante x
-   where (x.convocacao_id in (select pk from eventos.seed_item where removido_em is null and tabela = 'convocacao')
-       or x.quarto_id in (select pk from eventos.seed_item where removido_em is null and tabela = 'quarto'))
-     and not exists (select 1 from eventos.seed_item where removido_em is null and tabela = 'quarto_ocupante' and pk = x.quarto_id and pk2 = x.pessoa_id);
-  select n + count(*) into n from eventos.hospedagem x
-   where x.pedido_id in (select pk from eventos.seed_item where removido_em is null and tabela = 'pedido_sdc');
+  select (${DEPENDENTES}) into n;
   if n > 0 then
     raise exception 'limpeza abortada: % linha(s) fora do manifesto dependem de linhas do manifesto', n using errcode = '55000';
   end if;
@@ -78,6 +89,15 @@ begin
     if t = 'voo_previsto' then
       delete from eventos.voo_previsto v
        where (v.evento_id, v.pessoa_id) in (select pk, pk2 from eventos.seed_item where removido_em is null and tabela = 'voo_previsto');
+    elsif t = 'quarto_ocupante' then
+      delete from eventos.quarto_ocupante v
+       where (v.quarto_id, v.pessoa_id) in (select pk, pk2 from eventos.seed_item where removido_em is null and tabela = 'quarto_ocupante');
+    elsif t = 'disponibilidade' then
+      delete from eventos.disponibilidade v
+       where (v.evento_id, v.pessoa_id) in (select pk, pk2 from eventos.seed_item where removido_em is null and tabela = 'disponibilidade');
+    elsif t = 'enquete_evento' then
+      delete from eventos.enquete_evento v
+       where (v.enquete_id, v.evento_id) in (select pk, pk2 from eventos.seed_item where removido_em is null and tabela = 'enquete_evento');
     else
       execute format('delete from eventos.%I x where x.id in (select pk from eventos.seed_item where removido_em is null and tabela = %L)', t, t);
     end if;
@@ -87,11 +107,22 @@ begin
       raise exception 'limpeza abortada: % apagou % linhas, manifesto tem %', t, n, c using errcode = '55000';
     end if;
   end loop;
-  select count(*) into n from eventos.quarto_ocupante x
-   where exists (select 1 from eventos.seed_item where removido_em is null and tabela = 'quarto_ocupante' and pk = x.quarto_id and pk2 = x.pessoa_id);
-  if n > 0 then
-    raise exception 'limpeza abortada: ocupantes não saíram em cascata' using errcode = '55000';
-  end if;
+  update eventos.evento e
+     set status_escala = s.antes->>'status_escala',
+         aprovado_em = (s.antes->>'aprovado_em')::timestamptz,
+         aprovado_por = (s.antes->>'aprovado_por')::uuid
+    from eventos.seed_item s
+   where s.removido_em is null and s.tabela = 'evento' and s.pk = e.id
+     and e.status_escala = s.depois->>'status_escala'
+     and e.aprovado_em is not distinct from (s.depois->>'aprovado_em')::timestamptz
+     and e.aprovado_por is not distinct from (s.depois->>'aprovado_por')::uuid;
+  update eventos.escala e
+     set confirmada_em = (s.antes->>'confirmada_em')::timestamptz,
+         confirmada_por = (s.antes->>'confirmada_por')::uuid
+    from eventos.seed_item s
+   where s.removido_em is null and s.tabela = 'escala_confirmada' and s.pk = e.id
+     and e.confirmada_em is not distinct from (s.depois->>'confirmada_em')::timestamptz
+     and e.confirmada_por is not distinct from (s.depois->>'confirmada_por')::uuid;
 end
 $limpeza$`;
 

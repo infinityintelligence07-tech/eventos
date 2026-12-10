@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 
-export const VERSAO_DO_SEED = "demo-seed:v1";
+export const VERSAO_DO_SEED = "demo-seed:v2";
 export const OPERADOR = "DevOps agent";
 export const ACAO_EXECUTADO = "SEED_DEMO_EXECUTADO";
 export const ACAO_LIMPO = "SEED_DEMO_LIMPO";
@@ -51,6 +51,9 @@ export function dadosDaExecucao(entrada: {
   registroUsuarioRecente?: number;
   /** O mesmo uuid do COMMENT ON ROLE. */
   ator?: string;
+  /** A "data de hoje" da demonstração e o começo do histórico (instantes ISO). */
+  hojeDaDemo?: string;
+  desdeDaDemo?: string;
 }): Record<string, unknown> {
   const base = {
     versao: VERSAO_DO_SEED,
@@ -62,6 +65,8 @@ export function dadosDaExecucao(entrada: {
     ...sessao(entrada.contexto),
     pessoas_com_iam: entrada.pessoasComIam ?? null,
     ator: entrada.ator ?? null,
+    hoje_da_demo: entrada.hojeDaDemo ?? null,
+    desde_da_demo: entrada.desdeDaDemo ?? null,
   };
   if (!entrada.aceite) return base;
   const testes: Record<string, unknown> = {};

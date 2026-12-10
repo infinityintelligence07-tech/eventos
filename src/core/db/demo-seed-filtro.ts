@@ -31,7 +31,12 @@ export function predicadoEventoForaDoSeed(eventoId: SQL): SQL {
       union
       select s.pk as evento_id
         from eventos.seed_item s
-       where s.tabela = 'voo_previsto' and s.removido_em is null
+       where s.tabela in ('voo_previsto', 'evento') and s.removido_em is null
+      union
+      select e.evento_id
+        from eventos.seed_item s
+        join eventos.escala e on s.tabela in ('escala', 'escala_confirmada') and e.id = s.pk
+       where s.removido_em is null
     ) m
     where m.evento_id = ${eventoId}
   )`;

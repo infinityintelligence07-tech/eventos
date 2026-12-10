@@ -60,6 +60,24 @@
 13. **Rolagem das datas** = limpar + semear de novo, com datas relativas ao novo agora. A idempotência (`ON CONFLICT DO NOTHING`) vale para o mesmo conjunto de alvos; a janela anda com `now()`.
 14. **Bytes da 0030 neste PR:** SQL `a37052ac2e99d1a046ea809388990b42ae3ca67ac4586d9407e80149e8c2c476`, down `dc4b04bc51b287fa2c701717bced88acdc046f82c3c5cddd5d658b115df3c21a`. Decisão do usuário: "Autorizo o GRANT só de contagem em core e sensivel junto com a 0030, com .down". O arquivo do GH é aplicado pelo DevOps na janela, fora deste repositório. O setup só de teste fica em `src/test/fixtures/precheck-do-seed.sql`.
 
+## Emenda de 2026-12-10 — seed completo (v2, migration 0031)
+
+A primeira execução (10/12, 147 linhas) seguiu as decisões 2 e 3 e não atendeu. O usuário respondeu: "Entendeu errado. O que eu preciso é que preencha tudo como se o time já estivesse existindo. Então precisa criar escala, colocar gente, já tem nomes aí fictícios no banco, então use eles" e "Como se hoje fosse 27 de julho de 2027, tem todo o histórico desde [...] 15 de dezembro de 26". Esta emenda troca as decisões 2, 3 e 13. As demais continuam.
+
+- **Decisão 2 (nova).** O seed monta a operação inteira dos eventos entre `desde` e o horizonte de cada tipo, vistos de `hoje`:
+  - Vagas: usa as escalas que o evento já tem; onde não há, cria escalas com `origem = 'MANUAL'` (a sincronização nunca toca nelas) com a equipe padrão do tipo.
+  - Equipe: pessoas que já existem em `eventos.pessoa_evento`, com a função habilitada e livres naqueles dias. Nada em `core.*`.
+  - Fluxo: convocações aceitas (e algumas recusadas ou canceladas), trilhas com e sem voo, copies de escalação com o texto e o hash que o próprio motor de copy gera (a tela mostra "Enviada"), voo previsto, pedidos de voo em todos os estados com trechos, hospedagem com hotel fictício, quartos e ocupantes, caronas, enquetes mensais de disponibilidade com respostas e solicitações de custo calculadas pelas regras de custo vigentes, com auditoria e pagamento.
+  - Fica de fora o evento que já tem convocação, trilha, pedido, hospedagem, carona, voo previsto ou custo que não é do seed.
+- **UPDATE, só dois, e reversíveis.** `evento (status_escala, aprovado_em, aprovado_por)` e `escala (confirmada_em, confirmada_por)`. Cada alteração entra no manifesto com `antes` e `depois` (colunas novas de `seed_item`); a política de UPDATE só vale para a linha com item vivo no manifesto. A limpeza devolve o `antes` onde a linha ainda é igual ao `depois`; o que alguém mudou depois fica como está.
+- **Decisão 3 (nova).** O manifesto passa a aceitar também `escala`, `local`, `carona`, `solicitacao_custo`, `custo_item`, `deslocamento`, `enquete`, `enquete_evento`, `disponibilidade`, `evento` e `escala_confirmada`. O papel `app_eventos_seed` ganha INSERT/DELETE nessas tabelas pelas mesmas regras (id UUIDv5 ou chave natural no manifesto), com duas políticas restritivas: escala só `MANUAL`; local só hotel de origem `EVENTOS` sem endereço do IAM Control. Ganha leitura de `funcao`, `pessoa_funcao`, `pessoa_veiculo`, `configuracao`, `hospedagem_pessoa` e `regra_custo`. Continua sem acesso a `core.*`. Volume medido num banco com 800 eventos e 137 pessoas: cerca de 13,8 mil linhas, 2 s para gravar e 0,5 s para limpar.
+- **Decisão 13 (nova).** As datas da demonstração são parâmetros: `--hoje=AAAA-MM-DD` e `--desde=AAAA-MM-DD` (sem eles, o relógio do banco e seis meses antes). `--trocar` tira a demonstração anterior e grava a nova na mesma conexão. A auditoria grava `hoje_da_demo`, `desde_da_demo` e a versão `demo-seed:v2`.
+- **Filtros (decisão 9).** O evento alterado pelo seed e a escala criada ou confirmada por ele também contam como "do seed" para avisos-do-dia e exceções do evento.
+- **Não é semeado:** presença, avisos do sino e histórico de ações (`registro_acao`).
+- **Relógio.** O programa não tem relógio central, e a sincronização de turmas reescreve início, fim e status do evento a partir da data real. O seed não muda isso: vistos de dezembro de 2026, os eventos de 2027 aparecem como futuros, já com escala comunicada, voo emitido e custo pago. Mostrar "hoje = 27/07/2027" na tela pede uma data simulada no programa, decisão à parte.
+- **Risco a mais.** A demonstração agora cobre quase todos os eventos. Qualquer ação do time sobre um item dela grava `registro_acao` naquela linha e trava a limpeza (decisão 11); a volta passa a ser o snapshot.
+- **Migration.** `0031_seed-demo-completo` (expand) e o down dela, que recusa se houver item vivo das tabelas novas. Entra antes da M2 (down da 0030) na ordem de remoção do go-live.
+
 ## Alternativas
 
 | Opção | Prós | Contras |
@@ -97,3 +115,4 @@
 - 2026-12-08 17:06, segundo o gerente: o plano do Dados passa a ser a base: nenhum UPDATE em evento, sem presenca, 9 tabelas, ator da auditoria = core.usuario do dono com o operador em `dados`.
 - 2026-12-08, segundo o gerente: aceito (opção 1), com reuso das pessoas existentes, presenca fora e abort por histórico SISTEMA como fail-closed correto. Aplicação **PENDENTE** do OK explícito do usuário.
 - 2026-12-09: leitura só de contagens no iam-pessoas: `sensivel` 0, `pessoas_com_iam` 136, 19 mensagens `ENVIADA`, 255 ações de `USUARIO` em 30 dias (5 usuários, a última em 08/12). O gate recusaria o seed. Perguntado se eram teste ou uso de verdade, o usuário respondeu: "São testes". Entra a opção B. Nada foi gravado no banco.
+- 2026-12-10: primeira janela executada (147 linhas). O usuário pediu o painel inteiro preenchido, visto de 27/07/2027 com histórico desde 15/12/2026. Entra a emenda do seed completo (v2, migration 0031).

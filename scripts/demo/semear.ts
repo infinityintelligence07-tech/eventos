@@ -1,5 +1,6 @@
 import { aceiteDaExecucao, aceiteDosArgumentos, type AlvoDoComando, RecusaDaGuarda } from "@/modules/demo-seed";
 
+import { limparNoBanco } from "./aplicar-limpeza";
 import { semearNoBanco, type ResultadoDoSeed } from "./aplicar-seed";
 import { lerPrecheck, RecusaDaPremissa } from "./precheck";
 import { conectar, exigirAtorDoPapel, type OpcoesDeConexao, registrarRecusa, semSegredo } from "./sessao";
@@ -11,9 +12,18 @@ export type OpcoesDoSeed = OpcoesDeConexao & {
   /** Opção B: contagens exatas de teste. Só valem junto de `aceitarPessoasIam`. */
   aceitarMensagensEnviadas?: number;
   aceitarRegistroUsuario?: number;
+  /** A "data de hoje" da demonstração (AAAA-MM-DD). Sem ela, vale o relógio do banco. */
+  hoje?: string;
+  /** Dia em que o histórico começa (AAAA-MM-DD). Sem ele, seis meses antes de `hoje`. */
+  desde?: string;
+  /** Troca a demonstração: antes de gravar, tira a anterior (a mesma limpeza do `demo:limpar --aplicar`), na mesma conexão. */
+  trocar?: boolean;
 };
 
-export async function semearDemo(opcoes: OpcoesDoSeed): Promise<ResultadoDoSeed> {
+/** `removidosAntes` só vem quando a execução trocou a demonstração (`trocar`). */
+export type ResultadoDaExecucao = ResultadoDoSeed & { removidosAntes?: number };
+
+export async function semearDemo(opcoes: OpcoesDoSeed): Promise<ResultadoDaExecucao> {
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(opcoes.atorUsuarioId)) {
     registrarRecusa("ator-invalido");
     throw new Error("ator ausente ou inválido: passe --ator com o core.usuario do dono");
@@ -31,8 +41,11 @@ export async function semearDemo(opcoes: OpcoesDoSeed): Promise<ResultadoDoSeed>
   }
   try {
     await exigirAtorDoPapel(sessao.cliente, opcoes.atorUsuarioId);
+    // A limpeza fecha a transação dela antes de o seed começar: se ela parar num bloqueio, nada novo é gravado.
+    const limpeza = opcoes.trocar ? await limparNoBanco(sessao.cliente, opcoes.atorUsuarioId, sessao.contexto) : null;
     const precheck = await lerPrecheck(sessao.cliente, aceite);
-    return await semearNoBanco(sessao.cliente, opcoes.atorUsuarioId, precheck, sessao.contexto, aceite);
+    const resultado = await semearNoBanco(sessao.cliente, opcoes.atorUsuarioId, precheck, sessao.contexto, aceite, { hoje: opcoes.hoje, desde: opcoes.desde });
+    return limpeza ? { ...resultado, removidosAntes: limpeza.removidos } : resultado;
   } catch (erro) {
     if (erro instanceof RecusaDaPremissa) registrarRecusa("premissa");
     throw erro;
@@ -78,7 +91,11 @@ async function main(): Promise<number> {
       aprovacao: aceite?.aprovacao,
       aceitarMensagensEnviadas: aceite?.mensagensEnviadas,
       aceitarRegistroUsuario: aceite?.registroUsuario,
+      hoje: argumento(argv, "--hoje"),
+      desde: argumento(argv, "--desde"),
+      trocar: argv.includes("--trocar"),
     });
+    if (resultado.removidosAntes !== undefined) console.log(`limpeza removidos=${resultado.removidosAntes}`);
     console.log(`execucao=${resultado.execucao} inseridos=${resultado.inseridos} auditoria=${resultado.auditoria ? "sim" : "nao"}`);
     for (const [tabela, n] of Object.entries(resultado.contagens).sort(([a], [b]) => a.localeCompare(b))) console.log(`  ${tabela}=${n}`);
     return 0;

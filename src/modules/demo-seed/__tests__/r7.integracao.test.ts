@@ -43,7 +43,7 @@ describe.skipIf(!TEST_DATABASE_URL)("R7: sync de turma casada com evento semeado
     ((await banco.sql(
       `select count(*)::int as n from eventos.registro_acao r
         where r.acao not like 'SEED_DEMO%'
-          and r.entidade_id in (select pk from eventos.seed_item where removido_em is null and tabela not in ('voo_previsto', 'quarto_ocupante'))`,
+          and r.entidade_id in (select pk from eventos.seed_item where removido_em is null and tabela not in ('voo_previsto', 'quarto_ocupante', 'disponibilidade', 'enquete_evento', 'evento', 'escala_confirmada'))`,
     )) as { n: number }[])[0]!.n;
 
   beforeAll(async () => {

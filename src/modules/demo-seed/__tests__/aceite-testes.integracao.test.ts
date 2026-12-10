@@ -63,6 +63,17 @@ describe.skipIf(!TEST_DATABASE_URL)("opção B: contagens exatas de mensagem env
        values ($1, (now() + interval '3 days')::date, '08:00', '18:00', 12, 'ABERTA') returning id`,
       [evento.id],
     );
+    // O evento acima recebe uma convocação de verdade e fica fora do seed; este, vazio, é o que o seed preenche.
+    const vazio = await um(
+      `insert into eventos.evento (nome, codigo, inicio, fim, status)
+       values ('Futuro vazio', 'TST002', now() + interval '5 days', now() + interval '6 days', 'PLANEJADO')
+       returning id`,
+    );
+    await teste.sql(
+      `insert into eventos.escala (evento_id, data, hora_inicio, hora_fim, quantidade_vagas, status)
+       values ($1, (now() + interval '5 days')::date, '08:00', '18:00', 6, 'ABERTA')`,
+      [vazio.id],
+    );
     const pessoa = await um("select pessoa_id as id from eventos.pessoa_evento order by pessoa_id limit 1");
     const convocacao = await um(`insert into eventos.convocacao (escala_id, pessoa_id, status) values ($1, $2, 'ACEITA') returning id`, [
       escala.id,
