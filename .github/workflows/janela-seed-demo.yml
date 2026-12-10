@@ -616,17 +616,29 @@ jobs:
           set +e
           # --trocar: na mesma conexão, tira a demonstração anterior (a limpeza do demo:limpar) e grava a completa.
           # Se a limpeza parar num bloqueio, nada novo é gravado.
-          npm run --silent demo:semear -- \
-            --alvo=producao \
-            --ref="${ref}" \
-            --ator="${ator}" \
-            --aceitar-pessoas-iam="${PESSOAS_IAM}" \
-            ${opcao_b[@]+"${opcao_b[@]}"} \
-            ${datas[@]+"${datas[@]}"} \
-            --trocar \
-            --aprovacao="${APROVACAO}" \
-            >"${bruto}" 2>&1
-          codigo=$?
+          # O pooler do Supabase guarda a senha do papel da execução anterior e recusa a nova (28P01) até reler
+          # o banco, o que ele só faz depois de uma tentativa recusada (runs 48600236977 e 48606467601). A recusa
+          # acontece antes de qualquer comando, então repetir é seguro: até 6 tentativas, com 20 s entre elas.
+          tentativa=1
+          while :; do
+            npm run --silent demo:semear -- \
+              --alvo=producao \
+              --ref="${ref}" \
+              --ator="${ator}" \
+              --aceitar-pessoas-iam="${PESSOAS_IAM}" \
+              ${opcao_b[@]+"${opcao_b[@]}"} \
+              ${datas[@]+"${datas[@]}"} \
+              --trocar \
+              --aprovacao="${APROVACAO}" \
+              >"${bruto}" 2>&1
+            codigo=$?
+            if [ "${codigo}" -eq 0 ] || [ "${tentativa}" -ge 6 ] || ! grep -q '(SQLSTATE 28P01)$' "${bruto}"; then
+              break
+            fi
+            echo "conexão recusada pelo pooler (28P01), tentativa ${tentativa}. Nova tentativa em 20 s."
+            tentativa=$((tentativa + 1))
+            sleep 20
+          done
           set -e
           : > "${RUNNER_TEMP}/semear.out"
           suprimidas=0
