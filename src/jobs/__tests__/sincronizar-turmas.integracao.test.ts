@@ -109,8 +109,8 @@ describe.skipIf(!TEST_DATABASE_URL)("sincronização de turmas no Postgres (GH +
       local_nome: "Centro de Convenções Vasco Vasques",
       local_uf: "AM",
     });
-    // Pai/mãe espera o número de pessoas na fila.
-    expect(await quantidades(501)).toEqual({ LIDER: 12, DJ: 1, SOCIAL_MEDIA: 1, FOTOGRAFO: 1, CAMARIM: 1 });
+    // Fila vazia vale metade do público: pai/mãe sai de 150 na fila.
+    expect(await quantidades(501)).toEqual({ LIDER: 12, PAI_MAE: 10, DJ: 1, SOCIAL_MEDIA: 1, FOTOGRAFO: 1, CAMARIM: 1 });
     expect((await vagas(501))[0]).toMatchObject({
       data: "2026-12-12",
       hora_inicio: HORARIO_PADRAO.inicio,
@@ -129,7 +129,7 @@ describe.skipIf(!TEST_DATABASE_URL)("sincronização de turmas no Postgres (GH +
     expect(depois.sincronizado_em).not.toBe(antes.sincronizado_em);
     expect(resumo.vagas.SEM_MUDANCA).toBe(1);
     expect(await banco.sql(`select count(*)::int as n from eventos.local`)).toEqual([{ n: 1 }]);
-    expect(Object.keys(await quantidades(501))).toHaveLength(5);
+    expect(Object.keys(await quantidades(501))).toHaveLength(6);
   });
 
   it("confirmados novos são gravados sem renovar a versão; mudança de data renova", async () => {

@@ -1,6 +1,6 @@
 import { type LinhaDaRegra, planejarVagas, type PlanoVagas, planoVazio } from "../domain/plano-vagas";
 import { contextoDasVagas } from "../domain/funcoes-habilitadas";
-import { calcularVagas, type ConvocacaoContavel, escaladosDe, type Pendencia, RegraVagasInvalidaError, type Vaga } from "../domain/vagas";
+import { calcularVagas, type ConvocacaoContavel, dadosParaVagas, escaladosDe, type Pendencia, RegraVagasInvalidaError, type Vaga } from "../domain/vagas";
 
 // Gera (ou recalcula) as vagas da escala de um evento a partir da regra do tipo.
 // Só cria vagas, sem pessoas: a escala fica em RASCUNHO para o time completar.
@@ -59,10 +59,7 @@ export async function gerarVagasDoEvento(repositorio: RepositorioVagas, eventoId
     try {
       resultado = calcularVagas(
         evento.regraVagas,
-        {
-          expectativa_publico: evento.expectativaPublico,
-          pessoas_na_fila: evento.pessoasNaFila,
-        },
+        dadosParaVagas(evento),
         escaladosDe(evento.convocacoes),
         contextoDasVagas(evento),
       );

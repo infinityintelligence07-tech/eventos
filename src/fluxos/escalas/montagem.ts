@@ -5,6 +5,7 @@ import {
   convocacaoAtiva,
   contextoDasVagas,
   criarConsultaDaEscala,
+  dadosParaVagas,
   funcoesParaAdicionar,
   descreverLinha,
   distanciaKm,
@@ -93,7 +94,7 @@ export async function carregarMontagem(eventoId: string): Promise<MontagemDaEsca
   const nomeDaFuncao = (codigo: string) => nomes.get(codigo) ?? codigo;
   const resumo = resumoDaMontagem(
     evento.regraVagas,
-    { expectativa_publico: evento.expectativaPublico, pessoas_na_fila: evento.pessoasNaFila },
+    dadosParaVagas(evento),
     linhasDaTela,
     nomeDaFuncao,
     contextoDasVagas(evento),

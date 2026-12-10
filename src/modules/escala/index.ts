@@ -1,5 +1,7 @@
 export {
   calcularVagas,
+  dadosParaVagas,
+  filaPresumida,
   compilarRegraVagas,
   contarApoioEscalado,
   type ConvocacaoContavel,

@@ -2,6 +2,7 @@ import { EscalaMudouError, type StatusEscala } from "../domain/convite";
 import { EnvioBloqueadoError, EscalaTravadaError, NaoEncontradoError, TransicaoInvalidaError } from "../domain/erros";
 import { contextoDasVagas } from "../domain/funcoes-habilitadas";
 import { resumoDaMontagem } from "../domain/montagem";
+import { dadosParaVagas } from "../domain/vagas";
 import { ordenarLinhasDaEscala } from "../domain/ordem-das-funcoes";
 import { type AcaoDaEscala, acaoRegistrada, eventoEncerrado, transicaoDaEscala } from "../domain/status-escala";
 import {
@@ -217,7 +218,7 @@ async function conferirAntesDeEnviar(repo: RepositorioMontagem, evento: EventoTr
   const linhas = ordenarLinhasDaEscala(await repo.linhasDoEvento(evento.id));
   const resumo = resumoDaMontagem(
     evento.regraVagas,
-    { expectativa_publico: evento.expectativaPublico, pessoas_na_fila: evento.pessoasNaFila },
+    dadosParaVagas(evento),
     linhas,
     (codigo) => linhas.find((linha) => linha.funcao === codigo)?.nomeDaFuncao ?? codigo,
     contextoDasVagas(evento),

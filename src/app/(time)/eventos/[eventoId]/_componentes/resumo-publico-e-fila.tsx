@@ -22,6 +22,7 @@ export function PublicoEFila({
   pessoasNaFila,
   publicoOrigem,
   usaFila,
+  filaPresumida,
   mostraTreinador,
   vagasTreinador,
   editavel,
@@ -33,6 +34,8 @@ export function PublicoEFila({
   pessoasNaFila: number | null;
   publicoOrigem: string | null;
   usaFila: boolean;
+  /** Metade do público: vale enquanto o campo da fila está vazio. */
+  filaPresumida: number | null;
   /** O tipo contém TREINADOR. Desligado, o campo não entra no formulário e o valor gravado fica. */
   mostraTreinador: boolean;
   vagasTreinador: number | null;
@@ -86,7 +89,7 @@ export function PublicoEFila({
         {usaFila && (
           <div>
             <dt className="text-[12px] text-[var(--ds-label-2)]">Pessoas na fila</dt>
-            <dd className="tabular-nums">{pessoasNaFila ?? "Não informada"}</dd>
+            <dd className="tabular-nums">{pessoasNaFila ?? (filaPresumida === null ? "Não informada" : `${filaPresumida} (metade do público)`)}</dd>
           </div>
         )}
         {mostraTreinador && (
@@ -125,7 +128,11 @@ export function PublicoEFila({
             onBlur={salvarSeMudou}
             onKeyDown={salvarComEnter}
             erros={erros.pessoasNaFila}
-            ajuda="Usada para calcular as vagas das funções que dependem da fila."
+            ajuda={
+              filaPresumida === null
+                ? "Vazio, o sistema usa metade do público. Informe a expectativa de público."
+                : `Vazio, o sistema usa metade do público (${filaPresumida}). Digite só se o número for outro.`
+            }
           />
         </div>
       )}

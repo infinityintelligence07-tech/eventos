@@ -3,6 +3,8 @@ import {
   andamentoDoEvento,
   contextoDasVagas,
   criarConsultaDaEscala,
+  dadosParaVagas,
+  filaPresumida,
   criarRepositorioVagas,
   type Etapa,
   gerarVagasDoEvento,
@@ -26,6 +28,8 @@ const FORMATO_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 export type ResumoDoEvento = {
   evento: EventoDoResumo;
   usaFila: boolean;
+  /** Metade do público: o que o cálculo usa enquanto a fila do evento está vazia. */
+  filaPresumida: number | null;
   vagas: ResumoDaMontagem;
   andamento: Etapa[];
   proximoPasso: ProximoPasso;
@@ -50,7 +54,7 @@ export async function carregarResumoDoEvento(eventoId: string): Promise<ResumoDo
   const nomes = new Map(funcoes.map((funcao) => [funcao.codigo, funcao.nome]));
   const vagas = resumoDaMontagem(
     daMontagem.regraVagas,
-    { expectativa_publico: evento.expectativaPublico, pessoas_na_fila: evento.pessoasNaFila },
+    dadosParaVagas(evento),
     ordenarLinhasDaEscala(linhas),
     (codigo) => nomes.get(codigo) ?? codigo,
     contextoDasVagas(daMontagem),
@@ -58,6 +62,7 @@ export async function carregarResumoDoEvento(eventoId: string): Promise<ResumoDo
   return {
     evento,
     usaFila: usaFila(evento.tipoSigla, evento.regraPedeFila),
+    filaPresumida: filaPresumida(evento.expectativaPublico),
     vagas,
     andamento: andamentoDoEvento(evento.statusEscala, vagas, evento.aprovadoEm ? diaEMes(evento.aprovadoEm) : null),
     proximoPasso: proximoPasso(evento.statusEscala),
