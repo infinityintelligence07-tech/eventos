@@ -106,7 +106,8 @@ describe.skipIf(!TEST_DATABASE_URL)("fluxos da escala no banco", () => {
   it("Resumo: informar a fila grava e gera as vagas; versão velha é recusada", async () => {
     const resumo = (await carregarResumoDoEvento(eventoId))!;
     expect(resumo.usaFila).toBe(true);
-    expect(resumo.vagas.pendencias.map((pendencia) => pendencia.motivo)).toEqual(["DIGITAR", "FALTA_FILA"]);
+    // Fila vazia vale metade do público: só o Staff digitado fica pendente.
+    expect(resumo.vagas.pendencias.map((pendencia) => pendencia.motivo)).toEqual(["DIGITAR"]);
 
     await expect(salvarDadosDoEvento({ eventoId, expectativaPublico: 180, pessoasNaFila: 90, atualizadoEm: resumo.evento.atualizadoEm }, quem().ator, agora)).resolves.toEqual({
       vagas: "GERADA",
