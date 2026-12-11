@@ -1,5 +1,7 @@
 import { Client, type ClientBase, types } from "pg";
 
+import { colunasParaLer, listaDoSelect, mascararLinha } from "@/core/db/copia-segura";
+
 // Copia da produção os cadastros e o calendário. A origem é aberta só para leitura:
 // transação READ ONLY conferida antes da primeira consulta e apenas SELECT/SHOW passam.
 
@@ -56,11 +58,6 @@ async function colunasDe(cliente: ClientBase, t: Tabela): Promise<string[]> {
 }
 
 export async function lerProducao(urlOrigem: string, colunasLocais: Map<string, string[]>): Promise<Copia> {
-  const destino = new URL(urlOrigem);
-  if (["localhost", "127.0.0.1", "::1"].includes(destino.hostname) && destino.port === "55432") {
-    throw new Error("A origem aponta para o próprio banco local. Use a DATABASE_URL da produção (ou ORIGEM_DATABASE_URL).");
-  }
-
   const origem = new Client({ connectionString: urlOrigem, application_name: "eventos-banco-local (leitura)", types: tiposTextuais });
   const ler = async (texto: string, params: unknown[] = []) => {
     if (!/^\s*(SELECT|SHOW)\b/i.test(texto)) throw new Error("Só SELECT/SHOW na origem.");
@@ -73,28 +70,24 @@ export async function lerProducao(urlOrigem: string, colunasLocais: Map<string, 
     const somenteLeitura = (await ler("SHOW transaction_read_only")).rows[0]?.transaction_read_only;
     if (somenteLeitura !== "on") throw new Error("A conexão de origem não ficou somente leitura. Abortado.");
 
-    // O certo é ler com o papel app_eventos_copia (só SELECT nas tabelas copiadas, doc 09 §6). Outro papel ainda
-    // funciona (compatibilidade), mas com mais privilégio do que a cópia precisa.
+    // Antes de qualquer SELECT nas tabelas copiadas. Outro papel tem mais privilégio do que a cópia precisa.
     const papel = (await ler("SELECT current_user AS papel")).rows[0]?.papel as string | undefined;
     if (papel !== PAPEL_DA_COPIA) {
-      console.warn(
-        `  AVISO: a origem não usa o papel ${PAPEL_DA_COPIA} (usa ${papel === "postgres" ? "postgres, dono do banco" : "outro papel"}). ` +
-          `Defina ORIGEM_DATABASE_URL com o ${PAPEL_DA_COPIA}; a leitura segue em transação somente leitura.`,
-      );
+      throw new Error("Recusado: a origem não está no papel app_eventos_copia. Nenhum dado foi lido.");
     }
 
     const copia: Copia = [];
     for (const tabela of TABELAS_COPIADAS) {
-      const naOrigem = new Set(await colunasDe(origem, tabela));
+      const chave = `${tabela.schema}.${tabela.nome}`;
+      const naOrigem = await colunasDe(origem, tabela);
       const locais = colunasLocais.get(nomeQualificado(tabela)) ?? [];
-      const colunas = locais.filter((c) => naOrigem.has(c));
-      const faltando = locais.filter((c) => !naOrigem.has(c));
-      if (faltando.length > 0) {
-        console.log(`  ${nomeQualificado(tabela)}: ${faltando.join(", ")} ainda não existe(m) na produção; fica(m) com o padrão local.`);
+      // Lista fechada: coluna que não está na decisão (nem para copiar, nem para mascarar) interrompe a cópia.
+      const { ler: colunas, faltandoNaOrigem } = colunasParaLer(chave, naOrigem, locais);
+      if (faltandoNaOrigem.length > 0) {
+        console.log(`  ${nomeQualificado(tabela)}: ${faltandoNaOrigem.join(", ")} ainda não existe(m) na produção; fica(m) com o padrão local.`);
       }
-      const lista = colunas.map((c) => `"${c}"`).join(", ");
-      const r = await ler(`SELECT ${lista} FROM ${nomeQualificado(tabela)} ORDER BY "id"`);
-      copia.push({ tabela, colunas, linhas: r.rows });
+      const r = await ler(`SELECT ${listaDoSelect(colunas)} FROM ${nomeQualificado(tabela)} ORDER BY "id"`);
+      copia.push({ tabela, colunas, linhas: r.rows.map((linha) => mascararLinha(chave, linha)) });
     }
     return copia;
   } finally {

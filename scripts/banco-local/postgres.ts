@@ -80,18 +80,36 @@ function criarCluster(): CredenciaisLocais {
   return credenciais;
 }
 
+function marcarServidorLocal(credenciais: CredenciaisLocais): void {
+  const ambiente = { ...process.env };
+  for (const chave of Object.keys(ambiente)) {
+    if (chave.startsWith("PG") && chave !== "PG_BIN") delete ambiente[chave];
+  }
+  ambiente.PGPASSWORD = credenciais.postgres;
+  const r = spawnSync(path.join(BIN, "psql"), [
+    "-h", HOST_LOCAL, "-p", String(PORTA), "-U", "postgres", "-d", "postgres", "-v", "ON_ERROR_STOP=1",
+    "-c", "ALTER DATABASE postgres SET eventos.ambiente = 'local'",
+  ], { encoding: "utf8", env: ambiente });
+  if ((r.status ?? 1) !== 0) {
+    throw new Error("Não consegui gravar eventos.ambiente='local' no banco postgres do cluster local.");
+  }
+}
+
 /** Cria o cluster (se não existir ou se for o antigo, sem senha) e sobe o Postgres (se estiver parado). */
 export function garantirPostgres(): CredenciaisLocais {
   const existentes = existsSync(path.join(DADOS, "PG_VERSION")) ? lerCredenciaisLocais() : null;
   const credenciais = existentes ?? criarCluster();
+  const criadoAgora = existentes === null;
   chmodSync(PASTA, 0o700);
 
-  if (rodando()) return credenciais;
-  console.log(`Subindo Postgres local em ${HOST_LOCAL}:${PORTA} ...`);
-  const inicio = executar("pg_ctl", ["-D", DADOS, "-l", LOG, "-w", "start"]);
-  if (inicio.codigo !== 0) {
-    throw new Error(`pg_ctl start falhou (porta ${PORTA} ocupada?):\n${inicio.saida}\n${finalDoLog()}`);
+  if (!rodando()) {
+    console.log(`Subindo Postgres local em ${HOST_LOCAL}:${PORTA} ...`);
+    const inicio = executar("pg_ctl", ["-D", DADOS, "-l", LOG, "-w", "start"]);
+    if (inicio.codigo !== 0) {
+      throw new Error(`pg_ctl start falhou (porta ${PORTA} ocupada?):\n${inicio.saida}\n${finalDoLog()}`);
+    }
   }
+  if (criadoAgora) marcarServidorLocal(credenciais);
   return credenciais;
 }
 

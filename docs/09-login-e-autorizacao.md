@@ -589,7 +589,7 @@ precisar ser anulável para ações de usuário (ver `origem` em §7.1).
 | `registro_acao` | `dados` com nome de campo, não valor, quando o valor é pessoal (§7.1). Comentário livre só onde o usuário digita (devolução, motivo). |
 | Dado sensível do GH | O Eventos não lê `sensivel` (sem grant, §6). CPF/PIX/endereço continuam fora. |
 | Sessão | Cookies `httpOnly`; nenhum cliente Supabase no navegador; páginas só mandam ao navegador o que a tela mostra. |
-| Banco local (B2) | `initdb` com `--auth=scram-sha-256` e senha gerada em `.banco-local/` (fora do Git, já no `.gitignore`), `listen_addresses = '127.0.0.1'`. A cópia da produção traz só as 8 tabelas sem dado pessoal (`core.polo` + `eventos`); as pessoas são fictícias. Entra em `scripts/banco-local`. |
+| Banco local (B2) | `initdb` com `--auth=scram-sha-256` e senha gerada em `.banco-local/` (fora do Git, já no `.gitignore`), `listen_addresses = '127.0.0.1'`. A cópia lê só `ORIGEM_DATABASE_URL` (papel `app_eventos_copia`) e traz as 8 tabelas (`core.polo` + `eventos`); texto livre, endereço e identificador de pessoa saem mascarados, e as pessoas da semente são fictícias. `.banco-local/` e `eventos_teste` se apagam em 30 dias. Entra em `scripts/banco-local`. |
 | Direitos do titular | Procedimento (runbook) de eliminação da opção A (§8) e de "o que o Eventos guarda sobre a pessoa" (consulta por `pessoa_id`), a ser escrito quando a decisão de §8 sair. |
 
 ### 9.2 O que é decisão ou documento do usuário

@@ -62,6 +62,22 @@ async function ajustarCadastrosCopiados(db: Executor): Promise<void> {
   );
 }
 
+/**
+ * Polos fictícios dos códigos que a semente já usa (`CIDADES`). Só o modo sem cópia chama isto:
+ * sem a produção não há polo, e a semente das pessoas recusa seguir. Não inventa calendário.
+ */
+export async function garantirPolosFicticios(db: Executor): Promise<void> {
+  const existentes = await db.query<{ n: string }>("SELECT count(*) AS n FROM core.polo");
+  if (Number(existentes.rows[0]?.n ?? 0) > 0) return;
+  const codigos = Object.keys(CIDADES);
+  for (const [indice, codigo] of codigos.entries()) {
+    const cidade = CIDADES[codigo];
+    if (!cidade) throw new Error(`Polo fictício sem cidade para ${codigo}.`);
+    const id = `c10a0000-0000-7000-8000-${String(indice + 1).padStart(12, "0")}`;
+    await db.query(`INSERT INTO core.polo (id, codigo, nome, ativo) VALUES ($1, $2, $3, true)`, [id, codigo, cidade.nome]);
+  }
+}
+
 export async function semear({ sql: db, drizzle }: Banco): Promise<void> {
   await ajustarCadastrosCopiados(db);
   const aleatorio = gerador(20261028);

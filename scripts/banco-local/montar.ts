@@ -3,11 +3,23 @@
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Client } from "pg";
 
+import { afirmarCopiaPermitida, exigirNomeDeBanco, limparAmbienteDoPostgres, marcadorGravadoAceito, MENSAGEM_DO_MARCADOR, origemComparavel, pontoPublico, type PontoPublico } from "@/core/db/copia-segura";
 import { criarDb, schema } from "@/core/db/database";
 import { aplicarEstrutura, aplicarNascimentoEFotoDeTeste } from "@/test/banco";
 
 import { colunasLocais, gravarCopia, lerProducao } from "./copiar-producao";
-import { semear, USUARIOS_LOCAIS } from "./semear";
+import {
+  descartarNovoSeForNosso,
+  exigirMarcadorDoServidor,
+  exigirSemPapeisDeSupabase,
+  executarComIdentificador,
+  gravarMarcadorDoBanco,
+  lerMarcadorDoCatalogo,
+  recusarSeMesmoCluster,
+  revalidarDestino,
+  revalidarNovo,
+} from "./guarda-do-servidor";
+import { garantirPolosFicticios, semear, USUARIOS_LOCAIS } from "./semear";
 
 const TABELAS_RESUMO = [
   "core.polo", "core.usuario", "core.pessoa", "core.vinculo",
@@ -39,18 +51,15 @@ const RESUMOS: { titulo: string; sql: string }[] = [
     titulo: "Custos (auditoria/exceção)",
     sql: "SELECT protocolo || ' ' || status_auditoria || '/' || nivel_excecao AS item FROM eventos.solicitacao_custo ORDER BY protocolo",
   },
-  { titulo: "Marcador eventos.ambiente", sql: "SELECT coalesce(current_setting('eventos.ambiente', true), '(ausente)') AS item" },
+  {
+    titulo: "Marcador eventos.ambiente",
+    sql: `SELECT coalesce((SELECT pg_catalog.substr(item, pg_catalog.length('eventos.ambiente=') + 1)
+            FROM pg_catalog.pg_db_role_setting configuracao, pg_catalog.unnest(configuracao.setconfig) item
+           WHERE configuracao.setrole = 0
+             AND configuracao.setdatabase = (SELECT oid FROM pg_catalog.pg_database WHERE datname = pg_catalog.current_database())
+             AND pg_catalog.starts_with(item, 'eventos.ambiente=') LIMIT 1), '(ausente)') AS item`,
+  },
 ];
-
-async function noServidor(url: string, sql: string): Promise<void> {
-  const cliente = new Client({ connectionString: url });
-  await cliente.connect();
-  try {
-    await cliente.query(sql);
-  } finally {
-    await cliente.end();
-  }
-}
 
 export type OpcoesDoBanco = {
   /** Nome final do banco (eventos_local, eventos_teste). */
@@ -61,10 +70,20 @@ export type OpcoesDoBanco = {
   marcador: "local" | "teste";
   /** Senha do papel app_eventos neste cluster (o app conecta com ele). */
   senhaDoApp: string;
-  /** Banco de origem da cópia (somente leitura). */
-  urlOrigem: string;
+  /** Banco de origem da cópia (somente leitura). Nulo no modo sem cópia. */
+  urlOrigem: string | null;
   /** Nome da variável de origem usada, só para a mensagem. */
   nomeDaOrigem: string;
+  /** TESTE_SEM_COPIA: estrutura e semente fictícia, sem ler a origem. */
+  semCopia: boolean;
+  /** Host fora do loopback, já validado (TESTE_HOST_PERMITIDO). Nulo = só loopback. */
+  hostPermitido: string | null;
+};
+
+export type ResultadoDaMontagem = {
+  linhasCopiadas: Record<string, number>;
+  origem: PontoPublico | null;
+  destino: PontoPublico;
 };
 
 const literal = (texto: string) => `'${texto.replace(/'/g, "''")}'`;
@@ -73,47 +92,81 @@ const literal = (texto: string) => `'${texto.replace(/'/g, "''")}'`;
  * Monta o banco do zero: estrutura do GH + migrations, cópia somente leitura da produção e staff fictício.
  * O banco novo é montado à parte e só toma o lugar do anterior quando fica pronto: se a leitura da produção falhar
  * (senha, rede), o banco que já existia continua como estava.
+ * Nenhuma escrita acontece antes do marcador do banco postgres no catálogo.
  */
-export async function montarBanco({ nome, urlDoServidor, marcador, senhaDoApp, urlOrigem, nomeDaOrigem }: OpcoesDoBanco): Promise<void> {
+export async function montarBanco({ nome, urlDoServidor, marcador, senhaDoApp, urlOrigem, nomeDaOrigem, semCopia, hostPermitido }: OpcoesDoBanco): Promise<ResultadoDaMontagem> {
+  limparAmbienteDoPostgres(process.env);
+  exigirNomeDeBanco(nome);
   const emMontagem = `${nome}_novo`;
-  const urlDoBanco = urlDoServidor(emMontagem);
-  const admin = (sql: string) => noServidor(urlDoServidor(), sql);
-
-  console.log(`Montando o novo ${nome} (o atual só é substituído quando o novo estiver pronto) ...`);
-  // Sobra de uma execução interrompida.
-  await admin(`DROP DATABASE IF EXISTS ${emMontagem} WITH (FORCE)`);
-  await admin(`CREATE DATABASE ${emMontagem}`);
-  // Trava 3 da escrita (doc 07 §3.1 e docs/11): o app só escreve num banco com este marcador. A produção nunca o tem.
-  // A configuração é do banco (pelo oid): continua valendo depois de ele ser renomeado.
-  await admin(`ALTER DATABASE ${emMontagem} SET eventos.ambiente = ${literal(marcador)}`);
-
-  const { db, pool } = criarDb(urlDoBanco, "eventos-banco-local");
+  exigirNomeDeBanco(emMontagem);
+  if (!semCopia && !urlOrigem) {
+    throw new Error("Defina ORIGEM_DATABASE_URL com o papel app_eventos_copia. A cópia não usa DATABASE_URL.");
+  }
+  const destino = afirmarCopiaPermitida({
+    urlDestino: urlDoServidor(nome),
+    hostPermitido,
+    urlOrigem: semCopia ? null : urlOrigem,
+  });
+  const origemPublica = !semCopia && urlOrigem ? pontoPublico(origemComparavel(urlOrigem)) : null;
+  const admin = new Client({ connectionString: urlDoServidor(), application_name: "eventos-banco-local" });
+  await admin.connect();
+  let oidNovo: string | null = null;
+  let linhasCopiadas: Record<string, number> = {};
+  let pool: ReturnType<typeof criarDb>["pool"] | undefined;
+  let destinoInicial: Awaited<ReturnType<typeof lerMarcadorDoCatalogo>> = null;
   try {
+    await exigirMarcadorDoServidor(admin);
+    await exigirSemPapeisDeSupabase(admin);
+    if (!semCopia && urlOrigem) await recusarSeMesmoCluster(urlOrigem, admin, nome);
+
+    destinoInicial = await lerMarcadorDoCatalogo(admin, nome);
+    if (destinoInicial && !marcadorGravadoAceito(destinoInicial.marcador)) throw new Error(MENSAGEM_DO_MARCADOR);
+    const novoInicial = await lerMarcadorDoCatalogo(admin, emMontagem);
+    if (novoInicial && !marcadorGravadoAceito(novoInicial.marcador)) throw new Error(MENSAGEM_DO_MARCADOR);
+    if (novoInicial) await executarComIdentificador(admin, "DROP DATABASE IF EXISTS %I WITH (FORCE)", [emMontagem]);
+
+    console.log(`Montando o novo ${nome} (o atual só é substituído quando o novo estiver pronto) ...`);
+    await executarComIdentificador(admin, "CREATE DATABASE %I", [emMontagem]);
+    await gravarMarcadorDoBanco(admin, emMontagem, marcador);
+    const criado = await lerMarcadorDoCatalogo(admin, emMontagem);
+    if (!criado || !marcadorGravadoAceito(criado.marcador)) {
+      throw new Error("Recusado: o banco novo não ficou com eventos.ambiente no catálogo.");
+    }
+    const oidCriado = criado.oid;
+    oidNovo = oidCriado;
+
+    const urlDoBanco = urlDoServidor(emMontagem);
+    const criadoDb = criarDb(urlDoBanco, "eventos-banco-local");
+    pool = criadoDb.pool;
+    const db = criadoDb.db;
     console.log("Carregando estrutura do GH (fixture) e migrations do Eventos ...");
     await aplicarEstrutura(urlDoBanco, db);
     await aplicarNascimentoEFotoDeTeste(urlDoBanco);
     // O app local conecta como app_eventos (doc 09 §6.3): os grants e as políticas são exercitados de verdade.
-    await admin(`ALTER ROLE app_eventos WITH LOGIN PASSWORD ${literal(senhaDoApp)}`);
+    await admin.query(`ALTER ROLE app_eventos WITH LOGIN PASSWORD ${literal(senhaDoApp)}`);
     // No ambiente de teste publicado a leitura entra como app_eventos_leitura (docs/11). A mesma senha do .env.
-    if (marcador === "teste") await admin(`ALTER ROLE app_eventos_leitura WITH LOGIN PASSWORD ${literal(senhaDoApp)}`);
+    if (marcador === "teste") await admin.query(`ALTER ROLE app_eventos_leitura WITH LOGIN PASSWORD ${literal(senhaDoApp)}`);
 
     const local = await pool.connect();
     try {
-      console.log(
-        `Lendo a produção (transação somente leitura) com ${nomeDaOrigem} ...`,
-      );
-      const copia = await lerProducao(urlOrigem, await colunasLocais(local));
-
-      await local.query("BEGIN");
-      const divergencias = await gravarCopia(local, copia);
+      if (semCopia) {
+        console.log("Sem cópia de produção (TESTE_SEM_COPIA=1): estrutura, polos fictícios e a semente que já existe.");
+        await local.query("BEGIN");
+        await garantirPolosFicticios(local);
+      } else {
+        console.log(`Lendo a produção (transação somente leitura) com ${nomeDaOrigem} ...`);
+        const copia = await lerProducao(urlOrigem as string, await colunasLocais(local));
+        linhasCopiadas = Object.fromEntries(copia.map((item) => [`${item.tabela.schema}.${item.tabela.nome}`, item.linhas.length]));
+        await local.query("BEGIN");
+        const divergencias = await gravarCopia(local, copia);
+        console.log("\nCadastros substituídos pelos da produção (mesmos ids; texto livre, endereço e identificador de pessoa mascarados):");
+        console.table(
+          divergencias.map((d) => ({ tabela: d.tabela, "semente das migrations": d.semente, "produção": d.producao, "diferentes da semente": d.diferentes })),
+        );
+      }
       console.log("Semeando staff fictício, enquete e convocações ...");
       await semear({ sql: local, drizzle: drizzle({ client: local, schema }) });
       await local.query("COMMIT");
-
-      console.log("\nCadastros substituídos pelos da produção (mesmos ids):");
-      console.table(
-        divergencias.map((d) => ({ tabela: d.tabela, "semente das migrations": d.semente, "produção": d.producao, "diferentes da semente": d.diferentes })),
-      );
 
       const contagens: Record<string, number> = {};
       for (const tabela of TABELAS_RESUMO) {
@@ -132,19 +185,25 @@ export async function montarBanco({ nome, urlDoServidor, marcador, senhaDoApp, u
     } finally {
       local.release();
     }
+    if (pool) await pool.end();
+    pool = undefined;
+
+    // Rechecagem na mesma conexão admin, com o oid da primeira leitura, imediatamente antes do DROP e do RENAME.
+    await revalidarDestino(admin, nome, destinoInicial);
+    if (destinoInicial) await executarComIdentificador(admin, "DROP DATABASE IF EXISTS %I WITH (FORCE)", [nome]);
+    await revalidarNovo(admin, emMontagem, oidCriado);
+    await executarComIdentificador(admin, "ALTER DATABASE %I RENAME TO %I", [emMontagem, nome]);
+    oidNovo = null;
   } catch (erro) {
-    await pool.end();
-    await admin(`DROP DATABASE IF EXISTS ${emMontagem} WITH (FORCE)`).catch(() => undefined);
+    if (pool) await pool.end().catch(() => undefined);
+    if (oidNovo) await descartarNovoSeForNosso(admin, emMontagem, oidNovo).catch(() => undefined);
     console.error(`\nO banco ${nome} que já existia foi mantido como estava.`);
     throw erro;
+  } finally {
+    await admin.end();
   }
-  await pool.end();
-
-  // Troca: só agora o banco anterior sai (derruba as conexões abertas, como o dev:local) e o novo assume o nome.
-  console.log(`\nSubstituindo o ${nome} anterior pelo novo ...`);
-  await admin(`DROP DATABASE IF EXISTS ${nome} WITH (FORCE)`);
-  await admin(`ALTER DATABASE ${emMontagem} RENAME TO ${nome}`);
 
   console.log("\nUsuários do Entrar como:");
   for (const u of USUARIOS_LOCAIS) console.log(`  ${u.nome.padEnd(20)} ${(u.perfil ?? (u.staff ? "staff" : "sem perfil")).padEnd(14)} core.usuario.id = ${u.usuarioId}`);
+  return { linhasCopiadas, origem: origemPublica, destino: pontoPublico(destino) };
 }
